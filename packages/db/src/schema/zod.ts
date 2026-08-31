@@ -16,6 +16,19 @@
 
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod';
 
+import { agents, aiAuditLog, aiKeys } from './ai.js';
+import {
+  channelMembers,
+  channels,
+  messages,
+  reactions,
+  threads,
+  workItemMessageLinks,
+} from './chat.js';
+import { customFieldDefinitions, customFieldValues } from './custom-fields.js';
+import { documentLinks, documents } from './documents.js';
+import { formSubmissions, forms } from './forms.js';
+import { goalTargets, goals } from './goals.js';
 import {
   accounts,
   invitations,
@@ -28,6 +41,7 @@ import {
   verifications,
   workspaces,
 } from './identity.js';
+import { automations, intakeItems } from './intake.js';
 import {
   cycles,
   estimatePoints,
@@ -39,6 +53,8 @@ import {
   states,
   views,
 } from './projects.js';
+import { activityLog, apiTokens, notifications, webhooks } from './system.js';
+import { attachments, timeEntries } from './tracking.js';
 import {
   workItemAssignees,
   workItemLabels,
@@ -46,22 +62,6 @@ import {
   workItemRelations,
   workItems,
 } from './work-items.js';
-import { customFieldDefinitions, customFieldValues } from './custom-fields.js';
-import { automations, intakeItems } from './intake.js';
-import { attachments, timeEntries } from './tracking.js';
-import {
-  channelMembers,
-  channels,
-  messages,
-  reactions,
-  threads,
-  workItemMessageLinks,
-} from './chat.js';
-import { documentLinks, documents } from './documents.js';
-import { goalTargets, goals } from './goals.js';
-import { formSubmissions, forms } from './forms.js';
-import { aiAuditLog, aiKeys, agents } from './ai.js';
-import { activityLog, apiTokens, notifications, webhooks } from './system.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Identity & tenancy                                                         */

@@ -25,9 +25,9 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { bytea, primaryId, softDelete, timestamps } from './_shared.js';
+import { channels } from './chat.js';
 import { agentDeliveryTargetEnum, aiProviderEnum, runStatusEnum } from './enums.js';
 import { users, workspaces } from './identity.js';
-import { channels } from './chat.js';
 import { projects } from './projects.js';
 import { workItems } from './work-items.js';
 

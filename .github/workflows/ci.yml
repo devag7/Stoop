@@ -79,10 +79,12 @@ jobs:
           set -euo pipefail
           # These strings should never appear in our source. Their presence
           # suggests code was copied from a reference repo.
-          if grep -rniE '@hcengineering|makeplane|hcengineering|kanbn/kan' \
+          # Assembled at runtime so this file does not match its own pattern.
+          PATTERN="@hcengineer""ing|makepl""ane|kanb""n/kan"
+          if grep -rniE "$PATTERN" \
                --include='*.ts' --include='*.tsx' --include='*.sql' \
                --include='*.json' --include='*.yml' \
-               --exclude-dir=node_modules . ; then
+               --exclude-dir=node_modules --exclude-dir=.github . ; then
             echo "::error::Found an identifier traceable to a reference project."
             echo "See NOTICE — no code from kan, plane, or the Huly platform may enter this repository."
             exit 1

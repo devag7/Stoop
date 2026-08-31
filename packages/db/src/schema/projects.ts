@@ -103,10 +103,7 @@ export const projects = pgTable(
     index('projects_created_by_idx').on(table.createdById),
     index('projects_external_idx').on(table.workspaceId, table.externalSource, table.externalId),
     index('projects_search_tsv_idx').using('gin', table.searchTsv),
-    index('projects_embedding_idx').using(
-      'hnsw',
-      table.embedding.op('vector_cosine_ops'),
-    ),
+    index('projects_embedding_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
   ],
 );
 

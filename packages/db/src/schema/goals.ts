@@ -8,6 +8,7 @@
 
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   check,
   date,
   doublePrecision,
@@ -16,7 +17,6 @@ import {
   text,
   timestamp,
   uuid,
-  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 import { primaryId, softDelete, timestamps } from './_shared.js';

@@ -20,11 +20,7 @@
       "default": "./dist/schema/index.js"
     }
   },
-  "files": [
-    "dist",
-    "drizzle",
-    "drizzle.config.ts"
-  ],
+  "files": ["dist", "drizzle", "drizzle.config.ts"],
   "scripts": {
     "build": "tsc --build",
     "clean": "rm -rf dist .tsbuildinfo",
@@ -43,6 +39,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@types/node": "^26.4.0",
     "drizzle-kit": "^0.31.1",
     "typescript": "^5.7.3"
   }

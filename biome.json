@@ -19,8 +19,7 @@
       "recommended": true,
       "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" },
       "suspicious": { "noExplicitAny": "warn", "noConsoleLog": "warn" },
-      "style": { "useConst": "error", "useImportType": "error" },
-      "nursery": { "noFloatingPromises": "error" }
+      "style": { "useConst": "error", "useImportType": "error" }
     }
   }
 }

@@ -75,8 +75,7 @@ export class AppError extends Error {
 }
 
 export const errors = {
-  unauthenticated: () =>
-    new AppError('UNAUTHENTICATED', 'Sign in to continue.'),
+  unauthenticated: () => new AppError('UNAUTHENTICATED', 'Sign in to continue.'),
 
   forbidden: (action: string) =>
     new AppError('FORBIDDEN', `You do not have permission to ${action}.`, {

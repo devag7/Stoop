@@ -22,8 +22,8 @@ import {
 
 import { primaryId, softDelete, timestamps } from './_shared.js';
 import { users, workspaces } from './identity.js';
-import { labels, projects, states } from './projects.js';
 import { intakeItems } from './intake.js';
+import { labels, projects, states } from './projects.js';
 import { workItems } from './work-items.js';
 
 /** One field on a public form. Rendered by the web app, validated by Zod. */

@@ -10,12 +10,7 @@ import { pgEnum } from 'drizzle-orm/pg-core';
 /*  Identity & tenancy                                                         */
 /* -------------------------------------------------------------------------- */
 
-export const workspaceRoleEnum = pgEnum('workspace_role', [
-  'owner',
-  'admin',
-  'member',
-  'guest',
-]);
+export const workspaceRoleEnum = pgEnum('workspace_role', ['owner', 'admin', 'member', 'guest']);
 
 export const teamRoleEnum = pgEnum('team_role', ['lead', 'member']);
 

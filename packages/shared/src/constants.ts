@@ -12,13 +12,7 @@ export const WORK_ITEM_LAYOUTS = ['board', 'list', 'table', 'calendar', 'timelin
 export type WorkItemLayout = (typeof WORK_ITEM_LAYOUTS)[number];
 
 /** Workflow state groups. Order is meaningful — it drives board column order. */
-export const STATE_GROUPS = [
-  'backlog',
-  'unstarted',
-  'started',
-  'completed',
-  'cancelled',
-] as const;
+export const STATE_GROUPS = ['backlog', 'unstarted', 'started', 'completed', 'cancelled'] as const;
 export type StateGroup = (typeof STATE_GROUPS)[number];
 
 export const RELATION_TYPES = ['blocks', 'blocked_by', 'relates_to', 'duplicates'] as const;

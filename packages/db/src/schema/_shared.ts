@@ -9,7 +9,7 @@
  * the `./src/schema/*.ts` glob and simply find nothing to migrate.
  */
 
-import { sql, type SQL } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { customType, jsonb, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /* -------------------------------------------------------------------------- */
@@ -154,7 +154,12 @@ export const searchTsvColumn = (expression: SQL) =>
  */
 export const tsvExpression = (
   ...parts: Array<[column: string, weight: 'A' | 'B' | 'C' | 'D']>
-): SQL => sql.raw(parts.map(([c, w]) => `setweight(to_tsvector('english', coalesce(${c}, '')), '${w}')`).join(' || '));
+): SQL =>
+  sql.raw(
+    parts
+      .map(([c, w]) => `setweight(to_tsvector('english', coalesce(${c}, '')), '${w}')`)
+      .join(' || '),
+  );
 
 /* -------------------------------------------------------------------------- */
 /*  Ordering                                                                   */

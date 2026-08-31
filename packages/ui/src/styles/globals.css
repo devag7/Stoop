@@ -1,0 +1,232 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/**
+ * Tailwind bridge.
+ *
+ * Maps the semantic layer onto Tailwind v4's `@theme`, which generates the
+ * utilities. Only semantic tokens are exposed — primitives deliberately are
+ * not, so `bg-neutral-700` does not exist and a component physically cannot
+ * reach past the semantic layer.
+ *
+ * The result is that `bg-canvas` and `text-primary` are theme-aware for free:
+ * one class, correct in both themes, no `dark:` variant needed.
+ */
+@theme inline {
+  /* Surfaces */
+  --color-canvas: var(--sw-bg-canvas);
+  --color-surface: var(--sw-bg-surface);
+  --color-surface-raised: var(--sw-bg-surface-raised);
+  --color-sunken: var(--sw-bg-sunken);
+  --color-overlay: var(--sw-bg-overlay);
+  --color-subtle: var(--sw-bg-subtle);
+  --color-muted: var(--sw-bg-muted);
+  --color-hover: var(--sw-bg-hover);
+  --color-active: var(--sw-bg-active);
+  --color-selected: var(--sw-bg-selected);
+
+  /* Text */
+  --color-primary: var(--sw-text-primary);
+  --color-secondary: var(--sw-text-secondary);
+  --color-tertiary: var(--sw-text-tertiary);
+  --color-disabled: var(--sw-text-disabled);
+  --color-inverse: var(--sw-text-inverse);
+  --color-link: var(--sw-text-link);
+  --color-on-accent: var(--sw-text-on-accent);
+
+  /* Borders */
+  --color-border-subtle: var(--sw-border-subtle);
+  --color-border-default: var(--sw-border-default);
+  --color-border-strong: var(--sw-border-strong);
+  --color-border-accent: var(--sw-border-accent);
+
+  /* Accent */
+  --color-accent: var(--sw-accent);
+  --color-accent-hover: var(--sw-accent-hover);
+  --color-accent-active: var(--sw-accent-active);
+  --color-accent-subtle: var(--sw-accent-subtle);
+  --color-accent-subtle-text: var(--sw-accent-subtle-text);
+
+  /* Status */
+  --color-success: var(--sw-success-fg);
+  --color-success-bg: var(--sw-success-bg);
+  --color-success-border: var(--sw-success-border);
+  --color-warning: var(--sw-warning-fg);
+  --color-warning-bg: var(--sw-warning-bg);
+  --color-warning-border: var(--sw-warning-border);
+  --color-danger: var(--sw-danger-fg);
+  --color-danger-bg: var(--sw-danger-bg);
+  --color-danger-border: var(--sw-danger-border);
+  --color-info: var(--sw-info-fg);
+  --color-info-bg: var(--sw-info-bg);
+  --color-info-border: var(--sw-info-border);
+
+  /* Domain colors — a board is readable at a glance because these never drift */
+  --color-state-backlog: var(--sw-state-backlog);
+  --color-state-unstarted: var(--sw-state-unstarted);
+  --color-state-started: var(--sw-state-started);
+  --color-state-completed: var(--sw-state-completed);
+  --color-state-cancelled: var(--sw-state-cancelled);
+  --color-priority-urgent: var(--sw-priority-urgent);
+  --color-priority-high: var(--sw-priority-high);
+  --color-priority-medium: var(--sw-priority-medium);
+  --color-priority-low: var(--sw-priority-low);
+  --color-priority-none: var(--sw-priority-none);
+
+  /* Type */
+  --font-sans: var(--sw-font-sans);
+  --font-display: var(--sw-font-display);
+  --font-mono: var(--sw-font-mono);
+
+  --text-2xs: var(--sw-text-2xs);
+  --text-xs: var(--sw-text-xs);
+  --text-sm: var(--sw-text-sm);
+  --text-base: var(--sw-text-base);
+  --text-md: var(--sw-text-md);
+  --text-lg: var(--sw-text-lg);
+  --text-xl: var(--sw-text-xl);
+  --text-2xl: var(--sw-text-2xl);
+  --text-3xl: var(--sw-text-3xl);
+  --text-4xl: var(--sw-text-4xl);
+
+  --tracking-tighter: var(--sw-tracking-tighter);
+  --tracking-tight: var(--sw-tracking-tight);
+  --tracking-wide: var(--sw-tracking-wide);
+  --tracking-caps: var(--sw-tracking-caps);
+
+  /* Radius */
+  --radius-sm: var(--sw-radius-sm);
+  --radius-md: var(--sw-radius-md);
+  --radius-lg: var(--sw-radius-lg);
+  --radius-xl: var(--sw-radius-xl);
+  --radius-2xl: var(--sw-radius-2xl);
+
+  /* Shadow */
+  --shadow-xs: var(--sw-shadow-xs);
+  --shadow-sm: var(--sw-shadow-sm);
+  --shadow-md: var(--sw-shadow-md);
+  --shadow-lg: var(--sw-shadow-lg);
+  --shadow-xl: var(--sw-shadow-xl);
+
+  /* Motion */
+  --ease-out: var(--sw-ease-out);
+  --ease-in-out: var(--sw-ease-in-out);
+  --ease-spring: var(--sw-ease-spring);
+}
+
+/* ========================================================================== */
+/* Base                                                                        */
+/* ========================================================================== */
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--sw-border-subtle);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* Tabular figures everywhere by default. In a product full of counts,
+       dates and estimates, proportional digits make columns wobble. */
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    background-color: var(--sw-bg-canvas);
+    color: var(--sw-text-primary);
+    font-family: var(--sw-font-sans);
+    font-size: var(--sw-text-base);
+    line-height: var(--sw-leading-snug);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--sw-font-display);
+    font-weight: var(--sw-weight-semibold);
+    letter-spacing: var(--sw-tracking-tight);
+    line-height: var(--sw-leading-tight);
+    text-wrap: balance;
+  }
+
+  /* One focus ring, everywhere. Never remove it without replacing it —
+     keyboard users navigate by this and nothing else. */
+  :focus-visible {
+    outline: 2px solid var(--sw-focus-ring);
+    outline-offset: 2px;
+    border-radius: var(--sw-radius-sm);
+  }
+
+  ::selection {
+    background-color: var(--sw-accent-subtle);
+    color: var(--sw-accent-subtle-text);
+  }
+
+  ::placeholder {
+    color: var(--sw-text-tertiary);
+  }
+
+  /* Scrollbars that match the theme instead of punching a hole in it. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sw-border-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--sw-border-strong);
+    border: 3px solid transparent;
+    border-radius: var(--sw-radius-full);
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--sw-neutral-500);
+  }
+}
+
+@layer utilities {
+  /* Wide content must scroll inside its own container. The page body never
+     scrolls sideways. */
+  .scroll-x {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  /* Uppercase micro-label. Used for table headers and section eyebrows. */
+  .label-caps {
+    font-family: var(--sw-font-mono);
+    font-size: var(--sw-text-2xs);
+    font-weight: var(--sw-weight-medium);
+    letter-spacing: var(--sw-tracking-caps);
+    text-transform: uppercase;
+    color: var(--sw-text-tertiary);
+  }
+}
+
+/* Respect the OS setting. Motion is decoration; content is not. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

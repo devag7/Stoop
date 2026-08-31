@@ -6,7 +6,7 @@
  * fully inferred without any extra generics at the call site.
  */
 
-import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import { type PostgresJsDatabase, drizzle } from 'drizzle-orm/postgres-js';
 import postgres, { type Options, type Sql } from 'postgres';
 
 import * as schema from './schema/index.js';

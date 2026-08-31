@@ -6,19 +6,19 @@
 
 import { relations, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
   uniqueIndex,
   uuid,
-  type AnyPgColumn,
-  check,
-  jsonb,
 } from 'drizzle-orm/pg-core';
 
 import {
@@ -113,7 +113,10 @@ export const workItems = pgTable(
     index('work_items_external_idx').on(table.workspaceId, table.externalSource, table.externalId),
     index('work_items_search_tsv_idx').using('gin', table.searchTsv),
     index('work_items_embedding_idx').using('hnsw', table.embedding.op('vector_cosine_ops')),
-    check('work_items_parent_not_self_ck', sql`${table.parentId} IS NULL OR ${table.parentId} <> ${table.id}`),
+    check(
+      'work_items_parent_not_self_ck',
+      sql`${table.parentId} IS NULL OR ${table.parentId} <> ${table.id}`,
+    ),
   ],
 );
 

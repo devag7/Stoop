@@ -1,4 +1,11 @@
-export type { Actor, ActorKind, Context, RequestInfo, Session, WorkspaceContext } from './context.js';
+export type {
+  Actor,
+  ActorKind,
+  Context,
+  RequestInfo,
+  Session,
+  WorkspaceContext,
+} from './context.js';
 export type { AiToolMeta, ProcedureMeta } from './meta.js';
 export {
   createCallerFactory,

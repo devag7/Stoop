@@ -1,5 +1,5 @@
-import { agentCan, AppError, can, errors, type Permission } from '@sprintwire/shared';
-import { initTRPC, TRPCError } from '@trpc/server';
+import { AppError, type Permission, agentCan, can, errors } from '@sprintwire/shared';
+import { TRPCError, initTRPC } from '@trpc/server';
 import superjson from 'superjson';
 import type { ZodError } from 'zod';
 import type { Context, WorkspaceContext } from './context.js';
@@ -81,11 +81,16 @@ const authed = middleware(({ ctx, next }) => {
  * remember to — forgetting is how tenancy bugs happen.
  */
 const workspaceScoped = middleware(async ({ ctx, next, input }) => {
-  if (!ctx.session || !ctx.actor) {
+  const { session, actor } = ctx;
+  // Narrowed into locals rather than asserted with `!`. An optional chain here
+  // would be worse than the assertion: `actor?.userId` yields undefined and
+  // silently queries for a member with no user, which fails open-ish instead of
+  // loudly. Authorization code should never have a path that degrades quietly.
+  if (!session || !actor) {
     throw new TRPCError({ code: 'UNAUTHORIZED', cause: errors.unauthenticated() });
   }
 
-  const workspaceId = resolveWorkspaceId(input, ctx.session.activeWorkspaceId);
+  const workspaceId = resolveWorkspaceId(input, session.activeWorkspaceId);
   if (!workspaceId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -97,7 +102,7 @@ const workspaceScoped = middleware(async ({ ctx, next, input }) => {
     where: (m, { and, eq, isNull }) =>
       and(
         eq(m.workspaceId, workspaceId),
-        eq(m.userId, ctx.actor!.userId),
+        eq(m.userId, actor.userId),
         // A deactivated member keeps their row for attribution on past work,
         // but loses access immediately.
         isNull(m.deactivatedAt),
@@ -114,8 +119,8 @@ const workspaceScoped = middleware(async ({ ctx, next, input }) => {
   return next({
     ctx: {
       ...ctx,
-      session: ctx.session,
-      actor: ctx.actor,
+      session,
+      actor,
       workspace: membership.workspace,
       role: membership.role,
     } satisfies WorkspaceContext,
@@ -144,9 +149,7 @@ const requirePermission = middleware(({ ctx, meta, next }) => {
 
   const wsCtx = ctx as WorkspaceContext;
   const allowed =
-    wsCtx.actor.kind === 'agent'
-      ? agentCan(wsCtx.role, permission)
-      : can(wsCtx.role, permission);
+    wsCtx.actor.kind === 'agent' ? agentCan(wsCtx.role, permission) : can(wsCtx.role, permission);
 
   if (!allowed) {
     throw new TRPCError({
@@ -183,10 +186,10 @@ const confirmable = middleware(({ ctx, meta, next }) => {
   if (!ctx.request.approvalToken) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
-      cause: errors.confirmationRequired(
-        'This change needs your approval before it runs.',
-        { tool: ai.description, risk: ai.risk },
-      ),
+      cause: errors.confirmationRequired('This change needs your approval before it runs.', {
+        tool: ai.description,
+        risk: ai.risk,
+      }),
     });
   }
   return next();

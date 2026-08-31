@@ -22,12 +22,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { polymorphicId, primaryId, timestamps } from './_shared.js';
-import {
-  actorTypeEnum,
-  entityTypeEnum,
-  notificationTypeEnum,
-  workspaceRoleEnum,
-} from './enums.js';
+import { actorTypeEnum, entityTypeEnum, notificationTypeEnum, workspaceRoleEnum } from './enums.js';
 import { users, workspaces } from './identity.js';
 import { projects } from './projects.js';
 
