@@ -1,0 +1,72 @@
+# Keep the build context small and secret-free.
+#
+# Two jobs:
+#   1. Speed — a 400 MB context makes every `docker build` feel broken.
+#   2. Safety — anything listed here can never end up in a published image
+#      layer, no matter what a future COPY line does.
+
+# --- dependencies & build output -------------------------------------------
+node_modules
+.pnpm-store
+.pnpm-debug.log*
+**/dist
+**/build
+**/.next
+**/out
+**/.turbo
+**/.cache
+**/*.tsbuildinfo
+
+# --- secrets ----------------------------------------------------------------
+# .env is generated per-install and must NEVER be baked into an image.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+infra/certs
+certs
+secrets
+
+# --- local state ------------------------------------------------------------
+infra/backups
+backups
+*.dump
+*.sql.gz
+tmp
+temp
+
+# --- vcs & tooling ----------------------------------------------------------
+.git
+.gitignore
+.gitattributes
+.github
+.husky
+.vscode
+.idea
+*.swp
+*.swo
+
+# --- tests, coverage, artifacts --------------------------------------------
+coverage
+.nyc_output
+playwright-report
+test-results
+**/__snapshots__
+
+# --- docs & knowledge graph -------------------------------------------------
+# The image does not need any of this; docs/ is served from the repo, not baked.
+docs
+graphify-out
+*.md
+!README.md
+
+# --- os noise ---------------------------------------------------------------
+.DS_Store
+Thumbs.db

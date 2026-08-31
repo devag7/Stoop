@@ -1,0 +1,121 @@
+/**
+ * Error taxonomy.
+ *
+ * Every error carries a stable `code` and a message written for the person who
+ * hits it — what went wrong and what to do about it. These messages surface in
+ * the UI, in API responses, and back to the AI agent as retry feedback, so
+ * vagueness costs three times over.
+ */
+
+export const ERROR_CODES = [
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'VALIDATION_FAILED',
+  'RATE_LIMITED',
+  'PAYLOAD_TOO_LARGE',
+  'AI_PROVIDER_ERROR',
+  'AI_KEY_MISSING',
+  'AI_CONFIRMATION_REQUIRED',
+  'IMPORT_FAILED',
+  'INTERNAL',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+const HTTP_STATUS: Record<ErrorCode, number> = {
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  VALIDATION_FAILED: 422,
+  RATE_LIMITED: 429,
+  PAYLOAD_TOO_LARGE: 413,
+  AI_PROVIDER_ERROR: 502,
+  AI_KEY_MISSING: 400,
+  AI_CONFIRMATION_REQUIRED: 428,
+  IMPORT_FAILED: 422,
+  INTERNAL: 500,
+};
+
+export interface AppErrorOptions {
+  /** Structured detail — safe to show the user and to hand back to the agent. */
+  details?: Record<string, unknown>;
+  /** Underlying cause. Logged, never serialized to the client. */
+  cause?: unknown;
+  /** Seconds until a retry could succeed. Only meaningful for RATE_LIMITED. */
+  retryAfter?: number;
+}
+
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly details?: Record<string, unknown>;
+  readonly retryAfter?: number;
+
+  constructor(code: ErrorCode, message: string, options: AppErrorOptions = {}) {
+    super(message, { cause: options.cause });
+    this.name = 'AppError';
+    this.code = code;
+    this.status = HTTP_STATUS[code];
+    this.details = options.details;
+    this.retryAfter = options.retryAfter;
+  }
+
+  /** Client-safe shape. Never includes `cause`. */
+  toJSON() {
+    return {
+      code: this.code,
+      message: this.message,
+      ...(this.details ? { details: this.details } : {}),
+      ...(this.retryAfter !== undefined ? { retryAfter: this.retryAfter } : {}),
+    };
+  }
+}
+
+export const errors = {
+  unauthenticated: () =>
+    new AppError('UNAUTHENTICATED', 'Sign in to continue.'),
+
+  forbidden: (action: string) =>
+    new AppError('FORBIDDEN', `You do not have permission to ${action}.`, {
+      details: { action },
+    }),
+
+  notFound: (resource: string) =>
+    new AppError('NOT_FOUND', `That ${resource} does not exist, or you cannot access it.`, {
+      details: { resource },
+    }),
+
+  conflict: (message: string, details?: Record<string, unknown>) =>
+    new AppError('CONFLICT', message, { details }),
+
+  rateLimited: (retryAfter: number) =>
+    new AppError('RATE_LIMITED', `Too many requests. Try again in ${retryAfter} seconds.`, {
+      retryAfter,
+    }),
+
+  aiKeyMissing: () =>
+    new AppError(
+      'AI_KEY_MISSING',
+      'No AI provider key is set for this workspace. Add one in Settings → AI to use the assistant.',
+    ),
+
+  aiProvider: (provider: string, cause?: unknown) =>
+    new AppError('AI_PROVIDER_ERROR', `${provider} did not respond as expected. Try again.`, {
+      details: { provider },
+      cause,
+    }),
+
+  /**
+   * Raised when the agent proposes a mutation that has not been approved.
+   * The caller renders the diff and re-submits with the approval token.
+   * See docs/PROJECT.md §7, rule 3.
+   */
+  confirmationRequired: (summary: string, diff: unknown) =>
+    new AppError('AI_CONFIRMATION_REQUIRED', summary, { details: { diff } }),
+
+  internal: (cause?: unknown) =>
+    new AppError('INTERNAL', 'Something went wrong on our side. This has been logged.', { cause }),
+} as const;

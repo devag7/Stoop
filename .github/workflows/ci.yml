@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  verify:
+    name: Lint · Typecheck · Test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sprintwire_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ['5432:5432']
+      valkey:
+        image: valkey/valkey:8-alpine
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm db:migrate
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
+      - run: pnpm test
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
+          VALKEY_URL: redis://localhost:6379
+
+  licenses:
+    name: License policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fails the build on any copyleft dependency. The Apache-2.0 posture
+      # depends on this staying green — see docs/PROJECT.md §3.
+      - run: pnpm license:check
+
+  provenance:
+    name: Provenance guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject identifiers traceable to reference projects
+        run: |
+          set -euo pipefail
+          # These strings should never appear in our source. Their presence
+          # suggests code was copied from a reference repo.
+          if grep -rniE '@hcengineering|makeplane|hcengineering|kanbn/kan' \
+               --include='*.ts' --include='*.tsx' --include='*.sql' \
+               --include='*.json' --include='*.yml' \
+               --exclude-dir=node_modules . ; then
+            echo "::error::Found an identifier traceable to a reference project."
+            echo "See NOTICE — no code from kan, plane, or the Huly platform may enter this repository."
+            exit 1
+          fi
+          echo "Provenance guard passed."

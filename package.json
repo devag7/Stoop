@@ -1,0 +1,32 @@
+{
+  "name": "sprintwire",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted work platform — tasks, chat and docs as one graph, operable by Claude over MCP.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.18.2",
+  "engines": {
+    "node": ">=20.18.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "db:generate": "pnpm --filter @sprintwire/db generate",
+    "db:migrate": "pnpm --filter @sprintwire/db migrate",
+    "db:studio": "pnpm --filter @sprintwire/db studio",
+    "license:check": "pnpm dlx license-checker-rseidelsohn --production --onlyAllow 'MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;0BSD;Unlicense;CC0-1.0;PostgreSQL;Python-2.0;BlueOak-1.0.0' --excludePrivatePackages",
+    "clean": "turbo run clean && rm -rf node_modules"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}

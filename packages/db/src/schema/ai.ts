@@ -1,0 +1,282 @@
+/**
+ * The AI layer: scheduled agents, bring-your-own provider keys, and the audit
+ * trail that makes execution authority accountable (PROJECT.md §7).
+ *
+ * Two rules are encoded structurally rather than by convention:
+ *   1. An agent runs as a user. `run_as_user_id` is NOT NULL — there is no
+ *      service account, so an agent can never exceed its owner's RBAC.
+ *   2. Provider keys are envelope-encrypted. The plaintext key never exists in
+ *      a column, and no read endpoint returns `ciphertext`.
+ */
+
+import { relations, sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+import { bytea, primaryId, softDelete, timestamps } from './_shared.js';
+import { agentDeliveryTargetEnum, aiProviderEnum, runStatusEnum } from './enums.js';
+import { users, workspaces } from './identity.js';
+import { channels } from './chat.js';
+import { projects } from './projects.js';
+import { workItems } from './work-items.js';
+
+/* -------------------------------------------------------------------------- */
+/*  Scheduled agents                                                           */
+/* -------------------------------------------------------------------------- */
+
+export const agents = pgTable(
+  'agents',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    /** Optional scope narrowing: the agent only sees this project's data. */
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
+
+    name: text('name').notNull(),
+    description: text('description'),
+    avatarUrl: text('avatar_url'),
+    isEnabled: boolean('is_enabled').notNull().default(true),
+
+    /** Standard 5-field cron expression, evaluated in `timezone`. */
+    cronExpression: text('cron_expression').notNull(),
+    timezone: text('timezone').notNull().default('UTC'),
+
+    /** The fixed instruction. Never assembled from user input at run time. */
+    prompt: text('prompt').notNull(),
+    provider: aiProviderEnum('provider'),
+    model: text('model'),
+    temperature: numeric('temperature', { precision: 3, scale: 2 }),
+    maxSteps: integer('max_steps').notNull().default(12),
+
+    /**
+     * Allowlist of tRPC procedure paths this agent may call, e.g.
+     * `["workItem.list", "cycle.get", "message.send"]`. Empty = read-only
+     * nothing; the runtime intersects this with the run-as user's permissions.
+     */
+    toolAllowlist: jsonb('tool_allowlist').$type<string[]>().notNull().default([]),
+    /** Mutating tools still require approval unless explicitly listed here. */
+    autoApproveTools: jsonb('auto_approve_tools').$type<string[]>().notNull().default([]),
+
+    deliveryTarget: agentDeliveryTargetEnum('delivery_target').notNull().default('none'),
+    deliveryChannelId: uuid('delivery_channel_id').references(() => channels.id, {
+      onDelete: 'set null',
+    }),
+    deliveryUserId: uuid('delivery_user_id').references(() => users.id, { onDelete: 'set null' }),
+    deliveryWorkItemId: uuid('delivery_work_item_id').references(() => workItems.id, {
+      onDelete: 'set null',
+    }),
+    deliveryEmail: text('delivery_email'),
+    deliveryWebhookUrl: text('delivery_webhook_url'),
+
+    /** Non-negotiable: the agent inherits this member's permissions. */
+    runAsUserId: uuid('run_as_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+
+    lastRunAt: timestamp('last_run_at', { withTimezone: true, mode: 'date' }),
+    lastRunStatus: runStatusEnum('last_run_status'),
+    lastRunError: text('last_run_error'),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true, mode: 'date' }),
+    runCount: integer('run_count').notNull().default(0),
+
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps(),
+    ...softDelete(),
+  },
+  (table) => [
+    uniqueIndex('agents_workspace_name_uq').on(table.workspaceId, table.name),
+    index('agents_workspace_idx').on(table.workspaceId),
+    index('agents_workspace_enabled_idx').on(table.workspaceId, table.isEnabled),
+    // The scheduler's only query.
+    index('agents_due_idx').on(table.isEnabled, table.nextRunAt),
+    index('agents_project_idx').on(table.projectId),
+    index('agents_delivery_channel_idx').on(table.deliveryChannelId),
+    index('agents_delivery_user_idx').on(table.deliveryUserId),
+    index('agents_delivery_work_item_idx').on(table.deliveryWorkItemId),
+    index('agents_run_as_idx').on(table.runAsUserId),
+    index('agents_created_by_idx').on(table.createdById),
+    check(
+      'agents_delivery_target_ck',
+      sql`(${table.deliveryTarget} <> 'channel'   OR ${table.deliveryChannelId}  IS NOT NULL)
+      AND (${table.deliveryTarget} <> 'direct_message' OR ${table.deliveryUserId} IS NOT NULL)
+      AND (${table.deliveryTarget} <> 'work_item_comment' OR ${table.deliveryWorkItemId} IS NOT NULL)
+      AND (${table.deliveryTarget} <> 'email'     OR ${table.deliveryEmail}      IS NOT NULL)
+      AND (${table.deliveryTarget} <> 'webhook'   OR ${table.deliveryWebhookUrl} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  Bring-your-own provider keys                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Envelope encryption: the provider key is sealed with a per-record data key,
+ * which is itself sealed by the server master key identified by `key_version`.
+ * Rotating the master key means re-wrapping rows, not re-collecting keys.
+ *
+ * `ciphertext`, `iv` and `auth_tag` are AES-256-GCM outputs. Nothing here is
+ * loggable, and no procedure returns these columns — only `label` and `hint`.
+ */
+export const aiKeys = pgTable(
+  'ai_keys',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    provider: aiProviderEnum('provider').notNull(),
+    label: text('label').notNull().default('default'),
+
+    ciphertext: bytea('ciphertext').notNull(),
+    iv: bytea('iv').notNull(),
+    /** GCM authentication tag. Without it the ciphertext is malleable. */
+    authTag: bytea('auth_tag').notNull(),
+    /** Which server master key sealed this row. Drives rotation. */
+    keyVersion: integer('key_version').notNull().default(1),
+
+    /** Last four characters, for "which key is this?" in the UI. Never more. */
+    hint: text('hint'),
+    /** Provider-specific settings: base URL for Ollama/OpenRouter, org id, etc. */
+    config: jsonb('config').$type<Record<string, unknown>>(),
+
+    isDefault: boolean('is_default').notNull().default(false),
+    /** Hard spend cap in USD per calendar month. `NULL` = uncapped. */
+    monthlyBudgetUsd: numeric('monthly_budget_usd', { precision: 12, scale: 2 }),
+
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true, mode: 'date' }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true, mode: 'date' }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps(),
+  },
+  (table) => [
+    uniqueIndex('ai_keys_workspace_provider_label_uq').on(
+      table.workspaceId,
+      table.provider,
+      table.label,
+    ),
+    index('ai_keys_workspace_idx').on(table.workspaceId),
+    index('ai_keys_workspace_provider_idx').on(table.workspaceId, table.provider),
+    index('ai_keys_created_by_idx').on(table.createdById),
+    index('ai_keys_key_version_idx').on(table.keyVersion),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  Audit log                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** One tool call inside a single agent turn. */
+export interface ToolCallRecord {
+  name: string;
+  callId?: string;
+  durationMs?: number;
+  ok: boolean;
+  error?: string;
+}
+
+export const aiAuditLog = pgTable(
+  'ai_audit_log',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    /** The human whose permissions the run executed under. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Set when the run came from a scheduled agent rather than a chat turn. */
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    /** Groups the turns of one assistant conversation. */
+    conversationId: uuid('conversation_id'),
+
+    prompt: text('prompt').notNull(),
+    /** Where the request entered: `web`, `mcp_stdio`, `mcp_http`, `scheduler`, `automation`. */
+    surface: text('surface').notNull().default('web'),
+    provider: aiProviderEnum('provider'),
+    model: text('model'),
+
+    toolsCalled: jsonb('tools_called').$type<ToolCallRecord[]>().notNull().default([]),
+    /** Arguments as sent to each tool, after Zod validation. */
+    args: jsonb('args').$type<Record<string, unknown>>(),
+    /** Tool results and the final assistant message, with citation ids. */
+    result: jsonb('result').$type<Record<string, unknown>>(),
+
+    /**
+     * Approval state for confirm-before-write. `false` means the diff was
+     * previewed and rejected — those rows are the ones worth reading.
+     */
+    approved: boolean('approved').notNull().default(false),
+    approvedAt: timestamp('approved_at', { withTimezone: true, mode: 'date' }),
+    approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
+
+    status: runStatusEnum('status').notNull().default('success'),
+    error: text('error'),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6 }),
+    durationMs: integer('duration_ms'),
+
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('ai_audit_log_workspace_created_idx').on(table.workspaceId, table.createdAt),
+    index('ai_audit_log_workspace_user_idx').on(table.workspaceId, table.userId, table.createdAt),
+    index('ai_audit_log_workspace_idx').on(table.workspaceId),
+    index('ai_audit_log_user_idx').on(table.userId),
+    index('ai_audit_log_agent_idx').on(table.agentId),
+    index('ai_audit_log_conversation_idx').on(table.conversationId),
+    index('ai_audit_log_approved_by_idx').on(table.approvedById),
+    index('ai_audit_log_tools_idx').using('gin', table.toolsCalled),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  Relations                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const agentsRelations = relations(agents, ({ one, many }) => ({
+  workspace: one(workspaces, { fields: [agents.workspaceId], references: [workspaces.id] }),
+  project: one(projects, { fields: [agents.projectId], references: [projects.id] }),
+  runAs: one(users, { fields: [agents.runAsUserId], references: [users.id] }),
+  deliveryChannel: one(channels, {
+    fields: [agents.deliveryChannelId],
+    references: [channels.id],
+  }),
+  runs: many(aiAuditLog),
+}));
+
+export const aiKeysRelations = relations(aiKeys, ({ one }) => ({
+  workspace: one(workspaces, { fields: [aiKeys.workspaceId], references: [workspaces.id] }),
+}));
+
+export const aiAuditLogRelations = relations(aiAuditLog, ({ one }) => ({
+  workspace: one(workspaces, { fields: [aiAuditLog.workspaceId], references: [workspaces.id] }),
+  user: one(users, { fields: [aiAuditLog.userId], references: [users.id] }),
+  agent: one(agents, { fields: [aiAuditLog.agentId], references: [agents.id] }),
+}));
+
+/* -------------------------------------------------------------------------- */
+/*  Inferred types                                                             */
+/* -------------------------------------------------------------------------- */
+
+export type Agent = typeof agents.$inferSelect;
+export type NewAgent = typeof agents.$inferInsert;
+export type AiKey = typeof aiKeys.$inferSelect;
+export type NewAiKey = typeof aiKeys.$inferInsert;
+export type AiAuditEntry = typeof aiAuditLog.$inferSelect;
+export type NewAiAuditEntry = typeof aiAuditLog.$inferInsert;
+export type AiProvider = (typeof aiProviderEnum.enumValues)[number];
+export type AgentDeliveryTarget = (typeof agentDeliveryTargetEnum.enumValues)[number];

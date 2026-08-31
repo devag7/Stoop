@@ -1,0 +1,33 @@
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Local infra state
+infra/data/
+infra/backups/
+
+# Knowledge graph — regenerated, not source
+graphify-out/

@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Keep the dependency tree permissive-only. Anything copyleft breaks the
+# Apache-2.0 posture — see docs/PROJECT.md §3.
+onlyBuiltDependencies:
+  - "@biomejs/biome"
+  - esbuild
+  - sharp
