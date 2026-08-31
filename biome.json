@@ -21,5 +21,15 @@
       "suspicious": { "noExplicitAny": "warn", "noConsoleLog": "warn" },
       "style": { "useConst": "error", "useImportType": "error" }
     }
-  }
+  },
+  "overrides": [
+    {
+      "include": ["scripts/**", "**/*.config.*"],
+      "linter": {
+        "rules": {
+          "suspicious": { "noConsoleLog": "off" }
+        }
+      }
+    }
+  ]
 }
