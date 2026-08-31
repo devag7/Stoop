@@ -24,7 +24,13 @@
   },
   "overrides": [
     {
-      "include": ["scripts/**", "**/*.config.*"],
+      "include": [
+        "scripts/**",
+        "**/*.config.*",
+        "packages/db/src/migrate.ts",
+        "apps/server/src/index.ts",
+        "apps/server/src/env.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": { "noConsoleLog": "off" }

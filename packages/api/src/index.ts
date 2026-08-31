@@ -7,6 +7,7 @@ export type {
   WorkspaceContext,
 } from './context.js';
 export type { AiToolMeta, ProcedureMeta } from './meta.js';
+export { type AppRouter, appRouter } from './routers/index.js';
 export {
   createCallerFactory,
   mergeRouters,

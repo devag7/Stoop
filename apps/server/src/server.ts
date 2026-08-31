@@ -1,0 +1,137 @@
+import { appRouter } from '@sprintwire/api';
+import type { Context } from '@sprintwire/api';
+import {
+  AuthAttemptLimiter,
+  betterAuthSessionResolver,
+  createAuth,
+  resolveActor,
+} from '@sprintwire/auth';
+import type { Database } from '@sprintwire/db';
+import type { TRPCError } from '@trpc/server';
+import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Env } from './env.js';
+
+/**
+ * The HTTP surface.
+ *
+ * One process serves everything: the tRPC API, the auth routes, and the health
+ * check the container orchestrator polls. Splitting these apart would mean more
+ * containers, and the four-container promise is what makes self-hosting a
+ * single command. See docs/PROJECT.md §13.
+ */
+
+export interface BuildServerOptions {
+  env: Env;
+  db: Database;
+}
+
+export async function buildServer({ env, db }: BuildServerOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: {
+      level: env.LOG_LEVEL,
+      // Never let a secret reach the log. Redaction is cheaper than an incident.
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'res.headers["set-cookie"]',
+          '*.password',
+          '*.token',
+          '*.apiKey',
+        ],
+        censor: '[redacted]',
+      },
+    },
+    trustProxy: true,
+    bodyLimit: 10 * 1024 * 1024,
+    disableRequestLogging: env.NODE_ENV === 'production',
+  });
+
+  const auth = createAuth({ db, env: process.env });
+  const cookieSession = betterAuthSessionResolver(auth);
+  const limiter = new AuthAttemptLimiter();
+
+  /**
+   * Liveness and readiness.
+   *
+   * The compose healthcheck and the installer's readiness wait both poll this,
+   * so it must stay cheap and must not require authentication. It touches the
+   * database, because a server that cannot reach Postgres is not ready even
+   * though its event loop is fine.
+   */
+  app.get('/api/health', async (_request, reply) => {
+    try {
+      await db.execute('SELECT 1');
+      return { status: 'ok', version: env.NODE_ENV };
+    } catch {
+      // 503, not 500: this is "not ready yet", which is exactly what an
+      // orchestrator should retry rather than restart.
+      return reply.status(503).send({ status: 'degraded', reason: 'database unreachable' });
+    }
+  });
+
+  // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
+  // verification, password reset.
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/api/auth/*',
+    async handler(request, reply) {
+      const response = await auth.handler(toWebRequest(request.raw, request.body));
+      reply.status(response.status);
+      response.headers.forEach((value, key) => reply.header(key, value));
+      return reply.send(response.body ? await response.text() : null);
+    },
+  });
+
+  await app.register(fastifyTRPCPlugin, {
+    prefix: '/api/trpc',
+    trpcOptions: {
+      router: appRouter,
+      createContext: async ({ req }: CreateFastifyContextOptions): Promise<Context> => {
+        const resolved = await resolveActor(toWebRequest(req), { db, cookieSession, limiter });
+        return {
+          db,
+          session: resolved.session,
+          actor: resolved.actor,
+          request: resolved.request,
+        };
+      },
+      onError({ error, path }: { error: TRPCError; path?: string }) {
+        // Only genuine faults are worth waking someone for. A FORBIDDEN or a
+        // NOT_FOUND is the system working as designed.
+        if (error.code === 'INTERNAL_SERVER_ERROR') {
+          app.log.error({ err: error, path }, 'unhandled procedure error');
+        }
+      },
+    },
+  });
+
+  return app;
+}
+
+/**
+ * Adapt a Node request into the web `Request` that better-auth and
+ * `resolveActor` expect.
+ */
+function toWebRequest(
+  req: { method?: string; url?: string; headers: NodeJS.Dict<string | string[]> },
+  body?: unknown,
+): Request {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (Array.isArray(value)) for (const v of value) headers.append(key, v);
+    else if (value !== undefined) headers.set(key, value);
+  }
+
+  const host = headers.get('host') ?? 'localhost';
+  const proto = headers.get('x-forwarded-proto') ?? 'http';
+  const url = new URL(req.url ?? '/', `${proto}://${host}`);
+  const method = req.method ?? 'GET';
+
+  return new Request(url, {
+    method,
+    headers,
+    body: method === 'GET' || method === 'HEAD' || body == null ? undefined : JSON.stringify(body),
+  });
+}

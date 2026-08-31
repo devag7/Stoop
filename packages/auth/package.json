@@ -1,0 +1,32 @@
+{
+  "name": "@sprintwire/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./auth": "./src/auth.ts",
+    "./organization": "./src/organization.ts",
+    "./api-tokens": "./src/api-tokens.ts",
+    "./session": "./src/session.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@sprintwire/api": "workspace:*",
+    "@sprintwire/db": "workspace:*",
+    "@sprintwire/shared": "workspace:*",
+    "better-auth": "^1.3.34",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
