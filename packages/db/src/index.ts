@@ -27,7 +27,13 @@ export * from './schema/index.js';
 /**
  * Re-exported so consumers can build query fragments (`eq`, `and`, `sql`, …)
  * without adding a direct dependency on a specific drizzle-orm version.
+ *
+ * `SQL` is part of that contract: collecting predicates into an explicitly
+ * typed `SQL[]` is the idiom the routers use, and they should not have to
+ * import drizzle-orm to name the type.
  */
+export type { SQL, SQLWrapper } from 'drizzle-orm';
+
 export {
   and,
   asc,
