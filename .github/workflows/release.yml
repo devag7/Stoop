@@ -69,9 +69,14 @@ jobs:
           sbom: true
 
       # Lets anyone verify this image was built from this repository by this
-      # workflow, rather than pushed by hand. Cheap to produce, and the sort of
-      # thing people check before running a container as root on their server.
-      - uses: actions/attest-build-provenance@v2
+      # workflow, rather than pushed by hand. The sort of thing people check
+      # before running a container on their own server.
+      #
+      # GitHub only offers attestation on public repositories for user-owned
+      # accounts, so this is gated rather than removed — it starts working on
+      # its own the day the repository goes public, with no change here.
+      - if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
