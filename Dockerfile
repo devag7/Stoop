@@ -60,6 +60,12 @@ FROM base AS builder
 # Manifests first. This layer is reused across every source-only change.
 COPY --from=pruner /app/out/json/ ./
 
+# `turbo prune` does not carry root tsconfig files into its output, and every
+# package extends tsconfig.base.json. Without it tsc silently loses `target`
+# and `lib` and the build dies claiming Set and Promise do not exist — an error
+# that points nowhere near the actual cause.
+COPY --from=pruner /app/tsconfig.base.json ./
+
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile
 
