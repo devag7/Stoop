@@ -78,7 +78,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-sprintwire}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@postgres:5432/${POSTGRES_DB:-sprintwire}?sslmode=disable
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
 
-      REDIS_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@valkey:6379/0
+      VALKEY_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@valkey:6379/0
 
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
@@ -94,11 +94,18 @@ services:
 
       SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
 
+      # Optional single sign-on. Leave empty to run on email and password only.
+      # Setting only one half of a pair is a boot failure by design — silently
+      # disabling a sign-in method an operator believes they enabled surfaces
+      # as user reports rather than an error they can see.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+
       SMTP_URL: ${SMTP_URL:-}
       SMTP_FROM: ${SMTP_FROM:-SprintWire <no-reply@localhost>}
 
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      SPRINTWIRE_TELEMETRY: ${SPRINTWIRE_TELEMETRY:-off}
     volumes:
       - ./certs:/app/certs:ro
     tmpfs:

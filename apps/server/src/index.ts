@@ -13,7 +13,7 @@ import { createStorageClient, ensureBucket } from './storage.js';
  */
 async function main(): Promise<void> {
   const env = loadEnv();
-  const db = createDb(env.DATABASE_URL);
+  const db = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_MAX });
 
   // The bucket is created here rather than by an `mc` sidecar — that sidecar
   // would be a fifth container. See docs/PROJECT.md §13.

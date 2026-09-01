@@ -69,6 +69,19 @@ export const authEnvSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+
+  /**
+   * Whether a stranger can create an account.
+   *
+   * Most self-hosted instances serve one team. Leaving this open is how an
+   * internal tracker quietly collects sign-ups from the internet — so an
+   * operator who sets it must actually be obeyed. Existing members are still
+   * added by invitation regardless.
+   */
+  SIGNUP_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 export type AuthEnv = z.infer<typeof authEnvSchema>;
@@ -197,6 +210,9 @@ export function createAuth(options: CreateAuthOptions) {
 
     emailAndPassword: {
       enabled: true,
+      // Honours SIGNUP_ENABLED. Sign-in and invitation acceptance keep working
+      // when this is off; only self-service account creation is closed.
+      disableSignUp: !env.SIGNUP_ENABLED,
       // A session is never issued to an unverified address. This is the whole
       // point of turning verification on, so it is not configurable per-deploy.
       requireEmailVerification: true,

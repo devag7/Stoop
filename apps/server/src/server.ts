@@ -43,7 +43,10 @@ export async function buildServer({ env, db }: BuildServerOptions): Promise<Fast
         censor: '[redacted]',
       },
     },
-    trustProxy: true,
+    // Off unless explicitly enabled. See TRUST_PROXY in env.ts — trusting
+    // X-Forwarded-For unconditionally would let a caller choose the IP that
+    // auth rate limiting keys on.
+    trustProxy: env.TRUST_PROXY,
     bodyLimit: 10 * 1024 * 1024,
     // Request-log volume is controlled by LOG_LEVEL rather than Fastify's
     // `disableRequestLogging`, which is deprecated in 5 and gone in 6. Set

@@ -17,7 +17,14 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
   // -- Core services -------------------------------------------------------
+  //
+  // Names here must match infra/docker-compose.yml and infra/.env.example
+  // exactly. They are one contract with three copies, and a mismatch does not
+  // fail loudly — the app silently falls back to a default and then cannot
+  // authenticate against a service that is right there. The release workflow's
+  // smoke test exists to catch precisely that.
   DATABASE_URL: z.string().url('DATABASE_URL must be a postgres:// connection string'),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(20),
   VALKEY_URL: z.string().url().default('redis://valkey:6379'),
 
   // -- HTTP ----------------------------------------------------------------
@@ -25,6 +32,20 @@ const schema = z.object({
   HTTPS_PORT: z.coerce.number().int().min(1).max(65535).default(8443),
   HOST: z.string().default('0.0.0.0'),
   APP_URL: z.string().url().default('http://localhost:3000'),
+
+  /**
+   * Trust X-Forwarded-* headers.
+   *
+   * Off by default, and that default matters: when this is on, the client IP
+   * is whatever the caller claims. Auth rate limiting keys on that IP, so
+   * trusting it unconditionally would let an attacker spend an unlimited
+   * number of password guesses by varying a header. Turn it on only when a
+   * reverse proxy you control actually sets those headers.
+   */
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 
   /**
    * The app terminates its own TLS. A reverse proxy would be a fifth
@@ -49,9 +70,11 @@ const schema = z.object({
   ENCRYPTION_MASTER_KEY: z.string().min(32, 'ENCRYPTION_MASTER_KEY must be at least 32 characters'),
 
   // -- Object storage ------------------------------------------------------
+  // AWS-conventional names, matching what compose passes through from the
+  // MinIO root credentials.
   S3_ENDPOINT: z.string().url().default('http://minio:9000'),
-  S3_ACCESS_KEY: z.string().min(1),
-  S3_SECRET_KEY: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1).default('sprintwire'),
   S3_REGION: z.string().default('us-east-1'),
   /** MinIO needs path-style addressing; most hosted S3 does not. */
@@ -62,7 +85,19 @@ const schema = z.object({
 
   // -- Email (optional — the app runs without it) --------------------------
   SMTP_URL: z.string().optional(),
-  EMAIL_FROM: z.string().email().optional(),
+  // Accepts a display-name form ("SprintWire <no-reply@example.com>"), which
+  // is what the compose default ships, so this is not a bare email address.
+  SMTP_FROM: z.string().min(1).default('SprintWire <no-reply@localhost>'),
+
+  /**
+   * Whether strangers can create an account. Most self-hosted instances are
+   * for one team, so leaving this open is how an internal tracker ends up with
+   * sign-ups from the internet.
+   */
+  SIGNUP_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 
   // -- OAuth (all optional — the server must boot with none of them set) ---
   GITHUB_CLIENT_ID: z.string().optional(),

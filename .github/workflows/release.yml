@@ -132,8 +132,8 @@ jobs:
             -e DATABASE_URL="postgres://sprintwire:postgres@localhost:5432/sprintwire" \
             -e VALKEY_URL="redis://localhost:6379" \
             -e S3_ENDPOINT="http://localhost:9000" \
-            -e S3_ACCESS_KEY="sprintwire" \
-            -e S3_SECRET_KEY="smoketestsecret" \
+            -e S3_ACCESS_KEY_ID="sprintwire" \
+            -e S3_SECRET_ACCESS_KEY="smoketestsecret" \
             -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
             -e ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)" \
             -e PORT=3000 \
