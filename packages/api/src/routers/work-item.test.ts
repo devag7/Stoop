@@ -1,0 +1,316 @@
+import { describe, expect, it } from 'vitest';
+import {
+  OTHER_PROJECT_ID,
+  PROJECT_ID,
+  WORKSPACE_ID,
+  createFakeDb,
+  fakeContext,
+  uuid,
+} from '../testing/fake-db.js';
+import { createCallerFactory } from '../trpc.js';
+import { workItemRouter } from './work-item.js';
+
+/**
+ * Work items.
+ *
+ * Two clusters of risk. Ordering — `move` resolves a client-supplied slot into a
+ * fractional position, and a stale board is the normal case, not the exception.
+ * And tenancy — `update` and `delete` take an id straight off the wire, so the
+ * workspace predicate in their WHERE clause is the only thing between a caller
+ * and someone else's work.
+ */
+
+const ITEM_ID = uuid(10);
+const NEIGHBOUR_A = uuid(11);
+const NEIGHBOUR_B = uuid(12);
+const STATE_TODO = uuid(20);
+const STATE_DOING = uuid(21);
+const OTHER_ITEM_ID = uuid(13);
+
+function makeCaller(options: Parameters<typeof createFakeDb>[0] = {}) {
+  const fake = createFakeDb(options);
+  return { ...fake, caller: createCallerFactory(workItemRouter)(fakeContext(fake.db)) };
+}
+
+describe('workItem.move', () => {
+  it('lands between the two neighbours of the slot it was dropped into', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: NEIGHBOUR_A, sortOrder: 1024 },
+          { id: NEIGHBOUR_B, sortOrder: 2048 },
+        ],
+        [], // the move
+      ],
+    });
+
+    await expect(caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 1 })).resolves.toEqual({
+      id: ITEM_ID,
+      stateId: STATE_DOING,
+      sortOrder: 1536,
+      rebalanced: false,
+    });
+
+    // One write for a drag, not a renumbering of the column.
+    expect(ops[2]?.kind).toBe('update');
+    expect(ops[2]?.set).toMatchObject({ stateId: STATE_DOING, sortOrder: 1536 });
+  });
+
+  it('reads the destination column, not the one the item is leaving', async () => {
+    // A cross-column move has to be positioned among the items it is joining.
+    // Querying the current column would place it against the wrong neighbours.
+    const { caller, ops } = makeCaller({
+      replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }], [], []],
+    });
+
+    await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 0 });
+
+    const siblings = ops[1];
+    expect(siblings?.params).toContain(STATE_DOING);
+    expect(siblings?.params).toContain(PROJECT_ID);
+    expect(siblings?.where).toContain('"work_items"."deleted_at" is null');
+    expect(siblings?.where).toContain('"work_items"."archived_at" is null');
+  });
+
+  it('clamps a slot past the end of the column instead of rejecting the drag', async () => {
+    // A board open in another tab is a normal source of an index that no longer
+    // exists. Appending is the honest interpretation; an error is not.
+    const { caller } = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: NEIGHBOUR_A, sortOrder: 1024 },
+          { id: NEIGHBOUR_B, sortOrder: 2048 },
+        ],
+        [],
+      ],
+    });
+
+    const moved = await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 99 });
+
+    expect(moved.sortOrder).toBe(3072);
+    expect(moved.rebalanced).toBe(false);
+  });
+
+  it('does not treat the moved item as its own neighbour when reordering in place', async () => {
+    // The item is still in the column it is being reordered within, so it comes
+    // back in the siblings query. Counting it would shift every slot by one.
+    const { caller } = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: ITEM_ID, sortOrder: 1024 },
+          { id: NEIGHBOUR_A, sortOrder: 2048 },
+          { id: NEIGHBOUR_B, sortOrder: 3072 },
+        ],
+        [],
+      ],
+    });
+
+    // Slot 2 among the *other* two items means "last". Had the item counted
+    // itself, slot 2 would have been between A and B, at 2560.
+    const moved = await caller.move({ id: ITEM_ID, stateId: STATE_TODO, index: 2 });
+
+    expect(moved.sortOrder).toBe(4096);
+  });
+
+  it('spreads the column again once the gap between neighbours is exhausted', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: NEIGHBOUR_A, sortOrder: 1 },
+          { id: NEIGHBOUR_B, sortOrder: 1 + 1e-9 },
+        ],
+        [], // the move
+        [], // rebalance: A
+        [], // rebalance: the moved item
+        [], // rebalance: B
+      ],
+    });
+
+    const moved = await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 1 });
+
+    expect(moved.rebalanced).toBe(true);
+
+    // The spread runs after the move and preserves the order the drag produced:
+    // A, then the item that was just dropped between them, then B.
+    const spread = ops.slice(3);
+    expect(spread.map((op) => op.set?.sortOrder)).toEqual([1024, 2048, 3072]);
+    expect(spread[0]?.params).toContain(NEIGHBOUR_A);
+    expect(spread[1]?.params).toContain(ITEM_ID);
+    expect(spread[2]?.params).toContain(NEIGHBOUR_B);
+  });
+
+  it('leaves a healthy column alone', async () => {
+    const { caller, queriesRun } = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: NEIGHBOUR_A, sortOrder: 1024 },
+          { id: NEIGHBOUR_B, sortOrder: 2048 },
+        ],
+        [],
+      ],
+    });
+
+    await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 1 });
+
+    // Lookup, siblings, one write. A rebalance here would be N writes and N
+    // realtime broadcasts for a drag that did not need them.
+    expect(queriesRun()).toBe(3);
+  });
+
+  it('will not move an item that belongs to another workspace', async () => {
+    const { caller, ops } = makeCaller({ replies: [[]] });
+
+    await expect(
+      caller.move({ id: OTHER_ITEM_ID, stateId: STATE_DOING, index: 0 }),
+    ).rejects.toMatchObject({ cause: { code: 'NOT_FOUND' } });
+
+    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+  });
+});
+
+describe('workItem.create', () => {
+  it('claims the project sequence with the update itself rather than reading it first', async () => {
+    // Two concurrent creates that both read `work_item_sequence` and then wrote
+    // it back would collide on the (project, sequence) unique index.
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ sequence: 42, key: 'ENG' }],
+        [{ id: STATE_TODO }],
+        [],
+        [{ id: ITEM_ID, sequence: 42 }],
+      ],
+    });
+
+    await expect(caller.create({ projectId: PROJECT_ID, title: 'Ship it' })).resolves.toEqual({
+      id: ITEM_ID,
+      identifier: 'ENG-42',
+    });
+
+    expect(ops[0]?.kind).toBe('update');
+    expect(ops[0]?.table).toBe('projects');
+    expect(ops[0]?.set?.workItemSequence).toBe('"projects"."work_item_sequence" + 1');
+  });
+
+  it('stores the claimed sequence on the item, so the identifier and the row agree', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ sequence: 7, key: 'DS' }],
+        [{ id: STATE_TODO }],
+        [{ sortOrder: 3072 }],
+        [{ id: ITEM_ID, sequence: 7 }],
+      ],
+    });
+
+    const created = await caller.create({ projectId: PROJECT_ID, title: 'Ship it' });
+
+    expect(created.identifier).toBe('DS-7');
+    expect(ops[3]?.values[0]).toMatchObject({
+      sequence: 7,
+      stateId: STATE_TODO,
+      workspaceId: WORKSPACE_ID,
+      // Appended a full step past the current last card in the column.
+      sortOrder: 4096,
+    });
+  });
+
+  it('falls back to the project default state when the caller does not name one', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ sequence: 1, key: 'ENG' }],
+        [{ id: STATE_TODO }],
+        [],
+        [{ id: ITEM_ID, sequence: 1 }],
+      ],
+    });
+
+    await caller.create({ projectId: PROJECT_ID, title: 'Ship it' });
+
+    expect(ops[1]?.table).toBe('states');
+    expect(ops[1]?.where).toContain('"states"."is_default" = ');
+    expect(ops[3]?.values[0]?.stateId).toBe(STATE_TODO);
+  });
+
+  it('reports a project outside the workspace as not found, before inserting anything', async () => {
+    const { caller, queriesRun } = makeCaller({ replies: [[]] });
+
+    await expect(
+      caller.create({ projectId: OTHER_PROJECT_ID, title: 'Ship it' }),
+    ).rejects.toMatchObject({ cause: { code: 'NOT_FOUND' } });
+
+    expect(queriesRun()).toBe(1);
+  });
+});
+
+describe('workItem.update', () => {
+  it('refuses to make a work item its own parent', async () => {
+    // A self-parent is a one-node cycle: every tree walk over it never
+    // terminates, and nothing downstream re-checks.
+    const { caller, queriesRun } = makeCaller();
+
+    await expect(caller.update({ id: ITEM_ID, parentId: ITEM_ID })).rejects.toMatchObject({
+      cause: { code: 'CONFLICT' },
+    });
+    await expect(caller.update({ id: ITEM_ID, parentId: ITEM_ID })).rejects.toThrow(
+      /cannot be its own parent/,
+    );
+
+    expect(queriesRun()).toBe(0);
+  });
+
+  it('allows a different parent', async () => {
+    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID }]] });
+
+    await expect(caller.update({ id: ITEM_ID, parentId: NEIGHBOUR_A })).resolves.toEqual({
+      id: ITEM_ID,
+    });
+    expect(ops[0]?.set?.parentId).toBe(NEIGHBOUR_A);
+  });
+
+  it('will not touch an item in another workspace', async () => {
+    const { caller, ops } = makeCaller({ replies: [[]] });
+
+    await expect(caller.update({ id: OTHER_ITEM_ID, title: 'Renamed' })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+
+    // The id alone is not the predicate — the caller's workspace is part of it,
+    // which is what turns a cross-tenant id into "not found" instead of a write.
+    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+    expect(ops[0]?.params).toContain(OTHER_ITEM_ID);
+    expect(ops[0]?.where).toContain('"work_items"."deleted_at" is null');
+  });
+});
+
+describe('workItem.delete', () => {
+  it('will not touch an item in another workspace', async () => {
+    const { caller, ops } = makeCaller({ replies: [[]] });
+
+    await expect(caller.delete({ id: OTHER_ITEM_ID })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+  });
+
+  it('soft-deletes, so comments and history survive the row leaving the board', async () => {
+    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID }]] });
+
+    await expect(caller.delete({ id: ITEM_ID })).resolves.toEqual({ id: ITEM_ID });
+
+    expect(ops[0]?.kind).toBe('update');
+    expect(ops[0]?.set?.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('is idempotent-safe: an already-deleted item is not deleted twice', async () => {
+    const { caller, ops } = makeCaller({ replies: [[]] });
+
+    await expect(caller.delete({ id: ITEM_ID })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+    expect(ops[0]?.where).toContain('"work_items"."deleted_at" is null');
+  });
+});

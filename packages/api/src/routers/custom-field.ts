@@ -435,6 +435,8 @@ export const customFieldRouter = router({
 
         // The gap between neighbours ran out. The move above still landed
         // correctly; spread the scope so the next one has room.
+        let finalPosition = position;
+
         if (shouldRebalance) {
           const ordered = [...others];
           ordered.splice(Math.min(input.index, ordered.length), 0, {
@@ -451,10 +453,12 @@ export const customFieldRouter = router({
               .update(customFieldDefinitions)
               .set({ position: next })
               .where(eq(customFieldDefinitions.id, row.id));
+            // Report what was written, not the pre-spread midpoint.
+            if (row.id === input.id) finalPosition = next;
           }
         }
 
-        return { id: input.id, position, rebalanced: shouldRebalance };
+        return { id: input.id, position: finalPosition, rebalanced: shouldRebalance };
       });
     }),
 

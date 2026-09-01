@@ -1,4 +1,4 @@
-import { type SQL, and, asc, desc, eq, isNull, like, projects, sql, states } from '@sprintwire/db';
+import { type SQL, and, asc, desc, eq, isNull, projects, sql, states } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { append, rebalance } from '../lib/ordering.js';
@@ -220,10 +220,19 @@ export const projectRouter = router({
         // Soft-deleted projects are deliberately included: their rows still
         // occupy `projects_workspace_key_uq`, and recycling a key would make
         // every identifier they ever issued ambiguous.
+        //
+        // Every key in the workspace is fetched, not just those matching
+        // `base%`. `uniqueKey` truncates the base to make room for a suffix —
+        // PLATF becomes PLAT2, then PLA10 — so the candidates it generates do
+        // not share a prefix with the base they came from. A prefix filter
+        // therefore misses the very rows it is meant to detect, and the insert
+        // hits the raw unique-constraint error this check exists to prevent.
+        // Keys are five characters and there are tens per workspace; the filter
+        // was never buying anything.
         const existing = await tx
           .select({ key: projects.key })
           .from(projects)
-          .where(and(eq(projects.workspaceId, workspaceId), like(projects.key, `${base}%`)));
+          .where(eq(projects.workspaceId, workspaceId));
 
         const taken = new Set(existing.map((p) => p.key));
 

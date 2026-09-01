@@ -1,4 +1,4 @@
-import type { Database } from '@sprintwire/db';
+import type { Database, Transaction } from '@sprintwire/db';
 import type { Role } from '@sprintwire/shared';
 
 /**
@@ -57,7 +57,20 @@ export interface Context {
  * role in it are resolved once, here, rather than re-queried by every
  * procedure.
  */
-export interface WorkspaceContext extends Context {
+export interface WorkspaceContext extends Omit<Context, 'db'> {
+  /**
+   * A transaction, not a pool handle — and that is the point.
+   *
+   * `workspaceScoped` opens a transaction and sets the row-level security scope
+   * on it, so every query a procedure makes is already constrained to this
+   * workspace at the database level. The type says so explicitly: a procedure
+   * cannot accidentally reach a connection without that scope, because there
+   * isn't one in scope to reach.
+   *
+   * It also means a failed mutation rolls back cleanly rather than leaving a
+   * half-applied write behind.
+   */
+  db: Transaction;
   session: Session;
   actor: Actor;
   workspace: {

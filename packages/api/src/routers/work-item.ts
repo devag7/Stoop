@@ -197,7 +197,17 @@ export const workItemRouter = router({
         const claimed = await tx
           .update(projects)
           .set({ workItemSequence: sql`${projects.workItemSequence} + 1` })
-          .where(and(eq(projects.id, input.projectId), eq(projects.workspaceId, workspaceId)))
+          .where(
+            and(
+              eq(projects.id, input.projectId),
+              eq(projects.workspaceId, workspaceId),
+              // A soft-deleted project must stop issuing identifiers. Without
+              // this it keeps incrementing its sequence and filing new work
+              // into a project nothing lists — items that exist, hold numbers,
+              // and are invisible everywhere.
+              isNull(projects.deletedAt),
+            ),
+          )
           .returning({ sequence: projects.workItemSequence, key: projects.key });
 
         const project = claimed[0];
@@ -393,6 +403,8 @@ export const workItemRouter = router({
 
         // The gap ran out. The move above still landed in the right place;
         // spread the column so the next drop has room.
+        let finalSortOrder = sortOrder;
+
         if (shouldRebalance) {
           const ordered = [...others];
           ordered.splice(Math.min(input.index, ordered.length), 0, { id: input.id, sortOrder });
@@ -403,10 +415,21 @@ export const workItemRouter = router({
             const next = spread[i];
             if (!row || next === undefined) continue;
             await tx.update(workItems).set({ sortOrder: next }).where(eq(workItems.id, row.id));
+            // Report what was actually written, not the midpoint computed
+            // before the spread. A client that places the card optimistically
+            // from this value would otherwise render it in the wrong slot until
+            // the next fetch — a visible bug that only appears once a column has
+            // been reordered enough times to exhaust the gap.
+            if (row.id === input.id) finalSortOrder = next;
           }
         }
 
-        return { id: input.id, stateId: input.stateId, sortOrder, rebalanced: shouldRebalance };
+        return {
+          id: input.id,
+          stateId: input.stateId,
+          sortOrder: finalSortOrder,
+          rebalanced: shouldRebalance,
+        };
       });
     }),
 

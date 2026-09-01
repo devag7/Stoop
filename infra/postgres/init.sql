@@ -121,6 +121,49 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT SELECT ON SEQUENCES TO sprintwire_readonly, sprintwire_backup;
 
 -- ---------------------------------------------------------------------------
+-- The role the application actually connects as
+-- ---------------------------------------------------------------------------
+-- This is what makes row-level security real rather than decorative.
+--
+-- $POSTGRES_USER is created by the base image as a SUPERUSER and owns every
+-- table. Both of those bypass RLS unconditionally — a superuser ignores
+-- policies, and so does a table owner unless FORCE is set. Migration 0002 sets
+-- FORCE, which closes the owner half; connecting as a non-superuser closes the
+-- rest. Without this role the policies exist, pass their own tests, and stop
+-- nothing in production.
+--
+-- Two separate roles, deliberately:
+--   sprintwire_app  NOLOGIN  — holds the DML grants (created by migration 0002)
+--   sprintwire_api  LOGIN    — what the app connects as, a member of the above
+--
+-- The split exists because SUPERUSER and BYPASSRLS are role *attributes* and
+-- are not inherited through membership. A login role created with BYPASSRLS
+-- would defeat every policy while still appearing to be a locked-down member
+-- of sprintwire_app. Attributes have to be denied on the role that logs in.
+-- `\getenv` + `\gexec` rather than a DO block: psql does not substitute `:vars`
+-- inside dollar-quoted bodies, so the password would arrive as the literal
+-- text ":'api_password'". Generating the statement and executing it keeps the
+-- secret out of both the script and the server log.
+\getenv api_password SPRINTWIRE_API_PASSWORD
+
+SELECT format(
+  'CREATE ROLE sprintwire_api LOGIN PASSWORD %L '
+  'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT',
+  :'api_password'
+)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_api')
+  AND nullif(:'api_password', '') IS NOT NULL
+\gexec
+
+DO $$
+BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO sprintwire_api', current_database());
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO sprintwire_api;
+
+-- ---------------------------------------------------------------------------
 -- Hardening
 -- ---------------------------------------------------------------------------
 -- Postgres 15+ already removes CREATE on public from PUBLIC; this is explicit

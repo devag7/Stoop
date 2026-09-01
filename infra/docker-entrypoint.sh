@@ -48,7 +48,13 @@ case "${SPRINTWIRE_SKIP_MIGRATIONS:-false}" in
   *)
     if [ -f /app/packages/db/dist/migrate.js ]; then
       log "Running database migrations..."
-      if ! node /app/packages/db/dist/migrate.js; then
+      # Migrations need DDL, which the application role deliberately does not
+      # have — it is a non-superuser member of sprintwire_app so that row-level
+      # security actually applies to it. So this one step runs as the owner,
+      # and only this step. Falls back to DATABASE_URL for setups that have not
+      # split the two.
+      if ! DATABASE_URL="${MIGRATION_DATABASE_URL:-$DATABASE_URL}" \
+           node /app/packages/db/dist/migrate.js; then
         die "database migrations failed." \
             "The server was not started, so your data is untouched." \
             "Fix: check 'docker compose logs postgres' for the underlying error." \

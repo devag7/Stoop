@@ -358,7 +358,7 @@ env_has_secret() {
 
 env_is_complete() {
   local key
-  for key in POSTGRES_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
+  for key in POSTGRES_PASSWORD SPRINTWIRE_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
              MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
     env_has_secret "$key" || return 1
   done
@@ -367,9 +367,10 @@ env_is_complete() {
 
 write_env() {
   local dest="${INSTALL_DIR}/.env"
-  local pg_pw valkey_pw minio_user minio_pw auth_secret master_key
+  local pg_pw api_pw valkey_pw minio_user minio_pw auth_secret master_key
 
   pg_pw=$(rand_hex 24)
+  api_pw=$(rand_hex 24)
   valkey_pw=$(rand_hex 24)
   minio_user="sprintwire_$(rand_hex 4)"
   minio_pw=$(rand_hex 24)
@@ -403,6 +404,9 @@ TLS_ENABLED=true
 POSTGRES_USER=sprintwire
 POSTGRES_DB=sprintwire
 POSTGRES_PASSWORD=${pg_pw}
+# The app connects as this role, not as POSTGRES_USER. POSTGRES_USER is a
+# superuser and owns every table, and both of those bypass row-level security.
+SPRINTWIRE_API_PASSWORD=${api_pw}
 POSTGRES_SHARED_BUFFERS=256MB
 POSTGRES_EFFECTIVE_CACHE_SIZE=768MB
 POSTGRES_MAINTENANCE_WORK_MEM=128MB

@@ -22,6 +22,17 @@ export {
   type Transaction,
 } from './client.js';
 
+/**
+ * Workspace scoping. `withWorkspaceScope` is the only supported way to satisfy
+ * the row-level security policies added in `0002_row_level_security.sql` — see
+ * README, "Tenancy".
+ */
+export {
+  currentWorkspaceScope,
+  WORKSPACE_SCOPE_SETTING,
+  withWorkspaceScope,
+} from './scoped.js';
+
 export * from './schema/index.js';
 
 /**

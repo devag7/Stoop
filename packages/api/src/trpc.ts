@@ -1,4 +1,5 @@
-import { AppError, type Permission, agentCan, can, errors } from '@sprintwire/shared';
+import { sql } from '@sprintwire/db';
+import { AppError, type Permission, type Role, agentCan, can, errors } from '@sprintwire/shared';
 import { TRPCError, initTRPC } from '@trpc/server';
 import superjson from 'superjson';
 import type { ZodError } from 'zod';
@@ -98,32 +99,51 @@ const workspaceScoped = middleware(async ({ ctx, next, input }) => {
     });
   }
 
-  const membership = await ctx.db.query.members.findFirst({
-    where: (m, { and, eq, isNull }) =>
-      and(
-        eq(m.workspaceId, workspaceId),
-        eq(m.userId, actor.userId),
-        // A deactivated member keeps their row for attribution on past work,
-        // but loses access immediately.
-        isNull(m.deactivatedAt),
-      ),
-    with: { workspace: { columns: { id: true, slug: true } } },
-  });
+  // The whole request runs inside one transaction with the row-level security
+  // scope set on it, and `ctx.db` downstream is that transaction.
+  //
+  // The order here is deliberate and looks backwards at first glance: the scope
+  // is set to the *claimed* workspace before membership has been checked. That
+  // is safe, because claiming a workspace grants nothing — the membership query
+  // below still filters on `actor.userId`, so a non-member finds no row and is
+  // refused before any procedure runs. Doing it the other way round cannot
+  // work: `members` is itself policed, so an unscoped lookup returns nothing
+  // and every request 404s.
+  //
+  // `set_config(..., true)` is transaction-local. On a pooled connection a
+  // session-level setting would outlive the request and leak one tenant's scope
+  // into the next one's query.
+  return ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspaceId}, true)`);
 
-  // Deliberately "not found" rather than "forbidden": a non-member should not
-  // be able to learn that a workspace exists by probing its id.
-  if (!membership?.workspace) {
-    throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
-  }
+    const membership = await tx.query.members.findFirst({
+      where: (m, { and, eq, isNull }) =>
+        and(
+          eq(m.workspaceId, workspaceId),
+          eq(m.userId, actor.userId),
+          // A deactivated member keeps their row for attribution on past work,
+          // but loses access immediately.
+          isNull(m.deactivatedAt),
+        ),
+      with: { workspace: { columns: { id: true, slug: true } } },
+    });
 
-  return next({
-    ctx: {
-      ...ctx,
-      session,
-      actor,
-      workspace: membership.workspace,
-      role: membership.role,
-    } satisfies WorkspaceContext,
+    // Deliberately "not found" rather than "forbidden": a non-member should not
+    // be able to learn that a workspace exists by probing its id.
+    if (!membership?.workspace) {
+      throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
+    }
+
+    return next({
+      ctx: {
+        ...ctx,
+        db: tx,
+        session,
+        actor,
+        workspace: membership.workspace,
+        role: membership.role,
+      } satisfies WorkspaceContext,
+    });
   });
 });
 
@@ -143,22 +163,22 @@ function resolveWorkspaceId(input: unknown, fallback: string | undefined): strin
  * or manage members even when acting for an owner. A model misreading an
  * instruction should not be able to do irreversible administrative damage.
  */
-const requirePermission = middleware(({ ctx, meta, next }) => {
-  const permission = meta?.permission;
-  if (!permission) return next();
+function assertPermission(
+  actor: { kind: 'human' | 'agent' },
+  role: Role,
+  permission: Permission | undefined,
+): void {
+  if (!permission) return;
 
-  const wsCtx = ctx as WorkspaceContext;
-  const allowed =
-    wsCtx.actor.kind === 'agent' ? agentCan(wsCtx.role, permission) : can(wsCtx.role, permission);
+  const allowed = actor.kind === 'agent' ? agentCan(role, permission) : can(role, permission);
 
   if (!allowed) {
     throw new TRPCError({
       code: 'FORBIDDEN',
-      cause: errors.forbidden(describePermission(permission, wsCtx.actor.kind)),
+      cause: errors.forbidden(describePermission(permission, actor.kind)),
     });
   }
-  return next();
-});
+}
 
 function describePermission(permission: Permission, actor: 'human' | 'agent'): string {
   const action = permission.replace(':', ' ').replace(/_/g, ' ');
@@ -175,15 +195,18 @@ function describePermission(permission: Permission, actor: 'human' | 'agent'): s
  * comes back as a token. Human callers are unaffected — they already confirmed
  * by clicking the thing.
  */
-const confirmable = middleware(({ ctx, meta, next }) => {
-  const ai = meta?.ai;
-  if (!ai?.mutation) return next();
-  if (ctx.actor?.kind !== 'agent') return next();
+function assertConfirmed(
+  actor: { kind: 'human' | 'agent' },
+  request: { approvalToken?: string },
+  ai: ProcedureMeta['ai'],
+): void {
+  if (!ai?.mutation) return;
+  if (actor.kind !== 'agent') return;
 
   const preApproved = ai.autoApprove !== undefined && ai.risk === 'low';
-  if (preApproved) return next();
+  if (preApproved) return;
 
-  if (!ctx.request.approvalToken) {
+  if (!request.approvalToken) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
       cause: errors.confirmationRequired('This change needs your approval before it runs.', {
@@ -192,8 +215,7 @@ const confirmable = middleware(({ ctx, meta, next }) => {
       }),
     });
   }
-  return next();
-});
+}
 
 /* -------------------------------------------------------------------------- */
 /* Procedures                                                                  */
@@ -215,5 +237,12 @@ export const protectedProcedure = t.procedure.use(authed);
 export const workspaceProcedure = t.procedure
   .use(authed)
   .use(workspaceScoped)
-  .use(requirePermission)
-  .use(confirmable);
+  // Inlined rather than defined as standalone middleware: `workspaceScoped`
+  // narrows `ctx.db` from a pool handle to a transaction, and a middleware
+  // declared against the root context no longer matches the chain after that.
+  // Inlining lets these infer the context they actually receive.
+  .use(({ ctx, meta, next }) => {
+    assertPermission(ctx.actor, ctx.role, meta?.permission);
+    assertConfirmed(ctx.actor, ctx.request, meta?.ai);
+    return next();
+  });

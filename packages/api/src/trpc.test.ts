@@ -14,16 +14,44 @@ import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
 const WORKSPACE_ID = '00000000-0000-0000-0000-0000000000w1';
 const USER_ID = '00000000-0000-0000-0000-0000000000u1';
 
-/** Minimal stand-in for the membership lookup the middleware performs. */
+/**
+ * Stand-in for the membership lookup the middleware performs.
+ *
+ * `workspaceScoped` runs the whole request inside a transaction so it can set
+ * the row-level security scope on it, so the fake has to model that: a
+ * transaction that records the scope actually set, and the membership query
+ * running inside it. `scopeSet` is asserted below — a middleware that opened a
+ * transaction but forgot the scope would otherwise look identical here while
+ * leaving every query unpoliced in production.
+ */
 function makeDb(membership: { role: string } | undefined) {
-  return {
+  const scopes: string[] = [];
+
+  const tx = {
+    execute: async (statement: unknown) => {
+      // The scope is set via `set_config`; capture the bound workspace id.
+      const params = (statement as { queryChunks?: unknown[] })?.queryChunks ?? [];
+      for (const chunk of params) {
+        const value = (chunk as { value?: unknown })?.value;
+        if (typeof value === 'string') scopes.push(value);
+      }
+      return [];
+    },
     query: {
       members: {
         findFirst: async () =>
           membership ? { ...membership, workspace: { id: WORKSPACE_ID, slug: 'acme' } } : undefined,
       },
     },
-  } as unknown as Context['db'];
+  };
+
+  const db = {
+    __scopes: scopes,
+    transaction: async <T>(fn: (t: typeof tx) => Promise<T>): Promise<T> => fn(tx),
+    query: tx.query,
+  };
+
+  return db as unknown as Context['db'] & { __scopes: string[] };
 }
 
 function makeContext(overrides: {

@@ -276,6 +276,8 @@ export const stateRouter = router({
 
         // The gap between neighbours ran out. The move above still landed
         // correctly; spread the group so the next drag has room.
+        let finalPosition = position;
+
         if (shouldRebalance) {
           const ordered = [...others];
           ordered.splice(Math.min(input.index, ordered.length), 0, {
@@ -289,10 +291,14 @@ export const stateRouter = router({
             const next = spread[i];
             if (!row || next === undefined) continue;
             await tx.update(states).set({ position: next }).where(eq(states.id, row.id));
+            // Report what was written, not the pre-spread midpoint. A client
+            // reordering optimistically from the returned value would otherwise
+            // put the column in the wrong place until its next fetch.
+            if (row.id === input.id) finalPosition = next;
           }
         }
 
-        return { id: input.id, group, position, rebalanced: shouldRebalance };
+        return { id: input.id, group, position: finalPosition, rebalanced: shouldRebalance };
       });
     }),
 

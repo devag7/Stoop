@@ -23,6 +23,11 @@
       "types": "./dist/migrate.d.ts",
       "import": "./dist/migrate.js",
       "default": "./dist/migrate.js"
+    },
+    "./seed": {
+      "types": "./dist/seed.d.ts",
+      "import": "./dist/seed.js",
+      "default": "./dist/seed.js"
     }
   },
   "files": ["dist", "drizzle", "drizzle.config.ts"],
@@ -30,6 +35,8 @@
     "build": "tsc --build",
     "clean": "rm -rf dist .tsbuildinfo",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "node dist/seed.js",
     "db:generate": "drizzle-kit generate",
     "db:generate:custom": "drizzle-kit generate --custom",
     "db:migrate": "drizzle-kit migrate",
@@ -46,6 +53,7 @@
   "devDependencies": {
     "@types/node": "^26.4.0",
     "drizzle-kit": "^0.31.1",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
   }
 }

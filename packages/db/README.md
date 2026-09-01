@@ -129,6 +129,30 @@ Migration `0000` must be the extension migration. Nothing else applies without i
 
 ---
 
+## Seeding
+
+```bash
+pnpm --filter @sprintwire/db build
+pnpm --filter @sprintwire/db seed
+```
+
+Creates one verified account, an organization, a workspace, a project with the
+default five-state workflow, labels, a Fibonacci estimate scale, 18 work items
+across those states and priorities (with sub-items and relations), and one active
+cycle — enough that opening the app shows a working board. Credentials are
+printed at the end and come from `SEED_EMAIL` / `SEED_PASSWORD`, defaulting to
+`dev@sprintwire.local` / `sprintwire-dev`.
+
+Idempotent: every id is derived from a fixed string, so re-running updates the
+same rows rather than duplicating them, and editing the data in `src/seed.ts` and
+re-running shows the change.
+
+It refuses to run when `NODE_ENV=production` unless `SEED_FORCE=1`. Writing a
+publicly-known password onto a verified owner account of a live tenant is not a
+mess to clean up, it is an open door.
+
+---
+
 ## The tenancy rule
 
 > **`workspace_id` is enforced by row-level security. Never by application code alone.**
@@ -170,6 +194,124 @@ Three rules follow:
    SECURITY` closes the owner-exempt hole for anything that does connect as owner.
 3. **Background jobs set the scope too.** A BullMQ worker processing an embedding
    backfill opens its transaction the same way. There is no "trusted" path.
+
+### Using it: `withWorkspaceScope`
+
+Policies landed in `0002_row_level_security.sql`. Something has to set the
+setting they read, and this is the only supported way:
+
+```ts
+import { withWorkspaceScope } from '@sprintwire/db';
+
+const board = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
+  tx.select().from(workItems).where(eq(workItems.projectId, projectId)),
+);
+```
+
+It opens a transaction, runs `set_config('sprintwire.workspace_id', $1, true)`,
+and hands the transaction to the callback. Every query inside must go through
+that `tx` — one sent through the outer `db` runs on a different connection with
+no scope and sees nothing. Writes need it too: the policy carries a `WITH CHECK`,
+so an `INSERT` outside a scope fails rather than landing in the wrong tenant.
+
+### The two ways RLS silently does nothing
+
+Both are easy to ship and neither announces itself. They are why the section
+above is a helper rather than a convention.
+
+**1. The owner and superuser exemption.** RLS does not apply to a table's owner
+unless `FORCE ROW LEVEL SECURITY` is also set, and it never applies to a
+superuser or a role with `BYPASSRLS` — `FORCE` does not close that, nothing does.
+
+This is not hypothetical here. `infra/postgres/init.sql` says the application
+connects as `$POSTGRES_USER`, which owns the database, and the postgres image
+creates that account as a **superuser**. Measured on a migrated database, two
+workspaces with one work item each and no scope set:
+
+```
+owner (superuser, POSTGRES_USER)   superuser=true   bypassrls=false*  rows visible = 2
+sprintwire_app member (non-owner)  superuser=false  bypassrls=false   rows visible = 0
+```
+
+Same data, same policies, same query. So the migration does two things: `FORCE`
+on all 43 tables, and a `sprintwire_app` role (`NOLOGIN`, `NOSUPERUSER`,
+`NOBYPASSRLS`) holding only DML. Give it a login identity and point the API at it:
+
+```sql
+CREATE ROLE sprintwire_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS IN ROLE sprintwire_app;
+```
+
+Spell out `NOSUPERUSER NOBYPASSRLS` on the login role even though
+`sprintwire_app` already has them: those are role *attributes*, and attributes
+are not inherited through role membership — only privileges are. Migrations keep
+running as the owner, which is why `FORCE` matters.
+
+<sub>\* a superuser bypasses RLS regardless of the `rolbypassrls` flag.</sub>
+
+**2. The unset-setting raise.** `current_setting('sprintwire.workspace_id')` —
+one argument — *raises* when the setting was never set. Inside a policy that
+turns every unscoped query into an error instead of an empty result, and the
+reflex fix is to set a session default, which fails open. The two-argument form
+returns `NULL`, `workspace_id = NULL` is `NULL`, `NULL` is not `TRUE`, and the
+row is filtered. Unscoped means "sees nothing", which is the correct direction to
+fail.
+
+A third trap lives in the application: the third argument to `set_config` is
+`is_local`. With `true` the setting dies with the transaction. With `false` it
+sticks to the *connection*, and under a pool that is a live cross-tenant leak —
+request 1 scopes the connection to workspace A, returns it to the pool, and
+request 2 for workspace B inherits A's scope. It surfaces as one customer seeing
+another's board, intermittently, in proportion to load.
+`withWorkspaceScope` exists so nobody has to remember the third argument.
+
+`src/rls.test.ts` covers all three against a real Postgres, and asserts first
+that the role it connects as is not a superuser, not `BYPASSRLS`, and not the
+table owner — otherwise the whole suite would pass vacuously. With no database
+reachable it **skips** with a message rather than passing.
+
+### Not yet done: the API still has to adopt the helper
+
+`0002` puts the policies in the database. Nothing in `@sprintwire/api` calls
+`withWorkspaceScope` yet, and there is an ordering problem to solve before it
+can, which is worth stating rather than discovering in staging.
+
+`workspaceScoped` in `packages/api/src/trpc.ts` resolves membership by querying
+`members` — and it does that *before* any scope exists, because the scope is what
+the query is trying to establish. `members` carries `workspace_id` and is now
+policed, so once the API connects as `sprintwire_app` that lookup returns zero
+rows and every workspace request 404s.
+
+The fix is to reverse the order, not to exempt `members`: open the transaction
+scoped to the workspace id the request *claims*, then run the membership check
+inside it. Claiming a workspace grants nothing on its own — the check still has
+to find a `members` row for this user, and the policy has already narrowed the
+table to that one workspace. Everything downstream then runs on the same
+transaction. Measured on a seeded database, the same `count(*)` on `members`:
+
+```
+as the superuser owner (compose today)      1
+as sprintwire_app, no scope                 0   <- every request 404s
+as sprintwire_app, scope set first          1   <- the fix
+```
+
+So nothing breaks today, and that is the uncomfortable part: the API keeps
+working only because it connects as a superuser, which is the same fact that
+makes every policy in `0002` inert for it. The two are one problem. Switching the
+API to `sprintwire_app` turns RLS on and breaks the membership lookup in the same
+deploy, so the middleware change has to land with the credential change, not
+after it.
+
+### What is deliberately not protected
+
+Six tables carry no `workspace_id` and are global by design: `users`, `sessions`,
+`accounts` and `verifications` (better-auth reads them on the pre-workspace
+sign-in path — a policy there is a chicken-and-egg deadlock), `organizations`
+(the parent of `workspaces`, above the tenancy boundary), and `workspaces`
+itself. `__drizzle_migrations` is migrator bookkeeping. The migration header
+states the reasoning per table; `workspaces` is the judgement call and is argued
+there rather than assumed.
+
+---
 
 Polymorphic columns (`custom_field_values.entity_id`, `attachments.entity_id`,
 `document_links.target_id`, `notifications.entity_id`, `activity_log.entity_id`)

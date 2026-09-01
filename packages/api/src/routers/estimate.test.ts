@@ -47,11 +47,29 @@ function makeDb(results: unknown[]) {
     return results[index++];
   };
 
-  const tx = {
+  const tx: Record<string, unknown> = {
     select: () => makeQuery(pull),
     insert: () => makeQuery(pull),
     update: () => makeQuery(pull),
     delete: () => makeQuery(pull),
+    // A router opening its own transaction inside the request's transaction is
+    // a savepoint in Postgres. Here it is the same handle, so queued replies
+    // are consumed in one order regardless of nesting.
+    transaction: async (fn: (t: unknown) => unknown) => fn(tx),
+    // `workspaceScoped` sets the row-level security scope with a raw statement
+    // before the procedure runs. Not queued through `pull`, because it is
+    // middleware bookkeeping rather than a query the procedure asked for.
+    execute: async () => [],
+    // The membership lookup happens inside the same transaction, so it has to
+    // be reachable from the transaction handle and not only from the pool.
+    query: {
+      members: {
+        findFirst: async () => ({
+          role: 'admin',
+          workspace: { id: WORKSPACE_ID, slug: 'acme' },
+        }),
+      },
+    },
   };
 
   return {
