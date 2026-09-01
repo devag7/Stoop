@@ -1,5 +1,7 @@
 import { router } from '../trpc.js';
+import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
+import { estimateRouter } from './estimate.js';
 import { labelRouter } from './label.js';
 import { moduleRouter } from './module.js';
 import { projectRouter } from './project.js';
@@ -21,6 +23,8 @@ export const appRouter = router({
   project: projectRouter,
   state: stateRouter,
   label: labelRouter,
+  estimate: estimateRouter,
+  customField: customFieldRouter,
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
@@ -28,7 +32,9 @@ export const appRouter = router({
 
 export type AppRouter = typeof appRouter;
 
+export { customFieldRouter } from './custom-field.js';
 export { cycleRouter } from './cycle.js';
+export { estimateRouter } from './estimate.js';
 export { labelRouter } from './label.js';
 export { moduleRouter } from './module.js';
 export { projectRouter } from './project.js';

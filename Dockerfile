@@ -27,7 +27,10 @@
 FROM node:22-alpine AS base
 
 ENV PNPM_HOME=/pnpm
-ENV PATH="/pnpm:${PATH}"
+# Both entries are needed: pnpm resolves its global bin directory to
+# $PNPM_HOME/bin and refuses to install a global package unless that exact
+# path is on PATH.
+ENV PATH="/pnpm:/pnpm/bin:${PATH}"
 # libc6-compat: some native npm packages ship glibc-linked prebuilt binaries.
 RUN apk add --no-cache libc6-compat tini \
     && mkdir -p /pnpm \

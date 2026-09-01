@@ -11,20 +11,53 @@ import type { NextConfig } from 'next';
  */
 const apiOrigin = process.env.SPRINTWIRE_API_ORIGIN;
 
+/**
+ * Object-storage origin, used to allow-list the image optimizer. Parsed
+ * defensively: a malformed S3_ENDPOINT should degrade to "no remote images
+ * optimized" rather than crash the build.
+ */
+const storageOrigin = (() => {
+  const raw = process.env.S3_PUBLIC_URL ?? process.env.S3_ENDPOINT;
+  if (!raw) return null;
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+})();
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
   /**
-   * Image optimization is off, and `sharp` is excluded from installs.
+   * Image optimization is on, served by sharp.
    *
-   * Next pulls sharp in optionally, and sharp bundles libvips under
-   * LGPL-3.0-or-later. Shipping that inside our container would attach
-   * relinking obligations to a distributed binary, for a feature this product
-   * barely uses — avatars and attachments are served straight from object
-   * storage. Dropping it keeps the licence story clean and takes tens of
-   * megabytes out of the image.
+   * People upload avatars straight off a phone and drop screenshots into work
+   * items. Without this, every viewer downloads the original — a 5 MB photo
+   * rendered at 32 px. Sharp resizes and re-encodes to AVIF or WebP once, then
+   * caches, which matters most for exactly the self-hosters running this on a
+   * small VPS.
+   *
+   * Sharp bundles libvips under LGPL-3.0-or-later. We link it unmodified and
+   * dynamically, and the obligation is disclosed in NOTICE along with where to
+   * get the source. See docs/PROJECT.md §3.
    */
-  images: { unoptimized: true },
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    // Attachments and avatars live in object storage, which is a different
+    // origin from the app in most deployments. Restricted to the configured
+    // storage host — a wildcard here would turn the optimizer into an open
+    // image proxy for the whole internet.
+    remotePatterns: storageOrigin
+      ? [
+          {
+            protocol: storageOrigin.protocol.replace(':', '') as 'http' | 'https',
+            hostname: storageOrigin.hostname,
+            port: storageOrigin.port || undefined,
+          },
+        ]
+      : [],
+  },
 
   /**
    * No `transpilePackages`: the workspace packages ship built JavaScript and

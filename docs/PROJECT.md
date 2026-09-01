@@ -513,9 +513,19 @@ Holding to four containers pushes work into the app process that a fifth contain
 
 ### Pre-launch checklist for infrastructure
 
-- [ ] **Pin the MinIO image.** It currently floats on `latest` — a breaking upstream release would break the one-command promise for every new installer.
-- [ ] **Publish `ghcr.io/devag7/sprintwire`** from CI. Until then `docker compose pull` 404s and the installer falls back to building from source.
+- [x] **Pin the MinIO image** — `RELEASE.2025-09-07T16-13-09Z`. A floating `latest` would let an upstream release break the one-command promise for every new installer.
+- [x] **Publish `ghcr.io/devag7/sprintwire`** — `.github/workflows/release.yml` builds multi-arch (amd64 + arm64), publishes on every push to `main` and on version tags, attaches build provenance, then smoke-tests the published image against real Postgres, Valkey, and MinIO before it is considered good.
 - [ ] Re-test `install.sh` on fresh Ubuntu, Debian, and macOS hosts.
+
+### Image optimization and the LGPL
+
+Image optimization is on, served by `sharp`, which links libvips under LGPL-3.0-or-later.
+
+This is a deliberate trade. People upload avatars straight off a phone and drop screenshots into work items; without optimization every viewer downloads a 5 MB original to render it at 32 px. That cost lands hardest on exactly the small self-hosted deployments this product targets.
+
+The LGPL obligation is real and met: libvips is unmodified, dynamically linked, its source is available upstream, and recipients can substitute their own build. `NOTICE` documents all four along with how to swap or remove it. The obligation attaches to libvips alone and does not reach SprintWire, which stays Apache-2.0.
+
+Removing it is one config change if that trade ever stops being worth it — `images.unoptimized: true` plus adding sharp to `pnpm.ignoredOptionalDependencies`. Nothing else depends on it.
 
 ---
 

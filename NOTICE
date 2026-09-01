@@ -49,3 +49,36 @@ This product depends on third-party packages distributed under permissive
 licenses (MIT, Apache-2.0, BSD, ISC, PostgreSQL). Their licenses and copyright
 notices are retained in the respective packages within node_modules and are
 reproduced in the distributed artifacts where required.
+
+--------------------------------------------------------------------------------
+LGPL COMPONENT NOTICE — libvips (via sharp)
+--------------------------------------------------------------------------------
+
+SprintWire's image optimization uses `sharp`, which links the libvips image
+processing library.
+
+  libvips — LGPL-2.1-or-later    https://github.com/libvips/libvips
+  sharp   — Apache-2.0           https://github.com/lovell/sharp
+  Prebuilt binaries are published as @img/sharp-libvips-* under
+  LGPL-3.0-or-later.
+
+In accordance with the LGPL:
+
+  1. libvips is used UNMODIFIED. We have made no changes to it.
+  2. It is linked DYNAMICALLY, as a shared library loaded at runtime by sharp's
+     native addon. It is not statically linked into, or derived from, any
+     SprintWire code.
+  3. Complete corresponding source is available from the upstream project at
+     the URL above. Anyone who receives a SprintWire distribution may obtain
+     it there, or request it from the SprintWire maintainers.
+  4. Because the linkage is dynamic, a recipient may replace the bundled
+     libvips with their own build: substitute the shared library inside the
+     `@img/sharp-libvips-*` package for the target platform, or set
+     SHARP_IGNORE_GLOBAL_LIBVIPS=0 and install sharp against a system libvips.
+
+These terms apply only to libvips itself. They do not extend to SprintWire,
+which remains licensed under Apache-2.0.
+
+If image optimization is not wanted, sharp can be removed entirely: set
+`images.unoptimized: true` in `apps/web/next.config.ts` and add sharp to
+`pnpm.ignoredOptionalDependencies`. Nothing else depends on it.

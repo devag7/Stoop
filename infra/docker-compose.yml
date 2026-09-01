@@ -228,7 +228,7 @@ services:
   # container. That is deliberate — a sidecar would be a fifth container.
   # ---------------------------------------------------------------------------
   minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-09-07T16-13-09Z}
     <<: *default-restart
     logging: *default-logging
     # No `ports:` — intentional. The S3 API (9000) and console (9001) are

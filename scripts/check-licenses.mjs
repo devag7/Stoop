@@ -49,6 +49,24 @@ const ALLOWED = new Set([
   'MPL-2.0',
   'EPL-2.0',
   'CDDL-1.0',
+
+  /**
+   * LGPL — permitted, with obligations we actually meet.
+   *
+   * This enters through sharp, which dynamically links libvips for image
+   * optimization. The LGPL allows linking from differently-licensed software
+   * provided the library is unmodified, linked dynamically, its source is
+   * available, and recipients can substitute their own build. All four hold,
+   * and NOTICE documents them along with how to swap or remove it.
+   *
+   * The obligation is real, so it is worth restating: if you ever MODIFY an
+   * LGPL library rather than merely linking it, that modified source must be
+   * published. Do not vendor-and-patch one without saying so here.
+   */
+  'LGPL-2.1-or-later',
+  'LGPL-3.0-or-later',
+  'LGPL-2.1',
+  'LGPL-3.0',
 ]);
 
 /**

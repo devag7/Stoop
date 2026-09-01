@@ -27,11 +27,10 @@ import { router, workspaceProcedure } from '../trpc.js';
  * from the Zod input, so a tool is never written twice and cannot drift from
  * the API. See docs/PROJECT.md section 7.
  *
- * A note on style, because it is not cosmetic: predicates are collected into an
- * explicitly typed `SQL[]` and relations are loaded with separate queries
- * rather than drizzle's relational `with`. Both keep type inference shallow.
- * Written the obvious way, this file takes tsc from four seconds to never
- * finishing.
+ * Dynamic predicates are collected into an explicitly typed `SQL[]`. That is a
+ * readability choice for filters that vary by input — it is not a performance
+ * workaround, and drizzle's relational `with` is used freely where it reads
+ * better. Both typecheck in about a second across this package.
  */
 
 const uuid = z.string().uuid();
@@ -136,35 +135,28 @@ export const workItemRouter = router({
     })
     .input(z.object({ workspaceId: uuid.optional(), id: uuid }))
     .query(async ({ ctx, input }) => {
-      const [item] = await ctx.db
-        .select()
-        .from(workItems)
-        .where(
-          and(
-            eq(workItems.id, input.id),
-            eq(workItems.workspaceId, ctx.workspace.id),
-            isNull(workItems.deletedAt),
-          ),
-        )
-        .limit(1);
+      // One round trip. Drizzle assembles the relations server-side, so this
+      // beats issuing separate queries for assignees and labels.
+      const item = await ctx.db.query.workItems.findFirst({
+        where: and(
+          eq(workItems.id, input.id),
+          eq(workItems.workspaceId, ctx.workspace.id),
+          isNull(workItems.deletedAt),
+        ),
+        with: {
+          assignees: { columns: { userId: true } },
+          labels: { columns: { labelId: true } },
+          state: { columns: { id: true, name: true, group: true, color: true } },
+          project: { columns: { id: true, name: true, key: true } },
+        },
+      });
 
       if (!item) throw errors.notFound('work item');
 
-      const [assignees, labelRows] = await Promise.all([
-        ctx.db
-          .select({ userId: workItemAssignees.userId })
-          .from(workItemAssignees)
-          .where(eq(workItemAssignees.workItemId, item.id)),
-        ctx.db
-          .select({ labelId: workItemLabels.labelId })
-          .from(workItemLabels)
-          .where(eq(workItemLabels.workItemId, item.id)),
-      ]);
-
       return {
         ...item,
-        assigneeIds: assignees.map((a) => a.userId),
-        labelIds: labelRows.map((l) => l.labelId),
+        assigneeIds: item.assignees.map((a) => a.userId),
+        labelIds: item.labels.map((l) => l.labelId),
       };
     }),
 
