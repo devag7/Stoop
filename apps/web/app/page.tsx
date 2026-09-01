@@ -1,30 +1,34 @@
-import { WorkspaceEntry } from '@/components/WorkspaceEntry';
+'use client';
+
+import { Skeleton } from '@/components/Skeleton';
+import { useSession } from '@/lib/auth-client';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 
 /**
- * The landing surface.
+ * The root path is a signpost, not a destination.
  *
- * Sign-in is not wired into the web app yet (better-auth lands in
- * `packages/auth` during this phase), so there is nothing here that can know
- * which workspace this browser belongs to. Rather than guess or link somewhere
- * that does not exist, the page states what it is and offers the one route that
- * definitely works: open a workspace by slug.
+ * Everyone arriving here is either signed in — in which case `/w` decides
+ * between one workspace, several, or creating the first — or they are not, and
+ * they need the sign-in screen. There is no third audience: this is a
+ * self-hosted instance, so nobody lands here to be persuaded of anything.
  */
 export default function HomePage() {
-  return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-16">
-      <div className="flex flex-col gap-3">
-        <p className="label-caps">Self-hosted work platform</p>
-        <h1 className="font-display text-3xl font-bold tracking-tighter text-primary">
-          Tasks, chat and docs as one graph.
-        </h1>
-        <p className="max-w-prose text-md leading-body text-secondary">
-          One object graph behind every surface, one procedure layer in front of it, and an
-          assistant that calls those procedures instead of guessing. Everything runs on your own
-          machine.
-        </p>
-      </div>
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
 
-      <WorkspaceEntry />
+  useEffect(() => {
+    if (isPending) return;
+    router.replace(session ? '/w' : '/sign-in');
+  }, [session, isPending, router]);
+
+  // Briefly visible while the session resolves. Deliberately not a spinner or a
+  // marketing hero — either would flash and then vanish.
+  return (
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-3 px-4 py-24">
+      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-2/3" />
     </div>
   );
 }

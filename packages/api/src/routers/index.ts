@@ -4,6 +4,7 @@ import { cycleRouter } from './cycle.js';
 import { estimateRouter } from './estimate.js';
 import { labelRouter } from './label.js';
 import { moduleRouter } from './module.js';
+import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
 import { stateRouter } from './state.js';
 import { workItemRouter } from './work-item.js';
@@ -28,6 +29,7 @@ export const appRouter = router({
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
+  onboarding: onboardingRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -39,5 +41,6 @@ export { labelRouter } from './label.js';
 export { moduleRouter } from './module.js';
 export { projectRouter } from './project.js';
 export { stateRouter } from './state.js';
+export { onboardingRouter } from './onboarding.js';
 export { workItemRouter } from './work-item.js';
 export { workspaceRouter } from './workspace.js';

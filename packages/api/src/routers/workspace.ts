@@ -12,7 +12,7 @@ import {
 } from '@sprintwire/db';
 import { ROLES, errors } from '@sprintwire/shared';
 import { z } from 'zod';
-import { router, workspaceProcedure } from '../trpc.js';
+import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
 
 /**
  * Workspaces and their membership — the tenancy root.
@@ -116,9 +116,23 @@ export const workspaceRouter = router({
       return found;
     }),
 
-  bySlug: workspaceProcedure
+  /**
+   * Runs on `protectedProcedure`, not `workspaceProcedure`, and that is not an
+   * oversight.
+   *
+   * `workspaceProcedure` resolves a workspace before the handler runs — from an
+   * id in the input or one already on the session. This procedure exists
+   * precisely for the case where neither is available: someone has opened
+   * `/w/acme` and a slug is all we have. Scoping it would make it require the
+   * answer it is being asked for.
+   *
+   * Tenancy is not weakened. The query joins `members` on `ctx.actor.userId`,
+   * so a non-member gets NOT_FOUND for the same reason they would anywhere
+   * else — a workspace they cannot reach is indistinguishable from one that
+   * does not exist, which is what keeps slugs from being enumerable.
+   */
+  bySlug: protectedProcedure
     .meta({
-      permission: 'workspace:read',
       ai: {
         expose: true,
         description:
@@ -127,7 +141,7 @@ export const workspaceRouter = router({
         risk: 'low',
       },
     })
-    .input(z.object({ workspaceId: uuid.optional(), slug }))
+    .input(z.object({ slug }))
     .query(async ({ ctx, input }) => {
       const where: SQL[] = [
         eq(workspaces.slug, input.slug),
