@@ -585,6 +585,10 @@ Tuesday 8am ET — Hacker News (Show HN) → Product Hunt same morning → r/sel
 | 8 | Embeddings in the schema from Phase 1 | Retrofitting onto a populated database does not happen in practice | locked |
 | 9 | Private repository until Phase 4 | A public repo with months of scaffolding commits reads weaker than one that lands finished | locked |
 | 10 | Task ↔ chat unification is the product, not a feature | It is the only claim competitors cannot copy quickly | locked |
+| 11 | **The database is the only hard dependency** | Storage or cache being unreachable degrades that feature and is reported by `/api/health`; it does not stop the server. Refusing to boot over a missing bucket takes down boards, chat and the API to protect uploads, and deadlocks any compose start where MinIO comes up late. | locked |
+| 12 | **`TRUST_PROXY` defaults off** | Auth rate limiting keys on client IP. Trusting `X-Forwarded-For` unconditionally lets a caller choose that IP and spend unlimited password guesses by varying a header. | locked |
+| 13 | **No setting exists unless code reads it** | Advertised-but-ignored config is worse than absent config: the operator sets it, believes it took effect, and finds out much later it never did. Variables are deleted until the code that honours them lands. | locked |
+| 14 | **The release pipeline runs the image it publishes** | A green build proves compilation only. Three separate startup-breaking bugs — a variable-name mismatch, an unstartable dependency, and a hard dependency that should not have been one — passed every static check and were caught solely by booting the published artifact against real services. | locked |
 
 ---
 
