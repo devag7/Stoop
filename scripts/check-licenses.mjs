@@ -29,7 +29,35 @@ const ALLOWED = new Set([
   'BlueOak-1.0.0',
   'MIT-0',
   'Zlib',
+
+  /**
+   * Weak, file-scoped copyleft. Permitted deliberately.
+   *
+   * MPL-2.0 §3.3 and EPL-2.0 both allow distribution as part of a Larger Work
+   * under different terms. The obligation attaches to the individual licensed
+   * files: modify one and you publish that file's source. It does not reach
+   * our code, and it does not affect SprintWire's Apache-2.0 licence.
+   *
+   * The rule we actually care about is the next list — strong copyleft, which
+   * would relicense the whole work.
+   *
+   * If you ever *fork and modify* an MPL or EPL dependency rather than merely
+   * depending on it, that fork's source must be published. Vendor it into its
+   * own directory with its original licence header so the boundary stays
+   * obvious.
+   */
+  'MPL-2.0',
+  'EPL-2.0',
+  'CDDL-1.0',
 ]);
+
+/**
+ * Licences that would relicense SprintWire itself. These fail the build no
+ * matter where they appear in the tree, including build-time tooling, because
+ * a build tool that ends up linked into a shipped artifact carries its terms
+ * with it.
+ */
+const STRONG_COPYLEFT = /^(A?GPL|SSPL|OSL|EUPL|CC-BY-SA|CC-BY-NC)/i;
 
 /**
  * Packages allowed past the gate despite an unrecognized license field, with
@@ -60,9 +88,18 @@ function isAllowed(license) {
   return parts.every((p) => ALLOWED.has(p));
 }
 
+function isStrongCopyleft(license) {
+  return normalize(license).some((p) => STRONG_COPYLEFT.test(p));
+}
+
 let raw;
 try {
-  raw = execFileSync('pnpm', ['licenses', 'list', '--json', '--prod'], {
+  // Note: `--prod` does not filter workspace dev dependencies at the workspace
+  // root — typescript, vitest and the rest still appear. So this scans the
+  // whole tree, and the policy above is written to be correct under that
+  // reading: strong copyleft fails anywhere, weak copyleft is permitted
+  // because it cannot relicense our work.
+  raw = execFileSync('pnpm', ['licenses', 'list', '--json'], {
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   });
@@ -73,35 +110,46 @@ try {
 }
 
 if (!raw.trim()) {
-  console.log('No production dependencies to check.');
+  console.log('No dependencies to check.');
   process.exit(0);
 }
 
 const byLicense = JSON.parse(raw);
 const violations = [];
+let weakCopyleftCount = 0;
 
 for (const [license, packages] of Object.entries(byLicense)) {
-  if (isAllowed(license)) continue;
+  const strong = isStrongCopyleft(license);
+  if (isAllowed(license) && !strong) {
+    if (/^(MPL|EPL|CDDL)/i.test(license)) weakCopyleftCount += packages.length;
+    continue;
+  }
   for (const pkg of packages) {
     if (EXCEPTIONS.has(pkg.name)) continue;
     violations.push({
       name: pkg.name,
       versions: (pkg.versions ?? []).join(', '),
       license,
+      strong,
     });
   }
 }
 
 if (violations.length === 0) {
   const count = Object.values(byLicense).reduce((n, list) => n + list.length, 0);
-  console.log(`License policy passed — ${count} production packages, all permissive.`);
+  const note =
+    weakCopyleftCount > 0
+      ? ` (${weakCopyleftCount} under file-scoped copyleft, which does not affect our licence)`
+      : '';
+  console.log(`License policy passed — ${count} packages${note}.`);
   process.exit(0);
 }
 
 console.error('\nLicense policy failed.\n');
-console.error('These production dependencies are not under a permissive license:\n');
+console.error('These dependencies are not compatible with shipping under Apache-2.0:\n');
 for (const v of violations) {
-  console.error(`  ${v.name}@${v.versions}  —  ${v.license}`);
+  const flag = v.strong ? '  [STRONG COPYLEFT]' : '';
+  console.error(`  ${v.name}@${v.versions}  —  ${v.license}${flag}`);
 }
 console.error(`
 SprintWire is Apache-2.0 and must stay free of copyleft in its production tree.

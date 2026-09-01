@@ -12,7 +12,7 @@
  */
 
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
@@ -33,7 +33,10 @@ export async function runMigrations(connectionString: string): Promise<void> {
 
 // Only run when executed directly, so importing this module in a test or a
 // script does not migrate the database as a side effect.
-if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+// `pathToFileURL` rather than string-concatenating `file://`: the latter breaks
+// on any install path containing a space or a non-ASCII character, which is a
+// perfectly ordinary thing for a home directory to contain.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const url = process.env.DATABASE_URL;
 
   if (!url) {

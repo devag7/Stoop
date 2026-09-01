@@ -1,0 +1,14 @@
+/**
+ * The app's stylesheet is the design system's stylesheet. Nothing is redefined
+ * here — every colour, size and motion value comes from `@sprintwire/ui`.
+ *
+ * The `@source` lines exist because Tailwind v4 roots its automatic class
+ * detection at the directory of the file that pulls in the engine, which is
+ * `packages/ui/src/styles`. Without them, no class written in this app would
+ * ever be emitted.
+ */
+@import "@sprintwire/ui/styles";
+
+@source '../app';
+@source '../components';
+@source '../lib';

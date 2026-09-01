@@ -6,16 +6,37 @@
   "license": "Apache-2.0",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./auth": "./src/auth.ts",
-    "./organization": "./src/organization.ts",
-    "./api-tokens": "./src/api-tokens.ts",
-    "./session": "./src/session.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.js",
+      "default": "./dist/auth.js"
+    },
+    "./organization": {
+      "types": "./dist/organization.d.ts",
+      "import": "./dist/organization.js",
+      "default": "./dist/organization.js"
+    },
+    "./api-tokens": {
+      "types": "./dist/api-tokens.d.ts",
+      "import": "./dist/api-tokens.js",
+      "default": "./dist/api-tokens.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.js",
+      "default": "./dist/session.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "clean": "rm -rf dist .turbo *.tsbuildinfo"
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
+    "build": "tsc --build"
   },
   "dependencies": {
     "@sprintwire/api": "workspace:*",
@@ -28,5 +49,7 @@
     "@types/node": "^26.4.0",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
-  }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts"
 }

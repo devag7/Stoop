@@ -45,7 +45,10 @@ export async function buildServer({ env, db }: BuildServerOptions): Promise<Fast
     },
     trustProxy: true,
     bodyLimit: 10 * 1024 * 1024,
-    disableRequestLogging: env.NODE_ENV === 'production',
+    // Request-log volume is controlled by LOG_LEVEL rather than Fastify's
+    // `disableRequestLogging`, which is deprecated in 5 and gone in 6. Set
+    // LOG_LEVEL=warn in production to keep only errors; the access log belongs
+    // to whatever sits in front anyway.
   });
 
   const auth = createAuth({ db, env: process.env });

@@ -1,0 +1,34 @@
+'use client';
+
+import { createTrpcClient, trpc } from '@/lib/trpc';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+
+/**
+ * One QueryClient per browser session, created inside a `useState` initialiser
+ * so a module-level singleton is never shared between requests on the server.
+ */
+export function Providers({ children }: { children: ReactNode }) {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            // A board is a shared surface; refetching on every window focus is
+            // noise once Phase 2 pushes changes over the socket.
+            refetchOnWindowFocus: false,
+            staleTime: 15_000,
+            retry: 1,
+          },
+        },
+      }),
+  );
+  const [client] = useState(() => createTrpcClient());
+
+  return (
+    <trpc.Provider client={client} queryClient={queryClient}>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </trpc.Provider>
+  );
+}
