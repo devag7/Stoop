@@ -24,9 +24,15 @@ import type { Env } from './env.js';
 export interface BuildServerOptions {
   env: Env;
   db: Database;
+  /** False when object storage could not be reached at boot. */
+  storageReady?: boolean;
 }
 
-export async function buildServer({ env, db }: BuildServerOptions): Promise<FastifyInstance> {
+export async function buildServer({
+  env,
+  db,
+  storageReady = true,
+}: BuildServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
@@ -69,12 +75,25 @@ export async function buildServer({ env, db }: BuildServerOptions): Promise<Fast
   app.get('/api/health', async (_request, reply) => {
     try {
       await db.execute('SELECT 1');
-      return { status: 'ok', version: env.NODE_ENV };
     } catch {
       // 503, not 500: this is "not ready yet", which is exactly what an
-      // orchestrator should retry rather than restart.
-      return reply.status(503).send({ status: 'degraded', reason: 'database unreachable' });
+      // orchestrator should retry rather than restart. The database is the one
+      // dependency the app genuinely cannot serve without.
+      return reply.status(503).send({
+        status: 'unhealthy',
+        database: 'unreachable',
+      });
     }
+
+    // Storage being down is reported, not fatal. Returning 503 here would make
+    // an orchestrator restart a server that is answering every request except
+    // file uploads — which fixes nothing and takes the rest down with it.
+    return {
+      status: storageReady ? 'ok' : 'degraded',
+      database: 'ok',
+      storage: storageReady ? 'ok' : 'unreachable',
+      environment: env.NODE_ENV,
+    };
   });
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,

@@ -17,22 +17,36 @@ async function main(): Promise<void> {
 
   // The bucket is created here rather than by an `mc` sidecar — that sidecar
   // would be a fifth container. See docs/PROJECT.md §13.
+  //
+  // Storage is retried, then treated as degraded rather than fatal. Object
+  // storage being briefly unreachable should cost you attachments and avatars,
+  // not your whole tracker: the boards, the chat and the API have no dependency
+  // on it. Refusing to boot here would also deadlock a compose start where
+  // MinIO happens to come up a few seconds late.
   const storage = createStorageClient(env);
-  try {
-    await ensureBucket(storage, env.S3_BUCKET);
-  } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error);
-    console.error(
-      [
-        `Could not reach object storage at ${env.S3_ENDPOINT}.`,
-        'Attachments and avatars will not work until this is fixed.',
-        `Cause: ${cause}`,
-      ].join('\n'),
-    );
-    process.exit(1);
+  let storageReady = false;
+
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      await ensureBucket(storage, env.S3_BUCKET);
+      storageReady = true;
+      break;
+    } catch (error) {
+      if (attempt === 5) {
+        console.error(
+          [
+            `Object storage at ${env.S3_ENDPOINT} is not reachable after 5 attempts.`,
+            'Starting anyway — attachments and avatars will fail until it is back.',
+            `Last error: ${describeError(error)}`,
+          ].join('\n'),
+        );
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
   }
 
-  const app = await buildServer({ env, db });
+  const app = await buildServer({ env, db, storageReady });
 
   const https = env.TLS_ENABLED
     ? { key: readFileSync(env.TLS_KEY_FILE), cert: readFileSync(env.TLS_CERT_FILE) }
@@ -80,6 +94,19 @@ async function main(): Promise<void> {
 
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+}
+
+/**
+ * AWS SDK errors often carry an empty `message` and put the useful part in
+ * `name` or `code`, which is how a failure ends up logged as "Cause: " with
+ * nothing after it.
+ */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const parts = [error.name, error.message].filter((p) => p && p.length > 0);
+  const code = (error as { code?: string }).code;
+  if (code && !parts.includes(code)) parts.push(code);
+  return parts.join(': ') || 'no further detail available';
 }
 
 main().catch((error: unknown) => {

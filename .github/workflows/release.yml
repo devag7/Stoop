@@ -103,15 +103,30 @@ jobs:
           --health-cmd "valkey-cli ping" --health-interval 5s
           --health-timeout 5s --health-retries 10
         ports: ['6379:6379']
-      minio:
-        image: minio/minio:RELEASE.2025-09-07T16-13-09Z
-        env:
-          MINIO_ROOT_USER: sprintwire
-          MINIO_ROOT_PASSWORD: smoketestsecret
-        ports: ['9000:9000']
-
     steps:
       - uses: actions/checkout@v4
+
+      # MinIO is started here rather than as a service container: it needs the
+      # `server /data` argument to do anything, and `services:` has no way to
+      # supply a command.
+      - name: Start MinIO
+        run: |
+          set -euo pipefail
+          docker run -d --name minio --network host \
+            -e MINIO_ROOT_USER=sprintwire \
+            -e MINIO_ROOT_PASSWORD=smoketestsecret \
+            minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:9000/minio/health/live > /dev/null; then
+              echo "MinIO ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::MinIO did not become ready"
+          docker logs minio
+          exit 1
 
       - uses: docker/login-action@v3
         with:
@@ -140,15 +155,25 @@ jobs:
             "$IMAGE"
 
           for i in $(seq 1 60); do
-            if curl -sf http://localhost:3000/api/health > /dev/null; then
-              echo "Healthy after ${i}s"
-              curl -s http://localhost:3000/api/health
+            BODY=$(curl -sf http://localhost:3000/api/health 2>/dev/null || true)
+            if [ -n "$BODY" ]; then
+              echo "Responded after ${i}s: $BODY"
+
+              # A 200 alone is not enough. The endpoint reports storage
+              # separately and stays 200 while degraded, so assert the full
+              # payload — otherwise an image that cannot reach MinIO would
+              # pass this test and fail for the first person to upload a file.
+              echo "$BODY" | grep -q '"status":"ok"'   || { echo "::error::status not ok"; docker logs sprintwire; exit 1; }
+              echo "$BODY" | grep -q '"database":"ok"' || { echo "::error::database not ok"; docker logs sprintwire; exit 1; }
+              echo "$BODY" | grep -q '"storage":"ok"'  || { echo "::error::storage not ok"; docker logs sprintwire; exit 1; }
+
+              echo "Image is healthy: database and storage both reachable."
               exit 0
             fi
             sleep 1
           done
 
-          echo "::error::Image did not become healthy within 60s"
+          echo "::error::Image did not respond within 60s"
           docker logs sprintwire
           exit 1
         env:
