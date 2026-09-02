@@ -18,9 +18,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-    "db:generate": "pnpm --filter @sprintwire/db generate",
-    "db:migrate": "pnpm --filter @sprintwire/db migrate",
-    "db:studio": "pnpm --filter @sprintwire/db studio",
+    "db:generate": "pnpm --filter @sprintwire/db db:generate",
+    "db:migrate": "pnpm --filter @sprintwire/db db:migrate",
+    "db:studio": "pnpm --filter @sprintwire/db db:studio",
     "license:check": "node scripts/check-licenses.mjs",
     "clean": "turbo run clean && rm -rf node_modules"
   },
