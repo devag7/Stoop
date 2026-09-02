@@ -110,6 +110,8 @@ export interface App {
     stateId: string,
     index: number,
   ): Promise<{ id: string; stateId: string }>;
+  /** An empty document. The body is written collaboratively afterwards. */
+  createDocument(workspaceId: string, title: string): Promise<{ id: string; title: string }>;
 }
 
 export interface Fixtures {
@@ -268,6 +270,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
       moveWorkItem(workspaceId, id, stateId, index) {
         return trpc('workItem.move', { workspaceId, id, stateId, index });
+      },
+
+      createDocument(workspaceId, title) {
+        return trpc('document.create', { workspaceId, title });
       },
     });
   },

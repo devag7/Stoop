@@ -111,6 +111,12 @@ export function createCollabServer(options: CollabOptions): Collab {
       const room = parseRoom(data.documentName);
       if (!room) throw new Error('That is not a document.');
 
+      // `data.token` is deliberately ignored. The credential is the session
+      // cookie on the upgrade request, and it is read here the same way every
+      // HTTP request reads it. The client sends a token only because Hocuspocus
+      // waits for an authentication message before opening the room, and the
+      // provider only sends one when a token is set — see the note in
+      // `DocumentEditor`.
       const { session, actor } = await resolve(data.request);
       if (!session || !actor) throw new Error('Sign in to edit this document.');
 
