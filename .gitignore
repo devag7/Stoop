@@ -43,3 +43,4 @@ graphify-out/
 # list, machine-specific notes. Deliberately local: docs/PROJECT.md is the
 # public contract, this is the stuff you'd otherwise learn the hard way.
 CONTEXT.md
+PHASE2-PROMPT.md
