@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@sprintwire/db": "workspace:*",
+    "@sprintwire/realtime": "workspace:*",
     "@sprintwire/shared": "workspace:*",
     "@trpc/server": "^11.0.0",
     "superjson": "^2.2.2",

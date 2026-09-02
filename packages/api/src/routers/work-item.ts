@@ -13,6 +13,7 @@ import {
   workItemLabels,
   workItems,
 } from '@sprintwire/db';
+import { topics } from '@sprintwire/realtime';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { positionForIndex, rebalance } from '../lib/ordering.js';
@@ -423,6 +424,22 @@ export const workItemRouter = router({
             if (row.id === input.id) finalSortOrder = next;
           }
         }
+
+        // Announced, not published. The choke point stamps this workspace's
+        // write counter inside this transaction and publishes once it has
+        // committed — so a move that fails below announces nothing, and no
+        // other board is told about a card that did not actually move.
+        ctx.emit({
+          topic: topics.project(workspaceId, item.projectId),
+          type: 'workItem.moved',
+          payload: {
+            id: input.id,
+            projectId: item.projectId,
+            stateId: input.stateId,
+            sortOrder: finalSortOrder,
+            rebalanced: shouldRebalance,
+          },
+        });
 
         return {
           id: input.id,

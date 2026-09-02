@@ -9,6 +9,7 @@
 
 import { relations, sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -245,6 +246,57 @@ export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
 }));
 
 /* -------------------------------------------------------------------------- */
+/*  Write ordering                                                             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One counter per workspace, bumped by every mutation that emits an event.
+ *
+ * This is what makes "a client never sees a stale read after its own write"
+ * true rather than aspirational (docs/PROJECT.md §11). A client records the
+ * highest `seq` it has applied; a live event at or below it is the echo of its
+ * own optimistic update and is dropped, and a query result that observed a
+ * lower one is stale and is refetched instead of rendered.
+ *
+ * ## Why a row and not a sequence
+ *
+ * `nextval()` is deliberately non-transactional: it does not lock, it leaves
+ * gaps on rollback, and — the part that matters — two transactions can take 4
+ * and 5 and then commit in the other order. A subscriber that trusted the
+ * numbering would apply them backwards. Updating a row instead takes a lock
+ * that Postgres holds until commit, so the order of these numbers is the order
+ * the writes actually became visible. That is the entire property being bought.
+ *
+ * ## What it costs
+ *
+ * Writes within one workspace serialise on this row. For the 5–200 person teams
+ * this product is for, that is single-digit writes per second against a
+ * single-row update, and the counter is bumped as late in the transaction as
+ * possible so the lock is held for the shortest time it can be. It is still the
+ * first thing to measure if a workspace ever feels slow under concurrent
+ * writing, and the first thing an import should be checked against.
+ *
+ * ## Why its own table
+ *
+ * A column on `workspaces` would put this update in the path of every foreign
+ * key check against the workspace row, on a table that is read constantly and
+ * written almost never.
+ */
+export const workspaceEventSeq = pgTable('workspace_event_seq', {
+  workspaceId: uuid('workspace_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  /**
+   * `bigint`, read as a JS number.
+   *
+   * `Number.MAX_SAFE_INTEGER` is 9e15. At a thousand writes a second a
+   * workspace reaches it in roughly three hundred thousand years, and the
+   * alternative — a bigint on the wire — would need every client to handle it.
+   */
+  seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+});
+
+/* -------------------------------------------------------------------------- */
 /*  Inferred types                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -259,3 +311,4 @@ export type NewApiToken = typeof apiTokens.$inferInsert;
 export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
 export type EntityType = (typeof entityTypeEnum.enumValues)[number];
 export type ActorType = (typeof actorTypeEnum.enumValues)[number];
+export type WorkspaceEventSeq = typeof workspaceEventSeq.$inferSelect;

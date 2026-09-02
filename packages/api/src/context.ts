@@ -1,5 +1,7 @@
 import type { Database, Transaction } from '@sprintwire/db';
+import type { RealtimeBus } from '@sprintwire/realtime';
 import type { Role } from '@sprintwire/shared';
+import type { PendingEvent } from './events.js';
 
 /**
  * Who is making this call.
@@ -50,6 +52,27 @@ export interface Context {
   session: Session | null;
   actor: Actor | null;
   request: RequestInfo;
+
+  /**
+   * Where committed changes are announced.
+   *
+   * Optional, and absent means no fan-out — a single process talking only to
+   * itself, which is `pnpm dev` and every unit test. `apps/server` supplies a
+   * Valkey-backed bus so that two app processes sharing one database also share
+   * one view of what has changed.
+   */
+  bus?: RealtimeBus;
+
+  /**
+   * Where the choke point records the workspace sequence this request observed,
+   * for the transport to hand back.
+   *
+   * A mutable holder rather than a return value because it has to cross a layer
+   * that does not belong to any procedure: the HTTP adapter writes it onto a
+   * response header, and threading it through eighty-five procedure signatures
+   * to get there would make every one of them know about transports.
+   */
+  observed?: { seq?: number };
 }
 
 /**
@@ -83,4 +106,15 @@ export interface WorkspaceContext extends Omit<Context, 'db'> {
     slug: string;
   };
   role: Role;
+
+  /**
+   * Announce a change.
+   *
+   * Queued, not published. The choke point stamps the workspace's sequence
+   * number inside this transaction and publishes only once it has committed —
+   * so a procedure that fails after emitting publishes nothing, and a
+   * subscriber can never be told about a write that has not landed. See
+   * `events.ts`.
+   */
+  emit(event: PendingEvent): void;
 }

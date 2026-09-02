@@ -75,6 +75,14 @@ export interface FakeDb {
   /** Raw statements run outside the builder — currently the RLS scope. */
   executed: unknown[];
   queriesRun: () => number;
+  /**
+   * The workspace write counter, as the choke point has left it.
+   *
+   * Zero unless the procedure under test announced something. A test that cares
+   * whether a mutation emits can assert on this without knowing anything about
+   * how the counter is stored.
+   */
+  seq: () => number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -279,6 +287,7 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
   /** Raw statements run outside the query builder — currently the RLS scope. */
   const executed: unknown[] = [];
   let cursor = 0;
+  let seq = 0;
 
   function project(op: Op, rows: readonly Row[]): Row[] {
     if (!op.columns) return rows.map((row) => ({ ...row }));
@@ -299,6 +308,17 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
   }
 
   function run(op: Op): Row[] {
+    // The write counter is the choke point's business, not the procedure's.
+    //
+    // Answered here rather than queued by each test because it is issued by
+    // middleware every caller shares: making seventeen router tests append a
+    // reply for it would be asking them to encode where the transport keeps its
+    // bookkeeping, and every one of them would break again the day it moves.
+    if (op.table === 'workspace_event_seq') {
+      if (op.kind === 'insert') seq += 1;
+      return project(op, [{ seq }]);
+    }
+
     ops.push(op);
     if (cursor >= replies.length) {
       throw new Error(
@@ -361,6 +381,7 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
     ops,
     executed,
     queriesRun: () => ops.length,
+    seq: () => seq,
   };
 }
 
@@ -383,7 +404,13 @@ export const OTHER_PROJECT_ID = uuid(6);
 
 export function fakeContext(
   db: Context['db'],
-  overrides: { actor?: Partial<Actor>; approvalToken?: string; workspaceId?: string } = {},
+  overrides: {
+    actor?: Partial<Actor>;
+    approvalToken?: string;
+    workspaceId?: string;
+    /** Supply one to assert on what a procedure announced. */
+    bus?: Context['bus'];
+  } = {},
 ): Context {
   const workspaceId = overrides.workspaceId ?? WORKSPACE_ID;
   return {
@@ -391,5 +418,7 @@ export function fakeContext(
     session: { userId: USER_ID, email: 'dev@example.com', activeWorkspaceId: workspaceId },
     actor: { kind: 'human', userId: USER_ID, ...overrides.actor },
     request: { approvalToken: overrides.approvalToken },
+    ...(overrides.bus ? { bus: overrides.bus } : {}),
+    observed: {},
   };
 }

@@ -1,4 +1,5 @@
-import { type Transaction, sql } from '@sprintwire/db';
+import { type Transaction, eq, sql, workspaceEventSeq } from '@sprintwire/db';
+import type { RealtimeEvent } from '@sprintwire/realtime';
 import {
   AppError,
   type ErrorCode,
@@ -13,6 +14,7 @@ import type { TRPC_ERROR_CODE_KEY } from '@trpc/server/rpc';
 import superjson from 'superjson';
 import type { ZodError } from 'zod';
 import type { Context, WorkspaceContext } from './context.js';
+import { createEventCollector, publishAll } from './events.js';
 import type { ProcedureMeta } from './meta.js';
 
 /**
@@ -202,7 +204,7 @@ const authed = middleware(async ({ ctx, next }) => {
  * request. Membership is checked here so no downstream procedure has to
  * remember to — forgetting is how tenancy bugs happen.
  */
-const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
+const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
   const { session, actor } = ctx;
   // Narrowed into locals rather than asserted with `!`. An optional chain here
   // would be worse than the assertion: `actor?.userId` yields undefined and
@@ -261,17 +263,33 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
   // `set_config(..., true)` is transaction-local. On a pooled connection a
   // session-level setting would outlive the request and leak one tenant's scope
   // into the next one's query.
+  // Queued here rather than in each procedure, so "publish only what committed"
+  // is a property of the choke point instead of eighty-five separate habits.
+  const collector = createEventCollector({
+    workspaceId,
+    ...(actor.kind === 'human' ? { actorId: actor.userId } : {}),
+  });
+
   // See the note in `authed`: naming the call is what keeps the narrowed
   // context inferable through a try/catch.
   const call = (tx: Transaction, workspace: WorkspaceContext['workspace'], role: Role) =>
     next({
-      ctx: { ...ctx, db: tx, session, actor, workspace, role } satisfies WorkspaceContext,
+      ctx: {
+        ...ctx,
+        db: tx,
+        session,
+        actor,
+        workspace,
+        role,
+        emit: collector.emit,
+      } satisfies WorkspaceContext,
     });
 
   let outcome: Awaited<ReturnType<typeof call>> | undefined;
+  let committed: RealtimeEvent[] = [];
 
   try {
-    return await ctx.db.transaction(async (tx) => {
+    const result = await ctx.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspaceId}, true)`);
 
       const membership = await tx.query.members.findFirst({
@@ -292,19 +310,95 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
         throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
       }
 
+      // A read observes the counter *before* it reads anything else.
+      //
+      // Under READ COMMITTED each statement takes its own snapshot, so reading
+      // the counter afterwards could return a number newer than the rows just
+      // read — telling a client its data is fresher than it is, which is the
+      // one direction that makes it render something stale. Reading first can
+      // only under-report, and the cost of under-reporting is one refetch.
+      if (type === 'query' && ctx.observed) {
+        observe(ctx.observed, await readSeq(tx, workspaceId));
+      }
+
       outcome = await call(tx, membership.workspace, membership.role);
 
       // A procedure that failed halfway must leave nothing behind. See the note
       // on `Rollback`: without this the callback returns normally and Postgres
       // commits whatever the resolver managed to write before it threw.
       if (!outcome.ok) throw new Rollback();
+
+      // Bumped last, and only when there is something to announce.
+      //
+      // The update holds a row lock until commit, which is exactly what makes
+      // these numbers commit-ordered — and also what serialises writes within a
+      // workspace. Doing it here rather than at the top of the transaction is
+      // the difference between holding that lock for one statement and holding
+      // it for the whole procedure.
+      if (collector.size > 0) {
+        const seq = await bumpSeq(tx, workspaceId);
+        committed = collector.stamp(seq);
+        if (ctx.observed) observe(ctx.observed, seq);
+      }
+
       return outcome;
     });
+
+    // Published only now: inside the transaction a subscriber could read a
+    // change that had not landed, and if the transaction then rolled back, one
+    // that never would.
+    await publishAll(ctx.bus, committed);
+    return result;
   } catch (error) {
     if (error instanceof Rollback && outcome) return outcome;
     throw error;
   }
 });
+
+/**
+ * Record the counter this request saw, keeping the highest.
+ *
+ * One HTTP request can carry a batch, and every call in it runs this middleware
+ * against the same context. Overwriting would let a query that observed 4 land
+ * after a mutation that was given 5 and report the request as older than the
+ * write it just performed — the client would then treat its own change as stale
+ * and refetch forever.
+ */
+function observe(observed: { seq?: number }, seq: number): void {
+  observed.seq = Math.max(observed.seq ?? 0, seq);
+}
+
+/**
+ * The workspace's current write counter, or 0 before its first write.
+ */
+async function readSeq(tx: Transaction, workspaceId: string): Promise<number> {
+  const [row] = await tx
+    .select({ seq: workspaceEventSeq.seq })
+    .from(workspaceEventSeq)
+    .where(eq(workspaceEventSeq.workspaceId, workspaceId));
+  return row?.seq ?? 0;
+}
+
+/**
+ * Take the next number for this workspace.
+ *
+ * Upsert rather than update: the first write in a workspace has no row yet, and
+ * an insert that raced another would fail on the primary key rather than
+ * silently allocating twice.
+ */
+async function bumpSeq(tx: Transaction, workspaceId: string): Promise<number> {
+  const [row] = await tx
+    .insert(workspaceEventSeq)
+    .values({ workspaceId, seq: 1 })
+    .onConflictDoUpdate({
+      target: workspaceEventSeq.workspaceId,
+      set: { seq: sql`${workspaceEventSeq.seq} + 1` },
+    })
+    .returning({ seq: workspaceEventSeq.seq });
+
+  if (!row) throw errors.internal('the workspace write counter returned no row');
+  return row.seq;
+}
 
 /** Mirrors the check in `withWorkspaceScope`; see the call site for why it is here. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

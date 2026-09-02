@@ -1,3 +1,5 @@
+import { createInMemoryBus, topics } from '@sprintwire/realtime';
+import type { RealtimeEvent } from '@sprintwire/realtime';
 import { describe, expect, it } from 'vitest';
 import {
   OTHER_PROJECT_ID,
@@ -29,7 +31,20 @@ const OTHER_ITEM_ID = uuid(13);
 
 function makeCaller(options: Parameters<typeof createFakeDb>[0] = {}) {
   const fake = createFakeDb(options);
-  return { ...fake, caller: createCallerFactory(workItemRouter)(fakeContext(fake.db)) };
+  const bus = createInMemoryBus();
+  const announced: RealtimeEvent[] = [];
+  return {
+    ...fake,
+    bus,
+    announced,
+    /** Start listening on a project's topic. Nothing is delivered before this. */
+    async watch(projectId: string = PROJECT_ID) {
+      await bus.subscribe(topics.project(WORKSPACE_ID, projectId), (event) => {
+        announced.push(event);
+      });
+    },
+    caller: createCallerFactory(workItemRouter)(fakeContext(fake.db, { bus })),
+  };
 }
 
 describe('workItem.move', () => {
@@ -312,5 +327,59 @@ describe('workItem.delete', () => {
       cause: { code: 'NOT_FOUND' },
     });
     expect(ops[0]?.where).toContain('"work_items"."deleted_at" is null');
+  });
+});
+
+/**
+ * What a move tells everyone else.
+ *
+ * A board that has to be reloaded to show a teammate's drag is the thing Phase 2
+ * exists to remove, so `move` announcing its result is a feature, not plumbing —
+ * and announcing one that did not happen is worse than announcing nothing, since
+ * every other client would draw a card where it is not.
+ */
+describe('workItem.move announcements', () => {
+  it('announces the move on the project it happened in', async () => {
+    const harness = makeCaller({
+      replies: [
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [
+          { id: NEIGHBOUR_A, sortOrder: 1024 },
+          { id: NEIGHBOUR_B, sortOrder: 3072 },
+        ],
+        [], // the move
+      ],
+    });
+    await harness.watch();
+
+    await harness.caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 1 });
+
+    expect(harness.announced).toHaveLength(1);
+    expect(harness.announced[0]).toMatchObject({
+      type: 'workItem.moved',
+      seq: 1,
+      payload: { id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_DOING },
+    });
+  });
+
+  it('announces nothing when the item is not in this workspace', async () => {
+    // The tenancy predicate is what refuses it, and the announcement has to be
+    // refused with it — a topic is public to everyone in the workspace that owns
+    // it, so publishing here would be a leak, not just a wrong redraw.
+    const harness = makeCaller({ replies: [[]] });
+    await harness.watch();
+
+    await expect(
+      harness.caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 0 }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    expect(harness.announced).toEqual([]);
+    expect(harness.seq()).toBe(0);
+  });
+
+  it('leaves the counter alone for a read', async () => {
+    const harness = makeCaller({ replies: [[]] });
+    await harness.caller.list({ projectId: PROJECT_ID });
+    expect(harness.seq()).toBe(0);
   });
 });

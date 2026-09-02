@@ -128,7 +128,35 @@ export async function buildServer({
           session: resolved.session,
           actor: resolved.actor,
           request: resolved.request,
+          // Filled in by the choke point with the workspace write counter this
+          // request observed, and read back out by `responseMeta` below.
+          observed: {},
         };
+      },
+
+      /**
+       * Hand the client the workspace's write counter.
+       *
+       * This is the client half of "never a stale read after your own write". A
+       * client remembers the highest value it has seen; a live event at or below
+       * it is the echo of its own optimistic update, and a query response
+       * carrying a lower one is a snapshot from before its write, to be refetched
+       * rather than rendered.
+       *
+       * It rides on a header rather than in the body on purpose. Wrapping every
+       * procedure's output in `{ data, seq }` would change the return type of all
+       * eighty-five of them, every test that asserts on one, and every component
+       * that reads one — to carry a number that belongs to the transport rather
+       * than to any procedure.
+       *
+       * A batched request reports the highest counter any call in it observed.
+       * The fence only ever has to be monotonic and no fresher than the data, and
+       * the batch shares one response.
+       */
+      responseMeta({ ctx }: { ctx?: Context }) {
+        const seq = ctx?.observed?.seq;
+        if (seq === undefined) return {};
+        return { headers: { 'x-sprintwire-seq': String(seq) } };
       },
       onError({ error, path }: { error: TRPCError; path?: string }) {
         // Only genuine faults are worth waking someone for. A FORBIDDEN or a

@@ -142,6 +142,9 @@ importers:
       '@sprintwire/db':
         specifier: workspace:*
         version: link:../db
+      '@sprintwire/realtime':
+        specifier: workspace:*
+        version: link:../realtime
       '@sprintwire/shared':
         specifier: workspace:*
         version: link:../shared
