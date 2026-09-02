@@ -2,8 +2,15 @@ node_modules/
 dist/
 build/
 .next/
+.next-e2e/
 out/
 coverage/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+.playwright/
 *.tsbuildinfo
 .turbo/
 

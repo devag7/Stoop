@@ -11,6 +11,7 @@ import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Env } from './env.js';
+import { registerWebApp } from './web.js';
 
 /**
  * The HTTP surface.
@@ -26,14 +27,21 @@ export interface BuildServerOptions {
   db: Database;
   /** False when object storage could not be reached at boot. */
   storageReady?: boolean;
+  /**
+   * TLS material. Fastify only accepts this at construction, which is why it
+   * is threaded through here rather than handed to `listen`.
+   */
+  https?: { key: Buffer; cert: Buffer };
 }
 
 export async function buildServer({
   env,
   db,
   storageReady = true,
+  https,
 }: BuildServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
+    ...(https ? { https } : {}),
     logger: {
       level: env.LOG_LEVEL,
       // Never let a secret reach the log. Redaction is cheaper than an incident.
@@ -131,6 +139,10 @@ export async function buildServer({
       },
     },
   });
+
+  // Last, deliberately: this is a catch-all, so every API route has to be
+  // registered before it or Next would swallow them.
+  await registerWebApp(app);
 
   return app;
 }

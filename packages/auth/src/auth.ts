@@ -55,20 +55,35 @@ const RATE_LIMITED_AUTH_PATHS = [
 /* -------------------------------------------------------------------------- */
 
 /**
- * `secret` is what every session cookie and verification token is signed with.
- * 32 characters is the shortest value that is not trivially brute-forced; the
- * value itself is never echoed back — not in an error, not in a log line.
+ * An optional secret that treats the empty string as absent.
+ *
+ * Compose passes optional variables through as `${VAR:-}`, which arrives as ""
+ * rather than as nothing at all. Without this, an unset OAuth credential reads
+ * as *present but invalid*, the half-configured check below fires, and the
+ * server refuses to boot on a default install where nobody asked for OAuth in
+ * the first place. Found by running the real installer; CI never caught it
+ * because the smoke test does not set these variables at all.
  */
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
 export const authEnvSchema = z.object({
+  /**
+   * What every session cookie and verification token is signed with. 32
+   * characters is the shortest value that is not trivially brute-forced; the
+   * value itself is never echoed back — not in an error, not in a log line.
+   */
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url().optional(),
   APP_URL: z.url().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
-  GITHUB_CLIENT_ID: z.string().min(1).optional(),
-  GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
-  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
-  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  GITHUB_CLIENT_ID: optionalSecret,
+  GITHUB_CLIENT_SECRET: optionalSecret,
+  GOOGLE_CLIENT_ID: optionalSecret,
+  GOOGLE_CLIENT_SECRET: optionalSecret,
 
   /**
    * Whether a stranger can create an account.

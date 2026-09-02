@@ -70,3 +70,11 @@ graphify-out
 # --- os noise ---------------------------------------------------------------
 .DS_Store
 Thumbs.db
+
+# End-to-end tests. They are not part of the running product, and Next
+# typechecks anything inside apps/web during `next build` — so a work-in-progress
+# spec would otherwise break the production image.
+**/e2e/
+**/playwright.config.ts
+**/playwright-report/
+**/test-results/

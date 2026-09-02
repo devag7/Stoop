@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, members, organizations, workspaces } from '@sprintwire/db';
+import { and, count, eq, isNull, members, organizations, sql, workspaces } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { protectedProcedure, router } from '../trpc.js';
@@ -127,6 +127,16 @@ export const onboardingRouter = router({
           .returning({ id: workspaces.id, slug: workspaces.slug, name: workspaces.name });
 
         if (!workspace) throw errors.internal('workspace insert returned no row');
+
+        // `members` is policed by row-level security, and this procedure runs on
+        // `protectedProcedure`, which sets no scope — there is no workspace to
+        // scope to until the line above creates one. Without this the insert is
+        // rejected by the policy and a brand-new account can never make its
+        // first workspace: the one flow that has no way around it.
+        //
+        // Transaction-local, like everywhere else, so it cannot outlive the
+        // request on a pooled connection.
+        await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspace.id}, true)`);
 
         // The creator owns it. Same transaction as the workspace itself, so a
         // failure here can never leave an ownerless workspace behind — which

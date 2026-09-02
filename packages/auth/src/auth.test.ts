@@ -138,3 +138,31 @@ describe('createAuth', () => {
     expect(Object.keys(auth.options.socialProviders ?? {}).sort()).toEqual(['github', 'google']);
   });
 });
+
+describe('empty environment variables', () => {
+  // Compose passes optional variables as `${VAR:-}`, which arrives as "" and
+  // not as absent. Treating that as "present but invalid" made the server
+  // crash-loop on a default install where nobody had asked for OAuth at all.
+  it('treats an empty OAuth credential as unset rather than invalid', () => {
+    const env = readAuthEnv({
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      GITHUB_CLIENT_ID: '',
+      GITHUB_CLIENT_SECRET: '',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+    });
+
+    expect(env.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(resolveSocialProviders(env)).toEqual({});
+  });
+
+  it('still refuses a genuinely half-configured provider', () => {
+    const env = readAuthEnv({
+      BETTER_AUTH_SECRET: 'x'.repeat(32),
+      GITHUB_CLIENT_ID: 'real-id',
+      GITHUB_CLIENT_SECRET: '',
+    });
+
+    expect(() => resolveSocialProviders(env)).toThrow(/half configured/i);
+  });
+});

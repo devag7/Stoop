@@ -1,0 +1,99 @@
+/**
+ * One place that decides where the end-to-end stack lives.
+ *
+ * Imported by `playwright.config.ts`, by `global-setup.ts`, and by the test
+ * fixtures, so the config, the migrator and the tests cannot drift into
+ * disagreeing about which database is being exercised.
+ *
+ * Every value is overridable, because the interesting case is pointing the
+ * suite at a stack you already have running. Nothing here reads a `.env` file:
+ * the whole point of the defaults below is that a bare `pnpm test:e2e` works
+ * with no configuration at all.
+ */
+
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** `apps/web/e2e/docker-compose.e2e.yml`, absolute. */
+export const COMPOSE_FILE = resolve(here, 'docker-compose.e2e.yml');
+
+/** Repository root, for locating the compiled migrator. */
+export const REPO_ROOT = resolve(here, '../../..');
+
+/**
+ * True when the caller pointed us at their own database. When they have, we
+ * touch no containers and run no `docker compose` — their stack, their rules.
+ */
+export const USING_EXTERNAL_DATABASE = Boolean(process.env.E2E_DATABASE_URL);
+
+const HOST = '127.0.0.1';
+const PG_PORT = process.env.E2E_POSTGRES_PORT ?? '55432';
+
+/**
+ * What the application connects as.
+ *
+ * `sprintwire_api` — NOT the owner. Row-level security is FORCEd on every
+ * tenant table, and FORCE still does not apply to a superuser, so a suite that
+ * connected as `sprintwire` would pass every tenancy assertion vacuously.
+ * See packages/db/drizzle/0002_row_level_security.sql.
+ */
+export const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ??
+  `postgres://sprintwire_api:sprintwire_e2e_api@${HOST}:${PG_PORT}/sprintwire_e2e?sslmode=disable`;
+
+/**
+ * What migrations run as. Migrations need DDL and role management, which the
+ * application role deliberately does not have — the same split
+ * `infra/docker-compose.yml` makes between DATABASE_URL and
+ * MIGRATION_DATABASE_URL.
+ */
+export const MIGRATION_DATABASE_URL =
+  process.env.E2E_MIGRATION_DATABASE_URL ??
+  `postgres://sprintwire:sprintwire_e2e@${HOST}:${PG_PORT}/sprintwire_e2e?sslmode=disable`;
+
+export const VALKEY_URL = process.env.E2E_VALKEY_URL ?? `redis://${HOST}:56379`;
+export const S3_ENDPOINT = process.env.E2E_S3_ENDPOINT ?? `http://${HOST}:59000`;
+export const S3_ACCESS_KEY_ID = process.env.E2E_S3_ACCESS_KEY_ID ?? 'sprintwire_e2e';
+export const S3_SECRET_ACCESS_KEY = process.env.E2E_S3_SECRET_ACCESS_KEY ?? 'sprintwire_e2e_secret';
+
+/** Ports chosen to miss the dev app (3000) and the dev web server (3001). */
+export const API_PORT = Number(process.env.E2E_API_PORT ?? 3100);
+export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3101);
+
+export const API_ORIGIN = `http://${HOST}:${API_PORT}`;
+export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
+
+/**
+ * Fixed, not generated. A stable secret means a session cookie minted by one
+ * run is still readable by the next, which is what makes `--repeat-each` and a
+ * re-run after a crash behave the same as a cold start.
+ *
+ * These are test values on a loopback-only stack. They are not credentials.
+ */
+export const BETTER_AUTH_SECRET = 'sprintwire-e2e-better-auth-secret-not-a-real-one';
+export const ENCRYPTION_MASTER_KEY = 'sprintwire-e2e-encryption-master-key-not-real';
+
+/** Environment handed to both webServer processes. */
+export function serverEnvironment(): Record<string, string> {
+  return {
+    NODE_ENV: 'development',
+    DATABASE_URL,
+    VALKEY_URL,
+    HOST,
+    PORT: String(API_PORT),
+    APP_URL: WEB_ORIGIN,
+    BETTER_AUTH_URL: API_ORIGIN,
+    BETTER_AUTH_SECRET,
+    ENCRYPTION_MASTER_KEY,
+    S3_ENDPOINT,
+    S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY,
+    S3_BUCKET: 'sprintwire-e2e',
+    S3_FORCE_PATH_STYLE: 'true',
+    // Errors only. A passing run should print nothing; a failing one should
+    // print the thing that broke and not four hundred lines of access log.
+    LOG_LEVEL: 'warn',
+  };
+}

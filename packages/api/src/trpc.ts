@@ -68,12 +68,29 @@ export const createCallerFactory = t.createCallerFactory;
 /* Middleware                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Rejects anonymous callers. */
-const authed = middleware(({ ctx, next }) => {
-  if (!ctx.session || !ctx.actor) {
+/**
+ * Rejects anonymous callers, and puts the caller's identity where row-level
+ * security can see it.
+ *
+ * `members` admits a row when the workspace scope matches OR the row belongs to
+ * this user (migration 0003). That second clause is what lets the two
+ * procedures that run before a workspace is known — "which workspaces am I in?"
+ * and "resolve this slug" — read anything at all.
+ *
+ * Like the workspace scope, this is transaction-local: a session-level setting
+ * would outlive the request on a pooled connection and hand the next caller
+ * someone else's identity.
+ */
+const authed = middleware(async ({ ctx, next }) => {
+  const { session, actor } = ctx;
+  if (!session || !actor) {
     throw new TRPCError({ code: 'UNAUTHORIZED', cause: errors.unauthenticated() });
   }
-  return next({ ctx: { ...ctx, session: ctx.session, actor: ctx.actor } });
+
+  return ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('sprintwire.user_id', ${actor.userId}, true)`);
+    return next({ ctx: { ...ctx, db: tx, session, actor } });
+  });
 });
 
 /**

@@ -30,6 +30,14 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
 
   /**
+   * Build output directory. Overridable so the Playwright end-to-end server can
+   * compile into its own folder instead of fighting a `pnpm dev` or `pnpm build`
+   * running in the same checkout — two Next processes sharing one `.next` corrupt
+   * each other's manifests, and the resulting failures look like application bugs.
+   */
+  distDir: process.env.NEXT_DIST_DIR ?? '.next',
+
+  /**
    * Image optimization is on, served by sharp.
    *
    * People upload avatars straight off a phone and drop screenshots into work
@@ -76,6 +84,17 @@ const nextConfig: NextConfig = {
       {
         source: '/api/trpc/:path*',
         destination: `${apiOrigin}/api/trpc/:path*`,
+      },
+      /**
+       * better-auth lives on the same separate process, and `lib/auth-client`
+       * talks to it at the relative path `/api/auth` for the same
+       * cookie-and-CORS reasons as tRPC above. Without this second rule every
+       * sign-in and sign-up POST is answered by Next with a 404, so nobody can
+       * authenticate in development at all.
+       */
+      {
+        source: '/api/auth/:path*',
+        destination: `${apiOrigin}/api/auth/:path*`,
       },
     ];
   },

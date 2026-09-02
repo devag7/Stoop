@@ -46,11 +46,15 @@ async function main(): Promise<void> {
     }
   }
 
-  const app = await buildServer({ env, db, storageReady });
-
+  // Read before the server is built: Fastify needs the certificate at
+  // construction, not at listen. Computing it here and only using it to choose
+  // a port — which is what this did originally — starts a plain HTTP server on
+  // the HTTPS port and calls it TLS.
   const https = env.TLS_ENABLED
     ? { key: readFileSync(env.TLS_KEY_FILE), cert: readFileSync(env.TLS_CERT_FILE) }
     : undefined;
+
+  const app = await buildServer({ env, db, storageReady, https });
 
   const port = https ? env.HTTPS_PORT : env.PORT;
   await app.listen({ port, host: env.HOST });

@@ -45,6 +45,14 @@ function makeDb(membership: { role: string } | undefined) {
     },
   };
 
+  // `authed` opens a transaction to set the user scope, and `workspaceScoped`
+  // opens another inside it for the workspace scope — a savepoint in Postgres.
+  // The fake collapses both onto the same handle, so `tx` must itself offer
+  // `transaction`.
+  (tx as Record<string, unknown>).transaction = async <T>(
+    fn: (t: typeof tx) => Promise<T>,
+  ): Promise<T> => fn(tx);
+
   const db = {
     __scopes: scopes,
     transaction: async <T>(fn: (t: typeof tx) => Promise<T>): Promise<T> => fn(tx),

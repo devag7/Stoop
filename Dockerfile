@@ -137,8 +137,15 @@ USER sprintwire
 EXPOSE 3000 8443
 
 # Node 22 has a global fetch, so the image needs no curl or wget.
+#
+# Protocol and port are derived from TLS_ENABLED rather than hardcoded: with
+# TLS on — the compose default — the app listens on HTTPS 8443 and nothing at
+# all answers on 3000, so a fixed http://…:3000 probe marks a perfectly healthy
+# container unhealthy forever. The certificate is self-signed by install.sh and
+# this connection is the container talking to itself, so verification is
+# disabled for the probe only.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=10 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "const t=process.env.TLS_ENABLED==='true';if(t)process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';const p=t?(process.env.HTTPS_PORT||8443):(process.env.PORT||3000);fetch((t?'https':'http')+'://127.0.0.1:'+p+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # tini reaps zombies and forwards SIGTERM, so `docker compose stop` is a clean
 # shutdown rather than a 10-second wait followed by SIGKILL.
