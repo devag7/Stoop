@@ -99,9 +99,12 @@ test.describe('documents', () => {
     await page.waitForTimeout(3_500);
     await page.reload();
 
-    await expect(page.getByRole('textbox', { name: 'Document body' })).toContainText('restart the workers in order', {
-      timeout: SYNC_BUDGET_MS,
-    });
+    await expect(page.getByRole('textbox', { name: 'Document body' })).toContainText(
+      'restart the workers in order',
+      {
+        timeout: SYNC_BUDGET_MS,
+      },
+    );
   });
 
   test('the title is saved separately from the body', async ({ page, app, signedIn, slug }) => {

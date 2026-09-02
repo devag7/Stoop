@@ -19,7 +19,8 @@ test('probe', async ({ page, app, signedIn, slug }) => {
 
   const roles = await page.evaluate(() =>
     [...document.querySelectorAll('[contenteditable], input')].map(
-      (el) => `${el.tagName}[ce=${el.getAttribute('contenteditable')}][aria=${el.getAttribute('aria-label')}]`,
+      (el) =>
+        `${el.tagName}[ce=${el.getAttribute('contenteditable')}][aria=${el.getAttribute('aria-label')}]`,
     ),
   );
   logs.push(`elements:${JSON.stringify(roles)}`);

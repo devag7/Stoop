@@ -51,12 +51,13 @@ describe('workItem.move', () => {
   it('lands between the two neighbours of the slot it was dropped into', async () => {
     const { caller, ops } = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: NEIGHBOUR_A, sortOrder: 1024 },
           { id: NEIGHBOUR_B, sortOrder: 2048 },
         ],
         [], // the move
+        [], // the activity row
       ],
     });
 
@@ -76,7 +77,7 @@ describe('workItem.move', () => {
     // A cross-column move has to be positioned among the items it is joining.
     // Querying the current column would place it against the wrong neighbours.
     const { caller, ops } = makeCaller({
-      replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }], [], []],
+      replies: [[{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }], [], [], []],
     });
 
     await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 0 });
@@ -93,12 +94,13 @@ describe('workItem.move', () => {
     // exists. Appending is the honest interpretation; an error is not.
     const { caller } = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: NEIGHBOUR_A, sortOrder: 1024 },
           { id: NEIGHBOUR_B, sortOrder: 2048 },
         ],
         [],
+        [], // the activity row
       ],
     });
 
@@ -113,13 +115,14 @@ describe('workItem.move', () => {
     // back in the siblings query. Counting it would shift every slot by one.
     const { caller } = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: ITEM_ID, sortOrder: 1024 },
           { id: NEIGHBOUR_A, sortOrder: 2048 },
           { id: NEIGHBOUR_B, sortOrder: 3072 },
         ],
         [],
+        [], // the activity row
       ],
     });
 
@@ -133,7 +136,7 @@ describe('workItem.move', () => {
   it('spreads the column again once the gap between neighbours is exhausted', async () => {
     const { caller, ops } = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: NEIGHBOUR_A, sortOrder: 1 },
           { id: NEIGHBOUR_B, sortOrder: 1 + 1e-9 },
@@ -142,6 +145,7 @@ describe('workItem.move', () => {
         [], // rebalance: A
         [], // rebalance: the moved item
         [], // rebalance: B
+        [], // the activity row
       ],
     });
 
@@ -151,7 +155,7 @@ describe('workItem.move', () => {
 
     // The spread runs after the move and preserves the order the drag produced:
     // A, then the item that was just dropped between them, then B.
-    const spread = ops.slice(3);
+    const spread = ops.slice(3, 6);
     expect(spread.map((op) => op.set?.sortOrder)).toEqual([1024, 2048, 3072]);
     expect(spread[0]?.params).toContain(NEIGHBOUR_A);
     expect(spread[1]?.params).toContain(ITEM_ID);
@@ -161,20 +165,21 @@ describe('workItem.move', () => {
   it('leaves a healthy column alone', async () => {
     const { caller, queriesRun } = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: NEIGHBOUR_A, sortOrder: 1024 },
           { id: NEIGHBOUR_B, sortOrder: 2048 },
         ],
         [],
+        [], // the activity row
       ],
     });
 
     await caller.move({ id: ITEM_ID, stateId: STATE_DOING, index: 1 });
 
-    // Lookup, siblings, one write. A rebalance here would be N writes and N
-    // realtime broadcasts for a drag that did not need them.
-    expect(queriesRun()).toBe(3);
+    // Lookup, siblings, one write, one activity row. A rebalance here would be
+    // N writes and N realtime broadcasts for a drag that did not need them.
+    expect(queriesRun()).toBe(4);
   });
 
   it('will not move an item that belongs to another workspace', async () => {
@@ -342,12 +347,13 @@ describe('workItem.move announcements', () => {
   it('announces the move on the project it happened in', async () => {
     const harness = makeCaller({
       replies: [
-        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [{ id: ITEM_ID, projectId: PROJECT_ID, stateId: STATE_TODO }],
         [
           { id: NEIGHBOUR_A, sortOrder: 1024 },
           { id: NEIGHBOUR_B, sortOrder: 3072 },
         ],
         [], // the move
+        [], // the activity row
       ],
     });
     await harness.watch();

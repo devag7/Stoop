@@ -16,6 +16,7 @@ import {
 import { topics } from '@sprintwire/realtime';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
+import { recordActivity } from '../lib/activity.js';
 import { positionForIndex, rebalance } from '../lib/ordering.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
@@ -367,7 +368,10 @@ export const workItemRouter = router({
 
       return ctx.db.transaction(async (tx) => {
         const found = await tx
-          .select({ id: workItems.id, projectId: workItems.projectId })
+          // `stateId` is read so the activity row can say what it changed
+          // *from*. A history entry that records only the new value tells you
+          // where something ended up and never how it got there.
+          .select({ id: workItems.id, projectId: workItems.projectId, stateId: workItems.stateId })
           .from(workItems)
           .where(
             and(
@@ -424,6 +428,19 @@ export const workItemRouter = router({
             if (row.id === input.id) finalSortOrder = next;
           }
         }
+
+        // The durable half, in the same transaction as the move itself. A
+        // history that can disagree with the thing it describes is worse than
+        // no history — see `lib/activity.ts`.
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: input.id,
+          projectId: item.projectId,
+          action: 'work_item.state_changed',
+          field: 'stateId',
+          oldValue: item.stateId,
+          newValue: input.stateId,
+        });
 
         // Announced, not published. The choke point stamps this workspace's
         // write counter inside this transaction and publishes once it has

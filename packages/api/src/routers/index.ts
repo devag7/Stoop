@@ -3,6 +3,7 @@ import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
 import { documentRouter } from './document.js';
 import { estimateRouter } from './estimate.js';
+import { inboxRouter } from './inbox.js';
 import { labelRouter } from './label.js';
 import { moduleRouter } from './module.js';
 import { onboardingRouter } from './onboarding.js';
@@ -31,6 +32,7 @@ export const appRouter = router({
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
+  inbox: inboxRouter,
   onboarding: onboardingRouter,
 });
 
@@ -40,6 +42,7 @@ export { customFieldRouter } from './custom-field.js';
 export { documentRouter } from './document.js';
 export { cycleRouter } from './cycle.js';
 export { estimateRouter } from './estimate.js';
+export { inboxRouter } from './inbox.js';
 export { labelRouter } from './label.js';
 export { moduleRouter } from './module.js';
 export { projectRouter } from './project.js';
