@@ -159,7 +159,10 @@ export function BoardLayout({ project, items, listInput }: BoardLayoutProps) {
       : -1;
     if (dragged.stateId === stateId && sourceIndex === index) return;
 
-    move.mutate({ id: activeItemId, stateId, index });
+    // The workspace comes from the same input the item query was issued with:
+    // `workItem.move` is workspace-scoped, and the scope is only ever taken
+    // from the call that names it.
+    move.mutate({ workspaceId: listInput.workspaceId, id: activeItemId, stateId, index });
   }
 
   function handleDragStart(event: DragStartEvent) {

@@ -13,8 +13,10 @@ import { estimateRouter } from './estimate.js';
  * worst kind of bug: the operation appears to succeed.
  */
 
-const WORKSPACE_ID = '00000000-0000-0000-0000-0000000000w1';
-const USER_ID = '00000000-0000-0000-0000-0000000000u1';
+// Real UUIDs: the scope is cast to `uuid` by the policies, and the choke
+// point now rejects anything that is not one before it ever reaches Postgres.
+const WORKSPACE_ID = '00000000-0000-0000-0000-000000000ff1';
+const USER_ID = '00000000-0000-0000-0000-000000000ff2';
 const ESTIMATE_ID = '3f1c2b4e-5d6a-4f8b-9c0d-1e2f3a4b5c6d';
 const POINT_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 

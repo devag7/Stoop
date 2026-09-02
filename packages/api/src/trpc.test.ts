@@ -1,3 +1,4 @@
+import { errors } from '@sprintwire/shared';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor, Context } from './context.js';
@@ -11,8 +12,10 @@ import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
  * has gained authority the design never granted.
  */
 
-const WORKSPACE_ID = '00000000-0000-0000-0000-0000000000w1';
-const USER_ID = '00000000-0000-0000-0000-0000000000u1';
+// Real UUIDs: the scope is cast to `uuid` by the policies, and the choke
+// point now rejects anything that is not one before it ever reaches Postgres.
+const WORKSPACE_ID = '00000000-0000-0000-0000-000000000ff1';
+const USER_ID = '00000000-0000-0000-0000-000000000ff2';
 
 /**
  * Stand-in for the membership lookup the middleware performs.
@@ -29,11 +32,16 @@ function makeDb(membership: { role: string } | undefined) {
 
   const tx = {
     execute: async (statement: unknown) => {
-      // The scope is set via `set_config`; capture the bound workspace id.
-      const params = (statement as { queryChunks?: unknown[] })?.queryChunks ?? [];
-      for (const chunk of params) {
-        const value = (chunk as { value?: unknown })?.value;
-        if (typeof value === 'string') scopes.push(value);
+      // The scope is set via `set_config`; capture the bound values.
+      //
+      // In a drizzle `sql` template the literal fragments are objects whose
+      // `value` is an array of strings, and the *interpolated* values are bare
+      // strings sitting between them. Reading `chunk.value` therefore captured
+      // nothing at all — which is why the assertion this fake exists for was
+      // never actually written.
+      const chunks = (statement as { queryChunks?: unknown[] })?.queryChunks ?? [];
+      for (const chunk of chunks) {
+        if (typeof chunk === 'string') scopes.push(chunk);
       }
       return [];
     },
@@ -67,23 +75,49 @@ function makeContext(overrides: {
   actor?: Partial<Actor> | null;
   approvalToken?: string;
   member?: boolean;
+  /**
+   * Whether the session carries an active workspace.
+   *
+   * Default `false`, and that default is the point. Every context here used to
+   * set one, so every test resolved its workspace from the session — and the
+   * branch real callers use, where the id arrives in the procedure's input, was
+   * covered by nothing. It was broken the whole time.
+   */
+  activeWorkspace?: boolean;
 }): Context {
-  const { role = 'member', actor, approvalToken, member = true } = overrides;
+  const {
+    role = 'member',
+    actor,
+    approvalToken,
+    member = true,
+    activeWorkspace = false,
+  } = overrides;
   return {
     db: makeDb(member ? { role } : undefined),
     session:
       actor === null
         ? null
-        : { userId: USER_ID, email: 'dev@example.com', activeWorkspaceId: WORKSPACE_ID },
+        : {
+            userId: USER_ID,
+            email: 'dev@example.com',
+            ...(activeWorkspace ? { activeWorkspaceId: WORKSPACE_ID } : {}),
+          },
     actor: actor === null ? null : ({ kind: 'human', userId: USER_ID, ...actor } as Actor),
     request: { approvalToken },
   };
 }
 
+/**
+ * Every procedure declares `workspaceId` on its input, because every real one
+ * does. Modelling them without it was how the input branch went untested: the
+ * fakes could only ever resolve a workspace the way no client does.
+ */
+const scoped = z.object({ workspaceId: z.string() });
+
 const appRouter = router({
   read: workspaceProcedure
     .meta({ permission: 'work_item:read' })
-    .input(z.object({ workspaceId: z.string().optional() }).optional())
+    .input(scoped)
     .query(() => 'ok'),
 
   deleteWorkspace: workspaceProcedure
@@ -96,6 +130,7 @@ const appRouter = router({
         risk: 'destructive',
       },
     })
+    .input(scoped)
     .mutation(() => 'deleted'),
 
   updateItem: workspaceProcedure
@@ -103,7 +138,27 @@ const appRouter = router({
       permission: 'work_item:update',
       ai: { expose: true, description: 'Update a work item.', mutation: true, risk: 'low' },
     })
+    .input(scoped)
     .mutation(() => 'updated'),
+
+  /** No input at all — the only shape that can rely on the session fallback. */
+  readFromSession: workspaceProcedure.meta({ permission: 'work_item:read' }).query(() => 'ok'),
+
+  /** A router raising a domain error the way all 98 of the real ones do. */
+  missing: workspaceProcedure
+    .meta({ permission: 'work_item:read' })
+    .input(scoped)
+    .query(() => {
+      throw errors.notFound('work item');
+    }),
+
+  /** A genuine fault, to prove the mapping does not swallow one. */
+  broken: workspaceProcedure
+    .meta({ permission: 'work_item:read' })
+    .input(scoped)
+    .query(() => {
+      throw new Error('the database fell over');
+    }),
 });
 
 const createCaller = createCallerFactory(appRouter);
@@ -111,33 +166,39 @@ const createCaller = createCallerFactory(appRouter);
 describe('authentication', () => {
   it('rejects anonymous callers', async () => {
     const caller = createCaller(makeContext({ actor: null }));
-    await expect(caller.read()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
   });
 });
 
 describe('workspace scoping', () => {
   it('allows a member through', async () => {
     const caller = createCaller(makeContext({ role: 'member' }));
-    await expect(caller.read()).resolves.toBe('ok');
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).resolves.toBe('ok');
   });
 
   it('reports a workspace the caller does not belong to as not found', async () => {
     // Deliberately NOT_FOUND rather than FORBIDDEN: a non-member must not be
     // able to confirm a workspace exists by probing its id.
     const caller = createCaller(makeContext({ member: false }));
-    await expect(caller.read()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 });
 
 describe('permissions', () => {
   it('blocks a role that lacks the declared permission', async () => {
     const caller = createCaller(makeContext({ role: 'guest' }));
-    await expect(caller.deleteWorkspace()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 
   it('allows a role that holds it', async () => {
     const caller = createCaller(makeContext({ role: 'owner' }));
-    await expect(caller.deleteWorkspace()).resolves.toBe('deleted');
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).resolves.toBe('deleted');
   });
 });
 
@@ -151,14 +212,18 @@ describe('agent restrictions', () => {
         approvalToken: 'approved',
       }),
     );
-    await expect(caller.deleteWorkspace()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 
   it('requires confirmation before an agent mutation runs', async () => {
     const caller = createCaller(
       makeContext({ role: 'member', actor: { kind: 'agent', origin: 'assistant' } }),
     );
-    await expect(caller.updateItem()).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
   });
 
   it('runs the agent mutation once approval is present', async () => {
@@ -169,11 +234,105 @@ describe('agent restrictions', () => {
         approvalToken: 'approved',
       }),
     );
-    await expect(caller.updateItem()).resolves.toBe('updated');
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
   });
 
   it('does not ask a human to confirm what they already clicked', async () => {
     const caller = createCaller(makeContext({ role: 'member' }));
-    await expect(caller.updateItem()).resolves.toBe('updated');
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
+  });
+});
+
+/**
+ * How the middleware finds the workspace.
+ *
+ * This is the branch every real caller takes and the one that was broken: the
+ * middleware read tRPC's `input`, which is populated by the parser `.input()`
+ * installs *after* it, so the value was always `undefined` and every request
+ * fell through to `session.activeWorkspaceId` — which nothing writes. The
+ * product answered 400 to every workspace-scoped call while this suite stayed
+ * green, because its contexts all carried an active workspace. They no longer
+ * do, by default.
+ */
+describe('resolving the workspace', () => {
+  it('takes the workspace from the procedure input', async () => {
+    const context = makeContext({ role: 'member' });
+    expect(context.session?.activeWorkspaceId).toBeUndefined();
+
+    const caller = createCaller(context);
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).resolves.toBe('ok');
+  });
+
+  it('sets the row-level security scope to the workspace from the input', async () => {
+    // Resolving the id is only half of it. If the scope were never set, every
+    // query downstream would run unpoliced — which no assertion about the
+    // return value can see.
+    const context = makeContext({ role: 'member' });
+    const caller = createCaller(context);
+    await caller.read({ workspaceId: WORKSPACE_ID });
+
+    expect((context.db as unknown as { __scopes: string[] }).__scopes).toContain(WORKSPACE_ID);
+  });
+
+  it('falls back to the session for a procedure that takes no input', async () => {
+    const caller = createCaller(makeContext({ role: 'member', activeWorkspace: true }));
+    await expect(caller.readFromSession()).resolves.toBe('ok');
+  });
+
+  it('refuses a call that names no workspace anywhere', async () => {
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.readFromSession()).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('rejects a workspace id that is not a uuid before it reaches a policy', async () => {
+    // Otherwise this surfaces as `invalid input syntax for type uuid` thrown
+    // from inside whichever query ran first, naming nothing the caller sent.
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.read({ workspaceId: 'not-a-uuid' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+  });
+});
+
+/**
+ * What a domain error looks like on the wire.
+ *
+ * `errors.*` returns an `AppError`, which is not a `TRPCError` — so tRPC coded
+ * every one of them `INTERNAL_SERVER_ERROR`. The message came through, which is
+ * why the UI never looked wrong, but a non-member probing a workspace and a
+ * server falling over were the same status. `typedErrors` maps them at the
+ * choke point, once, for tRPC and for every transport built on it later.
+ */
+describe('typed errors', () => {
+  it('gives a domain error its own code rather than a 500', async () => {
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.missing({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('keeps the AppError as the cause, so the client payload is unchanged', async () => {
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.missing({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('leaves a real fault as an internal error', async () => {
+    // The mapping must not make every failure look like a handled one — an
+    // unexpected throw still has to reach the logger as a fault.
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.broken({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'INTERNAL_SERVER_ERROR',
+    });
+  });
+
+  it('does not re-code an error that was already coded deliberately', async () => {
+    // `assertPermission` raises FORBIDDEN with an AppError cause. Re-reading the
+    // cause here would be how a deliberate choice gets quietly overridden.
+    const caller = createCaller(makeContext({ role: 'guest' }));
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 });

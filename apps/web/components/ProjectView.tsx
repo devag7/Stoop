@@ -25,16 +25,31 @@ export interface ProjectViewProps {
 export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   const [layout, setLayout] = useStoredLayout();
 
+  /**
+   * The URL carries a slug; every procedure below is workspace-scoped and needs
+   * an id. Resolving it first — and gating the rest on it — is the same order
+   * the workspace page uses, and the reason is the same: a slug the caller
+   * cannot reach should fail once, here, rather than as three panels each
+   * failing on their own.
+   *
+   * Omitting `workspaceId` and letting the server infer it is not an option.
+   * `workspaceProcedure` will only ever take the id from the call that names
+   * it; there is no ambient workspace for a request to fall back to.
+   */
+  const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
+  const workspaceId = workspace.data?.id;
+  const ready = Boolean(workspaceId);
+
   const listInput: WorkItemListInput = useMemo(
-    () => ({ projectId, orderBy: 'sortOrder', limit: 200 }),
-    [projectId],
+    () => ({ workspaceId, projectId, orderBy: 'sortOrder', limit: 200 }),
+    [workspaceId, projectId],
   );
 
-  const project = trpc.project.byId.useQuery({ id: projectId });
-  const workItems = trpc.workItem.list.useQuery(listInput);
+  const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled: ready });
+  const workItems = trpc.workItem.list.useQuery(listInput, { enabled: ready });
   // Names for the table's assignee column. Cheap, cached, and shared by every
   // project in the workspace.
-  const members = trpc.workspace.members.useQuery({ limit: 200 });
+  const members = trpc.workspace.members.useQuery({ workspaceId, limit: 200 }, { enabled: ready });
 
   const items: WorkItemView[] = workItems.data?.items ?? [];
   const memberList: MemberSummary[] = members.data?.members ?? [];
@@ -59,9 +74,17 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
         <LayoutSwitcher value={layout} onChange={setLayout} />
       </div>
 
-      {project.isPending || workItems.isPending ? <BoardSkeleton /> : null}
+      {workspace.isPending || project.isPending || workItems.isPending ? <BoardSkeleton /> : null}
 
-      {project.isError ? (
+      {workspace.isError ? (
+        <LoadFailure
+          title="This workspace could not be loaded"
+          detail={workspace.error.message}
+          onRetry={() => void workspace.refetch()}
+        />
+      ) : null}
+
+      {!workspace.isError && project.isError ? (
         <LoadFailure
           title="This project could not be loaded"
           detail={project.error.message}
@@ -69,7 +92,7 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
         />
       ) : null}
 
-      {!project.isError && workItems.isError ? (
+      {!workspace.isError && !project.isError && workItems.isError ? (
         <LoadFailure
           title="The work items could not be loaded"
           detail={workItems.error.message}

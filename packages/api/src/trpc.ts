@@ -1,6 +1,15 @@
 import { sql } from '@sprintwire/db';
-import { AppError, type Permission, type Role, agentCan, can, errors } from '@sprintwire/shared';
+import {
+  AppError,
+  type ErrorCode,
+  type Permission,
+  type Role,
+  agentCan,
+  can,
+  errors,
+} from '@sprintwire/shared';
 import { TRPCError, initTRPC } from '@trpc/server';
+import type { TRPC_ERROR_CODE_KEY } from '@trpc/server/rpc';
 import superjson from 'superjson';
 import type { ZodError } from 'zod';
 import type { Context, WorkspaceContext } from './context.js';
@@ -69,6 +78,65 @@ export const createCallerFactory = t.createCallerFactory;
 /* -------------------------------------------------------------------------- */
 
 /**
+ * How a typed error becomes a transport code.
+ *
+ * `errors.notFound()` returns an `AppError`, and an `AppError` is not a
+ * `TRPCError` — so tRPC treats it as an unhandled fault and codes it
+ * `INTERNAL_SERVER_ERROR`. Every domain error in the product went out as a 500:
+ * a non-member probing a workspace, a duplicate slug, a stale write. The
+ * message survived, because `errorFormatter` reads the cause, which is why this
+ * never looked broken from the UI — but the status was wrong for all of them,
+ * `onError` logged each one as a fault worth waking someone for, and §9's
+ * "non-members get NOT_FOUND, not FORBIDDEN" was indistinguishable on the wire
+ * from "the server fell over".
+ *
+ * Mapping it here rather than at 98 throw sites is the point: a router says
+ * what went wrong, and the choke point decides how that reaches a client — over
+ * tRPC now, and over the REST facade and MCP later, from this one table.
+ */
+const TRPC_CODE: Record<ErrorCode, TRPC_ERROR_CODE_KEY> = {
+  UNAUTHENTICATED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  VALIDATION_FAILED: 'BAD_REQUEST',
+  RATE_LIMITED: 'TOO_MANY_REQUESTS',
+  PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
+  AI_PROVIDER_ERROR: 'BAD_GATEWAY',
+  AI_KEY_MISSING: 'PRECONDITION_FAILED',
+  // The wire representation of confirm-before-write (§7 rule 3): 428, the same
+  // code `assertConfirmed` raises directly.
+  AI_CONFIRMATION_REQUIRED: 'PRECONDITION_FAILED',
+  IMPORT_FAILED: 'UNPROCESSABLE_CONTENT',
+  INTERNAL: 'INTERNAL_SERVER_ERROR',
+};
+
+/**
+ * Applied to every base procedure below, outermost, so it sees what any
+ * middleware or resolver threw.
+ *
+ * By the time `next()` resolves, tRPC has already caught and wrapped the throw,
+ * so the `AppError` is the `cause` rather than the error itself. Rewriting the
+ * code and keeping that cause is what lets `errorFormatter` go on serialising
+ * the same client-safe payload.
+ */
+const typedErrors = middleware(async ({ next }) => {
+  const result = await next();
+  if (result.ok) return result;
+
+  const cause = result.error.cause;
+  if (!(cause instanceof AppError)) return result;
+  // Already coded by whoever threw it — `assertPermission` and friends raise a
+  // TRPCError directly and should not be second-guessed here.
+  if (result.error.code !== 'INTERNAL_SERVER_ERROR' || cause.code === 'INTERNAL') return result;
+
+  return {
+    ...result,
+    error: new TRPCError({ code: TRPC_CODE[cause.code], message: cause.message, cause }),
+  };
+});
+
+/**
  * Rejects anonymous callers, and puts the caller's identity where row-level
  * security can see it.
  *
@@ -98,7 +166,7 @@ const authed = middleware(async ({ ctx, next }) => {
  * request. Membership is checked here so no downstream procedure has to
  * remember to — forgetting is how tenancy bugs happen.
  */
-const workspaceScoped = middleware(async ({ ctx, next, input }) => {
+const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
   const { session, actor } = ctx;
   // Narrowed into locals rather than asserted with `!`. An optional chain here
   // would be worse than the assertion: `actor?.userId` yields undefined and
@@ -108,11 +176,38 @@ const workspaceScoped = middleware(async ({ ctx, next, input }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED', cause: errors.unauthenticated() });
   }
 
-  const workspaceId = resolveWorkspaceId(input, session.activeWorkspaceId);
+  // `getRawInput()`, not the middleware's `input`.
+  //
+  // tRPC populates `input` in the parser middleware that `.input()` installs,
+  // and that middleware sits *after* this one — every procedure declares its
+  // schema on top of `workspaceProcedure`, not underneath it. So `input` is
+  // always `undefined` here, and reading it meant every workspace-scoped call
+  // fell through to `session.activeWorkspaceId`, which nothing writes. The
+  // result was a 400 on every request from a real client while the unit suite
+  // stayed green, because its contexts all carry an active workspace.
+  //
+  // Raw means unvalidated, which is fine and is the reason the shape is checked
+  // below rather than trusted: claiming a workspace grants nothing on its own —
+  // the membership query is what authorizes, and it runs regardless.
+  const workspaceId = resolveWorkspaceId(await getRawInput(), session.activeWorkspaceId);
   if (!workspaceId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
       cause: new AppError('VALIDATION_FAILED', 'No workspace was specified for this request.'),
+    });
+  }
+
+  // The policies cast this setting to `uuid`. Checking the shape here turns
+  // `invalid input syntax for type uuid` — raised from inside whichever query
+  // happens to run first, naming nothing useful — into an error about the
+  // argument the caller actually got wrong. Same guard, same reason, as
+  // `withWorkspaceScope` in @sprintwire/db.
+  if (!UUID_PATTERN.test(workspaceId)) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      cause: new AppError('VALIDATION_FAILED', 'That workspace id is not a valid identifier.', {
+        details: { field: 'workspaceId' },
+      }),
     });
   }
 
@@ -163,6 +258,9 @@ const workspaceScoped = middleware(async ({ ctx, next, input }) => {
     });
   });
 });
+
+/** Mirrors the check in `withWorkspaceScope`; see the call site for why it is here. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function resolveWorkspaceId(input: unknown, fallback: string | undefined): string | undefined {
   if (input && typeof input === 'object' && 'workspaceId' in input) {
@@ -239,10 +337,10 @@ function assertConfirmed(
 /* -------------------------------------------------------------------------- */
 
 /** Unauthenticated. Sign-in, health, public share links. */
-export const publicProcedure = t.procedure;
+export const publicProcedure = t.procedure.use(typedErrors);
 
 /** Authenticated, but not yet scoped to a workspace. */
-export const protectedProcedure = t.procedure.use(authed);
+export const protectedProcedure = t.procedure.use(typedErrors).use(authed);
 
 /**
  * The default for almost everything.
@@ -252,6 +350,7 @@ export const protectedProcedure = t.procedure.use(authed);
  * not to.
  */
 export const workspaceProcedure = t.procedure
+  .use(typedErrors)
   .use(authed)
   .use(workspaceScoped)
   // Inlined rather than defined as standalone middleware: `workspaceScoped`
