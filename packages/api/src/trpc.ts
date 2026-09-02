@@ -1,4 +1,4 @@
-import { sql } from '@sprintwire/db';
+import { type Transaction, sql } from '@sprintwire/db';
 import {
   AppError,
   type ErrorCode,
@@ -137,6 +137,27 @@ const typedErrors = middleware(async ({ next }) => {
 });
 
 /**
+ * Carries a failed result out of a transaction, by way of a rollback.
+ *
+ * tRPC catches whatever a resolver throws and hands the middleware chain a
+ * `{ ok: false }` result instead. Nothing propagates. So a middleware that
+ * wrapped `next()` in `db.transaction(...)` — which is exactly what the two
+ * below do — saw its callback *return normally* on failure, and Postgres
+ * committed. A mutation that wrote three rows and threw on the fourth kept the
+ * three, and `WorkspaceContext` has been documenting the opposite since Phase 1.
+ *
+ * Throwing this is what makes the rollback happen; catching it on the way out
+ * is what stops a deliberate rollback from being reported as a crash. The
+ * caller still receives the original failure, unchanged.
+ */
+class Rollback extends Error {
+  constructor() {
+    super('sprintwire: rolling back a failed procedure');
+    this.name = 'Rollback';
+  }
+}
+
+/**
  * Rejects anonymous callers, and puts the caller's identity where row-level
  * security can see it.
  *
@@ -155,10 +176,25 @@ const authed = middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED', cause: errors.unauthenticated() });
   }
 
-  return ctx.db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('sprintwire.user_id', ${actor.userId}, true)`);
-    return next({ ctx: { ...ctx, db: tx, session, actor } });
-  });
+  // Named so its return type can be referred to below. The context tRPC hands
+  // downstream is inferred from this call, and an explicit annotation anywhere
+  // on the way out erases it — every procedure then sees the unnarrowed context
+  // and nothing compiles.
+  const call = (tx: Transaction) => next({ ctx: { ...ctx, db: tx, session, actor } });
+
+  let outcome: Awaited<ReturnType<typeof call>> | undefined;
+
+  try {
+    return await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('sprintwire.user_id', ${actor.userId}, true)`);
+      outcome = await call(tx);
+      if (!outcome.ok) throw new Rollback();
+      return outcome;
+    });
+  } catch (error) {
+    if (error instanceof Rollback && outcome) return outcome;
+    throw error;
+  }
 });
 
 /**
@@ -225,38 +261,49 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
   // `set_config(..., true)` is transaction-local. On a pooled connection a
   // session-level setting would outlive the request and leak one tenant's scope
   // into the next one's query.
-  return ctx.db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspaceId}, true)`);
-
-    const membership = await tx.query.members.findFirst({
-      where: (m, { and, eq, isNull }) =>
-        and(
-          eq(m.workspaceId, workspaceId),
-          eq(m.userId, actor.userId),
-          // A deactivated member keeps their row for attribution on past work,
-          // but loses access immediately.
-          isNull(m.deactivatedAt),
-        ),
-      with: { workspace: { columns: { id: true, slug: true } } },
+  // See the note in `authed`: naming the call is what keeps the narrowed
+  // context inferable through a try/catch.
+  const call = (tx: Transaction, workspace: WorkspaceContext['workspace'], role: Role) =>
+    next({
+      ctx: { ...ctx, db: tx, session, actor, workspace, role } satisfies WorkspaceContext,
     });
 
-    // Deliberately "not found" rather than "forbidden": a non-member should not
-    // be able to learn that a workspace exists by probing its id.
-    if (!membership?.workspace) {
-      throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
-    }
+  let outcome: Awaited<ReturnType<typeof call>> | undefined;
 
-    return next({
-      ctx: {
-        ...ctx,
-        db: tx,
-        session,
-        actor,
-        workspace: membership.workspace,
-        role: membership.role,
-      } satisfies WorkspaceContext,
+  try {
+    return await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspaceId}, true)`);
+
+      const membership = await tx.query.members.findFirst({
+        where: (m, { and, eq, isNull }) =>
+          and(
+            eq(m.workspaceId, workspaceId),
+            eq(m.userId, actor.userId),
+            // A deactivated member keeps their row for attribution on past work,
+            // but loses access immediately.
+            isNull(m.deactivatedAt),
+          ),
+        with: { workspace: { columns: { id: true, slug: true } } },
+      });
+
+      // Deliberately "not found" rather than "forbidden": a non-member should not
+      // be able to learn that a workspace exists by probing its id.
+      if (!membership?.workspace) {
+        throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
+      }
+
+      outcome = await call(tx, membership.workspace, membership.role);
+
+      // A procedure that failed halfway must leave nothing behind. See the note
+      // on `Rollback`: without this the callback returns normally and Postgres
+      // commits whatever the resolver managed to write before it threw.
+      if (!outcome.ok) throw new Rollback();
+      return outcome;
     });
-  });
+  } catch (error) {
+    if (error instanceof Rollback && outcome) return outcome;
+    throw error;
+  }
 });
 
 /** Mirrors the check in `withWorkspaceScope`; see the call site for why it is here. */

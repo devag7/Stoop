@@ -68,7 +68,12 @@ export interface WorkspaceContext extends Omit<Context, 'db'> {
    * isn't one in scope to reach.
    *
    * It also means a failed mutation rolls back cleanly rather than leaving a
-   * half-applied write behind.
+   * half-applied write behind — but only because `workspaceScoped` makes it
+   * so. tRPC catches what a resolver throws and returns a result object, so
+   * nothing propagates out of the transaction callback on its own and Postgres
+   * would otherwise commit the writes that landed before the failure. The
+   * middleware rethrows to force the rollback. This sentence was here, and
+   * false, for the whole of Phase 1.
    */
   db: Transaction;
   session: Session;

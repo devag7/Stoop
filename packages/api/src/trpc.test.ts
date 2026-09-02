@@ -29,6 +29,15 @@ const USER_ID = '00000000-0000-0000-0000-000000000ff2';
  */
 function makeDb(membership: { role: string } | undefined) {
   const scopes: string[] = [];
+  /**
+   * What each transaction did.
+   *
+   * Modelled rather than recorded, because the property under test is whether
+   * Postgres would have committed. `postgres` commits when the callback returns
+   * and rolls back when it throws — so a fake that only counted calls would
+   * agree with a middleware that never rolls back anything.
+   */
+  const transactions: ('committed' | 'rolled back')[] = [];
 
   const tx = {
     execute: async (statement: unknown) => {
@@ -57,17 +66,30 @@ function makeDb(membership: { role: string } | undefined) {
   // opens another inside it for the workspace scope — a savepoint in Postgres.
   // The fake collapses both onto the same handle, so `tx` must itself offer
   // `transaction`.
-  (tx as Record<string, unknown>).transaction = async <T>(
-    fn: (t: typeof tx) => Promise<T>,
-  ): Promise<T> => fn(tx);
+  async function run<T>(fn: (t: typeof tx) => Promise<T>): Promise<T> {
+    try {
+      const value = await fn(tx);
+      transactions.push('committed');
+      return value;
+    } catch (error) {
+      transactions.push('rolled back');
+      throw error;
+    }
+  }
+
+  (tx as Record<string, unknown>).transaction = run;
 
   const db = {
     __scopes: scopes,
-    transaction: async <T>(fn: (t: typeof tx) => Promise<T>): Promise<T> => fn(tx),
+    __transactions: transactions,
+    transaction: run,
     query: tx.query,
   };
 
-  return db as unknown as Context['db'] & { __scopes: string[] };
+  return db as unknown as Context['db'] & {
+    __scopes: string[];
+    __transactions: ('committed' | 'rolled back')[];
+  };
 }
 
 function makeContext(overrides: {
@@ -333,6 +355,67 @@ describe('typed errors', () => {
     const caller = createCaller(makeContext({ role: 'guest' }));
     await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
       code: 'FORBIDDEN',
+    });
+  });
+});
+
+/**
+ * What happens to a transaction when a procedure fails.
+ *
+ * tRPC catches whatever a resolver throws and returns a `{ ok: false }` result
+ * to the middleware chain — nothing propagates. So both middlewares here, which
+ * wrap `next()` in `db.transaction(...)`, saw their callbacks return normally on
+ * failure and Postgres committed: a mutation that wrote three rows and threw on
+ * the fourth kept the three. `WorkspaceContext` documented the opposite from the
+ * day it was written.
+ */
+describe('transactions', () => {
+  function transactionsOf(context: Context): ('committed' | 'rolled back')[] {
+    return (context.db as unknown as { __transactions: ('committed' | 'rolled back')[] })
+      .__transactions;
+  }
+
+  it('rolls back when the resolver throws', async () => {
+    const context = makeContext({ role: 'member' });
+    const caller = createCaller(context);
+
+    await expect(caller.broken({ workspaceId: WORKSPACE_ID })).rejects.toThrow();
+    expect(transactionsOf(context)).not.toContain('committed');
+  });
+
+  it('rolls back when a procedure raises a domain error', async () => {
+    // A CONFLICT thrown after two of three writes is the ordinary case, not an
+    // exotic one — and it must leave the two behind no more than a crash would.
+    const context = makeContext({ role: 'member' });
+    const caller = createCaller(context);
+
+    await expect(caller.missing({ workspaceId: WORKSPACE_ID })).rejects.toThrow();
+    expect(transactionsOf(context)).not.toContain('committed');
+  });
+
+  it('rolls back when the caller is refused', async () => {
+    const context = makeContext({ role: 'guest' });
+    const caller = createCaller(context);
+
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toThrow();
+    expect(transactionsOf(context)).not.toContain('committed');
+  });
+
+  it('commits when the procedure succeeds', async () => {
+    const context = makeContext({ role: 'owner' });
+    const caller = createCaller(context);
+
+    await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).resolves.toBe('deleted');
+    expect(transactionsOf(context)).not.toContain('rolled back');
+  });
+
+  it('still reports the original failure, not the rollback', async () => {
+    // The rollback is an implementation detail of getting the data right. A
+    // caller who sees `Rollback` instead of their NOT_FOUND has been told
+    // nothing useful.
+    const caller = createCaller(makeContext({ role: 'member' }));
+    await expect(caller.missing({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
     });
   });
 });
