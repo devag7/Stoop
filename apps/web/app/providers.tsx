@@ -1,5 +1,6 @@
 'use client';
 
+import { RealtimeProvider } from '@/components/RealtimeProvider';
 import { createTrpcClient, trpc } from '@/lib/trpc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -28,7 +29,14 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <trpc.Provider client={client} queryClient={queryClient}>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        {/*
+          Inside the query provider, because a live event's job is to invalidate
+          a query — the socket has to be able to reach the cache that events are
+          about.
+        */}
+        <RealtimeProvider>{children}</RealtimeProvider>
+      </QueryClientProvider>
     </trpc.Provider>
   );
 }

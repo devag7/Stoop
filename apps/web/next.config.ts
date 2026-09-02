@@ -30,6 +30,25 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
 
   /**
+   * The API origin, made visible to the browser.
+   *
+   * The rewrites below forward `/api/trpc` and `/api/auth`, which is why the
+   * client can use relative paths for both. A WebSocket upgrade cannot be
+   * forwarded that way — a rewrite is an HTTP proxy rule, and the upgrade stops
+   * being HTTP the moment the handshake completes. So in a split-origin setup
+   * the realtime client has to dial the API directly, and needs to know where
+   * it is.
+   *
+   * Derived from `SPRINTWIRE_API_ORIGIN` rather than introduced as a second
+   * variable: an operator configuring two names for one address is an operator
+   * who will eventually set one of them. In production both halves are one
+   * process, this is empty, and the client uses the page's own origin.
+   */
+  env: {
+    NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN: apiOrigin ?? '',
+  },
+
+  /**
    * Build output directory. Overridable so the Playwright end-to-end server can
    * compile into its own folder instead of fighting a `pnpm dev` or `pnpm build`
    * running in the same checkout — two Next processes sharing one `.next` corrupt

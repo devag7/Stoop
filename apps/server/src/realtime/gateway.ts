@@ -256,6 +256,25 @@ export function createGateway(options: GatewayOptions): Gateway {
     await Promise.allSettled(releases);
   }
 
+  /**
+   * Tell everyone in a workspace who is in it.
+   *
+   * Local connections only. The presence *store* is shared — a second app
+   * process reads the same Valkey and reports the same people — but the push is
+   * in-process, so with more than one process a colleague on the other one
+   * appears on the next heartbeat rather than immediately. That is a real gap
+   * and a deliberate one: routing presence through the bus would put the
+   * highest-frequency traffic in the product through fan-out to buy a few
+   * seconds on a deployment shape the four-container default does not have.
+   */
+  async function broadcastPresence(workspaceId: string): Promise<void> {
+    const users = await presence.list(workspaceId);
+    for (const peer of connections) {
+      if (!peer.verified.has(workspaceId)) continue;
+      send(peer, { t: 'presence', workspaceId, users });
+    }
+  }
+
   /* ---------------------------------------------------------------------- */
   /*  Sending                                                                */
   /* ---------------------------------------------------------------------- */
@@ -388,11 +407,15 @@ export function createGateway(options: GatewayOptions): Gateway {
           ...(frame.location ? { location: frame.location } : {}),
         });
 
-        send(connection, {
-          t: 'presence',
-          workspaceId: frame.workspaceId,
-          users: await presence.list(frame.workspaceId),
-        });
+        // Everyone in the workspace, not just the announcer.
+        //
+        // Replying only to the sender makes presence a poll: a colleague opening
+        // the board would not appear until this tab's next heartbeat, ten
+        // seconds later, and "who is here" that is ten seconds stale is not
+        // presence. Broadcasting on every heartbeat is cheap — a heartbeat is
+        // already once per tab per ten seconds — and makes someone arriving
+        // visible within one of them.
+        await broadcastPresence(frame.workspaceId);
         return;
       }
 
@@ -477,6 +500,13 @@ export function createGateway(options: GatewayOptions): Gateway {
       ...releases,
       ...workspaces.map((workspaceId) => presence.leave(workspaceId, connection.id)),
     ]);
+
+    // And tell whoever is left. Without this a closed tab lingers as an avatar
+    // until it ages out, which is the one presence failure people actually
+    // notice — being shown as present in a room you have left.
+    if (!closed) {
+      await Promise.allSettled(workspaces.map((workspaceId) => broadcastPresence(workspaceId)));
+    }
   }
 
   const heartbeat = setInterval(() => {

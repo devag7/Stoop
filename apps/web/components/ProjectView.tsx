@@ -4,11 +4,14 @@ import { BoardLayout } from '@/components/BoardLayout';
 import { EmptyState } from '@/components/EmptyState';
 import { LayoutSwitcher, useStoredLayout } from '@/components/LayoutSwitcher';
 import { ListLayout } from '@/components/ListLayout';
+import { PresenceBar } from '@/components/PresenceBar';
+import { usePresence, useTopic } from '@/components/RealtimeProvider';
 import { BoardSkeleton, Skeleton } from '@/components/Skeleton';
 import { TableLayout } from '@/components/TableLayout';
-import { trpc } from '@/lib/trpc';
+import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
-import { useMemo } from 'react';
+import { topics } from '@sprintwire/realtime';
+import { useEffect, useMemo } from 'react';
 
 export interface ProjectViewProps {
   workspaceSlug: string;
@@ -24,6 +27,7 @@ export interface ProjectViewProps {
  */
 export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   const [layout, setLayout] = useStoredLayout();
+  const utils = trpc.useUtils();
 
   /**
    * The URL carries a slug; every procedure below is workspace-scoped and needs
@@ -64,6 +68,29 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
     { enabled: ready && layout === 'table' },
   );
 
+  /**
+   * Live updates for this board.
+   *
+   * The client drops the echo of anything this tab did (see `fence.ts`), so
+   * every event that reaches here is someone else's change — which makes
+   * invalidating the right response rather than an over-eager one. Refetching
+   * beats patching the cache from the payload: the payload says a card moved,
+   * and the query is the thing that knows what the column looks like
+   * afterwards, including a rebalance the mover never saw.
+   */
+  useEffect(() => {
+    setActiveWorkspaceId(workspaceId);
+  }, [workspaceId]);
+
+  useTopic(workspaceId ? topics.project(workspaceId, projectId) : undefined, () => {
+    void utils.workItem.list.invalidate(listInput);
+  });
+
+  const present = usePresence(
+    workspaceId,
+    useMemo(() => ({ surface: 'project', id: projectId }), [projectId]),
+  );
+
   const items: WorkItemView[] = workItems.data?.items ?? [];
   const memberList: MemberSummary[] = members.data?.members ?? [];
 
@@ -84,7 +111,10 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
           )}
         </div>
 
-        <LayoutSwitcher value={layout} onChange={setLayout} />
+        <div className="flex items-center gap-3">
+          <PresenceBar users={present} />
+          <LayoutSwitcher value={layout} onChange={setLayout} />
+        </div>
       </div>
 
       {workspace.isPending || project.isPending || workItems.isPending ? <BoardSkeleton /> : null}

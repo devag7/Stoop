@@ -97,6 +97,19 @@ export interface App {
     title: string,
     stateId: string,
   ): Promise<{ id: string; sequence: number }>;
+  /**
+   * Move an item through the procedure the board calls.
+   *
+   * For tests about what a move *causes* rather than about the drag itself. The
+   * keyboard drag has its own spec; borrowing it here would make every test
+   * that cares about propagation inherit its timing.
+   */
+  moveWorkItem(
+    workspaceId: string,
+    id: string,
+    stateId: string,
+    index: number,
+  ): Promise<{ id: string; stateId: string }>;
 }
 
 export interface Fixtures {
@@ -251,6 +264,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
       createWorkItem(workspaceId, projectId, title, stateId) {
         return trpc('workItem.create', { workspaceId, projectId, title, stateId });
+      },
+
+      moveWorkItem(workspaceId, id, stateId, index) {
+        return trpc('workItem.move', { workspaceId, id, stateId, index });
       },
     });
   },

@@ -1,5 +1,7 @@
 'use client';
 
+import { fence } from '@/components/RealtimeProvider';
+import { readSeqHeader } from '@/lib/realtime/fence';
 import type { AppRouter } from '@sprintwire/api';
 import { httpBatchLink } from '@trpc/client';
 import { createTRPCReact } from '@trpc/react-query';
@@ -40,10 +42,56 @@ export function createTrpcClient() {
         // transformer; a mismatch here silently turns every timestamp into a
         // string, which is the kind of bug that only shows up in a date filter.
         transformer: superjson,
-        fetch(input, init) {
-          return fetch(input, { ...init, credentials: 'include' });
+        /**
+         * Read the workspace write counter off every response.
+         *
+         * This is where the server's `x-sprintwire-seq` becomes the client's
+         * fence. A live event at or below it is the echo of a change this tab
+         * just made, and gets dropped before it reaches a component — which is
+         * what stops a card the user dragged from settling twice.
+         *
+         * Done in the transport rather than per query on purpose: the header
+         * belongs to the HTTP response, and a batch shares one. Threading it
+         * through the procedure outputs would have meant changing the return
+         * type of every procedure to carry a transport detail.
+         */
+        async fetch(input, init) {
+          const response = await fetch(input, { ...init, credentials: 'include' });
+          const seq = readSeqHeader(response);
+          if (seq !== undefined) {
+            // The header reports one number for the request. Which workspace it
+            // belongs to is not in it — but a tab only ever has one workspace in
+            // view, and the fence is keyed by the workspace the caller asks
+            // about, so recording it against the active one is exact for the
+            // case that exists and harmlessly ignored for any other.
+            const workspaceId = activeWorkspaceId();
+            if (workspaceId) fence.record(workspaceId, seq);
+          }
+          return response;
         },
       }),
     ],
   });
+}
+
+/**
+ * Which workspace this tab is looking at.
+ *
+ * The URL is the source of truth — every workspace-scoped page lives under
+ * `/w/<slug>/…`, and it is the only thing available inside a transport that
+ * runs beneath React and has no access to a route param or a context.
+ *
+ * It is a slug, and the fence is keyed by id, so `RealtimeProvider` maps one to
+ * the other once the workspace resolves. Until it does there is nothing to
+ * suppress: a tab with no workspace on screen has made no writes to echo.
+ */
+let activeWorkspace: string | undefined;
+
+/** Called by the page that resolved a slug to an id. */
+export function setActiveWorkspaceId(workspaceId: string | undefined): void {
+  activeWorkspace = workspaceId;
+}
+
+function activeWorkspaceId(): string | undefined {
+  return activeWorkspace;
 }
