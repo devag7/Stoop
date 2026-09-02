@@ -366,7 +366,39 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
      */
     execute: async (statement: unknown) => {
       executed.push(statement);
-      return [];
+
+      /**
+       * Two very different things arrive here.
+       *
+       * `set_config` is infrastructure — the row-level security scope the
+       * middleware sets before anything else runs — and answering it from the
+       * reply queue would make every test offset by one for a statement it never
+       * wrote. A recursive CTE is a real query a procedure issued (the document
+       * ancestry walk is one), and answering it with `[]` regardless means a
+       * test can never describe what it found.
+       *
+       * So: scope statements are recorded and answered empty, everything else
+       * takes the next queued reply like any other query.
+       */
+      const text = render(statement, [], true);
+      if (text.includes('set_config')) return [];
+
+      // Recorded as an ordinary read so `ops` shows it in sequence and a test
+      // can assert on the predicate. `table: 'raw'` marks where it came from:
+      // there is no builder here to name one.
+      return run({
+        kind: 'select',
+        table: 'raw',
+        joins: [],
+        where: text,
+        params: [],
+        columns: null,
+        set: null,
+        values: [],
+        orderBy: [],
+        limit: null,
+        onConflict: null,
+      });
     },
     query: {
       members: {

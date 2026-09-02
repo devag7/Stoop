@@ -12,6 +12,7 @@ import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Env } from './env.js';
+import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { registerWebApp } from './web.js';
 
@@ -196,6 +197,11 @@ export async function buildServer({
    * whoever else is listening.
    */
   if (realtime) {
+    // The check that stops any page on the internet opening an authenticated
+    // socket to this server with the user's cookies. A WebSocket handshake is
+    // not subject to the same-origin policy, so nothing else would.
+    const allowedOrigins = [env.APP_URL, ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [])];
+
     const gateway = createGateway({
       db,
       router: appRouter,
@@ -204,7 +210,30 @@ export async function buildServer({
       // The check that stops any page on the internet opening an authenticated
       // socket to this server with the user's cookies. A WebSocket handshake is
       // not subject to the same-origin policy, so nothing else would.
-      allowedOrigins: [env.APP_URL, ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [])],
+      allowedOrigins,
+      resolve: async (request) => {
+        const resolved = await resolveActor(toWebRequest(request), {
+          db,
+          cookieSession,
+          limiter,
+        });
+        return { session: resolved.session, actor: resolved.actor };
+      },
+      log: app.log,
+    });
+
+    /**
+     * Collaborative documents, on their own path.
+     *
+     * A second upgrade handler rather than one multiplexed socket. The two
+     * protocols have nothing in common — one carries our own frames, the other
+     * carries Yjs sync messages — and multiplexing them would mean writing a
+     * framing layer whose only job is to undo the multiplexing.
+     */
+    const collab = createCollabServer({
+      db,
+      router: appRouter,
+      allowedOrigins,
       resolve: async (request) => {
         const resolved = await resolveActor(toWebRequest(request), {
           db,
@@ -217,14 +246,18 @@ export async function buildServer({
     });
 
     app.server.on('upgrade', (request, socket, head) => {
+      // Each handler returns without touching the socket when the path is not
+      // its own, so both can listen — and `next dev`'s hot-reload socket, which
+      // is neither, still reaches whoever else is listening.
       gateway.handleUpgrade(request, socket, head);
+      collab.handleUpgrade(request, socket, head);
     });
 
     app.addHook('onClose', async () => {
-      await gateway.close();
+      await Promise.allSettled([gateway.close(), collab.close()]);
     });
 
-    app.log.info({ path: REALTIME_PATH }, 'realtime gateway ready');
+    app.log.info({ realtime: REALTIME_PATH, collab: COLLAB_PATH }, 'realtime ready');
   }
 
   // Last, deliberately: this is a catch-all, so every API route has to be
