@@ -3,7 +3,7 @@
 import { cn } from '@sprintwire/ui';
 import { useEffect, useState } from 'react';
 
-export type LayoutKind = 'board' | 'list' | 'table';
+export type LayoutKind = 'board' | 'list' | 'table' | 'calendar' | 'timeline';
 
 export const LAYOUT_STORAGE_KEY = 'sprintwire.layout';
 
@@ -11,7 +11,12 @@ export const LAYOUTS: { value: LayoutKind; label: string }[] = [
   { value: 'board', label: 'Board' },
   { value: 'list', label: 'List' },
   { value: 'table', label: 'Table' },
+  { value: 'calendar', label: 'Calendar' },
+  { value: 'timeline', label: 'Timeline' },
 ];
+
+/** The set the stored value is checked against, so a stale one cannot get in. */
+const LAYOUT_VALUES = new Set<string>(LAYOUTS.map((layout) => layout.value));
 
 /**
  * Remembers the chosen layout across visits.
@@ -27,7 +32,10 @@ export function useStoredLayout(): [LayoutKind, (next: LayoutKind) => void] {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(LAYOUT_STORAGE_KEY);
-      if (stored === 'board' || stored === 'list' || stored === 'table') setLayout(stored);
+      // Checked against the list rather than an inline union: the two drifted
+      // the moment a layout was added, and a stored value that is no longer a
+      // layout would render nothing at all.
+      if (stored && LAYOUT_VALUES.has(stored)) setLayout(stored as LayoutKind);
     } catch {
       // No stored preference is reachable. `board` is the right default.
     }

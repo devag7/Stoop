@@ -1,17 +1,20 @@
 'use client';
 
 import { BoardLayout } from '@/components/BoardLayout';
+import { CalendarLayout } from '@/components/CalendarLayout';
 import { EmptyState } from '@/components/EmptyState';
 import { LayoutSwitcher, useStoredLayout } from '@/components/LayoutSwitcher';
 import { ListLayout } from '@/components/ListLayout';
+import { LiveCursors } from '@/components/LiveCursors';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useTopic } from '@/components/RealtimeProvider';
 import { BoardSkeleton, Skeleton } from '@/components/Skeleton';
 import { TableLayout } from '@/components/TableLayout';
+import { TimelineLayout } from '@/components/TimelineLayout';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 export interface ProjectViewProps {
   workspaceSlug: string;
@@ -28,6 +31,7 @@ export interface ProjectViewProps {
 export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   const [layout, setLayout] = useStoredLayout();
   const utils = trpc.useUtils();
+  const boardRef = useRef<HTMLDivElement>(null);
 
   /**
    * The URL carries a slug; every procedure below is workspace-scoped and needs
@@ -146,12 +150,26 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
       {project.data && workItems.data ? (
         <>
           {layout === 'board' ? (
-            <BoardLayout project={project.data} items={items} listInput={listInput} />
+            /*
+              The surface cursors are measured against, and the box they are
+              drawn inside. `relative` is load-bearing: the overlay is absolutely
+              positioned, and without a positioned ancestor it would size itself
+              against the page and put everyone's pointer somewhere else.
+            */
+            <div ref={boardRef} className="relative">
+              <BoardLayout project={project.data} items={items} listInput={listInput} />
+              <LiveCursors
+                topic={workspaceId ? topics.project(workspaceId, projectId) : undefined}
+                surfaceRef={boardRef}
+              />
+            </div>
           ) : null}
           {layout === 'list' ? <ListLayout project={project.data} items={items} /> : null}
           {layout === 'table' ? (
             <TableLayout project={project.data} items={items} members={memberList} />
           ) : null}
+          {layout === 'calendar' ? <CalendarLayout project={project.data} items={items} /> : null}
+          {layout === 'timeline' ? <TimelineLayout project={project.data} items={items} /> : null}
         </>
       ) : null}
     </div>

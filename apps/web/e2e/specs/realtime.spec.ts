@@ -85,6 +85,7 @@ test.describe('realtime', () => {
       const elapsed = Date.now() - startedAt;
       // Reported rather than asserted tightly. The budget above is the contract;
       // this line is what tells you the number is drifting before it breaks.
+      // biome-ignore lint/suspicious/noConsoleLog: the measurement is the point.
       console.log(`realtime: propagated in ${elapsed}ms`);
 
       await expect(column(second, todo.name)).not.toContainText('Bleed the radiators');

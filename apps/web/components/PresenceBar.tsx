@@ -31,6 +31,10 @@ export function PresenceBar({ users, max = 5, className }: PresenceBarProps) {
       // One label for the group rather than one per avatar: a screen reader
       // reading out six initials in sequence tells you less than the count does,
       // and this is peripheral information either way.
+      //
+      // biome-ignore lint/a11y/useSemanticElements: the rule suggests
+      // `<fieldset>`, which is for grouping form controls. This is a labelled
+      // set of avatars, which is what `role="group"` is for.
       role="group"
       aria-label={`${users.length} ${users.length === 1 ? 'person' : 'people'} here`}
     >

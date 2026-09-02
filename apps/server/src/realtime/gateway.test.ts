@@ -96,10 +96,21 @@ function makeDb(memberOf: Set<string>) {
 function presenceClient() {
   const zsets = new Map<string, Map<string, number>>();
   const hashes = new Map<string, Map<string, string>>();
-  const z = (k: string) =>
-    zsets.get(k) ?? (zsets.set(k, new Map()), zsets.get(k) as Map<string, number>);
-  const h = (k: string) =>
-    hashes.get(k) ?? (hashes.set(k, new Map()), hashes.get(k) as Map<string, string>);
+  function z(key: string): Map<string, number> {
+    const existing = zsets.get(key);
+    if (existing) return existing;
+    const created = new Map<string, number>();
+    zsets.set(key, created);
+    return created;
+  }
+
+  function h(key: string): Map<string, string> {
+    const existing = hashes.get(key);
+    if (existing) return existing;
+    const created = new Map<string, string>();
+    hashes.set(key, created);
+    return created;
+  }
 
   // The score range is honoured, not ignored. `readFresh` asks for the expired
   // entries *first* so it can clear their payloads too, so a fake that returned

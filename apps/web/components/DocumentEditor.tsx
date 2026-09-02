@@ -43,6 +43,16 @@ export function DocumentEditor({ workspaceId, documentId, enabled = true }: Docu
    * open a second connection to the same room — two editors from one tab,
    * fighting.
    */
+  /*
+   * The room is the dependency, even though the factory does not read it.
+   *
+   * A new `Y.Doc` per render would drop every unsynced local change, so this
+   * has to be memoised — and it has to be recreated when the ids change, or
+   * navigating between two documents would edit the second one into the first
+   * one's state. The ids are the cache key rather than an input, which is why
+   * the rule cannot see them.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids are the cache key, not an input.
   const ydoc = useMemo(() => new Y.Doc(), [workspaceId, documentId]);
 
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
