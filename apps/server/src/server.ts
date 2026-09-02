@@ -7,10 +7,12 @@ import {
   resolveActor,
 } from '@sprintwire/auth';
 import type { Database } from '@sprintwire/db';
+import type { PresenceStore, RealtimeBus } from '@sprintwire/realtime';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Env } from './env.js';
+import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -28,6 +30,17 @@ export interface BuildServerOptions {
   /** False when object storage could not be reached at boot. */
   storageReady?: boolean;
   /**
+   * Live updates.
+   *
+   * Optional, and absent means the app serves everything except realtime — the
+   * same trade `/api/health` makes for object storage. A self-hoster whose
+   * Valkey is slow to start gets a working tracker, not a failed install.
+   */
+  realtime?: {
+    bus: RealtimeBus;
+    presence: PresenceStore;
+  };
+  /**
    * TLS material. Fastify only accepts this at construction, which is why it
    * is threaded through here rather than handed to `listen`.
    */
@@ -38,6 +51,7 @@ export async function buildServer({
   env,
   db,
   storageReady = true,
+  realtime,
   https,
 }: BuildServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -128,6 +142,7 @@ export async function buildServer({
           session: resolved.session,
           actor: resolved.actor,
           request: resolved.request,
+          ...(realtime ? { bus: realtime.bus } : {}),
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},
@@ -167,6 +182,50 @@ export async function buildServer({
       },
     },
   });
+
+  /**
+   * The WebSocket gateway.
+   *
+   * Registered on the raw server's `upgrade` event rather than as a Fastify
+   * route, because an upgrade never becomes a Fastify request — it is a socket
+   * that stops speaking HTTP after the handshake. The listener is added before
+   * `registerWebApp` for the same reason every API route is: Next's catch-all
+   * would otherwise answer it. `next dev` also runs its own hot-reload socket,
+   * so a handler that claimed every upgrade would break the dev server; this one
+   * returns without touching sockets whose path is not its own, leaving them to
+   * whoever else is listening.
+   */
+  if (realtime) {
+    const gateway = createGateway({
+      db,
+      router: appRouter,
+      bus: realtime.bus,
+      presence: realtime.presence,
+      // The check that stops any page on the internet opening an authenticated
+      // socket to this server with the user's cookies. A WebSocket handshake is
+      // not subject to the same-origin policy, so nothing else would.
+      allowedOrigins: [env.APP_URL, ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [])],
+      resolve: async (request) => {
+        const resolved = await resolveActor(toWebRequest(request), {
+          db,
+          cookieSession,
+          limiter,
+        });
+        return { session: resolved.session, actor: resolved.actor };
+      },
+      log: app.log,
+    });
+
+    app.server.on('upgrade', (request, socket, head) => {
+      gateway.handleUpgrade(request, socket, head);
+    });
+
+    app.addHook('onClose', async () => {
+      await gateway.close();
+    });
+
+    app.log.info({ path: REALTIME_PATH }, 'realtime gateway ready');
+  }
 
   // Last, deliberately: this is a catch-all, so every API route has to be
   // registered before it or Next would swallow them.

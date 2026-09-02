@@ -7,27 +7,33 @@
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist .turbo *.tsbuildinfo"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.716.0",
     "@sprintwire/api": "workspace:*",
     "@sprintwire/auth": "workspace:*",
     "@sprintwire/db": "workspace:*",
+    "@sprintwire/realtime": "workspace:*",
     "@sprintwire/shared": "workspace:*",
     "@trpc/server": "^11.0.0",
     "fastify": "^5.2.0",
-    "zod": "^4.0.0",
+    "ioredis": "^5.4.1",
     "next": "^15.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
   }
 }

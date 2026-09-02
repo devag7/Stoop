@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { closeDb, createDb } from '@sprintwire/db';
+import { createPresenceStore, createValkeyBus } from '@sprintwire/realtime';
 import { loadEnv } from './env.js';
 import { buildServer } from './server.js';
 import { createStorageClient, ensureBucket } from './storage.js';
+import { createValkeyConnections } from './valkey.js';
 
 /**
  * Boot sequence.
@@ -46,6 +48,36 @@ async function main(): Promise<void> {
     }
   }
 
+  /**
+   * Live updates.
+   *
+   * Connected, not awaited. `createValkeyConnections` starts the attempt and
+   * retries on its own, so the gateway is wired up immediately and begins
+   * working the moment Valkey answers. Blocking here would mean a Valkey that
+   * comes up two seconds after the app does costs a failed boot, and the
+   * one-command install promise cannot survive that kind of ordering
+   * dependency — the same reason storage above is degraded rather than fatal.
+   */
+  const valkey = createValkeyConnections({
+    url: env.VALKEY_URL,
+    onError: (error, role) => {
+      // Logged, never thrown: an unhandled 'error' on an ioredis client would
+      // take the process down for an optional dependency.
+      console.warn(`Valkey (${role}) is not reachable: ${describeError(error)}`);
+    },
+  });
+
+  const realtime = {
+    bus: createValkeyBus({
+      publisher: valkey.publisher,
+      subscriber: valkey.subscriber,
+      onListenerError: (error, event) => {
+        console.error(`realtime: a listener for ${event.type} threw: ${describeError(error)}`);
+      },
+    }),
+    presence: createPresenceStore({ client: valkey.commands }),
+  };
+
   // Read before the server is built: Fastify needs the certificate at
   // construction, not at listen. Computing it here and only using it to choose
   // a port — which is what this did originally — starts a plain HTTP server on
@@ -54,7 +86,7 @@ async function main(): Promise<void> {
     ? { key: readFileSync(env.TLS_KEY_FILE), cert: readFileSync(env.TLS_CERT_FILE) }
     : undefined;
 
-  const app = await buildServer({ env, db, storageReady, https });
+  const app = await buildServer({ env, db, storageReady, realtime, https });
 
   const port = https ? env.HTTPS_PORT : env.PORT;
   await app.listen({ port, host: env.HOST });
@@ -86,7 +118,13 @@ async function main(): Promise<void> {
     timer.unref();
 
     try {
+      // Order: stop accepting, then release. `app.close()` runs the gateway's
+      // teardown hook, which releases every subscription it holds — doing that
+      // after the connections were already gone would leave them held until the
+      // process died.
       await app.close();
+      await realtime.bus.close();
+      await valkey.close();
       await closeDb(db);
       storage.destroy();
       process.exit(0);
