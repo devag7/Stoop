@@ -428,12 +428,16 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
       set: { name: 'Dev Owner', email: credentials.email, emailVerified: true },
     });
 
-  // better-auth's credential provider looks this up by (providerId, accountId).
+  // better-auth's credential provider looks this up by (issuer, accountId), and
+  // derives `local:credential` as the issuer for a password account. Seeding a
+  // different string here produces a row the credential provider cannot find,
+  // which presents as "wrong password" for a password that is perfectly correct.
   await db
     .insert(accounts)
     .values({
       id: stableId('account:owner-credential'),
       userId: USER_ID,
+      issuer: 'local:credential',
       accountId: USER_ID,
       providerId: 'credential',
       password: passwordHash,

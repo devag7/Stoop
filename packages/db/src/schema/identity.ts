@@ -90,6 +90,17 @@ export const accounts = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /**
+     * Who vouched for this identity.
+     *
+     * An OIDC provider's `iss` claim, or a synthetic stand-in for the providers
+     * that have none: `local:credential` for a password, `local:oauth:<id>` for
+     * an OAuth provider without an issuer. better-auth derives it and treats
+     * `(issuer, account_id)` as the identity key — `provider_id` alone is not
+     * unique once one provider id can front several issuers, which is exactly
+     * the multi-tenant OIDC case.
+     */
+    issuer: text('issuer').notNull(),
     /** Provider-side account identifier (subject claim, or the user id for credentials). */
     accountId: text('account_id').notNull(),
     providerId: text('provider_id').notNull(),
@@ -110,7 +121,7 @@ export const accounts = pgTable(
     ...timestamps(),
   },
   (table) => [
-    uniqueIndex('accounts_provider_account_uq').on(table.providerId, table.accountId),
+    uniqueIndex('accounts_issuer_account_uq').on(table.issuer, table.accountId),
     index('accounts_user_idx').on(table.userId),
   ],
 );
