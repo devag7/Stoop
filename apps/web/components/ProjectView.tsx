@@ -47,9 +47,22 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
 
   const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled: ready });
   const workItems = trpc.workItem.list.useQuery(listInput, { enabled: ready });
-  // Names for the table's assignee column. Cheap, cached, and shared by every
-  // project in the workspace.
-  const members = trpc.workspace.members.useQuery({ workspaceId, limit: 200 }, { enabled: ready });
+  /**
+   * Names for the table's assignee column — and only the table's.
+   *
+   * Gated on the layout rather than fetched eagerly. Not for the round trip,
+   * which is cheap and cached: for the render. It resolves a beat after the
+   * board has painted, and the re-render it causes lands squarely in the moment
+   * someone has just picked a card up. A keyboard drag loses focus to it, and
+   * the drop goes nowhere — which is exactly the flake this produced, in two of
+   * six runs of the board spec.
+   *
+   * A layout should not re-render for data it does not draw.
+   */
+  const members = trpc.workspace.members.useQuery(
+    { workspaceId, limit: 200 },
+    { enabled: ready && layout === 'table' },
+  );
 
   const items: WorkItemView[] = workItems.data?.items ?? [];
   const memberList: MemberSummary[] = members.data?.members ?? [];
