@@ -33,12 +33,34 @@ test.describe('board', () => {
     await page.goto(`/w/${slug}/p/${project.id}`);
     await expect(column(page, todo)).toContainText('Wire up the boiler');
 
-    // The announcements dnd-kit emits for exactly this sequence are written out
-    // in BoardLayout: "picked up", "is over In Progress", "was dropped on".
+    // The announcements dnd-kit emits for this sequence are written out in
+    // BoardLayout, and the live region is the only place the drag says what it
+    // currently thinks it is over. Dropping is only meaningful once it says
+    // "In Progress", so that is what gates the second Space.
+    //
+    // The arrow key is pressed until it arrives rather than once, because one
+    // press does not reliably cross a column: `over` is recomputed in a later
+    // commit than the key handler, and the distance a single press covers
+    // depends on where the card sits inside its column. Pressing once and
+    // dropping immediately is what made this fail about one run in sixteen —
+    // the drop landed while `over` was still the card itself, dnd-kit
+    // announced "was dropped on Wire up the boiler", and nothing moved.
+    //
+    // "Picked up" is deliberately not asserted: `onDragOver` fires straight
+    // after `onDragStart` and the region is `aria-atomic`, so that text is
+    // replaced before any assertion could read it.
+    const announcer = page.locator('[role="status"][aria-live]');
+
     await page.getByRole('button', { name: 'Reorder Wire up the boiler' }).focus();
     await page.keyboard.press('Space');
-    await page.keyboard.press('ArrowRight');
+
+    await expect(async () => {
+      await page.keyboard.press('ArrowRight');
+      await expect(announcer).toContainText('is over In Progress', { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+
     await page.keyboard.press('Space');
+    await expect(announcer).toContainText('was dropped on In Progress');
 
     await expect(column(page, inProgress)).toContainText('Wire up the boiler');
 
@@ -60,10 +82,23 @@ test.describe('board', () => {
 
     await page.goto(`/w/${slug}/p/${project.id}`);
 
+    // Escape has to cancel something. Pressing ArrowRight once and escaping
+    // immediately usually cancels a drag that had not moved yet, so the
+    // assertions below would hold even if cancelling were broken. Waiting for
+    // the card to actually be over another column first is what gives this
+    // test something to prove.
+    const announcer = page.locator('[role="status"][aria-live]');
+
     await page.getByRole('button', { name: 'Reorder Do not move me' }).focus();
     await page.keyboard.press('Space');
-    await page.keyboard.press('ArrowRight');
+
+    await expect(async () => {
+      await page.keyboard.press('ArrowRight');
+      await expect(announcer).toContainText('is over In Progress', { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+
     await page.keyboard.press('Escape');
+    await expect(announcer).toContainText('was cancelled');
 
     await page.reload();
     await expect(column(page, todo)).toContainText('Do not move me');
