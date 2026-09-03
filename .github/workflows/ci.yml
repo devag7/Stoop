@@ -54,6 +54,34 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
           VALKEY_URL: redis://localhost:6379
 
+  e2e:
+    name: End to end
+    runs-on: ubuntu-latest
+    # Longer than the unit job by design: this one pulls images, migrates a real
+    # database, and drives a browser.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The API server runs from `dist`, so the suite needs a build first.
+      - run: pnpm build
+      - run: pnpm --filter @sprintwire/web exec playwright install --with-deps chromium
+      # `globalSetup` brings up Postgres, Valkey and MinIO through
+      # `e2e/docker-compose.e2e.yml` and applies the migrations. Docker is
+      # already on the runner, so this needs no services block of its own.
+      - run: pnpm test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/test-results
+          retention-days: 7
+
   licenses:
     name: License policy
     runs-on: ubuntu-latest
