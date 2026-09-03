@@ -15,8 +15,97 @@ env:
   IMAGE: ${{ github.repository }}
 
 jobs:
-  image:
-    name: Build and publish container image
+  # One job per architecture, each on a runner of that architecture.
+  #
+  # This used to be a single job building both platforms through QEMU, and it
+  # worked until it didn't: Next.js runs its compiler as a native binary, and
+  # emulating aarch64 on an x86 host made it execute an instruction QEMU does
+  # not implement —
+  #
+  #   qemu: uncaught target signal 4 (Illegal instruction) - core dumped
+  #   Next.js build worker exited with code: null and signal: SIGILL
+  #
+  # The amd64 half of the same build succeeded. Emulation is the wrong tool for
+  # a build that runs native compilers; GitHub has real arm64 runners, so each
+  # architecture now builds on its own hardware and the two are stitched into
+  # one multi-arch tag afterwards.
+  #
+  # Self-hosters run both — a Raspberry Pi or an Ampere VPS is a completely
+  # ordinary target for a product like this — so dropping arm64 was not an
+  # option worth taking.
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+            slug: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            slug: arm64
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Labels only. The tags belong to the manifest, not to either half of it.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.title=SprintWire
+            org.opencontainers.image.description=Self-hosted work platform, operable by Claude over MCP
+            org.opencontainers.image.licenses=Apache-2.0
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          # Pushed by digest, without a tag. The tags are applied once, to the
+          # manifest that the merge job assembles from both digests — tagging
+          # here would have each architecture overwrite the other's tag and the
+          # last one to finish would win.
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          # Scoped per architecture. One shared scope means each build evicts
+          # the other's layers and neither ever hits.
+          cache-from: type=gha,scope=${{ matrix.slug }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.slug }}
+          provenance: true
+          sbom: true
+
+      - name: Hand the digest to the merge job
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.slug }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    name: Publish the multi-arch tag
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,14 +113,16 @@ jobs:
       # Required for build provenance attestation.
       id-token: write
       attestations: write
+    outputs:
+      digest: ${{ steps.manifest.outputs.digest }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
 
-      # Self-hosters run both Intel and ARM — a Raspberry Pi or an Ampere VPS
-      # is a completely ordinary target for a product like this. amd64-only
-      # would silently exclude them.
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -55,18 +146,22 @@ jobs:
             org.opencontainers.image.description=Self-hosted work platform, operable by Claude over MCP
             org.opencontainers.image.licenses=Apache-2.0
 
-      - id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          provenance: true
-          sbom: true
+      - id: manifest
+        name: Assemble one tag from both architectures
+        working-directory: /tmp/digests
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${REGISTRY}/${IMAGE}@sha256:%s " *)
+
+          DIGEST=$(docker buildx imagetools inspect \
+            "${REGISTRY}/${IMAGE}:sha-${GITHUB_SHA}" \
+            --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Published $DIGEST"
+        env:
+          GITHUB_SHA: ${{ github.sha }}
 
       # Lets anyone verify this image was built from this repository by this
       # workflow, rather than pushed by hand. The sort of thing people check
@@ -79,12 +174,12 @@ jobs:
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE }}
-          subject-digest: ${{ steps.build.outputs.digest }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true
 
   smoke:
     name: Smoke test the published image
-    needs: image
+    needs: merge
     runs-on: ubuntu-latest
     services:
       postgres:
