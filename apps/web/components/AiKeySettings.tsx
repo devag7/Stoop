@@ -1,0 +1,180 @@
+'use client';
+
+import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/TextField';
+import { trpc } from '@/lib/trpc';
+import { type FormEvent, useState } from 'react';
+
+/**
+ * Provider keys.
+ *
+ * The screen is mostly a warning label, and deliberately so. A key typed here
+ * is encrypted under a key derived for that row before it reaches a column, and
+ * no procedure can read it back — this page cannot show it either, which is why
+ * the list holds four characters and a date rather than a masked field that
+ * suggests the value is one click away.
+ *
+ * Revoking does not delete. The row is the trail somebody follows after a
+ * credential leaks: who added it, and when it was last used.
+ */
+
+const PROVIDERS = [
+  {
+    id: 'anthropic',
+    name: 'Anthropic',
+    note: 'Claude. No embeddings — pair with another for search.',
+  },
+  { id: 'openai', name: 'OpenAI', note: 'Chat and embeddings.' },
+  {
+    id: 'google',
+    name: 'Google',
+    note: 'Gemini. Embeddings are 768-wide and cannot be indexed here.',
+  },
+  { id: 'openrouter', name: 'OpenRouter', note: 'Many models behind one key.' },
+  { id: 'ollama', name: 'Ollama', note: 'Local. No key needed — set the base URL.' },
+  { id: 'azure_openai', name: 'Azure OpenAI', note: 'Needs your resource URL as the base URL.' },
+] as const;
+
+type Provider = (typeof PROVIDERS)[number]['id'];
+
+export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
+  const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
+  const workspaceId = workspace.data?.id;
+  const utils = trpc.useUtils();
+
+  const keys = trpc.aiKey.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+
+  const [provider, setProvider] = useState<Provider>('anthropic');
+  const [key, setKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [label, setLabel] = useState('default');
+
+  const create = trpc.aiKey.create.useMutation({
+    onSuccess: async () => {
+      // Cleared immediately: the value is of no further use to this page, and
+      // a credential sitting in a React state tree is a credential in a heap
+      // snapshot.
+      setKey('');
+      setBaseUrl('');
+      await utils.aiKey.list.invalidate();
+    },
+  });
+
+  const revoke = trpc.aiKey.revoke.useMutation({
+    onSuccess: () => utils.aiKey.list.invalidate(),
+  });
+
+  const selected = PROVIDERS.find((entry) => entry.id === provider);
+  const needsKey = provider !== 'ollama';
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!workspaceId) return;
+    create.mutate({
+      workspaceId,
+      provider,
+      label: label.trim() || 'default',
+      key: key.trim(),
+      ...(baseUrl.trim() ? { config: { baseUrl: baseUrl.trim() } } : {}),
+      isDefault: (keys.data ?? []).length === 0,
+    });
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-8 p-6">
+      <header>
+        <h1 className="font-semibold text-lg text-primary">AI provider keys</h1>
+        <p className="mt-1 text-muted text-sm">
+          Encrypted before they are stored, and never returned by any read. Only this instance ever
+          holds them, and only the provider you choose ever sees them.
+        </p>
+      </header>
+
+      <section>
+        <h2 className="mb-3 font-medium text-primary text-sm">Keys in this workspace</h2>
+        {keys.data && keys.data.length > 0 ? (
+          <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+            {keys.data.map((entry) => (
+              <li className="flex items-center justify-between p-3" key={entry.id}>
+                <div>
+                  <p className="text-primary text-sm">
+                    {entry.provider}
+                    {entry.isDefault ? ' · default' : ''}
+                  </p>
+                  <p className="text-muted text-xs">
+                    {entry.label}
+                    {entry.hint ? ` · ends ${entry.hint}` : ' · no credential'}
+                    {entry.lastUsedAt
+                      ? ` · last used ${entry.lastUsedAt.toLocaleDateString()}`
+                      : ''}
+                  </p>
+                </div>
+                <Button
+                  disabled={!workspaceId || revoke.isPending}
+                  onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
+                  type="button"
+                  variant="ghost"
+                >
+                  Revoke
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted text-sm">
+            None yet. The assistant is unavailable until there is one.
+          </p>
+        )}
+      </section>
+
+      <form className="space-y-4" onSubmit={submit}>
+        <h2 className="font-medium text-primary text-sm">Add a key</h2>
+
+        <label className="block">
+          <span className="mb-1 block text-secondary text-sm">Provider</span>
+          <select
+            className="w-full rounded-md border border-border-subtle bg-surface p-2 text-primary text-sm"
+            onChange={(event) => setProvider(event.target.value as Provider)}
+            value={provider}
+          >
+            {PROVIDERS.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+          {selected ? <span className="mt-1 block text-muted text-xs">{selected.note}</span> : null}
+        </label>
+
+        <TextField label="Label" onChange={(event) => setLabel(event.target.value)} value={label} />
+
+        {needsKey ? (
+          <TextField
+            autoComplete="off"
+            label="API key"
+            onChange={(event) => setKey(event.target.value)}
+            placeholder="sk-…"
+            type="password"
+            value={key}
+          />
+        ) : null}
+
+        <TextField
+          label="Base URL"
+          onChange={(event) => setBaseUrl(event.target.value)}
+          placeholder={provider === 'ollama' ? 'http://localhost:11434' : 'Optional'}
+          value={baseUrl}
+        />
+
+        {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
+
+        <Button
+          disabled={!workspaceId || create.isPending || (needsKey && !key.trim())}
+          type="submit"
+        >
+          Add key
+        </Button>
+      </form>
+    </div>
+  );
+}

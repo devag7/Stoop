@@ -1,4 +1,4 @@
-import { appRouter } from '@sprintwire/api';
+import { appRouter, createCallerFactory } from '@sprintwire/api';
 import type { Context, StorageSigner } from '@sprintwire/api';
 import {
   AuthAttemptLimiter,
@@ -11,6 +11,7 @@ import type { PresenceStore, RealtimeBus } from '@sprintwire/realtime';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
 import type { Env } from './env.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
@@ -84,6 +85,14 @@ export async function buildServer({
    */
   const ai = createAiGateway();
 
+  /**
+   * The assistant.
+   *
+   * Built once: the tool registry is a read of the router, and the router does
+   * not change while the process is running.
+   */
+  const agent = createAgentDriver({ db, router: appRouter, secrets, ai });
+
   const app = Fastify({
     ...(https ? { https } : {}),
     logger: {
@@ -146,6 +155,68 @@ export async function buildServer({
       storage: storageReady ? 'ok' : 'unreachable',
       environment: env.NODE_ENV,
     };
+  });
+
+  /**
+   * One assistant turn.
+   *
+   * Outside tRPC, and it has to be: a procedure runs its whole body in one
+   * transaction, so a turn that wrote at step one and finished at step five
+   * would hold that row's locks across every model round trip in between. The
+   * driver makes each tool call its own short caller instead — the same shape
+   * the WebSocket gateway uses, and every database touch is still a procedure.
+   *
+   * Authenticated exactly like tRPC is, through `resolveActor`, so a session
+   * cookie or an API token both work and neither is trusted further than the
+   * procedure layer trusts it.
+   */
+  app.post('/api/ai/turn', async (request, reply) => {
+    const resolved = await resolveActor(toWebRequest(request.raw, request.body), {
+      db,
+      cookieSession,
+      limiter,
+    });
+
+    if (!resolved.session || !resolved.actor) {
+      return reply.status(401).send({ error: 'Sign in to continue.' });
+    }
+
+    const parsed = turnRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Some values were not valid.',
+        fieldErrors: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    // The caller's role in the workspace, resolved through the procedure layer
+    // rather than read here — a membership check written a second time is a
+    // membership check that can disagree with the first.
+    const membership = await createCallerFactory(appRouter)({
+      db,
+      session: resolved.session,
+      actor: resolved.actor,
+      request: resolved.request,
+      observed: {},
+    })
+      .workspace.byId({ workspaceId: parsed.data.workspaceId, id: parsed.data.workspaceId })
+      .catch(() => null);
+
+    if (!membership) {
+      // Not found rather than forbidden, for the reason §9 gives: a workspace
+      // id must not be confirmable by probing it.
+      return reply.status(404).send({ error: 'That workspace does not exist.' });
+    }
+
+    const result = await agent.run({
+      ...parsed.data,
+      userId: resolved.actor.userId,
+      email: resolved.session.email,
+      role: membership.role,
+      surface: 'web',
+    });
+
+    return reply.send(result);
   });
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,

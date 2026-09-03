@@ -438,6 +438,8 @@ describe('when a provider says no', () => {
 
   it('refuses a provider it has no adapter for, rather than doing nothing', async () => {
     const { impl } = stubFetch({});
-    expect(() => createAiGateway(impl).client('mystery', credential)).toThrow(/does not provide an adapter in this build/);
+    expect(() => createAiGateway(impl).client('mystery', credential)).toThrow(
+      /does not provide an adapter in this build/,
+    );
   });
 });

@@ -81,6 +81,12 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               icon={<DocumentIcon />}
               active={pathname?.startsWith(`${base}/d`) ?? false}
             />
+            <NavItem
+              href={`${base}/assistant`}
+              label="Assistant"
+              icon={<AssistantIcon />}
+              active={pathname === `${base}/assistant`}
+            />
           </NavGroup>
 
           <div className="flex flex-col gap-1">
@@ -304,6 +310,26 @@ function DocumentIcon() {
     >
       <path d="M3 1.75h5L11 4.5v7.75H3z" />
       <path d="M8 1.75V4.5h3M5 7.5h4M5 9.75h4" />
+    </svg>
+  );
+}
+
+/** A spark. Distinct from the search glyph so the two are not one shape twice. */
+function AssistantIcon() {
+  return (
+    <svg aria-hidden="true" fill="none" height="16" viewBox="0 0 16 16" width="16">
+      <path
+        d="M8 1.5 9.4 5.6 13.5 7 9.4 8.4 8 12.5 6.6 8.4 2.5 7 6.6 5.6 8 1.5Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+        strokeWidth="1.3"
+      />
+      <path
+        d="M12.5 11v3M11 12.5h3"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeWidth="1.3"
+      />
     </svg>
   );
 }

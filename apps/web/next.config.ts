@@ -115,6 +115,17 @@ const nextConfig: NextConfig = {
         source: '/api/auth/:path*',
         destination: `${apiOrigin}/api/auth/:path*`,
       },
+      /**
+       * The assistant turn, which is not a tRPC procedure — a turn is a loop of
+       * model calls and tool calls, and a procedure would hold one transaction
+       * across all of it. Without this rule the panel gets a 404 from Next in
+       * development and works only in the single-process production image,
+       * which is the worst possible place to find out.
+       */
+      {
+        source: '/api/ai/:path*',
+        destination: `${apiOrigin}/api/ai/:path*`,
+      },
     ];
   },
 };

@@ -1,0 +1,107 @@
+import { expect, test } from '../fixtures';
+
+/**
+ * The assistant, as far as it can be driven without a model.
+ *
+ * No provider is called here and none should be: an end-to-end suite that
+ * needed an API key would be unrunnable in CI and non-deterministic everywhere
+ * else. What is proved is the half that is ours — that a workspace with no key
+ * says so instead of failing on submit, that a key added through the UI is
+ * encrypted on the way into the database, and that adding one turns the
+ * assistant on.
+ *
+ * The database assertion is the point of doing this end to end rather than in a
+ * unit test. Encryption happening is not observable from the UI, by design.
+ */
+test.describe('assistant', () => {
+  test('says what is missing rather than failing when there is no key', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    await app.createFirstWorkspace(slug);
+
+    await page.goto(`/w/${slug}/assistant`);
+
+    await expect(page.getByText('The assistant needs a provider key.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Settings → AI' })).toBeVisible();
+    // And no input to type a question nobody can answer into.
+    await expect(page.getByLabel('Ask the assistant')).toHaveCount(0);
+  });
+
+  test('a key added through the UI reaches the database encrypted', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+
+    await page.goto(`/w/${slug}/settings/ai`);
+    await expect(page.getByRole('heading', { name: 'AI provider keys' })).toBeVisible();
+
+    const secret = 'sk-ant-e2e-not-a-real-key-WXYZ';
+    await page.getByLabel('API key').fill(secret);
+    await page.getByRole('button', { name: 'Add key' }).click();
+
+    await expect(page.getByText('ends WXYZ')).toBeVisible({ timeout: 10_000 });
+
+    const rows = await db`
+      select provider, label, hint, ciphertext, iv, auth_tag, key_version
+      from ai_keys where workspace_id = ${workspace.id}
+    `;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.provider).toBe('anthropic');
+    // Four characters, and only from the end — a prefix would identify nothing
+    // while looking like it did, since every Anthropic key starts `sk-ant-`.
+    expect(rows[0]?.hint).toBe('WXYZ');
+
+    // The assertion this whole test exists for: the credential is not in the
+    // column, in any encoding.
+    const stored = Buffer.from(rows[0]?.ciphertext as Buffer);
+    expect(stored.toString('utf8')).not.toContain(secret);
+    expect(stored.toString('utf8')).not.toContain('sk-ant');
+    expect(stored.length).toBeGreaterThan(0);
+    expect(Buffer.from(rows[0]?.auth_tag as Buffer).length).toBe(16);
+    expect(Buffer.from(rows[0]?.iv as Buffer).length).toBe(12);
+  });
+
+  test('adding a key turns the assistant on', async ({ page, app, signedIn, slug }) => {
+    expect(signedIn.email).toBeTruthy();
+    await app.createFirstWorkspace(slug);
+
+    await page.goto(`/w/${slug}/settings/ai`);
+    await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-1234');
+    await page.getByRole('button', { name: 'Add key' }).click();
+    await expect(page.getByText('ends 1234')).toBeVisible({ timeout: 10_000 });
+
+    await page.goto(`/w/${slug}/assistant`);
+
+    await expect(page.getByLabel('Ask the assistant')).toBeVisible();
+    await expect(page.getByText('Ask about this workspace.')).toBeVisible();
+  });
+
+  test('revoking a key takes the assistant away again', async ({ page, app, signedIn, slug }) => {
+    // Revoking has to take effect on the next request, not at the next restart.
+    // A key that is still usable after being revoked is the whole reason the
+    // gateway holds no credentials.
+    expect(signedIn.email).toBeTruthy();
+    await app.createFirstWorkspace(slug);
+
+    await page.goto(`/w/${slug}/settings/ai`);
+    await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-5678');
+    await page.getByRole('button', { name: 'Add key' }).click();
+    await expect(page.getByText('ends 5678')).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: 'Revoke' }).click();
+    await expect(page.getByText('None yet.')).toBeVisible({ timeout: 10_000 });
+
+    await page.goto(`/w/${slug}/assistant`);
+    await expect(page.getByText('The assistant needs a provider key.')).toBeVisible();
+  });
+});

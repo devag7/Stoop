@@ -71,8 +71,25 @@ interface ProcedureLike {
   };
 }
 
+/**
+ * Any tRPC router.
+ *
+ * Loose on purpose. `AppRouter`'s own `_def.procedures` is typed as the
+ * decorated, nested shape callers use, not as the flat record the runtime
+ * actually holds — so a precise parameter type here would reject the one router
+ * this is ever called with. The shape is checked where it is read instead, and
+ * `buildToolRegistry` throws on anything that does not have it.
+ */
 interface RouterLike {
-  _def: { procedures: Record<string, ProcedureLike> };
+  _def: { procedures: Record<string, unknown> };
+}
+
+function asProcedure(path: string, value: unknown): ProcedureLike {
+  const candidate = value as ProcedureLike;
+  if (!candidate?._def?.type) {
+    throw new ToolRegistryError(path, 'is not a procedure this build knows how to read');
+  }
+  return candidate;
 }
 
 /**
@@ -147,7 +164,8 @@ export function buildToolRegistry(router: RouterLike): AiTool[] {
   const tools: AiTool[] = [];
   const seen = new Map<string, string>();
 
-  for (const [path, procedure] of Object.entries(router._def.procedures)) {
+  for (const [path, entry] of Object.entries(router._def.procedures)) {
+    const procedure = asProcedure(path, entry);
     const meta = procedure._def.meta;
     const ai = meta?.ai;
     if (!ai?.expose) continue;
