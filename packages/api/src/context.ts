@@ -6,54 +6,15 @@ import type { PendingEvent } from './events.js';
 /**
  * Who is making this call.
  *
- * `human`  — a person, through the web app or a personal API token.
- * `agent`  — the AI assistant, a scheduled agent, or Claude over MCP.
- *
- * The distinction is load-bearing. An agent always acts on behalf of a specific
- * user and never exceeds that user's role — but it is additionally bounded by a
- * narrower permission set (see `agentCan` in @sprintwire/shared). Both limits
- * are enforced here in the procedure layer, which is the only path to data.
- *
- * See docs/PROJECT.md §4 (the choke point) and §7 (rule 4).
+ * Declared in `@sprintwire/shared` and re-exported here, because
+ * `@sprintwire/auth` produces this shape and the procedure layer consumes it —
+ * so neither can own it without one depending on the other. Re-exported rather
+ * than moved silently: every consumer refers to these through this module, and
+ * moving a definition should not move its address.
  */
-export type ActorKind = 'human' | 'agent';
+import type { Actor, RequestInfo, Session } from '@sprintwire/shared';
 
-export interface Actor {
-  kind: ActorKind;
-  userId: string;
-  /**
-   * For agents: what invoked them. Recorded on every audited action so an
-   * operator can always answer "what caused this write?".
-   */
-  origin?: 'assistant' | 'mcp' | 'scheduled' | 'automation';
-  /** For agents: the run this call belongs to, for audit-log correlation. */
-  runId?: string;
-}
-
-export interface Session {
-  userId: string;
-  email: string;
-  /** Present when the request resolved to a single workspace. */
-  activeWorkspaceId?: string;
-}
-
-export interface RequestInfo {
-  ip?: string;
-  userAgent?: string;
-  /**
-   * The id of an `ai_approvals` row, from the `x-sprintwire-approval` header.
-   *
-   * Presenting one is a claim, not an authority. The choke point looks the row
-   * up and checks that a person approved it, that it names this caller, that it
-   * is for this procedure with these arguments, that it has not expired, and
-   * that it has not already been spent — then spends it. See §7 rule 3 and
-   * `lib/approvals.ts`.
-   *
-   * Until Phase 4 this was checked only for being a non-empty string, so any
-   * string authorised any mutation.
-   */
-  approvalToken?: string;
-}
+export type { Actor, ActorKind, RequestInfo, Session } from '@sprintwire/shared';
 
 export interface StorageSigner {
   /** A URL the browser may PUT one object to, valid for minutes. */

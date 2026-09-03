@@ -30,24 +30,41 @@ function makeTokenDb(
   stored: StoredApiToken | undefined,
   user: { id: string; email: string } | null = { id: USER_ID, email: 'dev@x.io' },
 ) {
-  let call = 0;
   const db = {
+    // The token lookup and the touch both go through `db.execute`, because both
+    // run before a workspace scope exists and `api_tokens` is under a FORCE'd
+    // workspace policy — see migration 0007. The owning user is read normally,
+    // after the caller is known.
+    execute: async (statement: unknown) => {
+      const text = JSON.stringify((statement as { queryChunks?: unknown[] })?.queryChunks ?? []);
+      if (text.includes('touch')) return [];
+      return stored ? [asRow(stored)] : [];
+    },
     select: () => ({
       from: () => ({
-        where: () => ({
-          limit: async () => {
-            // Each resolution reads the token, then the owning user, so odd
-            // calls are token lookups and even calls are user lookups.
-            call += 1;
-            if (call % 2 === 1) return stored ? [stored] : [];
-            return user ? [user] : [];
-          },
-        }),
+        where: () => ({ limit: async () => (user ? [user] : []) }),
       }),
     }),
-    update: () => ({ set: () => ({ where: async () => undefined }) }),
   } as unknown as Database;
   return db;
+}
+
+/** The snake-case shape the lookup function returns, since it is raw SQL. */
+function asRow(token: StoredApiToken): Record<string, unknown> {
+  return {
+    id: token.id,
+    workspace_id: token.workspaceId,
+    user_id: token.userId,
+    name: token.name,
+    prefix: token.prefix,
+    token_hash: token.tokenHash,
+    scopes: token.scopes,
+    max_role: token.maxRole,
+    last_used_at: token.lastUsedAt,
+    expires_at: token.expiresAt,
+    revoked_at: token.revokedAt,
+    created_at: token.createdAt,
+  };
 }
 
 function storedToken(tokenHash: string, overrides: Partial<StoredApiToken> = {}): StoredApiToken {
@@ -138,10 +155,37 @@ describe('resolveActor', () => {
       email: 'dev@x.io',
       activeWorkspaceId: WORKSPACE_ID,
     });
-    // A token never yields an agent — that kind is set by the AI runtime (§7).
-    expect(resolved.actor).toEqual({ kind: 'human', userId: USER_ID });
+    // An API token acts as an agent, never as a person.
+    //
+    // This asserted `human` until Phase 4, with a comment saying a token never
+    // yields an agent — which locked the bug in place. The credential §8
+    // documents as Claude's was therefore exempt from `agentCan` and from
+    // confirm-before-write, so a token for an owner could delete the workspace,
+    // and every mutation ran on first contact with nobody watching. The MCP
+    // server was the first thing to use one and created a project without
+    // asking. `origin` stays unset: a token cannot know whether it is Claude, a
+    // shell script or a webhook, and a guess in the audit log is worse than a
+    // blank.
+    expect(resolved.actor).toEqual({ kind: 'agent', userId: USER_ID });
     expect(resolved.credential).toBe('api_token');
     expect(resolved.apiToken).not.toHaveProperty('tokenHash');
+  });
+
+  it('gives a cookie session a human, which is the whole distinction', async () => {
+    // The other half of the pair above. If both were agents nothing in the
+    // product would work; if both were humans nothing would be confirmed.
+    const cookieSession: CookieSessionResolver = async () => ({
+      user: { id: USER_ID, email: 'dev@x.io' },
+      session: { activeWorkspaceId: null },
+    });
+
+    const resolved = await resolveActor(request(), {
+      db: makeTokenDb(undefined),
+      cookieSession,
+      now: NOW,
+    });
+
+    expect(resolved.actor).toEqual({ kind: 'human', userId: USER_ID });
   });
 
   it('carries the approval token through for confirm-before-write', async () => {

@@ -72,23 +72,77 @@ function makeInsertDb() {
   return { db, inserted };
 }
 
-/** Serves one stored row to `verifyApiToken` and records the `lastUsedAt` write. */
+/**
+ * Serves one stored row to `verifyApiToken` and records the touch.
+ *
+ * Both go through `db.execute`, because both statements run before a workspace
+ * scope exists and `api_tokens` is under a FORCE'd workspace policy — see
+ * migration 0007. This fake models the SQL layer for that reason, and the
+ * assertion that it is the *right* SQL belongs to
+ * `api-tokens.integration.test.ts`, which runs it against Postgres as a role
+ * the policy actually applies to. A fake cannot have caught the bug that
+ * migration exists for, and did not.
+ */
 function makeSelectDb(rows: StoredApiToken[]) {
-  const updates: Record<string, unknown>[] = [];
+  const statements: Array<{ text: string; params: unknown[] }> = [];
   const db = {
-    select: () => ({
-      from: () => ({
-        where: () => ({ limit: async () => rows }),
-      }),
-    }),
-    update: () => ({
-      set: (values: Record<string, unknown>) => {
-        updates.push(values);
-        return { where: async () => undefined };
-      },
-    }),
+    execute: async (statement: unknown) => {
+      const call = render(statement);
+      statements.push(call);
+      if (call.text.includes('sprintwire_touch_api_token')) return [];
+      return rows.map(toRow);
+    },
   } as unknown as Database;
-  return { db, updates };
+  return {
+    db,
+    statements,
+    touches: () => statements.filter((call) => call.text.includes('touch')),
+  };
+}
+
+/** The column names the lookup function returns, which is raw SQL, not drizzle. */
+function toRow(token: StoredApiToken): Record<string, unknown> {
+  return {
+    id: token.id,
+    workspace_id: token.workspaceId,
+    user_id: token.userId,
+    name: token.name,
+    prefix: token.prefix,
+    token_hash: token.tokenHash,
+    scopes: token.scopes,
+    max_role: token.maxRole,
+    last_used_at: token.lastUsedAt,
+    expires_at: token.expiresAt,
+    revoked_at: token.revokedAt,
+    created_at: token.createdAt,
+  };
+}
+
+/**
+ * A drizzle `sql` template, split into its literal text and its bound values.
+ *
+ * The literals identify which of the two functions is being called; the bound
+ * values are what the assertions about hashing are actually about. Reading only
+ * the literals would let an IP address in the clear pass unnoticed, which is
+ * the one thing the touch path must not do.
+ */
+function render(statement: unknown): { text: string; params: unknown[] } {
+  const chunks = (statement as { queryChunks?: unknown[] })?.queryChunks ?? [];
+  const text: string[] = [];
+  const params: unknown[] = [];
+
+  for (const chunk of chunks) {
+    const value = (chunk as { value?: unknown })?.value;
+    if (Array.isArray(value)) {
+      text.push(value.join(''));
+    } else if (value !== undefined) {
+      params.push(value);
+    } else if (typeof chunk !== 'object') {
+      params.push(chunk);
+    }
+  }
+
+  return { text: text.join(' '), params };
 }
 
 describe('token generation', () => {
@@ -282,33 +336,33 @@ describe('evaluateApiToken', () => {
 describe('verifyApiToken', () => {
   it('resolves a live token and records the use', async () => {
     const generated = generateApiToken();
-    const { db, updates } = makeSelectDb([storedToken({ tokenHash: generated.tokenHash })]);
+    const { db, touches } = makeSelectDb([storedToken({ tokenHash: generated.tokenHash })]);
 
     const result = await verifyApiToken(db, generated.token, { now: NOW, ip: '203.0.113.7' });
 
     expect(result.ok).toBe(true);
-    expect(updates).toHaveLength(1);
-    const update = updates[0];
-    if (!update) throw new Error('expected a lastUsedAt write');
-    expect(update.lastUsedAt).toEqual(NOW);
+    expect(touches()).toHaveLength(1);
+    const touch = touches()[0];
+    if (!touch) throw new Error('expected a use to be recorded');
+
     // The address is stored as a digest, never in the clear.
-    expect(update.lastUsedIpHash).not.toBe('203.0.113.7');
-    expect(update.lastUsedIpHash).toBe(createHash('sha256').update('203.0.113.7').digest('hex'));
+    expect(touch.params).not.toContain('203.0.113.7');
+    expect(touch.params).toContain(createHash('sha256').update('203.0.113.7').digest('hex'));
   });
 
   it('rejects a malformed credential without touching the database', async () => {
-    const { db, updates } = makeSelectDb([]);
+    const { db, touches } = makeSelectDb([]);
 
     expect(await verifyApiToken(db, 'not-a-sprintwire-token', { now: NOW })).toEqual({
       ok: false,
       reason: 'malformed',
     });
-    expect(updates).toHaveLength(0);
+    expect(touches()).toHaveLength(0);
   });
 
   it('rejects an expired token and does not record a use', async () => {
     const generated = generateApiToken();
-    const { db, updates } = makeSelectDb([
+    const { db, touches } = makeSelectDb([
       storedToken({ tokenHash: generated.tokenHash, expiresAt: new Date(NOW.getTime() - 1) }),
     ]);
 
@@ -316,12 +370,12 @@ describe('verifyApiToken', () => {
       ok: false,
       reason: 'expired',
     });
-    expect(updates).toHaveLength(0);
+    expect(touches()).toHaveLength(0);
   });
 
   it('rejects a revoked token and does not record a use', async () => {
     const generated = generateApiToken();
-    const { db, updates } = makeSelectDb([
+    const { db, touches } = makeSelectDb([
       storedToken({ tokenHash: generated.tokenHash, revokedAt: new Date(NOW.getTime() - 1) }),
     ]);
 
@@ -329,7 +383,7 @@ describe('verifyApiToken', () => {
       ok: false,
       reason: 'revoked',
     });
-    expect(updates).toHaveLength(0);
+    expect(touches()).toHaveLength(0);
   });
 
   it('rejects a well-formed token that is not in the database', async () => {
@@ -343,9 +397,9 @@ describe('verifyApiToken', () => {
 
   it('can verify without spending the token', async () => {
     const generated = generateApiToken();
-    const { db, updates } = makeSelectDb([storedToken({ tokenHash: generated.tokenHash })]);
+    const { db, touches } = makeSelectDb([storedToken({ tokenHash: generated.tokenHash })]);
 
     expect((await verifyApiToken(db, generated.token, { now: NOW, touch: false })).ok).toBe(true);
-    expect(updates).toHaveLength(0);
+    expect(touches()).toHaveLength(0);
   });
 });

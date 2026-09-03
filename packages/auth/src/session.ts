@@ -7,7 +7,7 @@
  * `Actor` / `Session` pair that `@sprintwire/api`'s `Context` expects, and from
  * that point on nothing downstream can tell which door the caller came through.
  *
- * The types are imported from `@sprintwire/api` rather than restated, so a
+ * The types are imported from `@sprintwire/shared` rather than restated, so a
  * change to the choke point's context is a compile error here rather than a
  * silent shape drift. The import is type-only and erased at build time — the
  * dependency is one-directional and carries no runtime coupling.
@@ -18,8 +18,8 @@
  * session, not a separate identity (§7 rule 4).
  */
 
-import type { Actor, RequestInfo, Session } from '@sprintwire/api';
 import { type Database, and, eq, isNull, users } from '@sprintwire/db';
+import type { Actor, RequestInfo, Session } from '@sprintwire/shared';
 import { AppError, RATE_LIMITS, errors } from '@sprintwire/shared';
 
 import {
@@ -282,7 +282,26 @@ async function resolveApiToken(
       // A token is minted against one workspace and can never reach another.
       activeWorkspaceId: token.workspaceId,
     },
-    actor: { kind: 'human', userId: user.id },
+    /**
+     * An API token acts as an agent, never as a person.
+     *
+     * This said `human` until Phase 4, which meant the credential documented in
+     * §8 as Claude's — held in a config file, used with nobody watching — was
+     * exempt from both halves of the agent model. `agentCan` never applied, so
+     * a token for an owner could delete the workspace or mint more tokens; and
+     * confirm-before-write never applied, so every mutation ran on first
+     * contact. The MCP server was the first thing to use one, and it created a
+     * project without asking anybody.
+     *
+     * A token is non-interactive by definition. Nobody is present to approve
+     * anything, which is precisely the situation confirm-before-write exists
+     * for. Someone who wants to act as a person has the web app.
+     *
+     * `origin` is deliberately not set: a token cannot tell whether it is being
+     * used by Claude, a shell script or a webhook, and guessing would put a
+     * false answer in the audit log's "what caused this write?" column.
+     */
+    actor: { kind: 'agent', userId: user.id },
     request: requestInfo,
     credential: 'api_token',
     apiToken: token,

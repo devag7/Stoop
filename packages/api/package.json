@@ -33,6 +33,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
+    "@sprintwire/auth": "workspace:*",
     "@sprintwire/db": "workspace:*",
     "@sprintwire/realtime": "workspace:*",
     "@sprintwire/shared": "workspace:*",

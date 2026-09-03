@@ -38,6 +38,15 @@ const PROVIDERS = [
 type Provider = (typeof PROVIDERS)[number]['id'];
 
 export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
+  return (
+    <div className="mx-auto max-w-2xl space-y-12 p-6">
+      <ProviderKeys workspaceSlug={workspaceSlug} />
+      <ApiTokens workspaceSlug={workspaceSlug} />
+    </div>
+  );
+}
+
+function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const utils = trpc.useUtils();
@@ -81,7 +90,7 @@ export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-8 p-6">
+    <div className="space-y-8">
       <header>
         <h1 className="font-semibold text-lg text-primary">AI provider keys</h1>
         <p className="mt-1 text-muted text-sm">
@@ -176,5 +185,139 @@ export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
         </Button>
       </form>
     </div>
+  );
+}
+
+/**
+ * Tokens for Claude Desktop and Claude Code.
+ *
+ * The plaintext is shown once and never again — no read path can reconstruct
+ * it, so this screen genuinely cannot show it a second time. That is worth
+ * saying out loud on the screen rather than leaving the user to discover it by
+ * navigating away.
+ *
+ * A token acts as an *agent*, not as you: narrower than your own role, and
+ * every change it proposes waits for you to approve it here. Said plainly,
+ * because a credential that looked like full account access would be a
+ * different decision to hand out.
+ */
+function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
+  const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
+  const workspaceId = workspace.data?.id;
+  const utils = trpc.useUtils();
+
+  const tokens = trpc.apiToken.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+
+  const [name, setName] = useState('Claude Desktop');
+  const [minted, setMinted] = useState<string | null>(null);
+
+  const create = trpc.apiToken.create.useMutation({
+    onSuccess: async (result) => {
+      setMinted(result.token);
+      await utils.apiToken.list.invalidate();
+    },
+  });
+
+  const revoke = trpc.apiToken.revoke.useMutation({
+    onSuccess: () => utils.apiToken.list.invalidate(),
+  });
+
+  return (
+    <section className="space-y-4">
+      <header>
+        <h2 className="font-semibold text-lg text-primary">API tokens</h2>
+        <p className="mt-1 text-muted text-sm">
+          For Claude Desktop and Claude Code. A token acts as an assistant rather than as you —
+          narrower than your own role, and every change it proposes waits here for your approval.
+        </p>
+      </header>
+
+      {minted ? (
+        <div className="rounded-md border border-border-subtle bg-sunken p-3">
+          <p className="font-medium text-primary text-sm">
+            Copy this now. It cannot be shown again.
+          </p>
+          <pre className="mt-2 overflow-x-auto rounded bg-surface p-2 text-secondary text-xs">
+            {minted}
+          </pre>
+          <p className="mt-2 text-muted text-xs">
+            Add it to <code>claude_desktop_config.json</code>:
+          </p>
+          <pre className="mt-1 overflow-x-auto rounded bg-surface p-2 text-secondary text-xs">
+            {JSON.stringify(
+              {
+                mcpServers: {
+                  sprintwire: {
+                    command: 'npx',
+                    args: ['-y', '@sprintwire/mcp'],
+                    env: {
+                      SPRINTWIRE_URL:
+                        typeof window === 'undefined' ? 'https://…' : window.location.origin,
+                      SPRINTWIRE_TOKEN: minted,
+                      SPRINTWIRE_WORKSPACE_ID: workspaceId ?? '',
+                    },
+                  },
+                },
+              },
+              null,
+              2,
+            )}
+          </pre>
+          <Button className="mt-3" onClick={() => setMinted(null)} type="button" variant="ghost">
+            Done
+          </Button>
+        </div>
+      ) : null}
+
+      {tokens.data && tokens.data.length > 0 ? (
+        <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+          {tokens.data.map((token) => (
+            <li className="flex items-center justify-between p-3" key={token.id}>
+              <div>
+                <p className="text-primary text-sm">{token.name}</p>
+                <p className="text-muted text-xs">
+                  {token.prefix}…
+                  {token.lastUsedAt
+                    ? ` · last used ${token.lastUsedAt.toLocaleDateString()}`
+                    : ' · never used'}
+                </p>
+              </div>
+              <Button
+                disabled={!workspaceId || revoke.isPending}
+                onClick={() => workspaceId && revoke.mutate({ workspaceId, id: token.id })}
+                type="button"
+                variant="ghost"
+              >
+                Revoke
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted text-sm">None yet.</p>
+      )}
+
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!workspaceId) return;
+          create.mutate({ workspaceId, name: name.trim() || 'Claude Desktop' });
+        }}
+      >
+        <div className="flex-1">
+          <TextField
+            label="What is it for"
+            onChange={(event) => setName(event.target.value)}
+            value={name}
+          />
+        </div>
+        <Button disabled={!workspaceId || create.isPending} type="submit">
+          Create token
+        </Button>
+      </form>
+
+      {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
+    </section>
   );
 }

@@ -151,9 +151,39 @@ test.describe('assistant', () => {
     await expect(page.getByText('ends 5678')).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole('button', { name: 'Revoke' }).click();
-    await expect(page.getByText('None yet.')).toBeVisible({ timeout: 10_000 });
+    // The provider-key section's own empty state, not a bare "None yet." — the
+    // API token section below renders that too, and matching it made this wait
+    // return before the revoke had happened.
+    await expect(
+      page.getByText('None yet. The assistant is unavailable until there is one.'),
+    ).toBeVisible({ timeout: 10_000 });
 
     await page.goto(`/w/${slug}/assistant`);
     await expect(page.getByText('The assistant needs a provider key.')).toBeVisible();
+  });
+
+  test('a token is shown once and never again', async ({ page, app, signedIn, slug }) => {
+    // No read path can reconstruct one, so this screen genuinely cannot show it
+    // a second time — and a user who navigates away without copying it has to
+    // make another. Saying so on the screen is the only warning there can be.
+    expect(signedIn.email).toBeTruthy();
+    await app.createFirstWorkspace(slug);
+
+    await page.goto(`/w/${slug}/settings/ai`);
+    await page.getByRole('button', { name: 'Create token' }).click();
+
+    await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible({
+      timeout: 10_000,
+    });
+    // The config block is filled in, so nobody has to assemble it by hand.
+    await expect(page.getByText('SPRINTWIRE_WORKSPACE_ID')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.reload();
+
+    // Listed, but the credential is gone.
+    await expect(page.getByText('Claude Desktop')).toBeVisible();
+    await expect(page.getByText('Copy this now.')).toHaveCount(0);
+    await expect(page.locator('text=swk_live_')).toHaveCount(0);
   });
 });

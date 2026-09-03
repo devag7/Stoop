@@ -219,6 +219,55 @@ export async function buildServer({
     return reply.send(result);
   });
 
+  /**
+   * The tools this caller may use, in this workspace.
+   *
+   * Served rather than derived by the client, and that is the point. An MCP
+   * binary compiled against a different version of the router than the instance
+   * it connects to would advertise tools the server does not have — and the
+   * failure would be a model choosing one and getting a 404 it cannot explain.
+   * The registry is a read of *this* server's router, so the two cannot drift.
+   *
+   * Narrowed by role, so an agent acting for a guest is never offered a tool it
+   * would be refused. That is a courtesy: the choke point checks the same
+   * permission again when the call arrives.
+   */
+  app.get('/api/ai/tools', async (request, reply) => {
+    const resolved = await resolveActor(toWebRequest(request.raw), {
+      db,
+      cookieSession,
+      limiter,
+    });
+
+    if (!resolved.session || !resolved.actor) {
+      return reply.status(401).send({ error: 'Sign in to continue.' });
+    }
+
+    const workspaceId = (request.query as { workspaceId?: string })?.workspaceId;
+    if (!workspaceId) {
+      return reply.status(400).send({ error: 'workspaceId is required.' });
+    }
+
+    const membership = await createCallerFactory(appRouter)({
+      db,
+      session: resolved.session,
+      actor: resolved.actor,
+      request: resolved.request,
+      observed: {},
+    })
+      .workspace.byId({ workspaceId, id: workspaceId })
+      .catch(() => null);
+
+    if (!membership) {
+      return reply.status(404).send({ error: 'That workspace does not exist.' });
+    }
+
+    return reply.send({
+      workspace: { id: membership.id, slug: membership.slug, name: membership.name },
+      tools: agent.toolsFor(membership.role),
+    });
+  });
+
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
   // verification, password reset.
   app.route({

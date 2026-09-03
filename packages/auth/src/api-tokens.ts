@@ -20,7 +20,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import { type Database, and, apiTokens, eq, isNull } from '@sprintwire/db';
+import { type Database, type Transaction, and, apiTokens, eq, isNull, sql } from '@sprintwire/db';
 import { AppError, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
@@ -165,7 +165,10 @@ export interface CreateApiTokenResult {
 }
 
 export async function createApiToken(
-  db: Database,
+  // A transaction as well as a pool handle: the procedure layer mints tokens
+  // inside the caller's transaction, so a failed request leaves no credential
+  // behind. Nothing here needs a connection of its own.
+  db: Database | Transaction,
   input: CreateApiTokenInput,
   now: Date = new Date(),
 ): Promise<CreateApiTokenResult> {
@@ -264,13 +267,16 @@ export async function verifyApiToken(
   const presentedHash = hashApiToken(presented);
   if (presentedHash.length !== HASH_HEX_LENGTH) return { ok: false, reason: 'malformed' };
 
-  const rows = await db
-    .select({ ...API_TOKEN_SUMMARY_COLUMNS, tokenHash: apiTokens.tokenHash })
-    .from(apiTokens)
-    .where(eq(apiTokens.tokenHash, presentedHash))
-    .limit(1);
+  // Through a SECURITY DEFINER function, not a plain select. `api_tokens`
+  // carries `workspace_id` and therefore a FORCE'd workspace-isolation policy,
+  // and this query runs *before* a workspace scope exists — identifying the
+  // caller is what it is for. A direct select matched nothing and every token
+  // was rejected as invalid. See migration 0007.
+  const rows = await db.execute<StoredApiTokenRow>(
+    sql`select * from public.sprintwire_api_token_by_hash(${presentedHash})`,
+  );
 
-  const result = evaluateApiToken(rows[0], presentedHash, now);
+  const result = evaluateApiToken(toStoredToken(rows[0]), presentedHash, now);
   if (result.ok && touch) {
     await touchApiToken(db, result.token.id, { now, ip });
   }
@@ -284,13 +290,58 @@ export async function touchApiToken(
   options: { now?: Date; ip?: string } = {},
 ): Promise<void> {
   const { now = new Date(), ip } = options;
-  await db
-    .update(apiTokens)
-    .set({
-      lastUsedAt: now,
-      ...(ip ? { lastUsedIpHash: hashIp(ip) } : {}),
-    })
-    .where(eq(apiTokens.id, tokenId));
+  // Same policy, same reason as the lookup above: this runs during
+  // authentication, before a scope exists.
+  await db.execute(
+    sql`select public.sprintwire_touch_api_token(${tokenId}::uuid, ${now.toISOString()}::timestamptz, ${
+      ip ? hashIp(ip) : null
+    })`,
+  );
+}
+
+/**
+ * The row shape the lookup function returns.
+ *
+ * Snake case, because it comes back from raw SQL rather than through drizzle's
+ * column mapping — and the timestamps arrive as strings or Dates depending on
+ * the driver's parsing, so they are normalised rather than trusted.
+ */
+interface StoredApiTokenRow extends Record<string, unknown> {
+  id: string;
+  workspace_id: string;
+  user_id: string;
+  name: string;
+  prefix: string;
+  token_hash: string;
+  scopes: string[] | null;
+  max_role: 'owner' | 'admin' | 'member' | 'guest' | null;
+  last_used_at: string | Date | null;
+  expires_at: string | Date | null;
+  revoked_at: string | Date | null;
+  created_at: string | Date;
+}
+
+function asDate(value: string | Date | null | undefined): Date | null {
+  if (!value) return null;
+  return value instanceof Date ? value : new Date(value);
+}
+
+function toStoredToken(row: StoredApiTokenRow | undefined): StoredApiToken | undefined {
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    userId: row.user_id,
+    name: row.name,
+    prefix: row.prefix,
+    tokenHash: row.token_hash,
+    scopes: row.scopes ?? [],
+    maxRole: row.max_role,
+    lastUsedAt: asDate(row.last_used_at),
+    expiresAt: asDate(row.expires_at),
+    revokedAt: asDate(row.revoked_at),
+    createdAt: asDate(row.created_at) ?? new Date(0),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
