@@ -90,6 +90,17 @@ export const errors = {
   conflict: (message: string, details?: Record<string, unknown>) =>
     new AppError('CONFLICT', message, { details }),
 
+  /**
+   * An argument the schema admits but the domain does not.
+   *
+   * Zod covers shape; this covers the rest — a vector of the wrong width, a
+   * workspace id that is not a uuid. `VALIDATION_FAILED` had been in
+   * `ERROR_CODES` since Phase 1 with no helper, so the three sites that needed
+   * it each built an `AppError` by hand.
+   */
+  invalid: (message: string, details?: Record<string, unknown>) =>
+    new AppError('VALIDATION_FAILED', message, { details }),
+
   rateLimited: (retryAfter: number) =>
     new AppError('RATE_LIMITED', `Too many requests. Try again in ${retryAfter} seconds.`, {
       retryAfter,

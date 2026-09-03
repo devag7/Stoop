@@ -4,15 +4,26 @@ import {
   aiAuditLog,
   and,
   desc,
+  documents,
   eq,
   isNull,
+  messages,
+  projects,
   sql,
+  workItems,
 } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
+import type { WorkspaceContext } from '../context.js';
 import { markKeyUsed, openProviderKey } from '../lib/ai-keys.js';
 import { APPROVAL_TTL_MS, fingerprintArgs } from '../lib/approvals.js';
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  EMBEDDING_DIMENSIONS,
+  assertEmbeddingWidth,
+  embeddableText,
+} from '../lib/embeddings.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -32,6 +43,72 @@ import { router, workspaceProcedure } from '../trpc.js';
  */
 
 const uuid = z.string().uuid();
+
+/**
+ * The adapter for one request.
+ *
+ * Built per call and thrown away. Holding one would mean holding a credential,
+ * and revoking a leaked key has to take effect on the next request rather than
+ * at the next restart.
+ */
+function client(
+  ctx: { ai?: { client: AiGatewayClient } },
+  provider: string,
+  credential: { key: string; config: Record<string, unknown> | null },
+) {
+  if (!ctx.ai) throw errors.internal(new Error('no AI gateway is configured on this server'));
+  return ctx.ai.client(provider, { key: credential.key, config: credential.config });
+}
+
+type AiGatewayClient = NonNullable<WorkspaceContext['ai']>['client'];
+
+/**
+ * The four tables that carry an `embedding` column.
+ *
+ * A table rather than four near-identical procedures. Channels are absent
+ * because they have no prose — a name and a topic embed to noise, and the
+ * keyword arm already matches them.
+ */
+const EMBEDDABLE = {
+  work_item: {
+    table: workItems,
+    id: workItems.id,
+    workspaceId: workItems.workspaceId,
+    deletedAt: workItems.deletedAt,
+    embedding: workItems.embedding,
+    primary: workItems.title,
+    secondary: workItems.description,
+  },
+  document: {
+    table: documents,
+    id: documents.id,
+    workspaceId: documents.workspaceId,
+    deletedAt: documents.deletedAt,
+    embedding: documents.embedding,
+    primary: documents.title,
+    secondary: documents.plaintext,
+  },
+  project: {
+    table: projects,
+    id: projects.id,
+    workspaceId: projects.workspaceId,
+    deletedAt: projects.deletedAt,
+    embedding: projects.embedding,
+    primary: projects.name,
+    secondary: projects.description,
+  },
+  message: {
+    table: messages,
+    id: messages.id,
+    workspaceId: messages.workspaceId,
+    deletedAt: messages.deletedAt,
+    embedding: messages.embedding,
+    primary: messages.body,
+    secondary: messages.body,
+  },
+} as const;
+
+const embeddableKind = z.enum(['work_item', 'document', 'project', 'message']);
 
 /**
  * Arguments are accepted as an opaque object and stored as sent.
@@ -266,12 +343,8 @@ export const aiRouter = router({
       }
 
       const credential = await openProviderKey(ctx, input.provider as AiProvider);
-      const client = ctx.ai.client(input.provider, {
-        key: credential.key,
-        config: credential.config,
-      });
 
-      const completion = await client.complete({
+      const completion = await client(ctx, input.provider, credential).complete({
         model: input.model,
         messages: input.messages,
         maxTokens: input.maxTokens,
@@ -284,6 +357,140 @@ export const aiRouter = router({
       await markKeyUsed(ctx, credential.id);
 
       return completion;
+    }),
+
+  /**
+   * Turn text into vectors, paid for with the workspace's own key.
+   *
+   * The sibling of `complete`, and the same reasoning: the credential is opened
+   * inside one transaction and gone when this returns. No `ai` block — the
+   * assistant has `search.semantic` for asking questions, and the raw vectors
+   * are of no use to a model.
+   */
+  embed: workspaceProcedure
+    .meta({ permission: 'ai:use', rateLimit: 'ai' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        provider: providerName,
+        /** Overrides the provider's default, and the key's `config.embeddingModel`. */
+        model: z.string().trim().min(1).max(200).optional(),
+        input: z.array(z.string().min(1)).min(1).max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.ai) {
+        throw errors.internal(new Error('no AI gateway is configured on this server'));
+      }
+
+      const credential = await openProviderKey(ctx, input.provider as AiProvider);
+
+      // The key's own config wins over the table of defaults, so a self-hoster
+      // running an Ollama model that emits 1536 is not blocked by this build's
+      // idea of what Ollama returns.
+      const configured = credential.config?.embeddingModel;
+      const model =
+        input.model ??
+        (typeof configured === 'string' ? configured : null) ??
+        DEFAULT_EMBEDDING_MODEL[input.provider];
+
+      if (!model) {
+        throw errors.aiUnsupported(
+          input.provider,
+          'a default embedding model in this build',
+          'Set config.embeddingModel on the provider key to a model that returns 1536 dimensions.',
+        );
+      }
+
+      const result = await client(ctx, input.provider, credential).embed({
+        model,
+        input: input.input,
+      });
+
+      // Before anything is stored, so the failure names the model rather than
+      // arriving as a dimension mismatch from inside an insert.
+      assertEmbeddingWidth(result.vectors, model);
+      await markKeyUsed(ctx, credential.id);
+
+      return { model, vectors: result.vectors, usage: result.usage };
+    }),
+
+  /**
+   * Rows that have no vector yet, with the text to embed them from.
+   *
+   * Deliberately three round trips rather than one procedure that reads,
+   * embeds and writes: doing it in one would hold locks on every row in the
+   * batch across a provider request. The same reason the tool loop is not a
+   * procedure.
+   */
+  pendingEmbeddings: workspaceProcedure
+    .meta({ permission: 'ai:use' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        kind: embeddableKind,
+        limit: z.number().int().min(1).max(100).default(25),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const table = EMBEDDABLE[input.kind];
+
+      const rows = await ctx.db
+        .select({ id: table.id, a: table.primary, b: table.secondary })
+        .from(table.table)
+        .where(
+          and(
+            eq(table.workspaceId, ctx.workspace.id),
+            isNull(table.deletedAt),
+            isNull(table.embedding),
+          ),
+        )
+        .limit(input.limit);
+
+      return rows.map((row) => ({ id: row.id, text: embeddableText([row.a, row.b]) }));
+    }),
+
+  /**
+   * Write vectors back against the rows they came from.
+   *
+   * Each row is updated by id *and* workspace, even though row-level security
+   * already scopes the statement. Tenancy is never inferred from an id alone
+   * (CONTEXT §9), and an indexer handed somebody else's ids should write
+   * nothing rather than rely on a policy to be the only thing standing there.
+   */
+  storeEmbeddings: workspaceProcedure
+    .meta({ permission: 'ai:use' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        kind: embeddableKind,
+        model: z.string().trim().min(1).max(200),
+        entries: z
+          .array(
+            z.object({ id: uuid, embedding: z.array(z.number()).length(EMBEDDING_DIMENSIONS) }),
+          )
+          .min(1)
+          .max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const table = EMBEDDABLE[input.kind];
+      const ids = input.entries.map((entry) => entry.id);
+
+      for (const entry of input.entries) {
+        await ctx.db
+          .update(table.table)
+          .set({
+            embedding: entry.embedding,
+            // Which model produced it. Comparing vectors from two models
+            // silently ranks nonsense, so a re-index after a model change needs
+            // to be detectable, and this is where it is detected from.
+            aiContext: { embeddingModel: input.model, generatedAt: new Date().toISOString() },
+          })
+          .where(and(eq(table.id, entry.id), eq(table.workspaceId, ctx.workspace.id)));
+      }
+
+      return { indexed: ids.length };
     }),
 
   /**

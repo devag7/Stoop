@@ -277,3 +277,79 @@ describe('the audit row', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+
+describe('indexing for semantic search', () => {
+  function makeCaller(replies: readonly (readonly Record<string, unknown>[])[]) {
+    const fake = createFakeDb({ role: 'member', replies });
+    return { ...fake, caller: createCallerFactory(aiRouter)(fakeContext(fake.db)) };
+  }
+
+  it('asks only for rows that have no vector yet', async () => {
+    // The backfill has to be resumable: re-embedding what is already indexed
+    // would spend the workspace's budget on work already paid for.
+    const { caller, ops } = makeCaller([[]]);
+    await caller.pendingEmbeddings({ kind: 'work_item' });
+
+    expect(ops[0]?.where).toContain('"work_items"."embedding" is null');
+    expect(ops[0]?.where).toContain('"work_items"."deleted_at" is null');
+    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+  });
+
+  it('builds the text to embed from title and body together', async () => {
+    const { caller } = makeCaller([
+      [{ id: uuid(65), a: 'Fix the importer', b: 'It drops the last row.' }],
+    ]);
+    const pending = await caller.pendingEmbeddings({ kind: 'work_item' });
+
+    expect(pending[0]?.text).toBe('Fix the importer\n\nIt drops the last row.');
+  });
+
+  it('leaves out a part that is not there, rather than embedding a blank line', async () => {
+    const { caller } = makeCaller([[{ id: uuid(65), a: 'Just a title', b: null }]]);
+    const pending = await caller.pendingEmbeddings({ kind: 'work_item' });
+    expect(pending[0]?.text).toBe('Just a title');
+  });
+
+  it('names the workspace when writing, not only the row id', async () => {
+    // Tenancy is never inferred from an id alone. An indexer handed somebody
+    // else's ids should write nothing, rather than leave the policy as the only
+    // thing standing there.
+    const { caller, ops } = makeCaller([[]]);
+    await caller.storeEmbeddings({
+      kind: 'work_item',
+      model: 'text-embedding-3-small',
+      entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
+    });
+
+    expect(ops[0]?.kind).toBe('update');
+    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+  });
+
+  it('records which model produced the vector', async () => {
+    // Vectors from two models rank nonsense against each other, silently. A
+    // re-index after a model change has to be detectable, and this is where.
+    const { caller, ops } = makeCaller([[]]);
+    await caller.storeEmbeddings({
+      kind: 'work_item',
+      model: 'text-embedding-3-small',
+      entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
+    });
+
+    expect(ops[0]?.set?.aiContext).toMatchObject({ embeddingModel: 'text-embedding-3-small' });
+  });
+
+  it('refuses a vector the column cannot hold', async () => {
+    // Otherwise it arrives as a dimension mismatch from inside an insert,
+    // naming a table rather than the model that produced it.
+    const { caller } = makeCaller([[]]);
+    await expect(
+      caller.storeEmbeddings({
+        kind: 'work_item',
+        model: 'nomic-embed-text',
+        entries: [{ id: uuid(65), embedding: Array(768).fill(0.1) }],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});

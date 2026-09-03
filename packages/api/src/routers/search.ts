@@ -1,9 +1,11 @@
+import type { SQL, SQLWrapper } from '@sprintwire/db';
 import {
   and,
   channels,
   desc,
   documents,
   eq,
+  isNotNull,
   isNull,
   messages,
   projects,
@@ -11,9 +13,11 @@ import {
   states,
   workItems,
 } from '@sprintwire/db';
+import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
 import { visibleTo } from '../lib/channel-access.js';
+import { EMBEDDING_DIMENSIONS } from '../lib/embeddings.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -55,6 +59,23 @@ export interface SearchHit {
   /** Where to go. Relative, so it survives the instance being renamed. */
   href: string;
   rank: number;
+}
+
+/**
+ * A vector as pgvector's text form, checked before it reaches a query.
+ *
+ * The width is asserted here because a wrong one is otherwise reported from
+ * inside whichever arm runs first, naming a table rather than the argument the
+ * caller got wrong — the same reason the choke point checks workspace ids are
+ * uuids before Postgres has to.
+ */
+function toVectorLiteral(embedding: number[]): string {
+  if (embedding.length !== EMBEDDING_DIMENSIONS) {
+    throw errors.invalid(
+      `That embedding has ${embedding.length} dimensions; this workspace indexes ${EMBEDDING_DIMENSIONS}.`,
+    );
+  }
+  return `[${embedding.join(',')}]`;
 }
 
 export const searchRouter = router({
@@ -265,4 +286,220 @@ export const searchRouter = router({
       hits.sort((a, b) => b.rank - a.rank);
       return { hits: hits.slice(0, input.limit) };
     }),
+  /**
+   * The same question, asked of meaning rather than of words.
+   *
+   * Extends `query` rather than replacing it (PROJECT.md §11). They answer
+   * differently and both are worth having: keyword search finds "the auth
+   * decision" when somebody wrote those words, and this finds it when they
+   * wrote "how we're handling sign-in". The palette runs them side by side, so
+   * a workspace with no embeddings loses nothing it had.
+   *
+   * The vector is supplied rather than computed here. Embedding the query is a
+   * provider round trip, and doing it inside this procedure would put a
+   * network call and a model's latency inside a read that the command palette
+   * fires on every keystroke. The caller embeds once and searches as often as
+   * it likes.
+   *
+   * ## Access, again
+   *
+   * Work items, documents and projects are visible to the workspace, so
+   * row-level security is the whole answer. Messages are not, and the channel
+   * visibility predicate is here for exactly the reason it is in `query`: a
+   * semantic search that forgot it would be a *better* way to read a private
+   * conversation than the keyword one, because it would not need the words.
+   */
+  semantic: workspaceProcedure
+    .meta({
+      permission: 'workspace:read',
+      ai: {
+        expose: true,
+        description:
+          'Search by meaning rather than by words, using an embedding of the question. Use search.query first — this finds things described differently from how they were written, and needs an embedding from ai.embed.',
+        mutation: false,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        /** From `ai.embed`. One vector, of the question. */
+        embedding: z.array(z.number()).min(1),
+        kinds: z.array(z.enum(['work_item', 'document', 'project', 'message'])).optional(),
+        limit: z.number().int().min(1).max(50).default(20),
+        /**
+         * Cosine distance above which a row is not an answer.
+         *
+         * A vector search always returns its nearest neighbours, however far
+         * away they are — so without a cutoff every question has twenty
+         * confident answers, which is precisely the hallucination §7 exists to
+         * prevent. 0.65 is loose enough to survive paraphrase and tight enough
+         * that an unrelated workspace returns nothing.
+         */
+        maxDistance: z.number().min(0).max(2).default(0.65),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const vector = toVectorLiteral(input.embedding);
+      const wanted = new Set(input.kinds ?? ['work_item', 'document', 'project', 'message']);
+      const slug = ctx.workspace.slug;
+      const per = input.limit;
+      const hits: SearchHit[] = [];
+
+      /** `<=>` is pgvector's cosine distance: 0 identical, 2 opposite. */
+      const distance = (column: SQL | SQLWrapper) => sql<number>`${column} <=> ${vector}::vector`;
+
+      if (wanted.has('work_item')) {
+        const rows = await ctx.db
+          .select({
+            id: workItems.id,
+            title: workItems.title,
+            sequence: workItems.sequence,
+            projectKey: projects.key,
+            stateName: states.name,
+            distance: distance(workItems.embedding),
+          })
+          .from(workItems)
+          .innerJoin(projects, eq(projects.id, workItems.projectId))
+          .leftJoin(states, eq(states.id, workItems.stateId))
+          .where(
+            and(
+              eq(workItems.workspaceId, ctx.workspace.id),
+              isNull(workItems.deletedAt),
+              isNotNull(workItems.embedding),
+              sql`${workItems.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+            ),
+          )
+          .orderBy(distance(workItems.embedding))
+          .limit(per);
+
+        for (const row of rows) {
+          hits.push({
+            kind: 'work_item',
+            id: row.id,
+            title: row.title,
+            detail: [`${row.projectKey}-${row.sequence}`, row.stateName]
+              .filter(Boolean)
+              .join(' · '),
+            href: `/w/${slug}/i/${row.id}`,
+            rank: similarityOf(row.distance),
+          });
+        }
+      }
+
+      if (wanted.has('document')) {
+        const rows = await ctx.db
+          .select({
+            id: documents.id,
+            title: documents.title,
+            distance: distance(documents.embedding),
+          })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.workspaceId, ctx.workspace.id),
+              isNull(documents.deletedAt),
+              isNotNull(documents.embedding),
+              sql`${documents.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+            ),
+          )
+          .orderBy(distance(documents.embedding))
+          .limit(per);
+
+        for (const row of rows) {
+          hits.push({
+            kind: 'document',
+            id: row.id,
+            title: row.title,
+            detail: null,
+            href: `/w/${slug}/d/${row.id}`,
+            rank: similarityOf(row.distance),
+          });
+        }
+      }
+
+      if (wanted.has('project')) {
+        const rows = await ctx.db
+          .select({
+            id: projects.id,
+            name: projects.name,
+            key: projects.key,
+            distance: distance(projects.embedding),
+          })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.workspaceId, ctx.workspace.id),
+              isNull(projects.deletedAt),
+              isNotNull(projects.embedding),
+              sql`${projects.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+            ),
+          )
+          .orderBy(distance(projects.embedding))
+          .limit(per);
+
+        for (const row of rows) {
+          hits.push({
+            kind: 'project',
+            id: row.id,
+            title: row.name,
+            detail: row.key,
+            href: `/w/${slug}/p/${row.id}`,
+            rank: similarityOf(row.distance),
+          });
+        }
+      }
+
+      if (wanted.has('message')) {
+        // Joined to `channels` so the visibility predicate has a table to apply
+        // to. Without the join there is nothing to filter on, and every private
+        // message in the workspace is one *paraphrase* away.
+        const rows = await ctx.db
+          .select({
+            id: messages.id,
+            body: messages.body,
+            channelId: messages.channelId,
+            channelName: channels.name,
+            distance: distance(messages.embedding),
+          })
+          .from(messages)
+          .innerJoin(channels, eq(channels.id, messages.channelId))
+          .where(
+            and(
+              eq(messages.workspaceId, ctx.workspace.id),
+              isNull(messages.deletedAt),
+              isNull(channels.deletedAt),
+              visibleTo(ctx.actor.userId),
+              isNotNull(messages.embedding),
+              sql`${messages.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+            ),
+          )
+          .orderBy(distance(messages.embedding))
+          .limit(per);
+
+        for (const row of rows) {
+          hits.push({
+            kind: 'message',
+            id: row.id,
+            title: row.body.slice(0, 140),
+            detail: row.channelName ? `#${row.channelName}` : null,
+            href: `/w/${slug}/c/${row.channelId}`,
+            rank: similarityOf(row.distance),
+          });
+        }
+      }
+
+      return hits.sort((a, b) => b.rank - a.rank).slice(0, input.limit);
+    }),
 });
+
+/**
+ * Distance as a score that sorts the same way `ts_rank_cd` does.
+ *
+ * `SearchHit.rank` is higher-is-better everywhere else, and the palette merges
+ * these lists. Returning a distance here would put the worst semantic matches
+ * at the top of a combined list, and nothing about that looks wrong.
+ */
+function similarityOf(distance: number): number {
+  return 1 - Number(distance);
+}

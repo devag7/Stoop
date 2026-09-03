@@ -234,7 +234,7 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
   if (!workspaceId) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      cause: new AppError('VALIDATION_FAILED', 'No workspace was specified for this request.'),
+      cause: errors.invalid('No workspace was specified for this request.'),
     });
   }
 
@@ -246,8 +246,8 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
   if (!UUID_PATTERN.test(workspaceId)) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      cause: new AppError('VALIDATION_FAILED', 'That workspace id is not a valid identifier.', {
-        details: { field: 'workspaceId' },
+      cause: errors.invalid('That workspace id is not a valid identifier.', {
+        field: 'workspaceId',
       }),
     });
   }
