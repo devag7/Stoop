@@ -49,6 +49,21 @@ export interface AiToolMeta {
    * explicit justification so the choice survives code review.
    */
   autoApprove?: { reason: string };
+
+  /**
+   * Declare that this tool has no `permission` to check, and say why.
+   *
+   * The tool registry refuses to expose a procedure that declares neither. That
+   * is the whole point of the field: without it, forgetting `permission` on an
+   * exposed procedure produces a tool the choke point waves through, and it
+   * looks exactly like a tool that was meant to be open.
+   *
+   * There is one legitimate case, and it is narrow: a `protectedProcedure` that
+   * runs before a workspace is known has no role to check a permission against,
+   * so it enforces tenancy inside its own query instead. The reason has to name
+   * what does the enforcing. See `workspace.bySlug`.
+   */
+  unscoped?: { reason: string };
 }
 
 export interface ProcedureMeta {

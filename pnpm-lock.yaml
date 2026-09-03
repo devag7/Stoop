@@ -194,6 +194,31 @@ importers:
         specifier: ^2.1.9
         version: 2.1.9(@types/node@22.20.1)(lightningcss@1.32.0)
 
+  packages/ai:
+    dependencies:
+      '@sprintwire/api':
+        specifier: workspace:*
+        version: link:../api
+      '@sprintwire/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@trpc/server':
+        specifier: ^11.0.0
+        version: 11.18.0(typescript@5.9.3)
+      zod:
+        specifier: ^4.0.0
+        version: 4.5.4
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.9
+        version: 2.1.9(@types/node@22.20.1)(lightningcss@1.32.0)
+
   packages/api:
     dependencies:
       '@sprintwire/db':
