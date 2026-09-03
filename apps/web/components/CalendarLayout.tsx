@@ -3,10 +3,10 @@
 import { StateDot } from '@/components/StateDot';
 import {
   type CalendarDate,
+  formatDay,
   isCalendarDate,
   isInMonth,
   monthGrid,
-  formatDay,
   monthName,
   parts,
   today,
