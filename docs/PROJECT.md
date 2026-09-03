@@ -69,7 +69,10 @@ These constraints do not move without an explicit entry in the Decision Log.
 
 ### Reference repositories
 
-Three repositories sit in the parent folder as **read-only design reference**. None of their code enters this codebase.
+Three repositories are kept as **read-only design reference**. None of their code enters this
+codebase. They deliberately live *outside* this working tree — currently under
+`~/Documents/Kan-ban/` — so no reference source is ever a sibling of code being written, and
+an editor workspace rooted at `sprintwire/` cannot reach them by accident.
 
 | repo | license | policy |
 |---|---|---|
@@ -450,11 +453,11 @@ The headline.
 
 ## 12. Repository layout
 
+The reference repositories are **not** siblings of this one — see §3. They sit in a separate
+folder (`~/Documents/Kan-ban/`) so they cannot be opened in the same editor workspace.
+
 ```
 Kan-ban/
-├── kan/                    # reference only — AGPL, never imported
-├── plane/                  # reference only — AGPL, never imported
-├── platform/               # reference only — EPL, never imported
 └── sprintwire/
     ├── apps/
     │   ├── web/            # Next.js 15 — app, marketing, docs
