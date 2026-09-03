@@ -1,4 +1,5 @@
 import { router } from '../trpc.js';
+import { aiKeyRouter } from './ai-key.js';
 import { aiRouter } from './ai.js';
 import { attachmentRouter } from './attachment.js';
 import { channelRouter } from './channel.js';
@@ -44,11 +45,13 @@ export const appRouter = router({
   inbox: inboxRouter,
   onboarding: onboardingRouter,
   ai: aiRouter,
+  aiKey: aiKeyRouter,
 });
 
 export type AppRouter = typeof appRouter;
 
 export { aiRouter } from './ai.js';
+export { aiKeyRouter } from './ai-key.js';
 export { customFieldRouter } from './custom-field.js';
 export { documentRouter } from './document.js';
 export { cycleRouter } from './cycle.js';

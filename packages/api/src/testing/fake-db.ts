@@ -442,6 +442,13 @@ export function fakeContext(
     workspaceId?: string;
     /** Supply one to assert on what a procedure announced. */
     bus?: Context['bus'];
+    /**
+     * Provider-key encryption.
+     *
+     * Absent by default, so a procedure that forgets to check for it fails in
+     * a test rather than in an install with no `ENCRYPTION_MASTER_KEY`.
+     */
+    secrets?: Context['secrets'];
   } = {},
 ): Context {
   const workspaceId = overrides.workspaceId ?? WORKSPACE_ID;
@@ -451,6 +458,7 @@ export function fakeContext(
     actor: { kind: 'human', userId: USER_ID, ...overrides.actor },
     request: { approvalToken: overrides.approvalToken },
     ...(overrides.bus ? { bus: overrides.bus } : {}),
+    ...(overrides.secrets ? { secrets: overrides.secrets } : {}),
     observed: {},
   };
 }

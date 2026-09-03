@@ -14,6 +14,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Env } from './env.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
+import { createSecretSealer } from './secrets.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -65,6 +66,15 @@ export async function buildServer({
   realtime,
   https,
 }: BuildServerOptions): Promise<FastifyInstance> {
+  /**
+   * Not optional the way `storage` and `realtime` are.
+   *
+   * `ENCRYPTION_MASTER_KEY` is validated at boot, so a server that is running
+   * has one. There is no degraded mode here on purpose: a missing sealer must
+   * refuse to store a provider key, never store one in the clear.
+   */
+  const secrets = createSecretSealer(env);
+
   const app = Fastify({
     ...(https ? { https } : {}),
     logger: {
@@ -155,6 +165,7 @@ export async function buildServer({
           request: resolved.request,
           ...(realtime ? { bus: realtime.bus } : {}),
           ...(storage ? { storage } : {}),
+          secrets,
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},

@@ -64,6 +64,46 @@ export interface StorageSigner {
   bucket: string;
 }
 
+/** AES-256-GCM output, as the `ai_keys` columns hold it. */
+export interface SealedSecret {
+  ciphertext: Buffer;
+  iv: Buffer;
+  /** Without it the ciphertext is malleable. Never optional. */
+  authTag: Buffer;
+  /** Which server master key sealed this. Drives rotation. */
+  keyVersion: number;
+}
+
+/**
+ * What a ciphertext is tied to.
+ *
+ * Every field here goes into the key derivation and into the GCM additional
+ * data, so a ciphertext lifted out of one row and pasted into another fails to
+ * open rather than quietly decrypting into somebody else's workspace. A
+ * database backup is a plausible way for one row's bytes to end up in another
+ * row, and "it decrypted" would be the only signal.
+ */
+export interface SecretBinding {
+  /** `ai_keys.id`. Generated before the insert so it can be bound. */
+  id: string;
+  workspaceId: string;
+  provider: string;
+}
+
+/**
+ * Sealing and opening provider keys.
+ *
+ * An interface for the same reason `StorageSigner` is one: the master key is
+ * `apps/server`'s to hold, and the procedure layer decides *which* secrets
+ * exist and who may touch them without ever being handed the thing that
+ * unlocks them. `packages/api` reads no environment variables, and this is what
+ * keeps that true for the most sensitive one.
+ */
+export interface SecretSealer {
+  seal(plaintext: string, binding: SecretBinding): SealedSecret;
+  open(sealed: SealedSecret, binding: SecretBinding): string;
+}
+
 export interface Context {
   db: Database;
   session: Session | null;
@@ -93,6 +133,16 @@ export interface Context {
    * query.
    */
   storage?: StorageSigner;
+
+  /**
+   * Envelope encryption for bring-your-own provider keys.
+   *
+   * Optional in the type and required in practice: a procedure that needs it
+   * refuses when it is absent rather than storing anything in the clear. Absent
+   * is `pnpm dev` without `ENCRYPTION_MASTER_KEY` and every unit test that does
+   * not exercise a key.
+   */
+  secrets?: SecretSealer;
 
   /**
    * Where the choke point records the workspace sequence this request observed,

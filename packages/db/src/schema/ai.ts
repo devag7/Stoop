@@ -124,12 +124,25 @@ export const agents = pgTable(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Envelope encryption: the provider key is sealed with a per-record data key,
- * which is itself sealed by the server master key identified by `key_version`.
- * Rotating the master key means re-wrapping rows, not re-collecting keys.
+ * Every row is encrypted under its own key.
  *
- * `ciphertext`, `iv` and `auth_tag` are AES-256-GCM outputs. Nothing here is
- * loggable, and no procedure returns these columns — only `label` and `hint`.
+ * That key is derived — HKDF-SHA256 over the server master key identified by
+ * `key_version`, with the row's workspace, provider and id as the info — rather
+ * than stored wrapped, which is why there is no `wrapped_key` column here. The
+ * property that matters is kept: one row's key is useless against another, and
+ * rotating the master key never means asking anybody for their provider key
+ * again. The cost is that rotation re-encrypts rows rather than re-wrapping
+ * them, which for a handful of keys per workspace is not a cost.
+ *
+ * `ciphertext`, `iv` and `auth_tag` are AES-256-GCM outputs, and the same row
+ * identity is the additional authenticated data — so a ciphertext lifted from
+ * one row into another fails to open instead of quietly decrypting into
+ * somebody else's workspace.
+ *
+ * Nothing here is loggable, and no procedure returns these three columns. See
+ * `KEY_SUMMARY_COLUMNS` in `routers/ai-key.ts`, which is what enforces that:
+ * every read names its columns, so adding one is a decision somebody makes
+ * rather than something `select *` does for them.
  */
 export const aiKeys = pgTable(
   'ai_keys',

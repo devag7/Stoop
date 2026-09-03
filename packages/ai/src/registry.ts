@@ -130,9 +130,11 @@ function inputSchemaFor(path: string, input: unknown): JsonSchema {
   }
 
   // Providers do not read it and MCP does not need it; it is bytes in every
-  // request for the life of the connection.
-  delete schema.$schema;
-  return schema;
+  // request for the life of the connection. Destructured away rather than
+  // deleted — `delete` on a hot path deoptimises the object's shape, and this
+  // runs once per procedure at startup for every connection.
+  const { $schema: _dialect, ...withoutDialect } = schema;
+  return withoutDialect;
 }
 
 /**
