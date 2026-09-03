@@ -34,6 +34,7 @@ describe('topics', () => {
       [topics.workItem(WORKSPACE, 'w1'), { workspaceId: WORKSPACE, scope: 'workItem', id: 'w1' }],
       [topics.document(WORKSPACE, 'd1'), { workspaceId: WORKSPACE, scope: 'document', id: 'd1' }],
       [topics.user(WORKSPACE, 'u1'), { workspaceId: WORKSPACE, scope: 'user', id: 'u1' }],
+      [topics.channel(WORKSPACE, 'c1'), { workspaceId: WORKSPACE, scope: 'channel', id: 'c1' }],
     ] as const;
 
     for (const [channel, expected] of cases) {
@@ -63,6 +64,8 @@ describe('topics', () => {
     // `project` addresses one thing and `workspace` addresses all of them.
     // Confusing the two is how a board subscription becomes a firehose.
     expect(parseTopic(`sw:1:${WORKSPACE}:project`)).toBeNull();
+    // A channel addresses one conversation, so a bare `channel` names nothing.
+    expect(parseTopic(`sw:1:${WORKSPACE}:channel`)).toBeNull();
     expect(parseTopic(`sw:1:${WORKSPACE}:workspace:${PROJECT}`)).toBeNull();
   });
 
@@ -70,6 +73,32 @@ describe('topics', () => {
     // Two app versions against one Valkey during a rolling upgrade. Not seeing
     // each other is the desired outcome, not a bug.
     expect(parseTopic(`sw:${REALTIME_VERSION + 1}:${WORKSPACE}:workspace`)).toBeNull();
+  });
+
+  it('refuses to build an event whose type could never be delivered', () => {
+    // `readEvent` drops a malformed type by returning null, `publish` treats
+    // null as nothing to deliver, and `publishAll` swallows failures by design.
+    // Without this guard the mistake is silent three times over and surfaces
+    // only as an event that never arrives.
+    expect(() =>
+      createEvent({
+        seq: 1,
+        workspaceId: WORKSPACE,
+        topic: topics.channel(WORKSPACE, 'c1'),
+        type: 'channel.member_left',
+        payload: {},
+      }),
+    ).toThrow(/not an event type/);
+
+    expect(() =>
+      createEvent({
+        seq: 1,
+        workspaceId: WORKSPACE,
+        topic: topics.channel(WORKSPACE, 'c1'),
+        type: 'channel.memberLeft',
+        payload: {},
+      }),
+    ).not.toThrow();
   });
 });
 

@@ -10,6 +10,7 @@ import {
   createPresenceStore,
   topics,
 } from '@sprintwire/realtime';
+import { errors } from '@sprintwire/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
@@ -35,6 +36,7 @@ const OTHER_WORKSPACE = 'b0000000-0000-4000-8000-000000000ff9';
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const OTHER_USER = '33333333-3333-4333-8333-333333333333';
+const CHANNEL = '44444444-4444-4444-8444-444444444444';
 
 const ORIGIN = 'http://localhost:3000';
 
@@ -46,13 +48,28 @@ const ORIGIN = 'http://localhost:3000';
  * going through the genuine `workspaceProcedure`, so the middleware chain the
  * gateway relies on is the one that runs.
  */
-function makeRouter(): AppRouter {
+function makeRouter(visibleChannels: Set<string>): AppRouter {
   return router({
     workspace: router({
       byId: workspaceProcedure
         .meta({ permission: 'workspace:read' })
         .input(z.object({ workspaceId: z.string(), id: z.string() }))
         .query(({ ctx }) => ({ id: ctx.workspace.id, role: ctx.role })),
+    }),
+    /**
+     * Stands in for the real `channel.byId`, which carries the visibility
+     * predicate and throws NOT_FOUND for a channel the caller cannot see. The
+     * gateway's guard is "did that call throw", so a stub that throws the same
+     * way exercises the same branch.
+     */
+    channel: router({
+      byId: workspaceProcedure
+        .meta({ permission: 'channel:read' })
+        .input(z.object({ workspaceId: z.string().optional(), id: z.string() }))
+        .query(({ input }) => {
+          if (!visibleChannels.has(input.id)) throw errors.notFound('channel');
+          return { id: input.id };
+        }),
     }),
   }) as unknown as AppRouter;
 }
@@ -161,6 +178,8 @@ async function start(
     memberOf?: string[];
     actor?: Actor | null;
     session?: Session | null;
+    /** Channels the caller is allowed to see. Everything else is NOT_FOUND. */
+    visibleChannels?: string[];
   } = {},
 ): Promise<Harness> {
   const memberOf = new Set(options.memberOf ?? [WORKSPACE]);
@@ -169,7 +188,7 @@ async function start(
 
   const gateway = createGateway({
     db,
-    router: makeRouter(),
+    router: makeRouter(new Set(options.visibleChannels ?? [])),
     bus,
     presence: createPresenceStore({ client: presenceClient() }),
     allowedOrigins: [ORIGIN],
@@ -347,6 +366,31 @@ describe('subscribing', () => {
     client.send({ t: 'subscribe', id: 'a', topic: topics.user(WORKSPACE, USER) });
     await expect(client.next('ack')).resolves.toMatchObject({
       topic: topics.user(WORKSPACE, USER),
+    });
+  });
+
+  it('refuses a channel the caller is not in, even inside their own workspace', async () => {
+    // The reason this scope needed its own guard. A private channel sits inside
+    // the workspace boundary, so `verified` — which only records workspace
+    // membership — says yes, and row-level security scopes to the tenant and
+    // says yes too. Without the procedure call the socket would receive a
+    // conversation the user was never part of.
+    const harness = await start({ visibleChannels: [] });
+    const client = await connect(harness);
+    await client.next('ready');
+
+    client.send({ t: 'subscribe', id: 'a', topic: topics.channel(WORKSPACE, CHANNEL) });
+    await expect(client.next('error')).resolves.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('allows a channel the caller can see', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const client = await connect(harness);
+    await client.next('ready');
+
+    client.send({ t: 'subscribe', id: 'a', topic: topics.channel(WORKSPACE, CHANNEL) });
+    await expect(client.next('ack')).resolves.toMatchObject({
+      topic: topics.channel(WORKSPACE, CHANNEL),
     });
   });
 

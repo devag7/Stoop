@@ -33,6 +33,13 @@
 
 import { z } from 'zod';
 
+/**
+ * What an event type may look like: two segments, letters only, e.g.
+ * `workItem.moved`. Shared by the envelope schema and by `createEvent`, so the
+ * rule cannot be enforced in one place and not the other.
+ */
+const EVENT_TYPE_PATTERN = /^[a-zA-Z]+\.[a-zA-Z]+$/;
+
 /** Envelope and channel-name version. See the note above before changing it. */
 export const REALTIME_VERSION = 1;
 
@@ -58,6 +65,15 @@ export const TOPIC_SCOPES = [
   /** One person's own stream: notifications, inbox, assignments. */
   'user',
   /**
+   * One channel's conversation.
+   *
+   * The only scope whose authorization is not answered by workspace membership.
+   * A private channel sits *inside* the workspace boundary, so row-level
+   * security — which scopes to the workspace — cannot decide it, and neither
+   * can the gateway's verified-membership set. See `mayWatch`.
+   */
+  'channel',
+  /**
    * Membership changes. The gateway watches this to drop sockets whose
    * authorization has been revoked — see the note in `parseTopic`.
    */
@@ -72,6 +88,7 @@ const SCOPES_WITH_ID: ReadonlySet<TopicScope> = new Set<TopicScope>([
   'workItem',
   'document',
   'user',
+  'channel',
 ]);
 
 /**
@@ -109,6 +126,8 @@ export const topics = {
   document: (workspaceId: string, documentId: string): Topic =>
     topic(workspaceId, 'document', documentId),
   user: (workspaceId: string, userId: string): Topic => topic(workspaceId, 'user', userId),
+  channel: (workspaceId: string, channelId: string): Topic =>
+    topic(workspaceId, 'channel', channelId),
   membership: (workspaceId: string): Topic => topic(workspaceId, 'membership'),
 } as const;
 
@@ -195,7 +214,7 @@ export const realtimeEventSchema = z.object({
     .string()
     .min(1)
     .max(64)
-    .regex(/^[a-zA-Z]+\.[a-zA-Z]+$/, 'an event type looks like `workItem.moved`'),
+    .regex(EVENT_TYPE_PATTERN, 'an event type looks like `workItem.moved`'),
 
   /**
    * Who caused it.
@@ -254,6 +273,16 @@ export function createEvent<TPayload>(input: NewRealtimeEvent<TPayload>): Realti
   if (parsed.workspaceId !== input.workspaceId) {
     throw new Error(
       `realtime: refusing to publish a change in workspace ${input.workspaceId} on a topic belonging to ${parsed.workspaceId}.`,
+    );
+  }
+  // The envelope's own rule, enforced here rather than only on the way in.
+  // `readEvent` rejects a malformed type by returning null, `publish` treats
+  // null as nothing to deliver, and `publishAll` swallows failures on purpose —
+  // so without this check a mistyped event type is dropped three times in
+  // silence and presents as "realtime is broken" with nothing in any log.
+  if (!EVENT_TYPE_PATTERN.test(input.type)) {
+    throw new Error(
+      `realtime: "${input.type}" is not an event type. They look like \`workItem.moved\` — two segments, letters only.`,
     );
   }
 

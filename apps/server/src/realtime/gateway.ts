@@ -47,6 +47,7 @@ import { type AppRouter, type Context, createCallerFactory } from '@sprintwire/a
 import type { Actor, Session } from '@sprintwire/api';
 import type { Database } from '@sprintwire/db';
 import {
+  type ParsedTopic,
   type PresenceStore,
   type RealtimeBus,
   type Subscription,
@@ -211,6 +212,40 @@ export function createGateway(options: GatewayOptions): Gateway {
     return true;
   }
 
+  /**
+   * The one scope workspace membership does not settle.
+   *
+   * A private channel sits inside the workspace boundary, so `verified` — which
+   * records that this socket's user is a member of the workspace — says nothing
+   * about whether they are in the conversation. `channel.byId` carries the
+   * visibility predicate and answers NOT_FOUND for a channel the caller cannot
+   * see, so asking it is the same question the HTTP caller asks, answered by the
+   * same code.
+   *
+   * Deliberately not cached. Every other authorization here is a capability
+   * proven once, but channel membership is revoked by someone else while this
+   * socket is open, and a cached "yes" would keep delivering a conversation the
+   * user has been removed from until they happen to reconnect. Subscribing is
+   * rare — once per topic per socket — so the query is cheap where it matters.
+   */
+  async function mayWatchChannel(connection: Connection, scope: ParsedTopic): Promise<boolean> {
+    if (scope.scope !== 'channel' || !scope.id) return true;
+
+    const context: Context = {
+      db,
+      session: connection.session,
+      actor: connection.actor,
+      request: {},
+    };
+
+    try {
+      await createCaller(context).channel.byId({ workspaceId: scope.workspaceId, id: scope.id });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /* ---------------------------------------------------------------------- */
   /*  Revocation                                                             */
   /* ---------------------------------------------------------------------- */
@@ -346,7 +381,9 @@ export function createGateway(options: GatewayOptions): Gateway {
         }
 
         const allowed =
-          (await verify(connection, scope.workspaceId)) && mayWatch(connection, frame.topic);
+          (await verify(connection, scope.workspaceId)) &&
+          mayWatch(connection, frame.topic) &&
+          (await mayWatchChannel(connection, scope));
 
         if (!allowed) {
           // One code for "not a member" and "not your topic". Telling them apart

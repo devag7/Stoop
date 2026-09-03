@@ -1,4 +1,5 @@
 import { router } from '../trpc.js';
+import { channelRouter } from './channel.js';
 import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
 import { documentRouter } from './document.js';
@@ -29,6 +30,7 @@ export const appRouter = router({
   estimate: estimateRouter,
   customField: customFieldRouter,
   document: documentRouter,
+  channel: channelRouter,
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
