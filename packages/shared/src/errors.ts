@@ -108,12 +108,17 @@ export const errors = {
     }),
 
   /**
-   * Raised when the agent proposes a mutation that has not been approved.
-   * The caller renders the diff and re-submits with the approval token.
-   * See docs/PROJECT.md §7, rule 3.
+   * Raised when an agent attempts a mutation no approval authorises — because
+   * none was presented, or because the one presented was for a different call,
+   * is still pending, has expired, or has already been spent.
+   *
+   * `details.reason` says which, and the message says what to do about it. Both
+   * go back to the agent as retry feedback (§7 rule 1), where the difference
+   * between "wait for the user" and "propose it again" decides what it does
+   * next. See docs/PROJECT.md §7, rule 3.
    */
-  confirmationRequired: (summary: string, diff: unknown) =>
-    new AppError('AI_CONFIRMATION_REQUIRED', summary, { details: { diff } }),
+  confirmationRequired: (summary: string, details?: Record<string, unknown>) =>
+    new AppError('AI_CONFIRMATION_REQUIRED', summary, { details }),
 
   internal: (cause?: unknown) =>
     new AppError('INTERNAL', 'Something went wrong on our side. This has been logged.', { cause }),

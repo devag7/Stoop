@@ -43,6 +43,13 @@
       "when": 1788342155347,
       "tag": "0005_workspace_event_seq",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1788451919995,
+      "tag": "0006_ai_approvals",
+      "breakpoints": true
     }
   ]
 }

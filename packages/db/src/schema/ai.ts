@@ -244,6 +244,100 @@ export const aiAuditLog = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/*  Confirm-before-write                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One pending or spent approval — the artifact a tool call presents to prove it
+ * was permitted (PROJECT.md §7 rule 3).
+ *
+ * The row *is* the authority, which is why there is no signed token anywhere in
+ * this design. A signature would only prove the server issued it, and the
+ * server issues one the moment an agent asks — so an agent could mint its own
+ * approval by being refused once. Authority has to come from an act of the
+ * person: `approved_at` is set by `ai.approve`, which the choke point admits
+ * only from a human actor. Until that happens the row is a proposal and nothing
+ * will execute against it.
+ *
+ * Three columns carry the binding, and all three are checked at execution:
+ *
+ *   `procedure_path`  the tool that may run — not merely "some mutation"
+ *   `fingerprint`     a hash of the canonicalised arguments, so approving
+ *                     "archive project A" cannot execute "delete project B"
+ *   `user_id`         whose permissions it runs under, and who may approve it
+ *
+ * `consumed_at` makes it single-use. It is set inside the procedure's own
+ * transaction, so a mutation that fails after spending its approval un-spends
+ * it and the caller retries the change they already approved, rather than
+ * approving it twice.
+ *
+ * `args` is stored rather than derived from the fingerprint because a hash
+ * cannot be shown to anybody: it is what the confirmation UI renders, and what
+ * an auditor reads back when asking what was actually authorised.
+ */
+export const aiApprovals = pgTable(
+  'ai_approvals',
+  {
+    /** The approval token itself. Unguessable, and scoped by RLS besides. */
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    /**
+     * Whose permissions the call runs under — and therefore the only person who
+     * may approve it. An agent acts for exactly one member; letting a second
+     * member approve would launder a permission the first one does not have.
+     */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+
+    /** The tRPC procedure this approves, e.g. `workItem.remove`. */
+    procedurePath: text('procedure_path').notNull(),
+    /** SHA-256 of the canonicalised arguments. Recomputed from the real call. */
+    fingerprint: text('fingerprint').notNull(),
+    /** What was proposed, as proposed. Rendered for confirmation, kept for audit. */
+    args: jsonb('args').$type<Record<string, unknown>>().notNull(),
+    /** Mirrors `.meta({ ai: { risk } })` at the time of proposal. */
+    risk: text('risk').notNull(),
+
+    /** The agent run this belongs to, for correlation with `ai_audit_log`. */
+    runId: uuid('run_id'),
+
+    /** Short. An approval the user has walked away from must not stay live. */
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+
+    /** Null until a human approves. Nothing executes before it is set. */
+    approvedAt: timestamp('approved_at', { withTimezone: true, mode: 'date' }),
+    approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
+
+    /** Null until spent. Set once, inside the approved call's own transaction. */
+    consumedAt: timestamp('consumed_at', { withTimezone: true, mode: 'date' }),
+
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('ai_approvals_workspace_idx').on(table.workspaceId),
+    index('ai_approvals_workspace_user_idx').on(table.workspaceId, table.userId),
+    index('ai_approvals_run_idx').on(table.runId),
+    // The sweep's only query: once `expires_at` has passed the row is history.
+    index('ai_approvals_expires_idx').on(table.expiresAt),
+    check('ai_approvals_risk_ck', sql`${table.risk} in ('low', 'medium', 'destructive')`),
+    // An approval is approved by somebody or by nobody — never half-recorded.
+    check(
+      'ai_approvals_approved_ck',
+      sql`(${table.approvedAt} is null) = (${table.approvedById} is null)`,
+    ),
+    // The invariant the whole table exists for, stated where it cannot be
+    // forgotten: nothing is spent that was never approved.
+    check(
+      'ai_approvals_consumed_ck',
+      sql`${table.consumedAt} is null or ${table.approvedAt} is not null`,
+    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
 /*  Relations                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -268,6 +362,11 @@ export const aiAuditLogRelations = relations(aiAuditLog, ({ one }) => ({
   agent: one(agents, { fields: [aiAuditLog.agentId], references: [agents.id] }),
 }));
 
+export const aiApprovalsRelations = relations(aiApprovals, ({ one }) => ({
+  workspace: one(workspaces, { fields: [aiApprovals.workspaceId], references: [workspaces.id] }),
+  user: one(users, { fields: [aiApprovals.userId], references: [users.id] }),
+}));
+
 /* -------------------------------------------------------------------------- */
 /*  Inferred types                                                             */
 /* -------------------------------------------------------------------------- */
@@ -278,5 +377,7 @@ export type AiKey = typeof aiKeys.$inferSelect;
 export type NewAiKey = typeof aiKeys.$inferInsert;
 export type AiAuditEntry = typeof aiAuditLog.$inferSelect;
 export type NewAiAuditEntry = typeof aiAuditLog.$inferInsert;
+export type AiApproval = typeof aiApprovals.$inferSelect;
+export type NewAiApproval = typeof aiApprovals.$inferInsert;
 export type AiProvider = (typeof aiProviderEnum.enumValues)[number];
 export type AgentDeliveryTarget = (typeof agentDeliveryTargetEnum.enumValues)[number];

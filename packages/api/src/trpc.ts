@@ -15,6 +15,7 @@ import superjson from 'superjson';
 import type { ZodError } from 'zod';
 import type { Context, WorkspaceContext } from './context.js';
 import { createEventCollector, publishAll } from './events.js';
+import { fingerprintArgs, spendApproval } from './lib/approvals.js';
 import type { ProcedureMeta } from './meta.js';
 
 /**
@@ -106,8 +107,10 @@ const TRPC_CODE: Record<ErrorCode, TRPC_ERROR_CODE_KEY> = {
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   AI_PROVIDER_ERROR: 'BAD_GATEWAY',
   AI_KEY_MISSING: 'PRECONDITION_FAILED',
-  // The wire representation of confirm-before-write (§7 rule 3): 428, the same
-  // code `assertConfirmed` raises directly.
+  // Confirm-before-write (§7 rule 3). `AppError` carries 428 and that is what
+  // the REST facade and MCP will send; tRPC has no 428 in its table, so over
+  // tRPC this is a 412 and the `AI_CONFIRMATION_REQUIRED` code in the payload
+  // is what a client keys on. This comment claimed 428 for both until Phase 4.
   AI_CONFIRMATION_REQUIRED: 'PRECONDITION_FAILED',
   IMPORT_FAILED: 'UNPROCESSABLE_CONTENT',
   INTERNAL: 'INTERNAL_SERVER_ERROR',
@@ -446,31 +449,62 @@ function describePermission(permission: Permission, actor: 'human' | 'agent'): s
 /**
  * Confirm-before-write (§7 rule 3).
  *
- * When an agent calls a mutation, the call does not execute on first contact.
- * It returns a diff for the caller to approve, and only runs once that approval
- * comes back as a token. Human callers are unaffected — they already confirmed
- * by clicking the thing.
+ * When an agent calls a mutation it does not execute on first contact. The
+ * agent records what it intends to do with `ai.propose`, a person approves that
+ * exact proposal with `ai.approve`, and the call then carries the approval's id
+ * back here — where this checks that the approval is for this procedure, these
+ * arguments and this person, and spends it. Human callers are unaffected; they
+ * already confirmed by clicking the thing.
+ *
+ * This used to be four lines that checked `approvalToken` was a non-empty
+ * string. Nothing minted one, no transport ever populated it, and the two tests
+ * covering it passed the literal `'approved'` — so any string approved any
+ * mutation, and the string did not have to have anything to do with the call it
+ * was approving. The rule was documented, wired end to end, and absent.
+ *
+ * The arguments are read with `getRawInput()` for the reason `workspaceScoped`
+ * gives at length: the parser middleware that populates `input` is installed by
+ * `.input()`, which every procedure declares *on top of* this one. Raw is also
+ * the right thing to fingerprint — what gets approved should be what was sent,
+ * not what a schema made of it.
  */
-function assertConfirmed(
-  actor: { kind: 'human' | 'agent' },
-  request: { approvalToken?: string },
-  ai: ProcedureMeta['ai'],
-): void {
+async function requireApproval(opts: {
+  ctx: WorkspaceContext;
+  path: string;
+  meta: ProcedureMeta | undefined;
+  getRawInput: () => Promise<unknown>;
+}): Promise<void> {
+  const { ctx, path, meta } = opts;
+  const ai = meta?.ai;
+
   if (!ai?.mutation) return;
-  if (actor.kind !== 'agent') return;
+  if (ctx.actor.kind !== 'agent') return;
 
-  const preApproved = ai.autoApprove !== undefined && ai.risk === 'low';
-  if (preApproved) return;
+  // `risk: 'low'` is checked as well as the flag itself, so that raising a
+  // procedure's risk withdraws its exemption automatically. An `autoApprove`
+  // left behind on a mutation that grew teeth is exactly the review this
+  // codebase would miss.
+  if (ai.autoApprove !== undefined && ai.risk === 'low') return;
 
-  if (!request.approvalToken) {
+  const token = ctx.request.approvalToken;
+  if (!token) {
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
-      cause: errors.confirmationRequired('This change needs your approval before it runs.', {
-        tool: ai.description,
-        risk: ai.risk,
-      }),
+      cause: errors.confirmationRequired(
+        'This change needs approval before it runs. Propose it with ai.propose and wait for the user.',
+        { reason: 'no_approval', tool: ai.description, path, risk: ai.risk },
+      ),
     });
   }
+
+  await spendApproval({
+    db: ctx.db,
+    token,
+    workspaceId: ctx.workspace.id,
+    userId: ctx.actor.userId,
+    path,
+    fingerprint: fingerprintArgs(await opts.getRawInput()),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -498,8 +532,8 @@ export const workspaceProcedure = t.procedure
   // narrows `ctx.db` from a pool handle to a transaction, and a middleware
   // declared against the root context no longer matches the chain after that.
   // Inlining lets these infer the context they actually receive.
-  .use(({ ctx, meta, next }) => {
+  .use(async ({ ctx, meta, path, getRawInput, next }) => {
     assertPermission(ctx.actor, ctx.role, meta?.permission);
-    assertConfirmed(ctx.actor, ctx.request, meta?.ai);
+    await requireApproval({ ctx, path, meta, getRawInput });
     return next();
   });

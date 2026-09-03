@@ -27,6 +27,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +47,19 @@ const TIMEOUT = 120_000;
 // space or a non-ASCII character in the checkout path and the folder is then
 // not found. Same reason as the note in migrate.ts.
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../drizzle');
+
+/**
+ * How many migrations there are, read from the journal rather than written down.
+ *
+ * A literal here would have to be edited by whoever adds a migration, and the
+ * failure when they forget reads as "the adoption is broken" rather than "the
+ * test is stale".
+ */
+const MIGRATION_COUNT: number = (
+  JSON.parse(readFileSync(resolve(MIGRATIONS_DIR, 'meta/_journal.json'), 'utf8')) as {
+    entries: unknown[];
+  }
+).entries.length;
 
 async function probe(url: string | undefined): Promise<string | null> {
   if (!url) {
@@ -188,7 +202,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       await runMigrations(url);
 
       const state = await inspect(url);
-      expect(state.adopted).toBe(6);
+      expect(state.adopted).toBe(MIGRATION_COUNT);
       expect(state.tables).toBeGreaterThan(40);
       // Nothing wrote the legacy ledger, so nothing should have created it.
       expect(state.legacy).toBeNull();
@@ -205,7 +219,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       // release whose entrypoint used drizzle's default ledger.
       await migrateTheOldWay(url);
       const before = await inspect(url);
-      expect(before.legacy).toBe(6);
+      expect(before.legacy).toBe(MIGRATION_COUNT);
       expect(before.adopted).toBeNull();
       expect(before.tables).toBeGreaterThan(40);
 
@@ -215,8 +229,8 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       await expect(runMigrations(url)).resolves.toBeUndefined();
 
       const after = await inspect(url);
-      expect(after.adopted).toBe(6);
-      expect(after.legacy).toBe(6);
+      expect(after.adopted).toBe(MIGRATION_COUNT);
+      expect(after.legacy).toBe(MIGRATION_COUNT);
       // Adopted, not replayed: the schema is the one that was already there.
       expect(after.tables).toBe(before.tables);
     },
@@ -234,9 +248,9 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       await runMigrations(url);
 
       const state = await inspect(url);
-      // Six, not eighteen. The dedupe is on `(hash, created_at)`, and a naive
+      // One set, not three. The dedupe is on `(hash, created_at)`, and a naive
       // `=` comparison would copy a NULL `created_at` on every boot.
-      expect(state.adopted).toBe(6);
+      expect(state.adopted).toBe(MIGRATION_COUNT);
     },
     TIMEOUT,
   );
@@ -263,7 +277,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       expect(failures).toEqual([]);
 
       const state = await inspect(url);
-      expect(state.adopted).toBe(6);
+      expect(state.adopted).toBe(MIGRATION_COUNT);
       expect(state.tables).toBeGreaterThan(40);
     },
     TIMEOUT,

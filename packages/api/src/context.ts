@@ -41,8 +41,16 @@ export interface RequestInfo {
   ip?: string;
   userAgent?: string;
   /**
-   * Approval token from a prior confirm-before-write preview. Present only when
-   * the caller has seen a diff and approved it. See §7 rule 3.
+   * The id of an `ai_approvals` row, from the `x-sprintwire-approval` header.
+   *
+   * Presenting one is a claim, not an authority. The choke point looks the row
+   * up and checks that a person approved it, that it names this caller, that it
+   * is for this procedure with these arguments, that it has not expired, and
+   * that it has not already been spent — then spends it. See §7 rule 3 and
+   * `lib/approvals.ts`.
+   *
+   * Until Phase 4 this was checked only for being a non-empty string, so any
+   * string authorised any mutation.
    */
   approvalToken?: string;
 }

@@ -2,6 +2,7 @@ import { errors } from '@sprintwire/shared';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor, Context } from './context.js';
+import { fingerprintArgs } from './lib/approvals.js';
 import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
 
 /**
@@ -27,8 +28,29 @@ const USER_ID = '00000000-0000-0000-0000-000000000ff2';
  * transaction but forgot the scope would otherwise look identical here while
  * leaving every query unpoliced in production.
  */
-function makeDb(membership: { role: string } | undefined) {
+/**
+ * What the `ai_approvals` table holds for the call under test.
+ *
+ * Supplied per test rather than derived, because the point of these cases is
+ * what the choke point *decides* about a given row. A fake that worked out for
+ * itself whether an approval was spendable would be re-implementing
+ * `spendApproval` and agreeing with it by construction — the failure mode
+ * CONTEXT.md §10 names as worse than having no test.
+ */
+interface ApprovalFixture {
+  /** The row the diagnosis SELECT finds. `undefined` models no such approval. */
+  row?: Record<string, unknown>;
+  /**
+   * What the conditional UPDATE returns. Defaults to one row, i.e. the spend
+   * succeeded; `[]` models losing the race to a concurrent call.
+   */
+  spend?: Record<string, unknown>[];
+}
+
+function makeDb(membership: { role: string } | undefined, approval: ApprovalFixture = {}) {
   const scopes: string[] = [];
+  /** Every `.set(…)` the approval UPDATE carried, so a test can assert on it. */
+  const updates: Record<string, unknown>[] = [];
   /**
    * What each transaction did.
    *
@@ -60,6 +82,28 @@ function makeDb(membership: { role: string } | undefined) {
           membership ? { ...membership, workspace: { id: WORKSPACE_ID, slug: 'acme' } } : undefined,
       },
     },
+
+    // Just enough builder for `spendApproval`: one SELECT to diagnose and one
+    // conditional UPDATE to take the row. Both are terminal `await`s, so each
+    // link returns itself and the last one is thenable.
+    select: () => {
+      const chain = {
+        from: () => chain,
+        where: async () => (approval.row ? [approval.row] : []),
+      };
+      return chain;
+    },
+    update: () => {
+      const chain = {
+        set: (values: Record<string, unknown>) => {
+          updates.push(values);
+          return chain;
+        },
+        where: () => chain,
+        returning: async () => approval.spend ?? (approval.row ? [{ id: approval.row.id }] : []),
+      };
+      return chain;
+    },
   };
 
   // `authed` opens a transaction to set the user scope, and `workspaceScoped`
@@ -82,6 +126,7 @@ function makeDb(membership: { role: string } | undefined) {
   const db = {
     __scopes: scopes,
     __transactions: transactions,
+    __updates: updates,
     transaction: run,
     query: tx.query,
   };
@@ -89,6 +134,7 @@ function makeDb(membership: { role: string } | undefined) {
   return db as unknown as Context['db'] & {
     __scopes: string[];
     __transactions: ('committed' | 'rolled back')[];
+    __updates: Record<string, unknown>[];
   };
 }
 
@@ -96,6 +142,8 @@ function makeContext(overrides: {
   role?: string;
   actor?: Partial<Actor> | null;
   approvalToken?: string;
+  /** The `ai_approvals` state this call meets. See {@link ApprovalFixture}. */
+  approval?: ApprovalFixture;
   member?: boolean;
   /**
    * Whether the session carries an active workspace.
@@ -111,11 +159,12 @@ function makeContext(overrides: {
     role = 'member',
     actor,
     approvalToken,
+    approval = {},
     member = true,
     activeWorkspace = false,
   } = overrides;
   return {
-    db: makeDb(member ? { role } : undefined),
+    db: makeDb(member ? { role } : undefined, approval),
     session:
       actor === null
         ? null
@@ -135,6 +184,30 @@ function makeContext(overrides: {
  * fakes could only ever resolve a workspace the way no client does.
  */
 const scoped = z.object({ workspaceId: z.string() });
+
+/** The approval id the agent presents. Any uuid; the row is what decides. */
+const APPROVAL_ID = '00000000-0000-0000-0000-000000000ff3';
+const OTHER_USER = '00000000-0000-0000-0000-000000000ff4';
+
+/**
+ * A live approval for one exact call.
+ *
+ * The fingerprint is computed with the same function the choke point uses, and
+ * that is the point rather than a shortcut: what is being tested is whether two
+ * *different* calls hash apart, so a hand-written hash would only assert that
+ * the test and the code agree on a constant.
+ */
+function approvalFor(path: string, args: unknown): Record<string, unknown> {
+  return {
+    id: APPROVAL_ID,
+    userId: USER_ID,
+    procedurePath: path,
+    fingerprint: fingerprintArgs(args),
+    approvedAt: new Date(),
+    consumedAt: null,
+    expiresAt: new Date(Date.now() + 60_000),
+  };
+}
 
 const appRouter = router({
   read: workspaceProcedure
@@ -163,6 +236,30 @@ const appRouter = router({
     .input(scoped)
     .mutation(() => 'updated'),
 
+  /** Arguments beyond the workspace id, so the binding has something to bind. */
+  renameItem: workspaceProcedure
+    .meta({
+      permission: 'work_item:update',
+      ai: { expose: true, description: 'Rename a work item.', mutation: true, risk: 'low' },
+    })
+    .input(scoped.extend({ title: z.string() }))
+    .mutation(() => 'renamed'),
+
+  /** The one exemption the metadata allows, and only at `risk: 'low'`. */
+  markRead: workspaceProcedure
+    .meta({
+      permission: 'work_item:update',
+      ai: {
+        expose: true,
+        description: 'Mark it read.',
+        mutation: true,
+        risk: 'low',
+        autoApprove: { reason: 'Reversible, private to the caller, and trivially undone.' },
+      },
+    })
+    .input(scoped)
+    .mutation(() => 'marked'),
+
   /** No input at all — the only shape that can rely on the session fallback. */
   readFromSession: workspaceProcedure.meta({ permission: 'work_item:read' }).query(() => 'ok'),
 
@@ -171,6 +268,17 @@ const appRouter = router({
     .meta({ permission: 'work_item:read' })
     .input(scoped)
     .query(() => {
+      throw errors.notFound('work item');
+    }),
+
+  /** A mutation that fails after its approval has been spent. */
+  brokenMutation: workspaceProcedure
+    .meta({
+      permission: 'work_item:update',
+      ai: { expose: true, description: 'Fails.', mutation: true, risk: 'low' },
+    })
+    .input(scoped)
+    .mutation(() => {
       throw errors.notFound('work item');
     }),
 
@@ -231,7 +339,8 @@ describe('agent restrictions', () => {
       makeContext({
         role: 'owner',
         actor: { kind: 'agent', origin: 'mcp' },
-        approvalToken: 'approved',
+        approvalToken: APPROVAL_ID,
+        approval: { row: approvalFor('deleteWorkspace', { workspaceId: WORKSPACE_ID }) },
       }),
     );
     await expect(caller.deleteWorkspace({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
@@ -248,12 +357,13 @@ describe('agent restrictions', () => {
     });
   });
 
-  it('runs the agent mutation once approval is present', async () => {
+  it('runs the agent mutation once an approval for that exact call is present', async () => {
     const caller = createCaller(
       makeContext({
         role: 'member',
         actor: { kind: 'agent', origin: 'assistant' },
-        approvalToken: 'approved',
+        approvalToken: APPROVAL_ID,
+        approval: { row: approvalFor('updateItem', { workspaceId: WORKSPACE_ID }) },
       }),
     );
     await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
@@ -262,6 +372,204 @@ describe('agent restrictions', () => {
   it('does not ask a human to confirm what they already clicked', async () => {
     const caller = createCaller(makeContext({ role: 'member' }));
     await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
+  });
+
+  it('lets a low-risk mutation declare itself pre-approved', async () => {
+    const caller = createCaller(
+      makeContext({ role: 'member', actor: { kind: 'agent', origin: 'assistant' } }),
+    );
+    await expect(caller.markRead({ workspaceId: WORKSPACE_ID })).resolves.toBe('marked');
+  });
+});
+
+/**
+ * What an approval actually authorises.
+ *
+ * This is the half that did not exist. `assertConfirmed` checked that
+ * `request.approvalToken` was a non-empty string and nothing else — not who
+ * approved it, not what they approved, not whether it had been used. The two
+ * tests covering it passed the literal `'approved'`, so the suite agreed that
+ * any string authorised any mutation, which is what the product did.
+ *
+ * Every case below is a way an approval can fail to be about the call in front
+ * of it. They matter individually: an agent that reuses a token, or replays one
+ * against a neighbouring procedure, is the failure this mechanism exists for,
+ * and none of them looks like an error from the outside.
+ */
+describe('what an approval authorises', () => {
+  const agent = { kind: 'agent', origin: 'assistant' } as const;
+
+  it('will not run a procedure the approval was not for', async () => {
+    // Approving "update this item" must not execute "delete the workspace".
+    const caller = createCaller(
+      makeContext({
+        role: 'owner',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: { row: approvalFor('updateItem', { workspaceId: WORKSPACE_ID }) },
+      }),
+    );
+
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
+
+    const replay = createCaller(
+      makeContext({
+        role: 'owner',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: { row: approvalFor('updateItem', { workspaceId: WORKSPACE_ID }) },
+      }),
+    );
+    await expect(
+      replay.renameItem({ workspaceId: WORKSPACE_ID, title: 'x' }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+
+  it('will not run the same procedure with different arguments', async () => {
+    // The one that makes this a control rather than a formality: without the
+    // fingerprint, approving a rename to "Sprint plan" authorises a rename to
+    // anything at all.
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: {
+          row: approvalFor('renameItem', { workspaceId: WORKSPACE_ID, title: 'Sprint plan' }),
+        },
+      }),
+    );
+
+    await expect(
+      caller.renameItem({ workspaceId: WORKSPACE_ID, title: 'Something else' }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+
+    await expect(
+      caller.renameItem({ workspaceId: WORKSPACE_ID, title: 'Sprint plan' }),
+    ).resolves.toBe('renamed');
+  });
+
+  it('will not run on an approval nobody has approved yet', async () => {
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: {
+          row: { ...approvalFor('updateItem', { workspaceId: WORKSPACE_ID }), approvedAt: null },
+        },
+      }),
+    );
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
+  });
+
+  it('will not run on an approval belonging to somebody else', async () => {
+    // Same message as "no such approval", deliberately: the id is a bearer
+    // capability and confirming one exists is a probe result.
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: {
+          row: { ...approvalFor('updateItem', { workspaceId: WORKSPACE_ID }), userId: OTHER_USER },
+        },
+      }),
+    );
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
+  });
+
+  it('will not run on an expired approval', async () => {
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: {
+          row: {
+            ...approvalFor('updateItem', { workspaceId: WORKSPACE_ID }),
+            expiresAt: new Date(Date.now() - 1000),
+          },
+        },
+      }),
+    );
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
+  });
+
+  it('will not run on an approval already spent', async () => {
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: {
+          row: {
+            ...approvalFor('updateItem', { workspaceId: WORKSPACE_ID }),
+            consumedAt: new Date(),
+          },
+        },
+      }),
+    );
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
+  });
+
+  it('refuses when a concurrent call took the approval first', async () => {
+    // The diagnosis says spendable and the conditional UPDATE still matches no
+    // row, because someone else got there between the two statements. The
+    // UPDATE is the authority; the read is only there to explain.
+    const caller = createCaller(
+      makeContext({
+        role: 'member',
+        actor: agent,
+        approvalToken: APPROVAL_ID,
+        approval: { row: approvalFor('updateItem', { workspaceId: WORKSPACE_ID }), spend: [] },
+      }),
+    );
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
+  });
+
+  it('marks the approval used when it runs', async () => {
+    const ctx = makeContext({
+      role: 'member',
+      actor: agent,
+      approvalToken: APPROVAL_ID,
+      approval: { row: approvalFor('updateItem', { workspaceId: WORKSPACE_ID }) },
+    });
+    const caller = createCaller(ctx);
+
+    await expect(caller.updateItem({ workspaceId: WORKSPACE_ID })).resolves.toBe('updated');
+
+    const written = (ctx.db as unknown as { __updates: Record<string, unknown>[] }).__updates;
+    expect(written).toHaveLength(1);
+    expect(written[0]?.consumedAt).toBeInstanceOf(Date);
+  });
+
+  it('un-spends the approval when the mutation itself fails', async () => {
+    // Both statements are in the procedure's own transaction, so a rollback
+    // takes the spend with it and the user retries the change they already
+    // approved rather than approving it a second time.
+    const ctx = makeContext({
+      role: 'member',
+      actor: agent,
+      approvalToken: APPROVAL_ID,
+      approval: { row: approvalFor('brokenMutation', { workspaceId: WORKSPACE_ID }) },
+    });
+    const caller = createCaller(ctx);
+
+    await expect(caller.brokenMutation({ workspaceId: WORKSPACE_ID })).rejects.toThrow();
+
+    const db = ctx.db as unknown as { __transactions: string[] };
+    expect(db.__transactions).toContain('rolled back');
   });
 });
 
