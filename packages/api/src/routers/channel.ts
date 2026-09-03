@@ -8,7 +8,6 @@ import {
   eq,
   exists,
   isNull,
-  or,
   sql,
   threads,
   users,
@@ -16,8 +15,8 @@ import {
 import { topics } from '@sprintwire/realtime';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
-import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';
+import { channelColumns, readVisibleChannel, visibleTo } from '../lib/channel-access.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -50,43 +49,6 @@ import { router, workspaceProcedure } from '../trpc.js';
  */
 
 const uuid = z.string().uuid();
-
-/**
- * The visibility predicate.
- *
- * A public channel is visible to every member of the workspace. Everything else
- * — private, dm, group_dm — is visible only to someone holding a live
- * membership row. `leftAt` is the live-ness test: leaving is recorded rather
- * than deleted, so the row survives as history and must not keep granting
- * access.
- */
-function visibleTo(userId: string): SQL {
-  const membership = exists(
-    sql`select 1 from ${channelMembers}
-        where ${channelMembers.channelId} = ${channels.id}
-          and ${channelMembers.userId} = ${userId}
-          and ${channelMembers.leftAt} is null`,
-  );
-
-  const predicate = or(eq(channels.type, 'public'), membership);
-  if (!predicate) throw errors.internal('channel visibility predicate collapsed');
-  return predicate;
-}
-
-const channelColumns = {
-  id: channels.id,
-  type: channels.type,
-  name: channels.name,
-  slug: channels.slug,
-  topic: channels.topic,
-  description: channels.description,
-  projectId: channels.projectId,
-  isDefault: channels.isDefault,
-  lastMessageAt: channels.lastMessageAt,
-  messageCount: channels.messageCount,
-  archivedAt: channels.archivedAt,
-  createdAt: channels.createdAt,
-};
 
 export const channelRouter = router({
   list: workspaceProcedure
@@ -386,31 +348,6 @@ export const channelRouter = router({
       return { members: rows };
     }),
 });
-
-/**
- * Read one channel, or refuse to admit it exists.
- *
- * Every procedure in this file starts here. Taking the id straight into a query
- * without it is the mistake this helper exists to make hard: the policy would
- * allow it, and the caller would read a private channel they are not in.
- */
-async function readVisibleChannel(ctx: WorkspaceContext, id: string) {
-  const [channel] = await ctx.db
-    .select(channelColumns)
-    .from(channels)
-    .where(
-      and(
-        eq(channels.workspaceId, ctx.workspace.id),
-        eq(channels.id, id),
-        isNull(channels.deletedAt),
-        visibleTo(ctx.actor.userId),
-      ),
-    )
-    .limit(1);
-
-  if (!channel) throw errors.notFound('channel');
-  return channel;
-}
 
 /** `#Design System` becomes `design-system`. */
 function slugify(name: string): string {

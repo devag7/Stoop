@@ -6,6 +6,7 @@ import { documentRouter } from './document.js';
 import { estimateRouter } from './estimate.js';
 import { inboxRouter } from './inbox.js';
 import { labelRouter } from './label.js';
+import { messageRouter } from './message.js';
 import { moduleRouter } from './module.js';
 import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
@@ -31,6 +32,7 @@ export const appRouter = router({
   customField: customFieldRouter,
   document: documentRouter,
   channel: channelRouter,
+  message: messageRouter,
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
