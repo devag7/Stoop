@@ -98,6 +98,8 @@ export const messageRouter = router({
           channelId: uuid.optional(),
           threadId: uuid.optional(),
           workItemId: uuid.optional(),
+          /** The replies to one message. Empty until someone writes the first. */
+          rootMessageId: uuid.optional(),
           before: z.coerce.date().optional(),
           limit: z.number().int().min(1).max(100).default(50),
         })
@@ -105,45 +107,29 @@ export const messageRouter = router({
         // caller already knows which they meant.
         .refine(
           (value) =>
-            [value.channelId, value.threadId, value.workItemId].filter(Boolean).length === 1,
-          'pass exactly one of channelId, threadId or workItemId',
+            [value.channelId, value.threadId, value.workItemId, value.rootMessageId].filter(Boolean)
+              .length === 1,
+          'pass exactly one of channelId, threadId, workItemId or rootMessageId',
         ),
     )
     .query(async ({ ctx, input }) => {
+      // Reading a thread never creates one. A message with no replies has no
+      // thread, and answering that with an empty list is the truth; creating one
+      // so the read has something to return would write a row every time
+      // somebody clicked Reply and changed their mind.
+      if (input.rootMessageId) {
+        const existing = await existingReplyThread(ctx, input.rootMessageId);
+        if (!existing) return { threadId: null, messages: [], links: [], reactions: [] };
+        return readThreadPage(ctx, existing, input.before, input.limit);
+      }
+
       const threadId = input.channelId
         ? await channelThreadId(ctx, input.channelId)
         : input.workItemId
           ? await workItemThreadId(ctx, input.workItemId)
           : await readableThreadId(ctx, input.threadId as string);
 
-      const where: SQL[] = [
-        eq(messages.workspaceId, ctx.workspace.id),
-        eq(messages.threadId, threadId),
-        isNull(messages.deletedAt),
-      ];
-
-      if (input.before) where.push(lt(messages.createdAt, input.before));
-
-      const rows = await ctx.db
-        .select({
-          ...messageColumns,
-          authorName: users.name,
-          authorImage: users.image,
-        })
-        .from(messages)
-        .leftJoin(users, eq(users.id, messages.authorId))
-        .where(and(...where))
-        .orderBy(desc(messages.createdAt), desc(messages.id))
-        .limit(input.limit);
-
-      return {
-        threadId,
-        messages: rows,
-        links: await linksForMessages(
-          ctx,
-          rows.map((r) => r.id),
-        ),
-      };
+      return readThreadPage(ctx, threadId, input.before, input.limit);
     }),
 
   send: workspaceProcedure
@@ -1010,4 +996,87 @@ async function linksForMessages(ctx: WorkspaceContext, messageIds: string[]) {
         isNull(workItems.deletedAt),
       ),
     );
+}
+
+/**
+ * Reactions on a page of messages.
+ *
+ * One query for the page rather than one per message, for the same reason the
+ * chips are: a row of counts under every line is otherwise a query per line,
+ * which is fine in a channel with four messages and falls over in one with four
+ * hundred.
+ */
+async function reactionsForMessages(ctx: WorkspaceContext, messageIds: string[]) {
+  if (messageIds.length === 0) return [];
+
+  return ctx.db
+    .select({
+      messageId: reactions.messageId,
+      emoji: reactions.emoji,
+      userId: reactions.userId,
+    })
+    .from(reactions)
+    .where(
+      and(eq(reactions.workspaceId, ctx.workspace.id), inArray(reactions.messageId, messageIds)),
+    )
+    .orderBy(asc(reactions.createdAt));
+}
+
+/** The reply thread a message roots, if anyone has written one. */
+async function existingReplyThread(
+  ctx: WorkspaceContext,
+  rootMessageId: string,
+): Promise<string | null> {
+  // Access is the root message's access, proved before looking for its thread.
+  await readVisibleMessage(ctx, rootMessageId);
+
+  const [thread] = await ctx.db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.workspaceId, ctx.workspace.id),
+        eq(threads.ownerMessageId, rootMessageId),
+        isNull(threads.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  return thread?.id ?? null;
+}
+
+/** One page of a thread, with the chips and reactions that belong to it. */
+async function readThreadPage(
+  ctx: WorkspaceContext,
+  threadId: string,
+  before: Date | undefined,
+  limit: number,
+) {
+  const where: SQL[] = [
+    eq(messages.workspaceId, ctx.workspace.id),
+    eq(messages.threadId, threadId),
+    isNull(messages.deletedAt),
+  ];
+
+  if (before) where.push(lt(messages.createdAt, before));
+
+  const rows = await ctx.db
+    .select({
+      ...messageColumns,
+      authorName: users.name,
+      authorImage: users.image,
+    })
+    .from(messages)
+    .leftJoin(users, eq(users.id, messages.authorId))
+    .where(and(...where))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(limit);
+
+  const ids = rows.map((row) => row.id);
+  return {
+    threadId: threadId as string | null,
+    messages: rows,
+    links: await linksForMessages(ctx, ids),
+    reactions: await reactionsForMessages(ctx, ids),
+  };
 }

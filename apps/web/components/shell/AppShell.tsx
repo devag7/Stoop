@@ -1,6 +1,7 @@
 'use client';
 
 import { ThemeToggle } from '@/components/ThemeToggle';
+import { CommandPalette } from '@/components/shell/CommandPalette';
 import { SearchTrigger } from '@/components/shell/SearchTrigger';
 import { NavGroup, NavItem, NavSection } from '@/components/shell/SidebarNav';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
@@ -8,7 +9,7 @@ import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 /**
  * The application shell.
@@ -27,6 +28,7 @@ import type { ReactNode } from 'react';
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
   const pathname = usePathname();
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
@@ -40,6 +42,16 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const activeProjectId = projectMatch?.[1];
   const activeProject = projects.data?.projects.find((project) => project.id === activeProjectId);
 
+  // A DM has no name by constraint — it is named after who is in it — so the
+  // two are listed separately rather than sorted into one list where half the
+  // rows would have to invent a title.
+  const named = (channels.data?.channels ?? []).filter(
+    (channel) => channel.type !== 'dm' && channel.type !== 'group_dm',
+  );
+  const direct = (channels.data?.channels ?? []).filter(
+    (channel) => channel.type === 'dm' || channel.type === 'group_dm',
+  );
+
   const channelMatch = /^\/w\/[^/]+\/c\/([^/]+)/.exec(pathname ?? '');
   const activeChannelId = channelMatch?.[1];
   const activeChannel = channels.data?.channels.find((channel) => channel.id === activeChannelId);
@@ -52,7 +64,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             current={workspace.data}
             workspaces={workspaces.data?.workspaces ?? []}
           />
-          <SearchTrigger />
+          <SearchTrigger onOpen={() => setPaletteOpen(true)} />
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2">
@@ -75,9 +87,9 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             <NavSection label="Channels" />
             {channels.isLoading ? (
               <NavPlaceholder rows={2} />
-            ) : channels.data?.channels.length ? (
+            ) : named.length > 0 ? (
               <NavGroup>
-                {channels.data.channels.map((channel) => (
+                {named.map((channel) => (
                   <NavItem
                     key={channel.id}
                     href={`${base}/c/${channel.id}`}
@@ -91,6 +103,23 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               <NavItem href={`${base}/c`} label="No channels yet" />
             )}
           </div>
+
+          {direct.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <NavSection label="Direct" />
+              <NavGroup>
+                {direct.map((channel) => (
+                  <NavItem
+                    key={channel.id}
+                    href={`${base}/c/${channel.id}`}
+                    label={nameOfDirect(channel)}
+                    icon={<span className="font-mono text-2xs">@</span>}
+                    active={channel.id === activeChannelId}
+                  />
+                ))}
+              </NavGroup>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-1">
             <NavSection label="Projects" />
@@ -135,6 +164,12 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
         <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
       </div>
+
+      <CommandPalette
+        workspaceId={workspaceId}
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+      />
     </div>
   );
 }
@@ -176,6 +211,25 @@ function Breadcrumb({
       ) : null}
     </nav>
   );
+}
+
+/**
+ * What to call a direct message.
+ *
+ * The participants, minus the caller — the server has already dropped them,
+ * because naming a conversation after yourself as well as the other person
+ * reads as a bug. A group of four becomes "Ada, Grace +2" rather than a line
+ * that wraps.
+ */
+function nameOfDirect(channel: {
+  name: string | null;
+  participants: { name: string }[];
+}): string {
+  if (channel.name) return channel.name;
+  const names = channel.participants.map((person) => person.name);
+  if (names.length === 0) return 'Direct message';
+  if (names.length <= 2) return names.join(', ');
+  return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
 function sectionFor(

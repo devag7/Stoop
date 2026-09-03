@@ -105,6 +105,7 @@ describe('reading a conversation', () => {
         [{ id: THREAD_ID }],
         [messageRow({ authorName: 'Ada', authorImage: null })],
         [], // linked work items, for the chips
+        [], // reactions
       ],
     });
     const result = await harness.caller.list({ channelId: CHANNEL_ID });

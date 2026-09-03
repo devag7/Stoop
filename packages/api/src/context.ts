@@ -47,6 +47,15 @@ export interface RequestInfo {
   approvalToken?: string;
 }
 
+export interface StorageSigner {
+  /** A URL the browser may PUT one object to, valid for minutes. */
+  presignPut(key: string, contentType: string): Promise<string>;
+  /** A URL the browser may GET one object from, valid for minutes. */
+  presignGet(key: string): Promise<string>;
+  /** Where the objects go. Recorded on the row so a bucket rename is visible. */
+  bucket: string;
+}
+
 export interface Context {
   db: Database;
   session: Session | null;
@@ -62,6 +71,20 @@ export interface Context {
    * one view of what has changed.
    */
   bus?: RealtimeBus;
+
+  /**
+   * Object storage, as the two operations the procedure layer actually needs.
+   *
+   * An interface rather than an S3 client, so this package never depends on the
+   * AWS SDK — the procedure layer decides *who* may upload and what the object
+   * is called; `apps/server` decides how bytes reach the bucket.
+   *
+   * The bytes never pass through the procedure layer. A file goes browser →
+   * storage directly with a short-lived signed URL, because streaming uploads
+   * through tRPC would put a 50MB video on the same event loop as every board
+   * query.
+   */
+  storage?: StorageSigner;
 
   /**
    * Where the choke point records the workspace sequence this request observed,

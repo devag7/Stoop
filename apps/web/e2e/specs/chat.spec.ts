@@ -115,4 +115,50 @@ test.describe('chat', () => {
     await expect(page).toHaveURL(/\/c\//);
     await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
   });
+
+  test('a reaction toggles rather than stacking up', async ({ page, app, signedIn, slug }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'ship it');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    const message = page.getByText('ship it', { exact: true });
+    await message.hover();
+    await page.getByRole('button', { name: 'React with thumbsup' }).click();
+
+    const chip = page.getByRole('button', { name: /thumbsup, 1 reaction/ });
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+
+    // A second click removes it. Two separate verbs would let a double click
+    // hit the unique index instead.
+    await chip.click();
+    await expect(page.getByRole('button', { name: /thumbsup, / })).toHaveCount(0, {
+      timeout: 10_000,
+    });
+  });
+
+  test('a reply opens a thread beside the conversation', async ({ page, app, signedIn, slug }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'who is picking this up');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByText('who is picking this up', { exact: true }).hover();
+    await page.getByRole('button', { name: 'Reply' }).click();
+
+    // Beside, not over: a thread in a dialog hides the conversation the reply
+    // is being written against.
+    await expect(page.getByRole('heading', { name: 'Thread' })).toBeVisible();
+    await expect(page.getByText('No replies yet')).toBeVisible();
+
+    await page.getByRole('textbox', { name: /Message thread/ }).fill('I will');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('I will')).toBeVisible({ timeout: 10_000 });
+
+    // And the root now says so, without a reload.
+    await expect(page.getByRole('button', { name: '1 reply' })).toBeVisible({ timeout: 10_000 });
+  });
 });

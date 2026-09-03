@@ -39,11 +39,13 @@ test.describe('chat and tasks are one graph', () => {
     // decision is made where the discussion is.
     const urlBefore = page.url();
 
-    for (const line of [
+    const lines = [
       'The importer drops custom fields on ClickUp imports',
       'Also the board flickers when a card moves',
       'And we still owe the docs a migration guide',
-    ]) {
+    ];
+
+    for (const [index, line] of lines.entries()) {
       await page.getByText(line, { exact: true }).hover();
       await page
         .getByText(line, { exact: true })
@@ -51,7 +53,10 @@ test.describe('chat and tasks are one graph', () => {
         .getByRole('button', { name: 'Turn into task' })
         .click();
       await page.getByRole('button', { name: /Design System/ }).click();
-      await expect(page.getByText('Created').first()).toBeVisible({ timeout: 10_000 });
+      // Waiting on the count rather than on "one is visible": the second
+      // iteration would otherwise pass instantly against the first chip and
+      // race the bar that is still closing.
+      await expect(page.getByText('Created')).toHaveCount(index + 1, { timeout: 10_000 });
     }
 
     expect(page.url()).toBe(urlBefore);

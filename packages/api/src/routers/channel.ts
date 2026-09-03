@@ -6,13 +6,16 @@ import {
   channels,
   desc,
   eq,
+  inArray,
   isNull,
+  members,
   threads,
   users,
 } from '@sprintwire/db';
 import { topics } from '@sprintwire/realtime';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
+import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';
 import { channelColumns, memberOf, readVisibleChannel, visibleTo } from '../lib/channel-access.js';
 import { router, workspaceProcedure } from '../trpc.js';
@@ -88,7 +91,7 @@ export const channelRouter = router({
         .orderBy(desc(channels.lastMessageAt), asc(channels.name), asc(channels.id))
         .limit(input.limit);
 
-      return { channels: rows };
+      return { channels: await withParticipants(ctx, rows) };
     }),
 
   byId: workspaceProcedure
@@ -118,7 +121,12 @@ export const channelRouter = router({
         )
         .limit(1);
 
-      return { ...channel, membership: membership ?? null };
+      const [withNames] = await withParticipants(ctx, [channel]);
+      // `withParticipants` returns one row per row it was given, so this is
+      // never undefined; asserting it keeps `participants` on the return type
+      // rather than making it optional for every caller.
+      if (!withNames) throw errors.internal('participant lookup lost a channel');
+      return { ...withNames, membership: membership ?? null };
     }),
 
   create: workspaceProcedure
@@ -213,6 +221,125 @@ export const channelRouter = router({
       }
 
       return created;
+    }),
+
+  /**
+   * A direct conversation with one person or a few.
+   *
+   * Not a separate table, and not a separate router. A DM is a channel whose
+   * type says nobody may browse into it and whose name is derived from who is
+   * in it — `channels_named_unless_dm_ck` is the constraint that makes the
+   * missing name legal rather than a bug waiting to be noticed.
+   *
+   * Opening the same conversation twice returns the same channel. Two people
+   * cannot each hold their own copy of a thread they are both in, and without
+   * this every reopen would create another empty one.
+   */
+  openDirect: workspaceProcedure
+    .meta({
+      permission: 'channel:create',
+      ai: {
+        expose: true,
+        description:
+          'Open a direct message with one person, or a group DM with several. Returns the existing conversation if there already is one rather than starting a second.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        /** Everyone except the caller, who is always in it. */
+        userIds: z.array(uuid).min(1).max(15),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const participants = [...new Set([...input.userIds, ctx.actor.userId])].sort();
+      if (participants.length < 2) {
+        throw errors.conflict('A direct message needs someone else in it.');
+      }
+
+      // Everyone in it must be in the workspace. Without this a DM is a way to
+      // pull an id from another tenant into a conversation and read the
+      // membership list back out of it.
+      const inWorkspace = await ctx.db
+        .select({ userId: members.userId })
+        .from(members)
+        .where(
+          and(
+            eq(members.workspaceId, ctx.workspace.id),
+            inArray(members.userId, participants),
+            isNull(members.deactivatedAt),
+          ),
+        );
+
+      if (inWorkspace.length !== participants.length) {
+        throw errors.notFound('member');
+      }
+
+      const type = participants.length === 2 ? 'dm' : 'group_dm';
+
+      // The identity of a DM is its exact set of participants, so that set is
+      // what is matched on — sorted and joined into the slug, which makes the
+      // existing unique index on (workspace, slug) do the work a
+      // "find a channel with exactly these members" query would otherwise need
+      // a group-by and a count to express.
+      const slug = `dm:${participants.join(':')}`;
+
+      const [existing] = await ctx.db
+        .select(channelColumns)
+        .from(channels)
+        .where(
+          and(
+            eq(channels.workspaceId, ctx.workspace.id),
+            eq(channels.slug, slug),
+            isNull(channels.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (existing) return { ...existing, created: false };
+
+      const [created] = await ctx.db
+        .insert(channels)
+        .values({
+          workspaceId: ctx.workspace.id,
+          type,
+          slug,
+          createdById: ctx.actor.userId,
+        })
+        .returning(channelColumns);
+
+      if (!created) throw errors.internal('channel insert returned no row');
+
+      await ctx.db.insert(threads).values({
+        workspaceId: ctx.workspace.id,
+        ownerType: 'channel',
+        ownerChannelId: created.id,
+        createdById: ctx.actor.userId,
+      });
+
+      await ctx.db.insert(channelMembers).values(
+        participants.map((userId) => ({
+          workspaceId: ctx.workspace.id,
+          channelId: created.id,
+          userId,
+          role: 'member' as const,
+        })),
+      );
+
+      // Announced to each participant's own stream rather than to the
+      // workspace: a DM's existence is not the workspace's business, and the
+      // people who need to know are exactly the people in it.
+      for (const userId of participants) {
+        ctx.emit({
+          topic: topics.user(ctx.workspace.id, userId),
+          type: 'channel.opened',
+          payload: { id: created.id, type },
+        });
+      }
+
+      return { ...created, created: true };
     }),
 
   join: workspaceProcedure
@@ -348,4 +475,51 @@ function slugify(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
+}
+
+/**
+ * Who is in a direct message, so the interface can name it.
+ *
+ * A DM has no name by constraint — `channels_named_unless_dm_ck` allows the
+ * null precisely for these — because the name is the people in it, and storing
+ * it would go stale the moment somebody changes theirs.
+ *
+ * One query for the whole page rather than one per channel: a sidebar of
+ * twenty conversations should not be twenty round trips.
+ */
+async function withParticipants<T extends { id: string; type: string; name: string | null }>(
+  ctx: WorkspaceContext,
+  rows: T[],
+): Promise<(T & { participants: { userId: string; name: string }[] })[]> {
+  const direct = rows.filter((row) => row.type === 'dm' || row.type === 'group_dm');
+  if (direct.length === 0) return rows.map((row) => ({ ...row, participants: [] }));
+
+  const people = await ctx.db
+    .select({
+      channelId: channelMembers.channelId,
+      userId: channelMembers.userId,
+      name: users.name,
+    })
+    .from(channelMembers)
+    .innerJoin(users, eq(users.id, channelMembers.userId))
+    .where(
+      and(
+        inArray(
+          channelMembers.channelId,
+          direct.map((row) => row.id),
+        ),
+        isNull(channelMembers.leftAt),
+      ),
+    );
+
+  const byChannel = new Map<string, { userId: string; name: string }[]>();
+  for (const person of people) {
+    const list = byChannel.get(person.channelId) ?? [];
+    // The caller is in every one of their own DMs, and naming a conversation
+    // after yourself as well as the other person reads as a bug.
+    if (person.userId !== ctx.actor.userId) list.push({ userId: person.userId, name: person.name });
+    byChannel.set(person.channelId, list);
+  }
+
+  return rows.map((row) => ({ ...row, participants: byChannel.get(row.id) ?? [] }));
 }

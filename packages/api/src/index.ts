@@ -4,6 +4,7 @@ export type {
   Context,
   RequestInfo,
   Session,
+  StorageSigner,
   WorkspaceContext,
 } from './context.js';
 export type { AiToolMeta, ProcedureMeta } from './meta.js';

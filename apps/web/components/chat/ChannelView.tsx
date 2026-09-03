@@ -105,15 +105,31 @@ export function ChannelView({
 
   const markRead = trpc.message.markRead.useMutation();
 
+  const react = trpc.message.react.useMutation({
+    async onSuccess() {
+      await utils.message.list.invalidate(listInput);
+    },
+  });
+
+  // The reply thread, open beside the timeline rather than over it. A thread in
+  // a dialog hides the conversation it belongs to, which is the context the
+  // reply is being written against.
+  const [threadRoot, setThreadRoot] = useState<string | null>(null);
+
   // Only offered when there is somewhere to file a task. A "turn into task"
   // action that opens an empty picker teaches people the feature is broken.
   const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: ready });
   const [converting, setConverting] = useState<string | null>(null);
 
   const convert = trpc.message.convertToWorkItem.useMutation({
-    async onSuccess() {
+    onSuccess() {
+      // Closed first, and the refetch is not awaited. Returning the promise
+      // here keeps the mutation "pending" until the refetch lands, which leaves
+      // the bar on screen with every button disabled for as long as the network
+      // takes — filing a second task in a row means waiting on a row of
+      // controls that look broken.
       setConverting(null);
-      await utils.message.list.invalidate(listInput);
+      void utils.message.list.invalidate(listInput);
     },
   });
 
@@ -159,14 +175,20 @@ export function ChannelView({
   }
 
   const isMember = Boolean(channel.data?.membership);
-  const name = channel.data?.name ?? 'channel';
+  // A DM carries no name — the constraint allows the null precisely for these —
+  // so it is named after whoever else is in it.
+  const isDirect = channel.data?.type === 'dm' || channel.data?.type === 'group_dm';
+  const name =
+    channel.data?.name ??
+    (channel.data?.participants ?? []).map((person) => person.name).join(', ') ??
+    'channel';
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-4">
         <div className="flex min-w-0 items-center gap-2">
           <span aria-hidden="true" className="font-mono text-sm text-tertiary">
-            #
+            {isDirect ? '@' : '#'}
           </span>
           <h1 className="truncate font-medium text-primary text-sm">{name}</h1>
           {channel.data?.topic ? (
@@ -190,24 +212,37 @@ export function ChannelView({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {messages.isLoading ? (
-          <div className="flex flex-col gap-3 p-4">
-            <Skeleton className="h-10 w-2/3" />
-            <Skeleton className="h-10 w-1/2" />
-          </div>
-        ) : (
-          <MessageList
-            messages={messages.data?.messages ?? []}
-            links={messages.data?.links ?? []}
-            workspaceSlug={workspaceSlug}
-            lastReadAt={channel.data?.membership?.lastReadAt ?? null}
-            {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
-            {...(isMember && (projects.data?.projects.length ?? 0) > 0
-              ? { onConvert: setConverting }
-              : {})}
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {messages.isLoading ? (
+            <div className="flex flex-col gap-3 p-4">
+              <Skeleton className="h-10 w-2/3" />
+              <Skeleton className="h-10 w-1/2" />
+            </div>
+          ) : (
+            <MessageList
+              messages={messages.data?.messages ?? []}
+              links={messages.data?.links ?? []}
+              reactions={messages.data?.reactions ?? []}
+              workspaceSlug={workspaceSlug}
+              onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
+              onOpenThread={setThreadRoot}
+              lastReadAt={channel.data?.membership?.lastReadAt ?? null}
+              {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
+              {...(isMember && (projects.data?.projects.length ?? 0) > 0
+                ? { onConvert: setConverting }
+                : {})}
+            />
+          )}
+        </div>
+
+        {threadRoot ? (
+          <ThreadPanel
+            workspaceId={workspaceId}
+            rootMessageId={threadRoot}
+            onClose={() => setThreadRoot(null)}
           />
-        )}
+        ) : null}
       </div>
 
       {converting ? (
@@ -232,6 +267,94 @@ export function ChannelView({
       />
     </div>
   );
+}
+
+/**
+ * One message's replies, beside the timeline.
+ *
+ * The thread is not a different kind of thing: it is the same `messages` rows
+ * in a thread owned by the root message, read and written by the same
+ * procedures, so this panel is a second `MessageList` and a second `Composer`
+ * rather than a second implementation of chat.
+ */
+function ThreadPanel({
+  workspaceId,
+  rootMessageId,
+  onClose,
+}: {
+  workspaceId: string | undefined;
+  rootMessageId: string;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const send = trpc.message.send.useMutation({
+    async onSuccess() {
+      await utils.message.list.invalidate();
+    },
+  });
+
+  return (
+    <aside className="flex w-80 shrink-0 flex-col border-border-subtle border-l bg-sunken">
+      <header className="flex h-11 shrink-0 items-center justify-between border-border-subtle border-b px-3">
+        <h2 className="font-medium text-primary text-sm">Thread</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close thread"
+          className="rounded-md px-1.5 py-0.5 text-tertiary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+        >
+          Close
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <ThreadMessages workspaceId={workspaceId} rootMessageId={rootMessageId} />
+      </div>
+
+      <Composer
+        channelName="thread"
+        onSend={async (body) => {
+          await send.mutateAsync({ workspaceId, replyToMessageId: rootMessageId, body });
+        }}
+      />
+    </aside>
+  );
+}
+
+/**
+ * The replies themselves.
+ *
+ * Split out so the panel can render its chrome before the thread exists — a
+ * message with no replies has no thread yet, and asking for one by root id is
+ * how the first reply creates it.
+ */
+function ThreadMessages({
+  workspaceId,
+  rootMessageId,
+}: {
+  workspaceId: string | undefined;
+  rootMessageId: string;
+}) {
+  // Asked for by root message rather than by thread id, because the thread does
+  // not exist until the first reply and reading must not be what creates it.
+  const replies = trpc.message.list.useQuery(
+    { workspaceId, rootMessageId },
+    { enabled: Boolean(workspaceId) },
+  );
+
+  if (replies.isLoading) {
+    return <p className="px-3 py-4 text-tertiary text-xs">Loading…</p>;
+  }
+
+  if (!replies.data || replies.data.messages.length === 0) {
+    return (
+      <p className="px-3 py-4 text-tertiary text-xs">
+        No replies yet. Write one below to start the thread.
+      </p>
+    );
+  }
+
+  return <MessageList messages={replies.data.messages} reactions={replies.data.reactions} />;
 }
 
 /**

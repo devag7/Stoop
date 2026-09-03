@@ -58,6 +58,9 @@ export function MessageList({
   lastReadAt,
   currentUserId,
   onConvert,
+  onReact,
+  onOpenThread,
+  reactions = [],
   workspaceSlug,
 }: {
   messages: ChatMessage[];
@@ -68,12 +71,25 @@ export function MessageList({
   currentUserId?: string;
   /** Offered on hover. Omitted where there is nowhere to file a task. */
   onConvert?: (messageId: string) => void;
+  onReact?: (messageId: string, emoji: string) => void;
+  onOpenThread?: (messageId: string) => void;
+  reactions?: { messageId: string; emoji: string; userId: string }[];
   workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => [...messages].reverse(), [messages]);
 
   const groups = useMemo(() => groupMessages(ordered), [ordered]);
+  const reactionsByMessage = useMemo(() => {
+    const map = new Map<string, Map<string, string[]>>();
+    for (const reaction of reactions) {
+      const perMessage = map.get(reaction.messageId) ?? new Map<string, string[]>();
+      perMessage.set(reaction.emoji, [...(perMessage.get(reaction.emoji) ?? []), reaction.userId]);
+      map.set(reaction.messageId, perMessage);
+    }
+    return map;
+  }, [reactions]);
+
   const linksByMessage = useMemo(() => {
     const map = new Map<string, MessageLink[]>();
     for (const link of links) {
@@ -141,25 +157,68 @@ export function MessageList({
                     <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
                   ))}
 
-                  {message.replyCount > 0 ? (
-                    <p className="mt-0.5 text-link text-xs">
-                      {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
-                    </p>
-                  ) : null}
+                  <Reactions
+                    counts={reactionsByMessage.get(message.id)}
+                    currentUserId={currentUserId}
+                    {...(onReact ? { onToggle: (emoji) => onReact(message.id, emoji) } : {})}
+                  />
 
-                  {onConvert ? (
+                  {message.replyCount > 0 ? (
                     <button
                       type="button"
-                      onClick={() => onConvert(message.id)}
-                      className={cn(
-                        'absolute top-0 right-0 rounded-md border border-border-subtle bg-surface px-1.5 py-0.5',
-                        'font-medium text-2xs text-secondary opacity-0 shadow-xs transition-opacity duration-fast ease-out',
-                        'group-hover/message:opacity-100 focus-visible:opacity-100 hover:text-primary',
-                      )}
+                      disabled={!onOpenThread}
+                      onClick={() => onOpenThread?.(message.id)}
+                      className="mt-0.5 text-link text-xs transition-colors duration-fast ease-out hover:underline disabled:no-underline"
                     >
-                      Turn into task
+                      {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
                     </button>
                   ) : null}
+
+                  {/*
+                    One hover row, not three overlapping absolutely-positioned
+                    controls. Two of them at the same corner is how the convert
+                    button ended up under the reaction buttons and unclickable.
+                  */}
+                  <div
+                    className={cn(
+                      'absolute top-0 right-0 flex items-center gap-0.5 rounded-md border',
+                      'border-border-subtle bg-surface-raised px-1 py-0.5 opacity-0 shadow-sm',
+                      'transition-opacity duration-fast ease-out',
+                      'group-hover/message:opacity-100 focus-within:opacity-100',
+                    )}
+                  >
+                    {onReact
+                      ? QUICK_REACTIONS.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => onReact(message.id, emoji)}
+                            aria-label={`React with ${emoji}`}
+                            className="rounded px-1 py-0.5 text-2xs transition-colors duration-fast ease-out hover:bg-hover"
+                          >
+                            {SHORTCODE_GLYPH[emoji]}
+                          </button>
+                        ))
+                      : null}
+                    {onOpenThread ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenThread(message.id)}
+                        className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      >
+                        Reply
+                      </button>
+                    ) : null}
+                    {onConvert ? (
+                      <button
+                        type="button"
+                        onClick={() => onConvert(message.id)}
+                        className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      >
+                        Turn into task
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -184,6 +243,72 @@ function UnreadDivider() {
       <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
       <span className="font-mono text-2xs text-danger uppercase tracking-caps">New</span>
       <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
+    </div>
+  );
+}
+
+/**
+ * The handful of reactions worth one keystroke.
+ *
+ * A full emoji picker is a search field and a grid of two thousand glyphs, and
+ * the overwhelming majority of reactions in any chat tool are one of these.
+ * The rest are reachable through the API; the hover row is for the common case.
+ */
+const QUICK_REACTIONS = ['thumbsup', 'eyes', 'tada'] as const;
+
+const SHORTCODE_GLYPH: Record<string, string> = {
+  thumbsup: '👍',
+  eyes: '👀',
+  tada: '🎉',
+};
+
+/**
+ * Reactions already on a message.
+ *
+ * Grouped by shortcode with a count, and the caller's own is marked — the
+ * question a reader actually has is "did I already react", and a row of
+ * identical glyphs cannot answer it.
+ */
+function Reactions({
+  counts,
+  currentUserId,
+  onToggle,
+}: {
+  counts: Map<string, string[]> | undefined;
+  currentUserId: string | undefined;
+  onToggle?: (emoji: string) => void;
+}) {
+  if (!counts || counts.size === 0) return null;
+
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {[...counts.entries()].map(([emoji, userIds]) => {
+        const mine = currentUserId ? userIds.includes(currentUserId) : false;
+        return (
+          <button
+            key={emoji}
+            type="button"
+            disabled={!onToggle}
+            onClick={() => onToggle?.(emoji)}
+            aria-pressed={mine}
+            // The glyph is decorative, so without this the accessible name is
+            // the bare count and a screen reader announces the button as "1".
+            aria-label={`${emoji}, ${userIds.length} ${
+              userIds.length === 1 ? 'reaction' : 'reactions'
+            }`}
+            className={cn(
+              'flex items-center gap-1 rounded-full border px-1.5 py-px text-2xs',
+              'transition-colors duration-fast ease-out',
+              mine
+                ? 'border-border-accent bg-selected text-primary'
+                : 'border-border-subtle bg-surface text-secondary hover:bg-hover',
+            )}
+          >
+            <span aria-hidden="true">{SHORTCODE_GLYPH[emoji] ?? emoji}</span>
+            <span className="font-mono">{userIds.length}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

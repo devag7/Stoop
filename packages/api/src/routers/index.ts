@@ -1,4 +1,5 @@
 import { router } from '../trpc.js';
+import { attachmentRouter } from './attachment.js';
 import { channelRouter } from './channel.js';
 import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
@@ -10,6 +11,7 @@ import { messageRouter } from './message.js';
 import { moduleRouter } from './module.js';
 import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
+import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
 import { workItemRouter } from './work-item.js';
 import { workspaceRouter } from './workspace.js';
@@ -33,6 +35,8 @@ export const appRouter = router({
   document: documentRouter,
   channel: channelRouter,
   message: messageRouter,
+  search: searchRouter,
+  attachment: attachmentRouter,
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,

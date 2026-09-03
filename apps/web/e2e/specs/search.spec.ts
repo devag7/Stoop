@@ -1,0 +1,92 @@
+import { expect, test } from '../fixtures';
+
+/**
+ * Search and the palette.
+ *
+ * The point of asking five tables at once is that the answer ranks across all
+ * of them, so the assertions here are that a message and a work item both come
+ * back from one query, and that a private conversation does not.
+ */
+test.describe('search', () => {
+  test('one query reaches tasks and messages together', async ({ page, app, signedIn, slug }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const project = await app.createProject(workspace.id, 'Design System');
+    const state = project.states[0];
+    await app.createWorkItem(workspace.id, project.id, 'Rewrite the importer', state?.id ?? '');
+
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'the importer keeps dropping custom fields');
+
+    await page.goto(`/w/${slug}`);
+    await page.getByRole('button', { name: /Search/ }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('importer');
+
+    // A work item and a chat message, from one query, ranked together. A
+    // product whose chat is a separate service cannot answer this at all.
+    await expect(dialog.getByText('Rewrite the importer')).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText(/keeps dropping custom fields/)).toBeVisible();
+  });
+
+  test('does not return messages from a channel the caller is not in', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+
+    // A private channel the caller is genuinely not a member of, with a message
+    // in it. Search is the most effective way to read a private conversation
+    // ever added to a codebase if its message arm forgets the predicate.
+    const [hidden] = await db`
+      insert into channels (workspace_id, type, name, slug)
+      values (${workspace.id}, 'private', 'Founders', 'founders')
+      returning id
+    `;
+    const [thread] = await db`
+      insert into threads (workspace_id, owner_type, owner_channel_id)
+      values (${workspace.id}, 'channel', ${hidden?.id})
+      returning id
+    `;
+    await db`
+      insert into messages (workspace_id, thread_id, channel_id, body)
+      values (${workspace.id}, ${thread?.id}, ${hidden?.id}, 'salaries are decided on friday')
+    `;
+
+    await page.goto(`/w/${slug}`);
+    await page.getByRole('button', { name: /Search/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('salaries');
+
+    await expect(dialog.getByText(/Nothing matches/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('salaries are decided on friday')).toHaveCount(0);
+  });
+
+  test('opens the palette with the keyboard and navigates from it', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    await app.createProject(workspace.id, 'Design System');
+
+    await page.goto(`/w/${slug}`);
+    await page.keyboard.press('ControlOrMeta+k');
+
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('Design');
+    await expect(dialog.getByText('Design System')).toBeVisible({ timeout: 10_000 });
+
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/p\//);
+  });
+});

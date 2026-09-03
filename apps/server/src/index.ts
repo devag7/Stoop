@@ -3,7 +3,7 @@ import { closeDb, createDb } from '@sprintwire/db';
 import { createPresenceStore, createValkeyBus } from '@sprintwire/realtime';
 import { loadEnv } from './env.js';
 import { buildServer } from './server.js';
-import { createStorageClient, ensureBucket } from './storage.js';
+import { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
 import { createValkeyConnections } from './valkey.js';
 
 /**
@@ -86,7 +86,16 @@ async function main(): Promise<void> {
     ? { key: readFileSync(env.TLS_KEY_FILE), cert: readFileSync(env.TLS_CERT_FILE) }
     : undefined;
 
-  const app = await buildServer({ env, db, storageReady, realtime, https });
+  const app = await buildServer({
+    env,
+    db,
+    storageReady,
+    // Wired even when the bucket check failed: storage may come back, and the
+    // procedures fail per call rather than being absent for the process's life.
+    storage: createStorageSigner(storage, env.S3_BUCKET),
+    realtime,
+    https,
+  });
 
   const port = https ? env.HTTPS_PORT : env.PORT;
   await app.listen({ port, host: env.HOST });

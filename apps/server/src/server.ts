@@ -1,5 +1,5 @@
 import { appRouter } from '@sprintwire/api';
-import type { Context } from '@sprintwire/api';
+import type { Context, StorageSigner } from '@sprintwire/api';
 import {
   AuthAttemptLimiter,
   betterAuthSessionResolver,
@@ -31,6 +31,15 @@ export interface BuildServerOptions {
   /** False when object storage could not be reached at boot. */
   storageReady?: boolean;
   /**
+   * Signs the URLs the browser uploads to and downloads from.
+   *
+   * Optional for the same reason `realtime` is: an instance whose MinIO is
+   * still starting serves everything except attachments, and the procedure
+   * layer answers with a clear internal error rather than a stack trace from
+   * an SDK that was never configured.
+   */
+  storage?: StorageSigner;
+  /**
    * Live updates.
    *
    * Optional, and absent means the app serves everything except realtime — the
@@ -52,6 +61,7 @@ export async function buildServer({
   env,
   db,
   storageReady = true,
+  storage,
   realtime,
   https,
 }: BuildServerOptions): Promise<FastifyInstance> {
@@ -144,6 +154,7 @@ export async function buildServer({
           actor: resolved.actor,
           request: resolved.request,
           ...(realtime ? { bus: realtime.bus } : {}),
+          ...(storage ? { storage } : {}),
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},

@@ -1,4 +1,12 @@
-import { CreateBucketCommand, HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { StorageSigner } from '@sprintwire/api';
 import type { Env } from './env.js';
 
 /**
@@ -63,4 +71,37 @@ function isMissingBucket(error: unknown): boolean {
 function isAlreadyOwned(error: unknown): boolean {
   const name = nameOf(error);
   return name === 'BucketAlreadyOwnedByYou' || name === 'BucketAlreadyExists';
+}
+
+/**
+ * The two operations the procedure layer needs, and nothing else.
+ *
+ * `packages/api` decides who may upload and what an object is called; it never
+ * learns that S3 exists. Handing it a client instead of this would put the AWS
+ * SDK in the dependency graph of every unit test in the procedure layer.
+ *
+ * Fifteen minutes because an upload has to survive a slow connection and a
+ * signed URL is a bearer token for one object — long enough to finish, short
+ * enough that a link pasted somewhere stops working.
+ */
+const SIGNED_URL_TTL_SECONDS = 15 * 60;
+
+export function createStorageSigner(client: S3Client, bucket: string): StorageSigner {
+  return {
+    bucket,
+
+    presignPut(key, contentType) {
+      return getSignedUrl(
+        client,
+        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }),
+        { expiresIn: SIGNED_URL_TTL_SECONDS },
+      );
+    },
+
+    presignGet(key) {
+      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), {
+        expiresIn: SIGNED_URL_TTL_SECONDS,
+      });
+    },
+  };
 }
