@@ -25,7 +25,23 @@ export async function runMigrations(connectionString: string): Promise<void> {
   const client = postgres(connectionString, { max: 1, onnotice: () => {} });
 
   try {
-    await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_DIR });
+    await migrate(drizzle(client), {
+      migrationsFolder: MIGRATIONS_DIR,
+      // Must match `migrations` in drizzle.config.ts exactly.
+      //
+      // The CLI (`pnpm db:migrate`) and this function are two ways into the
+      // same database, and they keep separate bookkeeping unless told not to:
+      // drizzle-kit was pinned to `public.__drizzle_migrations` while this
+      // defaulted to the `drizzle` schema. Each therefore believed nothing had
+      // been applied, so whichever ran second replayed every migration from
+      // the beginning and died on `type "actor_type" already exists`.
+      //
+      // Not a test-only problem. The container entrypoint calls this, so an
+      // operator who ran the CLI once and then started the container got a
+      // migration failure and a server that refused to boot.
+      migrationsTable: '__drizzle_migrations',
+      migrationsSchema: 'public',
+    });
   } finally {
     await client.end({ timeout: 5 });
   }
