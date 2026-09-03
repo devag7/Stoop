@@ -1,0 +1,139 @@
+import { expect, test } from '../fixtures';
+
+/**
+ * The claim the product is built on.
+ *
+ * Phase 3's exit criterion, stated as a test: a conversation in a channel
+ * produces tasks without leaving the channel, and each task carries the
+ * discussion it came out of.
+ *
+ * The assertion that matters is the last one. Anything can create a work item
+ * from a string; the thing competitors cannot copy quickly is that the item and
+ * the message are one graph afterwards, so the discussion is still live on both
+ * sides rather than snapshotted into a description field.
+ */
+test.describe('chat and tasks are one graph', () => {
+  test('a conversation produces tasks without leaving the channel', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    await app.createProject(workspace.id, 'Design System');
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    for (const body of [
+      'The importer drops custom fields on ClickUp imports',
+      'Also the board flickers when a card moves',
+      'And we still owe the docs a migration guide',
+    ]) {
+      await app.sendMessage(workspace.id, channel.id, body);
+    }
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await expect(page.getByText('The importer drops custom fields')).toBeVisible();
+
+    // Three tasks, and the URL never changes: the whole point is that the
+    // decision is made where the discussion is.
+    const urlBefore = page.url();
+
+    for (const line of [
+      'The importer drops custom fields on ClickUp imports',
+      'Also the board flickers when a card moves',
+      'And we still owe the docs a migration guide',
+    ]) {
+      await page.getByText(line, { exact: true }).hover();
+      await page
+        .getByText(line, { exact: true })
+        .locator('xpath=..')
+        .getByRole('button', { name: 'Turn into task' })
+        .click();
+      await page.getByRole('button', { name: /Design System/ }).click();
+      await expect(page.getByText('Created').first()).toBeVisible({ timeout: 10_000 });
+    }
+
+    expect(page.url()).toBe(urlBefore);
+
+    // Three chips, one per message, each naming a real item.
+    await expect(page.getByText('Created')).toHaveCount(3);
+  });
+
+  test('a task carries the discussion it came out of', async ({ page, app, signedIn, slug }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    await app.createProject(workspace.id, 'Design System');
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'The importer drops custom fields');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByText('The importer drops custom fields', { exact: true }).hover();
+    await page
+      .getByText('The importer drops custom fields', { exact: true })
+      .locator('xpath=..')
+      .getByRole('button', { name: 'Turn into task' })
+      .click();
+    await page.getByRole('button', { name: /Design System/ }).click();
+
+    // Follow the chip to the item.
+    const chip = page.getByRole('link', { name: /DS-1/ });
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    await chip.click();
+
+    await expect(page).toHaveURL(/\/i\//);
+    // Not a copy of the text in a description field — a link back to the
+    // message, under a heading that says where it came from.
+    //
+    // Scoped to that section on purpose: the phrase is also the item's title,
+    // because the title was taken from the message. Matching both would pass
+    // even if the link were missing entirely.
+    const origin = page.locator('section').filter({ hasText: 'Came out of' });
+    await expect(origin).toBeVisible();
+    await expect(origin.getByText('The importer drops custom fields')).toBeVisible();
+    // And it is a link into the channel, not a snapshot of the words.
+    await expect(origin.getByRole('link')).toHaveAttribute('href', /\/c\//);
+  });
+
+  test('a work item comment is a message in the same table', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const project = await app.createProject(workspace.id, 'Design System');
+    const state = project.states[0];
+    const item = await app.createWorkItem(
+      workspace.id,
+      project.id,
+      'Rewrite the importer',
+      state?.id ?? '',
+    );
+
+    await page.goto(`/w/${slug}/i/${item.id}`);
+    await expect(page.getByRole('heading', { name: 'Rewrite the importer' })).toBeVisible();
+
+    await page.getByRole('textbox', { name: /Message DS-1/ }).fill('picking this up now');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('picking this up now')).toBeVisible();
+
+    // The proof that this is not a second comment system: the row is in
+    // `messages`, in a thread owned by the work item.
+    // Scoped to this test's own item. Specs run in parallel against one
+    // database, so matching on the body alone picks up another worker's row and
+    // fails on a count rather than on the thing under test.
+    const rows = await db`
+      select t.owner_type, t.owner_work_item_id
+      from messages m
+      join threads t on t.id = m.thread_id
+      where m.body = 'picking this up now'
+        and t.owner_work_item_id = ${item.id}
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.owner_type).toBe('work_item');
+    expect(rows[0]?.owner_work_item_id).toBe(item.id);
+  });
+});

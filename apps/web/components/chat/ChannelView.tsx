@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
+import { cn } from '@sprintwire/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -104,6 +105,18 @@ export function ChannelView({
 
   const markRead = trpc.message.markRead.useMutation();
 
+  // Only offered when there is somewhere to file a task. A "turn into task"
+  // action that opens an empty picker teaches people the feature is broken.
+  const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: ready });
+  const [converting, setConverting] = useState<string | null>(null);
+
+  const convert = trpc.message.convertToWorkItem.useMutation({
+    async onSuccess() {
+      setConverting(null);
+      await utils.message.list.invalidate(listInput);
+    },
+  });
+
   // Arriving in a channel is reading it. Sent once per channel per mount
   // rather than on every render or every message, which would be a write per
   // keystroke of someone else's typing.
@@ -186,11 +199,26 @@ export function ChannelView({
         ) : (
           <MessageList
             messages={messages.data?.messages ?? []}
+            links={messages.data?.links ?? []}
+            workspaceSlug={workspaceSlug}
             lastReadAt={channel.data?.membership?.lastReadAt ?? null}
             {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
+            {...(isMember && (projects.data?.projects.length ?? 0) > 0
+              ? { onConvert: setConverting }
+              : {})}
           />
         )}
       </div>
+
+      {converting ? (
+        <ConvertBar
+          projects={projects.data?.projects ?? []}
+          pending={convert.isPending}
+          error={convert.error?.message ?? null}
+          onCancel={() => setConverting(null)}
+          onPick={(projectId) => convert.mutate({ workspaceId, messageId: converting, projectId })}
+        />
+      ) : null}
 
       <TypingLine count={typists.length} />
 
@@ -202,6 +230,64 @@ export function ChannelView({
           await send.mutateAsync({ workspaceId, channelId, body });
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * Choosing where a task goes, without leaving the conversation.
+ *
+ * A bar rather than a dialog. The exit criterion for this whole phase is that a
+ * discussion produces tasks *without leaving the channel*, and a modal is a
+ * small way of leaving it: it covers the messages the decision is being made
+ * from.
+ */
+function ConvertBar({
+  projects,
+  pending,
+  error,
+  onCancel,
+  onPick,
+}: {
+  projects: { id: string; name: string; key: string }[];
+  pending: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onPick: (projectId: string) => void;
+}) {
+  return (
+    <div className="shrink-0 border-border-subtle border-t bg-sunken px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-secondary text-xs">File this in</span>
+        {projects.map((project) => (
+          <button
+            key={project.id}
+            type="button"
+            disabled={pending}
+            onClick={() => onPick(project.id)}
+            className={cn(
+              'flex items-center gap-1.5 rounded-md border border-border-default bg-surface px-2 py-1',
+              'text-xs transition-colors duration-fast ease-out hover:bg-hover',
+              'disabled:cursor-not-allowed disabled:opacity-60',
+            )}
+          >
+            <span className="font-mono text-2xs text-tertiary">{project.key}</span>
+            <span className="text-primary">{project.name}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="ml-auto text-tertiary text-xs transition-colors duration-fast ease-out hover:text-secondary"
+        >
+          Cancel
+        </button>
+      </div>
+      {error ? (
+        <p className="mt-1 text-danger text-xs" role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

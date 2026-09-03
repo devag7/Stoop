@@ -6,21 +6,27 @@ import {
   channels,
   desc,
   eq,
+  inArray,
   isNull,
   lt,
   messages,
+  projects,
   reactions,
   sql,
+  states,
   threads,
   users,
+  workItemMessageLinks,
+  workItems,
 } from '@sprintwire/db';
 import { topics } from '@sprintwire/realtime';
-import { agentCan, can, errors } from '@sprintwire/shared';
+import { LIMITS, agentCan, can, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';
-import { notify } from '../lib/activity.js';
+import { notify, recordActivity } from '../lib/activity.js';
 import { assertCanPost, readVisibleChannel } from '../lib/channel-access.js';
+import { insertWorkItem } from '../lib/work-item-create.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -91,21 +97,24 @@ export const messageRouter = router({
           workspaceId: uuid.optional(),
           channelId: uuid.optional(),
           threadId: uuid.optional(),
+          workItemId: uuid.optional(),
           before: z.coerce.date().optional(),
           limit: z.number().int().min(1).max(100).default(50),
         })
-        // One or the other, never both and never neither: two sources would
-        // need a rule for which wins, and the caller already knows which they
-        // meant.
+        // Exactly one source. Two would need a rule for which wins, and the
+        // caller already knows which they meant.
         .refine(
-          (value) => Boolean(value.channelId) !== Boolean(value.threadId),
-          'pass exactly one of channelId or threadId',
+          (value) =>
+            [value.channelId, value.threadId, value.workItemId].filter(Boolean).length === 1,
+          'pass exactly one of channelId, threadId or workItemId',
         ),
     )
     .query(async ({ ctx, input }) => {
       const threadId = input.channelId
         ? await channelThreadId(ctx, input.channelId)
-        : await readableThreadId(ctx, input.threadId as string);
+        : input.workItemId
+          ? await workItemThreadId(ctx, input.workItemId)
+          : await readableThreadId(ctx, input.threadId as string);
 
       const where: SQL[] = [
         eq(messages.workspaceId, ctx.workspace.id),
@@ -127,7 +136,14 @@ export const messageRouter = router({
         .orderBy(desc(messages.createdAt), desc(messages.id))
         .limit(input.limit);
 
-      return { threadId, messages: rows };
+      return {
+        threadId,
+        messages: rows,
+        links: await linksForMessages(
+          ctx,
+          rows.map((r) => r.id),
+        ),
+      };
     }),
 
   send: workspaceProcedure
@@ -147,6 +163,8 @@ export const messageRouter = router({
           workspaceId: uuid.optional(),
           channelId: uuid.optional(),
           threadId: uuid.optional(),
+          /** A work item's own thread — what other trackers call its comments. */
+          workItemId: uuid.optional(),
           /** Replying to a message creates that message's thread if it has none. */
           replyToMessageId: uuid.optional(),
           body: z.string().trim().min(1).max(10_000),
@@ -155,13 +173,19 @@ export const messageRouter = router({
         })
         .refine(
           (value) =>
-            [value.channelId, value.threadId, value.replyToMessageId].filter(Boolean).length === 1,
-          'pass exactly one of channelId, threadId or replyToMessageId',
+            [value.channelId, value.threadId, value.workItemId, value.replyToMessageId].filter(
+              Boolean,
+            ).length === 1,
+          'pass exactly one of channelId, threadId, workItemId or replyToMessageId',
         ),
     )
     .mutation(async ({ ctx, input }) => {
       const target = await resolveWriteTarget(ctx, input);
-      await assertCanPost(ctx, target.channelId);
+      // Posting in a channel is joining it. A work item's thread has no such
+      // gate: anyone who can see the item can comment on it, which is what
+      // makes a work item thread and a channel thread the same object with
+      // different doors.
+      if (target.channelId) await assertCanPost(ctx, target.channelId);
 
       const [created] = await ctx.db
         .insert(messages)
@@ -192,19 +216,67 @@ export const messageRouter = router({
         })
         .where(eq(threads.id, target.threadId));
 
-      await ctx.db
-        .update(channels)
-        .set({
-          messageCount: sql`${channels.messageCount} + 1`,
-          lastMessageAt: now,
-        })
-        .where(eq(channels.id, target.channelId));
+      if (target.channelId) {
+        await ctx.db
+          .update(channels)
+          .set({
+            messageCount: sql`${channels.messageCount} + 1`,
+            lastMessageAt: now,
+          })
+          .where(eq(channels.id, target.channelId));
+      }
 
       if (target.rootMessageId) {
         await ctx.db
           .update(messages)
           .set({ replyCount: sql`${messages.replyCount} + 1` })
           .where(eq(messages.id, target.rootMessageId));
+      }
+
+      // Mentioning a work item is an edge in the same table a conversion
+      // writes to, with a different link type. One row shape serves both
+      // directions: read by work item for the item's discussions, by message
+      // for the chip in chat.
+      //
+      // Written after the message exists so the foreign key holds, and inside
+      // the same transaction so a link can never outlive the message it is on.
+      const mentionedItems = [
+        ...new Set(
+          input.mentions
+            .filter((mention) => mention.type === 'work_item' && mention.id)
+            .map((mention) => mention.id as string),
+        ),
+      ];
+
+      if (mentionedItems.length > 0) {
+        // Silently skips an id from another workspace: row-level security means
+        // the select cannot see it, and a mention that names nothing readable
+        // should not fail the message someone just wrote.
+        const reachable = await ctx.db
+          .select({ id: workItems.id })
+          .from(workItems)
+          .where(
+            and(
+              eq(workItems.workspaceId, ctx.workspace.id),
+              inArray(workItems.id, mentionedItems),
+              isNull(workItems.deletedAt),
+            ),
+          );
+
+        if (reachable.length > 0) {
+          await ctx.db
+            .insert(workItemMessageLinks)
+            .values(
+              reachable.map((item) => ({
+                workspaceId: ctx.workspace.id,
+                workItemId: item.id,
+                messageId: created.id,
+                linkType: 'mentioned_in' as const,
+                createdById: ctx.actor.userId,
+              })),
+            )
+            .onConflictDoNothing();
+        }
       }
 
       // A mention is a notification, not a new mechanism. `notify` drops the
@@ -228,8 +300,13 @@ export const messageRouter = router({
         );
       }
 
+      // Announced where the conversation lives. A work item's thread fans out
+      // on the item's topic, which the item's own page is already watching, so
+      // a comment arrives there without the page knowing chat exists.
       ctx.emit({
-        topic: topics.channel(ctx.workspace.id, target.channelId),
+        topic: target.channelId
+          ? topics.channel(ctx.workspace.id, target.channelId)
+          : topics.workItem(ctx.workspace.id, target.workItemId as string),
         type: 'message.created',
         // Thin on purpose. It travels to sockets whose access may have changed a
         // moment ago; the client reads the message back through a procedure,
@@ -426,6 +503,158 @@ export const messageRouter = router({
       return { reactions: rows };
     }),
 
+  /**
+   * The product's reason to exist, as one procedure.
+   *
+   * A message becomes a work item and the conversation it came out of travels
+   * with it — not as a copy of the text, but as a link back to the message
+   * itself. Copying would fork the discussion in two: the item would hold a
+   * snapshot that stops updating the moment anyone says anything else, and the
+   * thread would carry a decision nothing points at. The link keeps one graph,
+   * which is the claim competitors cannot copy quickly because their comments
+   * and their chat are different tables.
+   */
+  convertToWorkItem: workspaceProcedure
+    .meta({
+      permission: 'work_item:create',
+      ai: {
+        expose: true,
+        description:
+          'Turn a chat message into a work item, keeping the message as its originating context. Use this when a conversation produces a task. The message is not copied — the item links back to it, so the discussion stays live.',
+        mutation: true,
+        risk: 'medium',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        messageId: uuid,
+        projectId: uuid,
+        /** Defaults to the message's own first line. */
+        title: z.string().trim().min(1).max(LIMITS.workItemTitle).optional(),
+        stateId: uuid.optional(),
+        assigneeIds: z.array(uuid).max(20).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const message = await readVisibleMessage(ctx, input.messageId);
+
+      const [source] = await ctx.db
+        .select({ body: messages.body })
+        .from(messages)
+        .where(eq(messages.id, input.messageId))
+        .limit(1);
+
+      const title = input.title ?? firstLine(source?.body ?? '');
+      if (!title) throw errors.conflict('That message has no text to make a title from.');
+
+      return ctx.db.transaction(async (tx) => {
+        const created = await insertWorkItem(ctx, tx, {
+          projectId: input.projectId,
+          title,
+          ...(input.stateId ? { stateId: input.stateId } : {}),
+          ...(input.assigneeIds ? { assigneeIds: input.assigneeIds } : {}),
+        });
+
+        // The edge itself. `created_from` rather than `mentioned_in`, because
+        // the direction matters when reading it back: this message produced
+        // that item, and the item's page shows the discussion it came out of.
+        await tx.insert(workItemMessageLinks).values({
+          workspaceId: ctx.workspace.id,
+          workItemId: created.id,
+          messageId: input.messageId,
+          linkType: 'created_from',
+          createdById: ctx.actor.userId,
+        });
+
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: created.id,
+          action: 'created',
+          newValue: created.identifier,
+          metadata: { fromMessageId: input.messageId },
+        });
+
+        // Announced on the conversation, not on the item. Nobody is watching a
+        // work item that did not exist a moment ago; the people who need to see
+        // it are the ones reading the channel it came out of.
+        if (message.channelId) {
+          ctx.emit({
+            topic: topics.channel(ctx.workspace.id, message.channelId),
+            type: 'message.linked',
+            payload: {
+              messageId: input.messageId,
+              workItemId: created.id,
+              identifier: created.identifier,
+            },
+          });
+        }
+
+        return { ...created, messageId: input.messageId };
+      });
+    }),
+
+  /**
+   * The conversations behind one work item.
+   *
+   * Both directions come out of a single table read by a different column,
+   * which is why there is no second query for "mentions" and no third for
+   * "created from".
+   */
+  linksFor: workspaceProcedure
+    .meta({
+      permission: 'work_item:read',
+      ai: {
+        expose: true,
+        description:
+          'List the chat messages linked to a work item — the discussion it was created from, and every message that has mentioned it since.',
+        mutation: false,
+        risk: 'low',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), workItemId: uuid }))
+    .query(async ({ ctx, input }) => {
+      await readWorkItem(ctx, input.workItemId);
+
+      const rows = await ctx.db
+        .select({
+          linkType: workItemMessageLinks.linkType,
+          messageId: messages.id,
+          channelId: messages.channelId,
+          body: messages.body,
+          createdAt: messages.createdAt,
+          authorName: users.name,
+        })
+        .from(workItemMessageLinks)
+        .innerJoin(messages, eq(messages.id, workItemMessageLinks.messageId))
+        .leftJoin(users, eq(users.id, messages.authorId))
+        .where(
+          and(
+            eq(workItemMessageLinks.workspaceId, ctx.workspace.id),
+            eq(workItemMessageLinks.workItemId, input.workItemId),
+            isNull(messages.deletedAt),
+          ),
+        )
+        .orderBy(desc(messages.createdAt));
+
+      // A link into a channel the reader is not in must not leak the message.
+      // Filtered here rather than in SQL because the visibility rule is a
+      // predicate on `channels`, and this query does not select from it.
+      const visible = [];
+      for (const row of rows) {
+        if (row.channelId) {
+          try {
+            await readVisibleChannel(ctx, row.channelId);
+          } catch {
+            continue;
+          }
+        }
+        visible.push(row);
+      }
+
+      return { links: visible };
+    }),
+
   markRead: workspaceProcedure
     .meta({
       permission: 'channel:read',
@@ -468,14 +697,22 @@ export const messageRouter = router({
 
 interface WriteTarget {
   threadId: string;
-  channelId: string;
+  /** Null for a work item's thread, which has no channel. */
+  channelId: string | null;
+  /** Set when the thread belongs to a work item. */
+  workItemId?: string;
   /** Set when this write is a reply, so the root's count can be bumped. */
   rootMessageId?: string;
 }
 
 async function resolveWriteTarget(
   ctx: WorkspaceContext,
-  input: { channelId?: string; threadId?: string; replyToMessageId?: string },
+  input: {
+    channelId?: string;
+    threadId?: string;
+    replyToMessageId?: string;
+    workItemId?: string;
+  },
 ): Promise<WriteTarget> {
   // `channelThreadId` proves visibility itself, so checking here as well would
   // read the channel twice on the hottest write in the product.
@@ -483,12 +720,21 @@ async function resolveWriteTarget(
     return { threadId: await channelThreadId(ctx, input.channelId), channelId: input.channelId };
   }
 
+  if (input.workItemId) {
+    return {
+      threadId: await workItemThreadId(ctx, input.workItemId),
+      channelId: null,
+      workItemId: input.workItemId,
+    };
+  }
+
   if (input.threadId) {
     const thread = await readThread(ctx, input.threadId);
-    const channelId = await channelForThread(ctx, thread);
+    const owner = await ownerOfThread(ctx, thread);
     return {
       threadId: thread.id,
-      channelId,
+      channelId: owner.channelId,
+      ...(owner.workItemId ? { workItemId: owner.workItemId } : {}),
       ...(thread.ownerMessageId ? { rootMessageId: thread.ownerMessageId } : {}),
     };
   }
@@ -542,7 +788,7 @@ async function channelThreadId(ctx: WorkspaceContext, channelId: string): Promis
 /** A thread the caller may read, having proved it through its owning channel. */
 async function readableThreadId(ctx: WorkspaceContext, threadId: string): Promise<string> {
   const thread = await readThread(ctx, threadId);
-  await channelForThread(ctx, thread);
+  await ownerOfThread(ctx, thread);
   return thread.id;
 }
 
@@ -553,6 +799,7 @@ async function readThread(ctx: WorkspaceContext, threadId: string) {
       ownerType: threads.ownerType,
       ownerChannelId: threads.ownerChannelId,
       ownerMessageId: threads.ownerMessageId,
+      ownerWorkItemId: threads.ownerWorkItemId,
     })
     .from(threads)
     .where(
@@ -568,32 +815,128 @@ async function readThread(ctx: WorkspaceContext, threadId: string) {
   return thread;
 }
 
+interface ThreadOwner {
+  channelId: string | null;
+  workItemId?: string;
+}
+
 /**
- * The channel a thread ultimately belongs to, with visibility proved on the way.
+ * What a thread belongs to, with access proved on the way.
  *
- * A reply thread is owned by a message, not by a channel, so the check has to
- * walk one step up. Skipping that walk is how a private channel's replies would
- * become readable by thread id alone.
+ * The two owners differ in who decides access, which is the whole reason this
+ * function exists rather than a column read. A channel thread is decided by
+ * channel membership, which row-level security cannot see. A work item thread
+ * is decided by the workspace, which row-level security already enforces — so
+ * reaching the row at all is the proof.
+ *
+ * A reply thread is owned by a message rather than by either, so it walks one
+ * step up. Skipping that walk is how a private channel's replies would become
+ * readable by thread id alone.
  */
-async function channelForThread(
+async function ownerOfThread(
   ctx: WorkspaceContext,
-  thread: { ownerType: string; ownerChannelId: string | null; ownerMessageId: string | null },
-): Promise<string> {
+  thread: {
+    ownerType: string;
+    ownerChannelId: string | null;
+    ownerMessageId: string | null;
+    ownerWorkItemId: string | null;
+  },
+): Promise<ThreadOwner> {
   if (thread.ownerChannelId) {
     await readVisibleChannel(ctx, thread.ownerChannelId);
-    return thread.ownerChannelId;
+    return { channelId: thread.ownerChannelId };
+  }
+
+  if (thread.ownerWorkItemId) {
+    await readWorkItem(ctx, thread.ownerWorkItemId);
+    return { channelId: null, workItemId: thread.ownerWorkItemId };
   }
 
   if (thread.ownerMessageId) {
     const root = await readVisibleMessage(ctx, thread.ownerMessageId);
-    if (!root.channelId) throw errors.notFound('thread');
-    return root.channelId;
+    return {
+      channelId: root.channelId,
+      ...(root.channelId ? {} : { workItemId: await workItemForThread(ctx, root.threadId) }),
+    };
   }
 
-  // Work item and document threads are reachable through their own routers,
-  // where the owning entity decides access. Refusing here keeps this router's
-  // access story to one sentence.
+  // Document threads are reached through the document router, where the
+  // document decides access.
   throw errors.notFound('thread');
+}
+
+/** The work item behind a thread, for a reply whose root has no channel. */
+async function workItemForThread(ctx: WorkspaceContext, threadId: string): Promise<string> {
+  const [row] = await ctx.db
+    .select({ ownerWorkItemId: threads.ownerWorkItemId })
+    .from(threads)
+    .where(and(eq(threads.workspaceId, ctx.workspace.id), eq(threads.id, threadId)))
+    .limit(1);
+
+  if (!row?.ownerWorkItemId) throw errors.notFound('thread');
+  return row.ownerWorkItemId;
+}
+
+/**
+ * A work item the caller may reach.
+ *
+ * Unlike a channel this needs no predicate of its own: a work item is visible
+ * to the workspace, and row-level security has already scoped the query to it.
+ */
+async function readWorkItem(ctx: WorkspaceContext, id: string) {
+  const [item] = await ctx.db
+    .select({
+      id: workItems.id,
+      projectId: workItems.projectId,
+      title: workItems.title,
+      sequence: workItems.sequence,
+      stateId: workItems.stateId,
+    })
+    .from(workItems)
+    .where(
+      and(
+        eq(workItems.workspaceId, ctx.workspace.id),
+        eq(workItems.id, id),
+        isNull(workItems.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!item) throw errors.notFound('work item');
+  return item;
+}
+
+/**
+ * The thread a work item owns — what other trackers call its comments.
+ *
+ * Created on first use rather than with the item, because most work items never
+ * get a comment and a row per item would be a table the size of the tracker
+ * holding nothing. A channel is the opposite case: it exists to be spoken in,
+ * so its thread is created with it.
+ */
+async function workItemThreadId(ctx: WorkspaceContext, workItemId: string): Promise<string> {
+  await readWorkItem(ctx, workItemId);
+
+  const [existing] = await ctx.db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(and(eq(threads.ownerWorkItemId, workItemId), isNull(threads.deletedAt)))
+    .limit(1);
+
+  if (existing) return existing.id;
+
+  const [thread] = await ctx.db
+    .insert(threads)
+    .values({
+      workspaceId: ctx.workspace.id,
+      ownerType: 'work_item',
+      ownerWorkItemId: workItemId,
+      createdById: ctx.actor.userId,
+    })
+    .returning({ id: threads.id });
+
+  if (!thread) throw errors.internal('thread insert returned no row');
+  return thread.id;
 }
 
 /** A message the caller may read, proved through the channel that holds it. */
@@ -622,4 +965,49 @@ async function readVisibleMessage(ctx: WorkspaceContext, id: string) {
   // conversation, and only the channel can answer it.
   if (message.channelId) await readVisibleChannel(ctx, message.channelId);
   return message;
+}
+
+/** The first line of a message, for a work item title made out of it. */
+function firstLine(body: string): string {
+  const line = body.split('\n', 1)[0]?.trim() ?? '';
+  return line.length > LIMITS.workItemTitle ? `${line.slice(0, LIMITS.workItemTitle - 1)}…` : line;
+}
+
+/**
+ * The work items these messages point at.
+ *
+ * Fetched alongside the page of messages rather than per message: a chip on
+ * every line would otherwise be one query per line, which is the shape that
+ * looks fine in a channel with four messages and falls over in one with four
+ * hundred.
+ *
+ * The state is read live rather than stored on the link, which is the whole
+ * point of a chip — a mention written last week shows what the item is now, not
+ * what it was when someone typed it.
+ */
+async function linksForMessages(ctx: WorkspaceContext, messageIds: string[]) {
+  if (messageIds.length === 0) return [];
+
+  return ctx.db
+    .select({
+      messageId: workItemMessageLinks.messageId,
+      linkType: workItemMessageLinks.linkType,
+      workItemId: workItems.id,
+      title: workItems.title,
+      sequence: workItems.sequence,
+      projectKey: projects.key,
+      stateName: states.name,
+      stateGroup: states.group,
+    })
+    .from(workItemMessageLinks)
+    .innerJoin(workItems, eq(workItems.id, workItemMessageLinks.workItemId))
+    .innerJoin(projects, eq(projects.id, workItems.projectId))
+    .leftJoin(states, eq(states.id, workItems.stateId))
+    .where(
+      and(
+        eq(workItemMessageLinks.workspaceId, ctx.workspace.id),
+        inArray(workItemMessageLinks.messageId, messageIds),
+        isNull(workItems.deletedAt),
+      ),
+    );
 }
