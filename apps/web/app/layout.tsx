@@ -1,6 +1,5 @@
-import { THEME_BOOTSTRAP_SCRIPT, ThemeToggle } from '@/components/ThemeToggle';
+import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ThemeToggle';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import './globals.css';
@@ -46,23 +45,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body className="min-h-dvh bg-canvas text-primary antialiased">
-        <Providers>
-          <div className="flex min-h-dvh flex-col">
-            <header className="sticky top-0 z-50 border-b border-border-subtle bg-surface/95 backdrop-blur">
-              <div className="flex h-12 items-center justify-between gap-4 px-4">
-                <Link
-                  href="/"
-                  className="rounded-sm font-display text-base font-semibold tracking-tight text-primary"
-                >
-                  Sprint<span className="text-accent">Wire</span>
-                </Link>
-                <ThemeToggle />
-              </div>
-            </header>
-
-            <main className="min-w-0 flex-1 overflow-x-clip">{children}</main>
-          </div>
-        </Providers>
+        {/*
+          No chrome here. A workspace route renders the full-height application
+          shell, which owns its own sidebar and header; a global bar above it
+          would push the sidebar down by its height and leave the product with
+          two stacked headers. The routes outside a workspace — the signpost at
+          `/`, the pickers, the auth screens — carry whatever chrome they need.
+        */}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

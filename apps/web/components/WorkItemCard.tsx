@@ -42,9 +42,17 @@ export function WorkItemCard({
       ref={ref}
       style={style}
       className={cn(
-        'group/card rounded-lg border border-border-subtle bg-surface p-3 shadow-xs',
-        'transition-colors duration-150 ease-out hover:border-border-default',
-        dragging && 'opacity-40',
+        'group/card rounded-lg border border-border-subtle bg-surface p-2.5',
+        // The elevation language, and the only place it is defined for a card:
+        // a resting shadow so the card sits above the column rather than being
+        // drawn on it, a lift on hover, and a settle on press. A 1px translate
+        // is enough — anything larger reads as a toy.
+        'shadow-xs transition-[box-shadow,border-color,transform] duration-fast ease-out',
+        'hover:-translate-y-px hover:border-border-default hover:shadow-sm',
+        'active:translate-y-0 active:shadow-xs',
+        // While dragging the card is a ghost in its old place; the overlay is
+        // the thing under the cursor, so this one must not also lift.
+        dragging && 'opacity-40 shadow-none hover:translate-y-0 hover:shadow-none',
         className,
       )}
     >
@@ -54,12 +62,10 @@ export function WorkItemCard({
         {handle}
       </div>
 
-      <h3 className="mt-1.5 font-sans text-sm font-medium leading-snug text-primary">
-        {item.title}
-      </h3>
+      <h3 className="mt-1 font-sans text-sm font-medium leading-snug text-primary">{item.title}</h3>
 
       {stateName && stateGroup ? (
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-secondary">
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-secondary">
           <StateDot group={stateGroup} />
           {stateName}
         </p>
@@ -68,7 +74,7 @@ export function WorkItemCard({
       {target ? (
         <p
           className={cn(
-            'mt-2 flex items-center gap-1.5 text-xs',
+            'mt-1.5 flex items-center gap-1.5 text-xs',
             overdue ? 'text-danger' : 'text-tertiary',
           )}
         >

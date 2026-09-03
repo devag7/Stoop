@@ -112,6 +112,14 @@
   --ease-out: var(--sw-ease-out);
   --ease-in-out: var(--sw-ease-in-out);
   --ease-spring: var(--sw-ease-spring);
+
+  /* Durations. Without these the scale in tokens.css is unreachable from a
+     component, which is why early code reached for Tailwind's built-in
+     `duration-150` and the token scale went unused. */
+  --duration-instant: var(--sw-duration-instant);
+  --duration-fast: var(--sw-duration-fast);
+  --duration-normal: var(--sw-duration-normal);
+  --duration-slow: var(--sw-duration-slow);
 }
 
 /* ========================================================================== */

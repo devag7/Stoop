@@ -52,9 +52,12 @@ test.describe('projects', () => {
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/`));
 
     await page.goto(`/w/${slug}`);
-    await expect(page.getByRole('link', { name: /Design System/ })).toBeVisible();
+    // Scoped to `main`: the shell's sidebar also links every project, so an
+    // unscoped locator matches the nav entry as well as the listing.
+    const content = page.getByRole('main');
+    await expect(content.getByRole('link', { name: /Design System/ })).toBeVisible();
     // The key is derived server-side from the name: DS for "Design System".
     // It is baked into every identifier the project will ever issue.
-    await expect(page.getByText('DS', { exact: true })).toBeVisible();
+    await expect(content.getByText('DS', { exact: true })).toBeVisible();
   });
 });

@@ -100,18 +100,17 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
-        <div className="min-w-0">
-          <p className="label-caps">{workspaceSlug}</p>
+      <div className="flex h-11 shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-4">
+        <div className="flex min-w-0 items-center gap-2">
           {project.data ? (
-            <h1 className="truncate font-display text-xl font-semibold text-primary">
-              {project.data.name}
-              <span className="ml-2 font-mono text-sm font-normal text-tertiary">
+            <>
+              <h1 className="truncate font-medium text-primary text-sm">{project.data.name}</h1>
+              <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-tertiary">
                 {project.data.key}
               </span>
-            </h1>
+            </>
           ) : (
-            <Skeleton className="mt-1 h-7 w-56" />
+            <Skeleton className="h-4 w-40" />
           )}
         </div>
 

@@ -2,6 +2,8 @@
 
 import { CreateWorkspaceForm } from '@/components/CreateWorkspaceForm';
 import { Skeleton } from '@/components/Skeleton';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { Wordmark } from '@/components/shell/Mark';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import Link from 'next/link';
@@ -93,5 +95,13 @@ export default function WorkspacesPage() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-16">{children}</div>;
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-border-subtle border-b bg-surface px-4">
+        <Wordmark />
+        <ThemeToggle />
+      </header>
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-16">{children}</div>
+    </div>
+  );
 }

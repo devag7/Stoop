@@ -213,11 +213,9 @@ export function BoardLayout({ project, items, listInput }: BoardLayoutProps) {
                 strategy={verticalListSortingStrategy}
               >
                 {columnItems.length === 0 ? (
-                  <EmptyState
-                    size="sm"
-                    title={`Nothing in ${state.name}`}
-                    description="Drag a card here, or create a work item and set this state."
-                  />
+                  <p className="flex min-h-16 items-center justify-center rounded-lg border border-border-subtle border-dashed px-3 text-center text-2xs text-tertiary">
+                    Drop a card here
+                  </p>
                 ) : (
                   columnItems.map((item) => (
                     <SortableCard

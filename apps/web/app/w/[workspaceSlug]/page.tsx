@@ -3,10 +3,10 @@
 import { CreateProjectForm } from '@/components/CreateProjectForm';
 import { EmptyState } from '@/components/EmptyState';
 import { Skeleton } from '@/components/Skeleton';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
+import { cn } from '@sprintwire/ui';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -77,7 +77,6 @@ export default function WorkspacePage() {
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <ThemeToggle />
           {!creating && items.length > 0 ? (
             <Button size="sm" onClick={() => setCreating(true)}>
               New project
@@ -108,7 +107,12 @@ export default function WorkspacePage() {
             <li key={project.id}>
               <Link
                 href={`/w/${slug}/p/${project.id}`}
-                className="flex h-full flex-col gap-1 rounded-lg border border-border-subtle bg-surface p-4 transition-colors hover:bg-hover"
+                className={cn(
+                  'flex h-full flex-col gap-1 rounded-lg border border-border-subtle bg-surface p-3.5',
+                  'shadow-xs transition-[box-shadow,border-color,transform] duration-fast ease-out',
+                  'hover:-translate-y-px hover:border-border-default hover:shadow-sm',
+                  'active:translate-y-0 active:shadow-xs',
+                )}
               >
                 <span className="flex items-center gap-2">
                   <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-tertiary text-2xs">
@@ -129,5 +133,5 @@ export default function WorkspacePage() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12">{children}</div>;
+  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">{children}</div>;
 }
