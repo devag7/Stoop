@@ -11,6 +11,7 @@ import type { PresenceStore, RealtimeBus } from '@sprintwire/realtime';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createAiGateway } from './ai/index.js';
 import type { Env } from './env.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
@@ -74,6 +75,14 @@ export async function buildServer({
    * refuse to store a provider key, never store one in the clear.
    */
   const secrets = createSecretSealer(env);
+
+  /**
+   * Outbound model-provider requests.
+   *
+   * Holds no credential: one is passed per call, so revoking a key in the UI
+   * takes effect on the next request rather than at the next restart.
+   */
+  const ai = createAiGateway();
 
   const app = Fastify({
     ...(https ? { https } : {}),
@@ -166,6 +175,7 @@ export async function buildServer({
           ...(realtime ? { bus: realtime.bus } : {}),
           ...(storage ? { storage } : {}),
           secrets,
+          ai,
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},

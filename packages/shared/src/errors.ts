@@ -108,6 +108,21 @@ export const errors = {
     }),
 
   /**
+   * The provider cannot do this at all — as against having failed to.
+   *
+   * Separate from `aiProvider` because that one ends in "Try again", and here
+   * there is nothing to try: Anthropic has no embeddings endpoint, and no
+   * number of retries will give it one. Telling somebody to retry a request
+   * that cannot succeed is how an afternoon disappears.
+   *
+   * `remedy` says what would work instead, and is the whole value of the error.
+   */
+  aiUnsupported: (provider: string, capability: string, remedy: string) =>
+    new AppError('AI_PROVIDER_ERROR', `${provider} does not provide ${capability}. ${remedy}`, {
+      details: { provider, capability },
+    }),
+
+  /**
    * Raised when an agent attempts a mutation no approval authorises — because
    * none was presented, or because the one presented was for a different call,
    * is still pending, has expired, or has already been spent.

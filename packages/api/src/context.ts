@@ -104,6 +104,110 @@ export interface SecretSealer {
   open(sealed: SealedSecret, binding: SecretBinding): string;
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Model providers                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One block of a message.
+ *
+ * Anthropic's shape, because it is the one that represents tool use as content
+ * rather than as a field beside it — which is what a tool loop actually needs
+ * to replay a conversation. The OpenAI-shaped adapters translate to and from
+ * it; translating in the other direction would mean losing ordering between
+ * text and tool calls in the same turn.
+ */
+export type AiContent =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+  | { type: 'tool_result'; toolUseId: string; content: string; isError?: boolean };
+
+export interface AiMessage {
+  role: 'user' | 'assistant';
+  content: AiContent[];
+}
+
+/** A tool as the model sees it. Comes from the registry, never hand-written. */
+export interface AiToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface AiUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface AiCompletionRequest {
+  model: string;
+  system?: string;
+  messages: AiMessage[];
+  tools?: AiToolDefinition[];
+  maxTokens: number;
+  temperature?: number;
+  signal?: AbortSignal;
+}
+
+export interface AiCompletion {
+  content: AiContent[];
+  /**
+   * Why the model stopped.
+   *
+   * `tool_use` is the one the loop turns on: it means the turn is not over and
+   * the assistant is waiting for results. Collapsing it into "finished" is how
+   * a tool loop silently becomes a single-shot call.
+   */
+  stopReason: 'end' | 'tool_use' | 'max_tokens' | 'other';
+  usage: AiUsage;
+  /** What the provider says it used, which is not always what was asked for. */
+  model: string;
+}
+
+export interface AiEmbeddingRequest {
+  model: string;
+  input: string[];
+  signal?: AbortSignal;
+}
+
+export interface AiEmbeddingResult {
+  /** One vector per input, in the same order. */
+  vectors: number[][];
+  usage: AiUsage;
+}
+
+/**
+ * One provider, already holding a credential.
+ *
+ * Not every provider does both. Anthropic has no embeddings endpoint at all, so
+ * its `embed` refuses rather than pretending — see the note in
+ * `apps/server/src/ai/anthropic.ts`.
+ */
+export interface AiProviderClient {
+  complete(request: AiCompletionRequest): Promise<AiCompletion>;
+  embed(request: AiEmbeddingRequest): Promise<AiEmbeddingResult>;
+}
+
+/** The credential the procedure layer opened, on its way to one request. */
+export interface AiCredential {
+  key: string;
+  /** Base URL, deployment name, organisation id — whatever the adapter needs. */
+  config: Record<string, unknown> | null;
+}
+
+/**
+ * Where a provider request is made.
+ *
+ * An interface for the same reason `StorageSigner` is one: `packages/api`
+ * decides who may spend a workspace's budget and on what, and `apps/server`
+ * decides how bytes reach api.anthropic.com. The credential is passed per call
+ * and is never held by the gateway — it belongs to a row, not to a process, and
+ * revoking it has to take effect on the next call.
+ */
+export interface AiGateway {
+  client(provider: string, credential: AiCredential): AiProviderClient;
+}
+
 export interface Context {
   db: Database;
   session: Session | null;
@@ -143,6 +247,14 @@ export interface Context {
    * not exercise a key.
    */
   secrets?: SecretSealer;
+
+  /**
+   * Outbound requests to model providers.
+   *
+   * Optional and refused when absent, like `secrets`. Nothing in the procedure
+   * layer knows what an HTTP request to a model provider looks like.
+   */
+  ai?: AiGateway;
 
   /**
    * Where the choke point records the workspace sequence this request observed,
