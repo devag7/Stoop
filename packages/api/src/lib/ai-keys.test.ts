@@ -2,7 +2,7 @@ import type { SealedSecret, SecretBinding, SecretSealer, WorkspaceContext } from
 import { describe, expect, it } from 'vitest';
 
 import { USER_ID, WORKSPACE_ID, createFakeDb, uuid } from '../testing/fake-db.js';
-import { openProviderKey } from './ai-keys.js';
+import { markKeyUsed, openProviderKey } from './ai-keys.js';
 
 /**
  * Reading a provider key back.
@@ -63,7 +63,7 @@ function makeContext(replies: readonly (readonly Record<string, unknown>[])[]) {
 
 describe('opening the key for a provider', () => {
   it('returns the credential, opened against the row it came from', async () => {
-    const { ctx, opened } = makeContext([[keyRow()], []]);
+    const { ctx, opened } = makeContext([[keyRow()]]);
 
     const resolved = await openProviderKey(ctx, 'anthropic');
 
@@ -80,7 +80,7 @@ describe('opening the key for a provider', () => {
   it('never considers a revoked key', async () => {
     // Revoking is how an operator stops a leaked credential. It has to take
     // effect on the next call, not at the next restart.
-    const { ctx, ops } = makeContext([[keyRow()], []]);
+    const { ctx, ops } = makeContext([[keyRow()]]);
     await openProviderKey(ctx, 'anthropic');
     expect(ops[0]?.where).toContain('"ai_keys"."revoked_at" is null');
   });
@@ -88,7 +88,7 @@ describe('opening the key for a provider', () => {
   it('prefers the default, then the newest', async () => {
     // Two keys for one provider is the ordinary state during a rotation, and
     // the one being rotated *to* is the one marked default.
-    const { ctx, ops } = makeContext([[keyRow()], []]);
+    const { ctx, ops } = makeContext([[keyRow()]]);
     await openProviderKey(ctx, 'anthropic');
     expect(ops[0]?.orderBy?.[0]).toContain('is_default');
     expect(ops[0]?.orderBy?.[1]).toContain('created_at');
@@ -96,21 +96,28 @@ describe('opening the key for a provider', () => {
   });
 
   it('asks only within the caller’s workspace', async () => {
-    const { ctx, ops } = makeContext([[keyRow()], []]);
+    const { ctx, ops } = makeContext([[keyRow()]]);
     await openProviderKey(ctx, 'anthropic');
     expect(ops[0]?.params).toContain(WORKSPACE_ID);
   });
 
-  it('records that the key was used', async () => {
-    // Written here rather than in the adapter, because here is every call — a
-    // request that failed before it reached the provider is exactly the one an
-    // operator chasing a bad credential wants to see.
-    const { ctx, ops } = makeContext([[keyRow()], []]);
+  it('writes nothing, so no lock is held across the model round trip', async () => {
+    // `markKeyUsed` is a separate call made *after* the provider responds. Doing
+    // it here would take a row lock on `ai_keys` and hold it for the whole model
+    // latency, so two turns sharing one key would run one after the other.
+    const { ctx, ops } = makeContext([[keyRow()]]);
     await openProviderKey(ctx, 'anthropic');
 
-    expect(ops[1]?.kind).toBe('update');
-    expect(ops[1]?.set?.lastUsedAt).toBeInstanceOf(Date);
-    expect(ops[1]?.params).toContain(KEY_ID);
+    expect(ops.every((op) => op.kind === 'select')).toBe(true);
+  });
+
+  it('records the key as used when told to, separately', async () => {
+    const { ctx, ops } = makeContext([[]]);
+    await markKeyUsed(ctx, KEY_ID);
+
+    expect(ops[0]?.kind).toBe('update');
+    expect(ops[0]?.set?.lastUsedAt).toBeInstanceOf(Date);
+    expect(ops[0]?.params).toContain(KEY_ID);
   });
 
   it('tells the user to add a key rather than reporting a provider failure', async () => {
@@ -145,7 +152,6 @@ describe('opening the key for a provider', () => {
     // they are not secrets.
     const { ctx } = makeContext([
       [keyRow({ provider: 'ollama', config: { baseUrl: 'http://localhost:11434' } })],
-      [],
     ]);
     const resolved = await openProviderKey(ctx, 'ollama');
     expect(resolved.config).toEqual({ baseUrl: 'http://localhost:11434' });

@@ -13,3 +13,16 @@ export {
   findTool,
   toolsFor,
 } from './registry.js';
+
+export {
+  type AgentTurnRequest,
+  type AgentTurnResult,
+  type Completer,
+  type PendingApproval,
+  type ToolCall,
+  type ToolCallRecord,
+  type ToolInvoker,
+  type ToolOutcome,
+  type TurnStop,
+  runAgentTurn,
+} from './runtime.js';

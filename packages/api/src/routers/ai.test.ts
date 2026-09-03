@@ -122,3 +122,158 @@ describe('proposing', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One model round trip.
+ *
+ * The credential exists inside this procedure and nowhere else — the tool loop
+ * runs outside the procedure layer and must never be handed one, so what is
+ * tested here is that the key gets to the adapter and no further.
+ */
+describe('reaching a provider', () => {
+  const KEY_ROW = {
+    id: uuid(63),
+    provider: 'anthropic',
+    ciphertext: Buffer.from('sk-the-real-key'),
+    iv: Buffer.from('iv'),
+    authTag: Buffer.from('tag'),
+    keyVersion: 1,
+    config: null,
+    monthlyBudgetUsd: null,
+  };
+
+  function gateway() {
+    const seen: Array<{ provider: string; key: string }> = [];
+    return {
+      seen,
+      ai: {
+        client(provider: string, credential: { key: string }) {
+          seen.push({ provider, key: credential.key });
+          return {
+            async complete() {
+              return {
+                content: [{ type: 'text' as const, text: 'done' }],
+                stopReason: 'end' as const,
+                usage: { inputTokens: 3, outputTokens: 4 },
+                model: 'claude-x',
+              };
+            },
+            async embed() {
+              throw new Error('not used here');
+            },
+          };
+        },
+      },
+    };
+  }
+
+  /** Returns the ciphertext as the plaintext, so the flow is observable. */
+  const openingSealer: SecretSealer = {
+    seal(): SealedSecret {
+      throw new Error('sealing is not part of this procedure');
+    },
+    open(sealed: SealedSecret): string {
+      return sealed.ciphertext.toString('utf8');
+    },
+  };
+
+  function callerWith(replies: readonly (readonly Record<string, unknown>[])[]) {
+    const { ai, seen } = gateway();
+    const fake = createFakeDb({ role: 'member', replies });
+    const ctx = { ...fakeContext(fake.db, { secrets: openingSealer }), ai } as Parameters<
+      ReturnType<typeof createCallerFactory<typeof aiRouter>>
+    >[0];
+    return { ...fake, seen, caller: createCallerFactory(aiRouter)(ctx) };
+  }
+
+  const input = {
+    provider: 'anthropic' as const,
+    model: 'claude-x',
+    messages: [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'hi' }] }],
+    maxTokens: 512,
+  };
+
+  it('opens the workspace’s key and hands it only to the adapter', async () => {
+    const { caller, seen } = callerWith([[KEY_ROW], []]);
+    const completion = await caller.complete(input);
+
+    expect(seen).toEqual([{ provider: 'anthropic', key: 'sk-the-real-key' }]);
+    expect(completion.usage).toEqual({ inputTokens: 3, outputTokens: 4 });
+    // And the credential is not in what comes back.
+    expect(JSON.stringify(completion)).not.toContain('sk-the-real-key');
+  });
+
+  it('records the key as used only after the provider has answered', async () => {
+    // Before the round trip it would hold a row lock on `ai_keys` for the whole
+    // model latency, and two turns sharing a key would run one after the other.
+    const { caller, ops } = callerWith([[KEY_ROW], []]);
+    await caller.complete(input);
+
+    expect(ops[0]?.kind).toBe('select');
+    expect(ops[1]?.kind).toBe('update');
+    expect(ops[1]?.set?.lastUsedAt).toBeInstanceOf(Date);
+  });
+
+  it('tells the user to add a key rather than failing at a provider', async () => {
+    const { caller } = callerWith([[]]);
+    await expect(caller.complete(input)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+});
+
+describe('the audit row', () => {
+  function makeAuditCaller() {
+    const fake = createFakeDb({ role: 'member', replies: [[{ id: uuid(64) }]] });
+    return { ...fake, caller: createCallerFactory(aiRouter)(fakeContext(fake.db)) };
+  }
+
+  const run = {
+    prompt: 'plan the sprint',
+    surface: 'web' as const,
+    status: 'success' as const,
+  };
+
+  it('records the person the turn ran as, not whoever asked', async () => {
+    // An agent acts for exactly one member, and this row is the answer to
+    // "whose permissions did this write use?".
+    const { caller, ops } = makeAuditCaller();
+    await caller.recordRun(run);
+
+    expect(ops[0]?.values[0]?.userId).toBe(USER_ID);
+    expect(ops[0]?.values[0]?.workspaceId).toBe(WORKSPACE_ID);
+  });
+
+  it('keeps every tool call, failures included', async () => {
+    // A turn's failures are most of what an audit reader wants: what did it try
+    // that did not work, and did it then do something else instead.
+    const { caller, ops } = makeAuditCaller();
+    await caller.recordRun({
+      ...run,
+      toolsCalled: [
+        { name: 'workItem_list', ok: true, durationMs: 12 },
+        { name: 'workItem_delete', ok: false, error: 'needs approval' },
+      ],
+    });
+
+    expect(ops[0]?.values[0]?.toolsCalled).toHaveLength(2);
+  });
+
+  it('defaults to unapproved, which is the row worth reading', async () => {
+    // A turn that ended waiting on somebody is the case where
+    // confirm-before-write actually stopped something.
+    const { caller, ops } = makeAuditCaller();
+    await caller.recordRun(run);
+    expect(ops[0]?.values[0]?.approved).toBe(false);
+  });
+
+  it('refuses a surface it does not know', async () => {
+    // The column is free text in the database, so this enum is the only thing
+    // keeping "web", "Web" and "webapp" from all appearing in it.
+    const { caller } = makeAuditCaller();
+    await expect(
+      // @ts-expect-error deliberately outside the enum
+      caller.recordRun({ ...run, surface: 'telepathy' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});

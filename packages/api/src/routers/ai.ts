@@ -1,7 +1,17 @@
-import { aiApprovals, and, desc, eq, isNull, sql } from '@sprintwire/db';
+import {
+  type AiProvider,
+  aiApprovals,
+  aiAuditLog,
+  and,
+  desc,
+  eq,
+  isNull,
+  sql,
+} from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
+import { markKeyUsed, openProviderKey } from '../lib/ai-keys.js';
 import { APPROVAL_TTL_MS, fingerprintArgs } from '../lib/approvals.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
@@ -34,6 +44,43 @@ const uuid = z.string().uuid();
  * carries that.
  */
 const argsSchema = z.record(z.string(), z.unknown());
+
+/**
+ * A message, as the runtime and the adapters both shape it.
+ *
+ * Loose on purpose. This is a transport for content the adapters already
+ * understand, and a stricter schema here would be a second definition of the
+ * same thing — the failure mode `.meta({ ai })` exists to avoid.
+ */
+const contentBlock = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({
+    type: z.literal('tool_use'),
+    id: z.string(),
+    name: z.string(),
+    input: z.record(z.string(), z.unknown()),
+  }),
+  z.object({
+    type: z.literal('tool_result'),
+    toolUseId: z.string(),
+    content: z.string(),
+    isError: z.boolean().optional(),
+  }),
+]);
+
+const message = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.array(contentBlock),
+});
+
+const providerName = z.enum([
+  'anthropic',
+  'openai',
+  'google',
+  'openrouter',
+  'ollama',
+  'azure_openai',
+]);
 
 export const aiRouter = router({
   /**
@@ -175,6 +222,143 @@ export const aiRouter = router({
    * something — and `ai_audit_log.approved` was designed around reading them
    * back. Expiring it immediately is what makes it unusable; the row stays.
    */
+  /**
+   * One model round trip, paid for with the workspace's own key.
+   *
+   * The tool loop lives outside the procedure layer — see `runAgentTurn` for
+   * why — so this is how it reaches a provider without ever holding the
+   * credential. The plaintext key exists here, inside one transaction, and is
+   * gone when it returns.
+   *
+   * No `ai` block: a tool that let the model call a model is a loop with no
+   * bound and no purpose.
+   *
+   * Worth knowing: a member with `ai:use` can send arbitrary prompts through
+   * this, which is the same thing the assistant does and is the workspace's own
+   * budget being spent. `ai_keys.monthly_budget_usd` is the cap that makes that
+   * bounded rather than a promise.
+   */
+  complete: workspaceProcedure
+    .meta({ permission: 'ai:use', rateLimit: 'ai' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        provider: providerName,
+        model: z.string().trim().min(1).max(200),
+        system: z.string().max(100_000).optional(),
+        messages: z.array(message).min(1),
+        tools: z
+          .array(
+            z.object({
+              name: z.string(),
+              description: z.string(),
+              inputSchema: z.record(z.string(), z.unknown()),
+            }),
+          )
+          .optional(),
+        maxTokens: z.number().int().min(1).max(64_000),
+        temperature: z.number().min(0).max(2).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.ai) {
+        throw errors.internal(new Error('no AI gateway is configured on this server'));
+      }
+
+      const credential = await openProviderKey(ctx, input.provider as AiProvider);
+      const client = ctx.ai.client(input.provider, {
+        key: credential.key,
+        config: credential.config,
+      });
+
+      const completion = await client.complete({
+        model: input.model,
+        messages: input.messages,
+        maxTokens: input.maxTokens,
+        ...(input.system ? { system: input.system } : {}),
+        ...(input.tools?.length ? { tools: input.tools } : {}),
+        ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+      });
+
+      // After the round trip, not before. See `markKeyUsed`.
+      await markKeyUsed(ctx, credential.id);
+
+      return completion;
+    }),
+
+  /**
+   * The audit row for one assistant turn (§7 rule 5).
+   *
+   * Written here rather than by the choke point, which was the first plan and
+   * was wrong: `prompt` is NOT NULL and a tool call does not have one. The row
+   * belongs to a turn, and `tools_called` is an array because a turn is many
+   * calls. Only the runtime knows both.
+   *
+   * `ai_approvals.run_id` is the join to what was authorised, so a row here and
+   * the approvals beside it answer "what caused this write, and who allowed
+   * it?" together.
+   */
+  recordRun: workspaceProcedure
+    .meta({ permission: 'ai:use' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        conversationId: uuid.optional(),
+        agentId: uuid.optional(),
+        prompt: z.string().min(1).max(100_000),
+        surface: z.enum(['web', 'mcp_stdio', 'mcp_http', 'scheduler', 'automation']),
+        provider: providerName.optional(),
+        model: z.string().max(200).optional(),
+        toolsCalled: z
+          .array(
+            z.object({
+              name: z.string(),
+              callId: z.string().optional(),
+              durationMs: z.number().optional(),
+              ok: z.boolean(),
+              error: z.string().optional(),
+            }),
+          )
+          .default([]),
+        result: z.record(z.string(), z.unknown()).optional(),
+        status: z.enum(['success', 'failure', 'skipped', 'running']),
+        error: z.string().max(2000).optional(),
+        inputTokens: z.number().int().nonnegative().optional(),
+        outputTokens: z.number().int().nonnegative().optional(),
+        durationMs: z.number().int().nonnegative().optional(),
+        /** False for a turn that ended waiting on somebody. Those are the rows worth reading. */
+        approved: z.boolean().default(false),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const [recorded] = await ctx.db
+        .insert(aiAuditLog)
+        .values({
+          workspaceId: ctx.workspace.id,
+          // The person whose permissions everything in this turn ran under,
+          // whether they typed it or a schedule did.
+          userId: ctx.actor.userId,
+          ...(input.agentId ? { agentId: input.agentId } : {}),
+          ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+          prompt: input.prompt,
+          surface: input.surface,
+          ...(input.provider ? { provider: input.provider } : {}),
+          ...(input.model ? { model: input.model } : {}),
+          toolsCalled: input.toolsCalled,
+          ...(input.result ? { result: input.result } : {}),
+          status: input.status,
+          ...(input.error ? { error: input.error } : {}),
+          ...(input.inputTokens !== undefined ? { inputTokens: input.inputTokens } : {}),
+          ...(input.outputTokens !== undefined ? { outputTokens: input.outputTokens } : {}),
+          ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {}),
+          approved: input.approved,
+        })
+        .returning({ id: aiAuditLog.id });
+
+      if (!recorded) throw errors.internal('the audit insert returned no row');
+      return recorded;
+    }),
+
   reject: workspaceProcedure
     .meta({ permission: 'ai:use' })
     .input(z.object({ workspaceId: uuid.optional(), approvalId: uuid }))

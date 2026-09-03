@@ -32,6 +32,20 @@ export interface ResolvedProviderKey {
  * being used, and it has to take effect on the next call rather than at the
  * next restart.
  */
+/**
+ * Note that a key was used.
+ *
+ * Separate from `openProviderKey`, and called *after* the provider request
+ * rather than before it. Both statements are in the same transaction, so
+ * writing it first would hold a row lock on `ai_keys` across the model round
+ * trip — and two turns sharing one key would then run one after the other,
+ * each waiting on the other's model latency. Written last, the lock lives for
+ * the microseconds before commit.
+ */
+export async function markKeyUsed(ctx: WorkspaceContext, keyId: string): Promise<void> {
+  await ctx.db.update(aiKeys).set({ lastUsedAt: new Date() }).where(eq(aiKeys.id, keyId));
+}
+
 export async function openProviderKey(
   ctx: WorkspaceContext,
   provider: AiProvider,
@@ -74,11 +88,6 @@ export async function openProviderKey(
     { ciphertext: row.ciphertext, iv: row.iv, authTag: row.authTag, keyVersion: row.keyVersion },
     { id: row.id, workspaceId: ctx.workspace.id, provider: row.provider },
   );
-
-  // Written here because here is exactly where a key is used. Recording it in
-  // the adapter instead would miss every call that failed before it got there,
-  // which are the ones an operator chasing a bad credential wants to see.
-  await ctx.db.update(aiKeys).set({ lastUsedAt: new Date() }).where(eq(aiKeys.id, row.id));
 
   return {
     id: row.id,
