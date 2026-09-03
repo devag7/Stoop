@@ -61,6 +61,7 @@ export function MessageList({
   onReact,
   onOpenThread,
   reactions = [],
+  attachments = [],
   workspaceSlug,
 }: {
   messages: ChatMessage[];
@@ -74,6 +75,13 @@ export function MessageList({
   onReact?: (messageId: string, emoji: string) => void;
   onOpenThread?: (messageId: string) => void;
   reactions?: { messageId: string; emoji: string; userId: string }[];
+  attachments?: {
+    id: string;
+    messageId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  }[];
   workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
@@ -89,6 +97,14 @@ export function MessageList({
     }
     return map;
   }, [reactions]);
+
+  const filesByMessage = useMemo(() => {
+    const map = new Map<string, typeof attachments>();
+    for (const file of attachments) {
+      map.set(file.messageId, [...(map.get(file.messageId) ?? []), file]);
+    }
+    return map;
+  }, [attachments]);
 
   const linksByMessage = useMemo(() => {
     const map = new Map<string, MessageLink[]>();
@@ -156,6 +172,8 @@ export function MessageList({
                   {(linksByMessage.get(message.id) ?? []).map((link) => (
                     <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
                   ))}
+
+                  <Files files={filesByMessage.get(message.id)} />
 
                   <Reactions
                     counts={reactionsByMessage.get(message.id)}
@@ -245,6 +263,46 @@ function UnreadDivider() {
       <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
     </div>
   );
+}
+
+/**
+ * Files on a message.
+ *
+ * Names and sizes, not signed links. Signing every attachment on every read
+ * would be a signature per file per poll for links most people never click;
+ * the URL is fetched when one is opened.
+ */
+function Files({
+  files,
+}: {
+  files: { id: string; fileName: string; sizeBytes: number }[] | undefined;
+}) {
+  if (!files || files.length === 0) return null;
+
+  return (
+    <ul className="mt-1 flex flex-wrap gap-1.5">
+      {files.map((file) => (
+        <li
+          key={file.id}
+          className={cn(
+            'flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface',
+            'px-2 py-1 text-xs shadow-xs',
+          )}
+        >
+          <span className="max-w-48 truncate text-primary">{file.fileName}</span>
+          <span className="shrink-0 font-mono text-2xs text-tertiary">
+            {formatBytes(file.sizeBytes)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /**

@@ -5,6 +5,7 @@ import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
 import { Skeleton } from '@/components/Skeleton';
 import { Composer } from '@/components/chat/Composer';
+import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
@@ -105,6 +106,50 @@ export function ChannelView({
 
   const markRead = trpc.message.markRead.useMutation();
 
+  const createUpload = trpc.attachment.createUpload.useMutation();
+  const confirmUpload = trpc.attachment.confirm.useMutation();
+
+  /**
+   * Files go up after the message exists, because an attachment hangs off a
+   * message id and there is none until it is written.
+   *
+   * The bytes go straight to storage with a signed URL — they never pass
+   * through the API, which is what keeps a 50MB video off the same event loop
+   * as every board query.
+   */
+  const uploadAll = useCallback(
+    async (messageId: string, files: File[]) => {
+      for (const file of files) {
+        const upload = await createUpload.mutateAsync({
+          workspaceId,
+          entityType: 'message',
+          entityId: messageId,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+        });
+
+        const response = await fetch(upload.url, {
+          method: 'PUT',
+          body: file,
+          headers: { 'content-type': file.type || 'application/octet-stream' },
+        });
+        if (!response.ok) throw new Error(`upload failed with ${response.status}`);
+
+        await confirmUpload.mutateAsync({
+          workspaceId,
+          entityType: 'message',
+          entityId: messageId,
+          key: upload.key,
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          sizeBytes: file.size,
+        });
+      }
+    },
+    [workspaceId, createUpload.mutateAsync, confirmUpload.mutateAsync],
+  );
+
   const react = trpc.message.react.useMutation({
     async onSuccess() {
       await utils.message.list.invalidate(listInput);
@@ -115,6 +160,39 @@ export function ChannelView({
   // a dialog hides the conversation it belongs to, which is the context the
   // reply is being written against.
   const [threadRoot, setThreadRoot] = useState<string | null>(null);
+
+  // What `@` offers. People come from the workspace; tasks come from the same
+  // search the palette uses, so a mention finds an item by any word in it
+  // rather than only by its identifier.
+  const [mentionQuery, setMentionQuery] = useState('');
+  const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
+  const mentionable = trpc.search.query.useQuery(
+    { workspaceId, q: mentionQuery, kinds: ['work_item'], limit: 5 },
+    { enabled: ready && mentionQuery.trim().length > 0 },
+  );
+
+  const mentionCandidates: MentionCandidate[] = useMemo(() => {
+    const needle = mentionQuery.trim().toLowerCase();
+
+    const users = (people.data?.members ?? [])
+      .filter((member) => !needle || member.name.toLowerCase().includes(needle))
+      .slice(0, 5)
+      .map((member) => ({
+        type: 'user' as const,
+        id: member.userId,
+        label: member.name,
+        detail: member.email,
+      }));
+
+    const items = (mentionable.data?.hits ?? []).map((hit) => ({
+      type: 'work_item' as const,
+      id: hit.id,
+      label: hit.title,
+      detail: hit.detail,
+    }));
+
+    return [...users, ...items];
+  }, [people.data, mentionable.data, mentionQuery]);
 
   // Only offered when there is somewhere to file a task. A "turn into task"
   // action that opens an empty picker teaches people the feature is broken.
@@ -224,6 +302,7 @@ export function ChannelView({
               messages={messages.data?.messages ?? []}
               links={messages.data?.links ?? []}
               reactions={messages.data?.reactions ?? []}
+              attachments={messages.data?.attachments ?? []}
               workspaceSlug={workspaceSlug}
               onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
               onOpenThread={setThreadRoot}
@@ -261,8 +340,14 @@ export function ChannelView({
         channelName={name}
         disabled={!isMember}
         onTyping={onTyping}
-        onSend={async (body) => {
-          await send.mutateAsync({ workspaceId, channelId, body });
+        mentionCandidates={mentionCandidates}
+        onMentionQuery={setMentionQuery}
+        onSend={async (body, mentions, files) => {
+          const created = await send.mutateAsync({ workspaceId, channelId, body, mentions });
+          if (files.length > 0) {
+            await uploadAll(created.id, files);
+            await utils.message.list.invalidate(listInput);
+          }
         }}
       />
     </div>

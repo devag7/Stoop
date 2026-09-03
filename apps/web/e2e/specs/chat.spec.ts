@@ -161,4 +161,43 @@ test.describe('chat', () => {
     // And the root now says so, without a reload.
     await expect(page.getByRole('button', { name: '1 reply' })).toBeVisible({ timeout: 10_000 });
   });
+
+  test('a file uploads to storage and appears on the message', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    // The bytes go browser → MinIO with a signed URL; nothing about this path
+    // passes through the API, which is what this test is really checking.
+    await page.getByRole('textbox', { name: /Message Engineering/ }).fill('here is the trace');
+    await page.setInputFiles('input[type="file"]', {
+      name: 'trace.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('a stack trace'),
+    });
+    await expect(page.getByText('trace.txt')).toBeVisible();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText('13 B')).toBeVisible({ timeout: 15_000 });
+
+    // Recorded against the message, in this workspace, with a key that is not
+    // the file name.
+    const rows = await db`
+      select storage_key, file_name, size_bytes
+      from attachments
+      where workspace_id = ${workspace.id}
+    `;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.file_name).toBe('trace.txt');
+    expect(String(rows[0]?.storage_key)).toContain(workspace.id);
+    expect(String(rows[0]?.storage_key)).not.toContain('trace.txt');
+  });
 });

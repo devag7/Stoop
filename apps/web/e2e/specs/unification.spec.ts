@@ -141,4 +141,46 @@ test.describe('chat and tasks are one graph', () => {
     expect(rows[0]?.owner_type).toBe('work_item');
     expect(rows[0]?.owner_work_item_id).toBe(item.id);
   });
+
+  test('mentioning a task in chat gives it a live chip and a backlink', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const project = await app.createProject(workspace.id, 'Design System');
+    const state = project.states[0];
+    const item = await app.createWorkItem(
+      workspace.id,
+      project.id,
+      'Rewrite the importer',
+      state?.id ?? '',
+    );
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    const composer = page.getByRole('textbox', { name: /Message Engineering/ });
+    await composer.fill('blocked on @Rewrite');
+
+    // The picker offers the task by any word in it, not only by its identifier.
+    await expect(page.getByRole('button', { name: /Rewrite the importer/ })).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+
+    // The chip carries the item's state, read live rather than stored on the
+    // link — which is the entire reason to render one.
+    const chip = page.getByRole('link', { name: /Rewrite the importer/ });
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Mentioned').first()).toBeVisible();
+
+    // And the item shows the conversation from its own side.
+    await chip.click();
+    await expect(page).toHaveURL(new RegExp(`/i/${item.id}`));
+    const mentioned = page.locator('section').filter({ hasText: 'Mentioned in' });
+    await expect(mentioned.getByText('blocked on')).toBeVisible();
+  });
 });

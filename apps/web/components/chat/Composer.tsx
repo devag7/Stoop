@@ -1,7 +1,16 @@
 'use client';
 
+import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
 import { cn } from '@sprintwire/ui';
 import { type KeyboardEvent, useRef, useState } from 'react';
+
+/** A mention, resolved at send time so the inbox never re-parses a body. */
+export interface ComposedMention {
+  type: 'user' | 'work_item';
+  id: string;
+  offset: number;
+  length: number;
+}
 
 /**
  * Where a message is written.
@@ -18,45 +27,180 @@ export function Composer({
   disabled = false,
   onSend,
   onTyping,
+  mentionCandidates = [],
+  onMentionQuery,
 }: {
   channelName: string;
   disabled?: boolean;
-  onSend: (body: string) => Promise<void> | void;
+  onSend: (body: string, mentions: ComposedMention[], files: File[]) => Promise<void> | void;
   onTyping?: () => void;
+  /** Offered after an `@`. Empty disables mentioning entirely. */
+  mentionCandidates?: MentionCandidate[];
+  onMentionQuery?: (query: string) => void;
 }) {
   const [value, setValue] = useState('');
   const [sending, setSending] = useState(false);
+  const [picked, setPicked] = useState<MentionCandidate[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [mentionAt, setMentionAt] = useState<number | null>(null);
+  const [activeCandidate, setActiveCandidate] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
+
+  const picking = mentionAt !== null && mentionCandidates.length > 0;
+
+  /**
+   * Where each chosen mention ended up in the finished text.
+   *
+   * Recomputed at send time rather than tracked as the text is edited: the
+   * caret moves, words get deleted, and an offset stored when the label was
+   * inserted is wrong by the time anyone presses Enter. A label that is no
+   * longer in the body was edited away, and is dropped.
+   */
+  const resolveMentions = (body: string): ComposedMention[] => {
+    const seen = new Set<string>();
+    const out: ComposedMention[] = [];
+
+    for (const candidate of picked) {
+      const key = `${candidate.type}:${candidate.id}`;
+      if (seen.has(key)) continue;
+      const at = body.indexOf(`@${candidate.label}`);
+      if (at === -1) continue;
+      seen.add(key);
+      out.push({
+        type: candidate.type,
+        id: candidate.id,
+        offset: at,
+        length: candidate.label.length + 1,
+      });
+    }
+
+    return out;
+  };
 
   async function send() {
     const body = value.trim();
-    if (!body || sending || disabled) return;
+    // A file with no words is still a message worth sending — dropping a
+    // screenshot into a channel is the common case, not an edge one.
+    if ((!body && files.length === 0) || sending || disabled) return;
+
+    const mentions = resolveMentions(body);
 
     // Cleared before the await, not after. The optimistic write puts the
     // message on screen immediately, and a field that still held the text
     // would read as though nothing had happened.
+    const attaching = files;
     setValue('');
+    setPicked([]);
+    setFiles([]);
+    setMentionAt(null);
     setSending(true);
     try {
-      await onSend(body);
+      await onSend(body || attaching.map((file) => file.name).join(', '), mentions, attaching);
     } catch {
       // Put it back rather than losing what someone typed.
       setValue(body);
+      setFiles(attaching);
     } finally {
       setSending(false);
       field.current?.focus();
     }
   }
 
+  function insert(candidate: MentionCandidate) {
+    if (mentionAt === null) return;
+    const caret = field.current?.selectionStart ?? value.length;
+    const before = value.slice(0, mentionAt);
+    const after = value.slice(caret);
+    const next = `${before}@${candidate.label} ${after}`;
+
+    setValue(next);
+    setPicked((current) => [...current, candidate]);
+    setMentionAt(null);
+    setActiveCandidate(0);
+    field.current?.focus();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The picker owns the arrows and Enter while it is open, otherwise Enter
+    // sends a half-typed `@ad` and the mention is lost.
+    if (picking) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActiveCandidate((index) => Math.min(index + 1, mentionCandidates.length - 1));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActiveCandidate((index) => Math.max(index - 1, 0));
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        const candidate = mentionCandidates[activeCandidate];
+        if (candidate) insert(candidate);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMentionAt(null);
+        return;
+      }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void send();
     }
   }
 
+  /** The `@…` the caret is currently inside, if any. */
+  function readMentionToken(text: string, caret: number): { at: number; query: string } | null {
+    const upToCaret = text.slice(0, caret);
+    const at = upToCaret.lastIndexOf('@');
+    if (at === -1) return null;
+
+    // An `@` only starts a mention at a word boundary, so an email address does
+    // not turn the rest of a sentence into a picker.
+    const before = at === 0 ? ' ' : (upToCaret[at - 1] ?? ' ');
+    if (!/\s/.test(before)) return null;
+
+    const query = upToCaret.slice(at + 1);
+    if (/\n/.test(query)) return null;
+    return { at, query };
+  }
+
   return (
-    <div className="shrink-0 border-border-subtle border-t bg-surface px-4 py-3">
+    <div className="relative shrink-0 border-border-subtle border-t bg-surface px-4 py-3">
+      {picking ? (
+        <MentionPicker
+          candidates={mentionCandidates}
+          active={activeCandidate}
+          onPick={insert}
+          onHover={setActiveCandidate}
+        />
+      ) : null}
+
+      {files.length > 0 ? (
+        <ul className="mb-1.5 flex flex-wrap gap-1.5">
+          {files.map((file) => (
+            <li
+              key={`${file.name}:${file.size}`}
+              className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-xs"
+            >
+              <span className="max-w-40 truncate text-secondary">{file.name}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${file.name}`}
+                onClick={() => setFiles((current) => current.filter((f) => f !== file))}
+                className="text-tertiary transition-colors duration-fast ease-out hover:text-danger"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       <div
         className={cn(
           'flex items-end gap-2 rounded-lg border border-border-default bg-canvas px-2.5 py-2',
@@ -70,8 +214,14 @@ export function Composer({
           value={value}
           disabled={disabled}
           onChange={(event) => {
-            setValue(event.target.value);
+            const next = event.target.value;
+            setValue(next);
             onTyping?.();
+
+            const token = readMentionToken(next, event.target.selectionStart ?? next.length);
+            setMentionAt(token ? token.at : null);
+            setActiveCandidate(0);
+            if (token) onMentionQuery?.(token.query);
           }}
           onKeyDown={onKeyDown}
           placeholder={disabled ? 'Join the channel to post' : `Message #${channelName}`}
@@ -82,10 +232,39 @@ export function Composer({
           )}
         />
 
+        <label
+          className={cn(
+            'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md',
+            'text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary',
+            disabled && 'pointer-events-none opacity-40',
+          )}
+        >
+          <span className="sr-only">Attach a file</span>
+          <input
+            type="file"
+            multiple
+            className="sr-only"
+            disabled={disabled}
+            onChange={(event) => {
+              // Read out *before* the input is cleared. The state updater is a
+              // closure that runs during a later render, and reading
+              // `event.target.files` inside it would read the input after the
+              // line below has emptied it — the chip never appears and the file
+              // is silently dropped.
+              const chosen = Array.from(event.target.files ?? []);
+              // Cleared so picking the same file twice in a row still fires a
+              // change event.
+              event.target.value = '';
+              setFiles((current) => [...current, ...chosen]);
+            }}
+          />
+          <ClipIcon />
+        </label>
+
         <button
           type="button"
           onClick={() => void send()}
-          disabled={disabled || sending || value.trim().length === 0}
+          disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
           aria-label="Send message"
           className={cn(
             'flex size-7 shrink-0 items-center justify-center rounded-md',
@@ -97,6 +276,24 @@ export function Composer({
         </button>
       </div>
     </div>
+  );
+}
+
+function ClipIcon() {
+  return (
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M11 6.5 6.6 10.9a2.4 2.4 0 0 1-3.4-3.4l4.6-4.6a1.6 1.6 0 0 1 2.3 2.3L5.5 9.8a.8.8 0 0 1-1.1-1.1l4-4" />
+    </svg>
   );
 }
 

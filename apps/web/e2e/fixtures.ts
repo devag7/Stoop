@@ -119,7 +119,12 @@ export interface App {
     type?: 'public' | 'private',
   ): Promise<{ id: string; name: string | null; slug: string | null }>;
   /** A message posted through the same procedure the composer calls. */
-  sendMessage(workspaceId: string, channelId: string, body: string): Promise<{ id: string }>;
+  sendMessage(
+    workspaceId: string,
+    channelId: string,
+    body: string,
+    mentions?: { type: 'user' | 'work_item'; id: string }[],
+  ): Promise<{ id: string }>;
 }
 
 export interface Fixtures {
@@ -288,8 +293,8 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         return trpc('channel.create', { workspaceId, name, type });
       },
 
-      async sendMessage(workspaceId, channelId, body) {
-        return trpc('message.send', { workspaceId, channelId, body });
+      async sendMessage(workspaceId, channelId, body, mentions) {
+        return trpc('message.send', { workspaceId, channelId, body, mentions: mentions ?? [] });
       },
     });
   },

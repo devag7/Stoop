@@ -2,6 +2,7 @@ import {
   type SQL,
   and,
   asc,
+  attachments,
   channelMembers,
   channels,
   desc,
@@ -119,7 +120,8 @@ export const messageRouter = router({
       // somebody clicked Reply and changed their mind.
       if (input.rootMessageId) {
         const existing = await existingReplyThread(ctx, input.rootMessageId);
-        if (!existing) return { threadId: null, messages: [], links: [], reactions: [] };
+        if (!existing)
+          return { threadId: null, messages: [], links: [], reactions: [], attachments: [] };
         return readThreadPage(ctx, existing, input.before, input.limit);
       }
 
@@ -1078,5 +1080,35 @@ async function readThreadPage(
     messages: rows,
     links: await linksForMessages(ctx, ids),
     reactions: await reactionsForMessages(ctx, ids),
+    attachments: await attachmentsForMessages(ctx, ids),
   };
+}
+
+/**
+ * Files on a page of messages.
+ *
+ * Metadata only — no signed URLs. Signing every attachment on every timeline
+ * read would be one signature per file per poll, and most are never clicked;
+ * `attachment.list` signs on demand for the one somebody actually opens.
+ */
+async function attachmentsForMessages(ctx: WorkspaceContext, messageIds: string[]) {
+  if (messageIds.length === 0) return [];
+
+  return ctx.db
+    .select({
+      id: attachments.id,
+      messageId: attachments.entityId,
+      fileName: attachments.fileName,
+      mimeType: attachments.mimeType,
+      sizeBytes: attachments.sizeBytes,
+    })
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.workspaceId, ctx.workspace.id),
+        eq(attachments.entityType, 'message'),
+        inArray(attachments.entityId, messageIds),
+        isNull(attachments.deletedAt),
+      ),
+    );
 }
