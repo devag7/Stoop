@@ -1,3 +1,4 @@
+import { WEB_ORIGIN } from '../env';
 import { expect, test } from '../fixtures';
 
 /**
@@ -84,6 +85,57 @@ test.describe('assistant', () => {
 
     await expect(page.getByLabel('Ask the assistant')).toBeVisible();
     await expect(page.getByText('Ask about this workspace.')).toBeVisible();
+  });
+
+  test('the turn route is mounted, and validates before it does anything', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // The route lives outside tRPC, so nothing else in this suite touches it —
+    // and a route that is not mounted returns a Next 404 that looks exactly
+    // like a bad request from the panel. Driving a real turn would need a real
+    // provider key, so this proves the two things that can be proved without
+    // one: it is there, and it refuses a malformed body itself rather than
+    // passing it to the driver.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+
+    const bad = await page.request.post('/api/ai/turn', {
+      data: { workspaceId: workspace.id, prompt: '', provider: 'mystery', model: '' },
+    });
+    expect(bad.status()).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: 'Some values were not valid.' });
+
+    // A well-formed body for a workspace the caller is not in is not found,
+    // never forbidden — a workspace id must not be confirmable by probing it.
+    const elsewhere = await page.request.post('/api/ai/turn', {
+      data: {
+        workspaceId: '00000000-0000-4000-8000-0000000000ff',
+        prompt: 'hello',
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-5',
+      },
+    });
+    expect(elsewhere.status()).toBe(404);
+  });
+
+  test('the turn route refuses a caller who is not signed in', async ({ browser }) => {
+    // A fresh context, so no session cookie. The panel is behind auth; the
+    // route is a URL and does not know that.
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const response = await context.request.post('/api/ai/turn', {
+      data: {
+        workspaceId: '00000000-0000-4000-8000-0000000000ff',
+        prompt: 'hi',
+        provider: 'anthropic',
+        model: 'x',
+      },
+      failOnStatusCode: false,
+    });
+    expect(response.status()).toBe(401);
+    await context.close();
   });
 
   test('revoking a key takes the assistant away again', async ({ page, app, signedIn, slug }) => {
