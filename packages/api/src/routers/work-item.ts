@@ -6,7 +6,10 @@ import {
   eq,
   inArray,
   isNull,
+  labels,
   sql,
+  threads,
+  users,
   workItemAssignees,
   workItemLabels,
   workItems,
@@ -14,6 +17,7 @@ import {
 import { topics } from '@sprintwire/realtime';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
+import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';
 import { positionForIndex, rebalance } from '../lib/ordering.js';
 import { insertWorkItem } from '../lib/work-item-create.js';
@@ -118,9 +122,19 @@ export const workItemRouter = router({
         .limit(input.limit + 1);
 
       const hasMore = rows.length > input.limit;
+      const items = hasMore ? rows.slice(0, input.limit) : rows;
+
       return {
-        items: hasMore ? rows.slice(0, input.limit) : rows,
+        items,
         hasMore,
+        // What makes a board scannable rather than merely correct. Fetched as
+        // four queries for the whole page rather than four per card: a column
+        // of thirty items would otherwise be a hundred and twenty round trips,
+        // which is fine in a demo and unusable in a real backlog.
+        ...(await facetsFor(
+          ctx,
+          items.map((item) => item.id),
+        )),
       };
     }),
 
@@ -520,3 +534,64 @@ export const workItemRouter = router({
       });
     }),
 });
+
+/**
+ * The things a card shows besides its title.
+ *
+ * Deliberately returned as flat lists keyed by work item rather than nested
+ * into the rows. The board re-renders on every realtime event, and rebuilding a
+ * nested tree each time costs more than the lookup maps the client builds once.
+ */
+async function facetsFor(ctx: WorkspaceContext, ids: string[]) {
+  if (ids.length === 0) {
+    return { assignees: [], itemLabels: [], commentCounts: [], subItemCounts: [] };
+  }
+
+  const [assigneeRows, labelRows, commentRows, subItemRows] = await Promise.all([
+    ctx.db
+      .select({
+        workItemId: workItemAssignees.workItemId,
+        userId: users.id,
+        name: users.name,
+        image: users.image,
+      })
+      .from(workItemAssignees)
+      .innerJoin(users, eq(users.id, workItemAssignees.userId))
+      .where(inArray(workItemAssignees.workItemId, ids)),
+
+    ctx.db
+      .select({
+        workItemId: workItemLabels.workItemId,
+        labelId: labels.id,
+        name: labels.name,
+        color: labels.color,
+      })
+      .from(workItemLabels)
+      .innerJoin(labels, eq(labels.id, workItemLabels.labelId))
+      .where(inArray(workItemLabels.workItemId, ids)),
+
+    // The comment count is the item's thread's message count, because a work
+    // item comment is a message — there is no comment table to count.
+    ctx.db
+      .select({ workItemId: threads.ownerWorkItemId, count: threads.messageCount })
+      .from(threads)
+      .where(and(inArray(threads.ownerWorkItemId, ids), isNull(threads.deletedAt))),
+
+    ctx.db
+      .select({ parentId: workItems.parentId, count: sql<number>`count(*)::int` })
+      .from(workItems)
+      .where(and(inArray(workItems.parentId, ids), isNull(workItems.deletedAt)))
+      .groupBy(workItems.parentId),
+  ]);
+
+  return {
+    assignees: assigneeRows,
+    itemLabels: labelRows,
+    commentCounts: commentRows
+      .filter((row): row is { workItemId: string; count: number } => row.workItemId !== null)
+      .map((row) => ({ workItemId: row.workItemId, count: row.count })),
+    subItemCounts: subItemRows
+      .filter((row): row is { parentId: string; count: number } => row.parentId !== null)
+      .map((row) => ({ workItemId: row.parentId, count: Number(row.count) })),
+  };
+}

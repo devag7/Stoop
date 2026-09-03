@@ -156,7 +156,17 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
               against the page and put everyone's pointer somewhere else.
             */
             <div ref={boardRef} className="relative">
-              <BoardLayout project={project.data} items={items} listInput={listInput} />
+              <BoardLayout
+                project={project.data}
+                items={items}
+                listInput={listInput}
+                facets={{
+                  assignees: workItems.data?.assignees ?? [],
+                  itemLabels: workItems.data?.itemLabels ?? [],
+                  commentCounts: workItems.data?.commentCounts ?? [],
+                  subItemCounts: workItems.data?.subItemCounts ?? [],
+                }}
+              />
               <LiveCursors
                 topic={workspaceId ? topics.project(workspaceId, projectId) : undefined}
                 surfaceRef={boardRef}

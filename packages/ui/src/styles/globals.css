@@ -228,6 +228,34 @@
 }
 
 /* Respect the OS setting. Motion is decoration; content is not. */
+/**
+ * Something arriving.
+ *
+ * For a card or a message that appeared because *somebody else* did something.
+ * Realtime is the point of the product, and a board that silently swaps in a
+ * new card reads as a page refresh — which undoes the thing the socket was
+ * built for. Opacity and a two-pixel rise only: anything larger reads as
+ * decoration, and animating a layout property would make the whole column
+ * reflow behind it.
+ *
+ * The `prefers-reduced-motion` block below flattens this to nothing, and the
+ * element is already in its final position, so nothing is lost.
+ */
+@keyframes sw-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-arrive {
+  animation: sw-arrive var(--sw-duration-normal) var(--sw-ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

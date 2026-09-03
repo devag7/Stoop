@@ -3,7 +3,7 @@
 import { EmptyState } from '@/components/EmptyState';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
-import { Skeleton } from '@/components/Skeleton';
+import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
@@ -293,10 +293,7 @@ export function ChannelView({
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {messages.isLoading ? (
-            <div className="flex flex-col gap-3 p-4">
-              <Skeleton className="h-10 w-2/3" />
-              <Skeleton className="h-10 w-1/2" />
-            </div>
+            <ChannelSkeleton />
           ) : (
             <MessageList
               messages={messages.data?.messages ?? []}

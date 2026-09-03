@@ -2,7 +2,7 @@
 
 import { EmptyState } from '@/components/EmptyState';
 import { StateColumn } from '@/components/StateColumn';
-import { WorkItemCard } from '@/components/WorkItemCard';
+import { type CardFacets, WorkItemCard } from '@/components/WorkItemCard';
 import { trpc } from '@/lib/trpc';
 import {
   type ProjectDetail,
@@ -33,13 +33,22 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { cn } from '@sprintwire/ui';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 const COLUMN_PREFIX = 'column:';
+
+/** The flat facet lists `workItem.list` returns alongside the items. */
+export interface BoardFacets {
+  assignees: { workItemId: string; userId: string; name: string; image: string | null }[];
+  itemLabels: { workItemId: string; labelId: string; name: string; color: string | null }[];
+  commentCounts: { workItemId: string; count: number }[];
+  subItemCounts: { workItemId: string; count: number }[];
+}
 
 export interface BoardLayoutProps {
   project: ProjectDetail;
   items: WorkItemView[];
+  facets?: BoardFacets;
   /**
    * The exact input the item query was issued with. The optimistic update
    * writes back to that cache entry, so it has to match key-for-key.
@@ -47,12 +56,74 @@ export interface BoardLayoutProps {
   listInput: WorkItemListInput;
 }
 
-export function BoardLayout({ project, items, listInput }: BoardLayoutProps) {
+export function BoardLayout({ project, items, facets, listInput }: BoardLayoutProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const utils = trpc.useUtils();
+
+  /**
+   * Which cards are new since the last render.
+   *
+   * Only these animate. Animating every card on every data change would replay
+   * the whole board each time anybody typed, and animating none is what makes a
+   * colleague's change look like a page refresh.
+   *
+   * A ref rather than state: this is read during render to decide a class name
+   * and must not itself cause one.
+   */
+  const seen = useRef<Set<string> | null>(null);
+  const arrived = useMemo(() => {
+    const ids = new Set(items.map((item) => item.id));
+    // The first render is not an arrival. Everything is new on a fresh page,
+    // and a board that fades every card in on load is the "orchestrated page
+    // load" that a tool opened forty times a day should never have.
+    if (seen.current === null) {
+      seen.current = ids;
+      return new Set<string>();
+    }
+
+    const fresh = new Set<string>();
+    for (const id of ids) if (!seen.current.has(id)) fresh.add(id);
+    seen.current = ids;
+    return fresh;
+  }, [items]);
+
   const grouped = useMemo(() => groupByState(items, project.states), [items, project.states]);
+
+  /**
+   * Card facets, as lookup maps.
+   *
+   * Built once here rather than filtered per card: a column of thirty items
+   * filtering four flat arrays each is a hundred and twenty passes on every
+   * realtime event, and the board re-renders on all of them.
+   */
+  const facetsById = useMemo(() => {
+    const map = new Map<string, CardFacets>();
+    const ensure = (id: string) => {
+      const existing = map.get(id);
+      if (existing) return existing;
+      const created: CardFacets = {
+        assignees: [],
+        labels: [],
+        commentCount: 0,
+        subItemCount: 0,
+      };
+      map.set(id, created);
+      return created;
+    };
+
+    for (const row of facets?.assignees ?? []) ensure(row.workItemId).assignees.push(row);
+    for (const row of facets?.itemLabels ?? []) ensure(row.workItemId).labels.push(row);
+    for (const row of facets?.commentCounts ?? []) {
+      ensure(row.workItemId).commentCount = row.count;
+    }
+    for (const row of facets?.subItemCounts ?? []) {
+      ensure(row.workItemId).subItemCount = row.count;
+    }
+
+    return map;
+  }, [facets]);
   const stateById = useMemo(
     () => new Map(project.states.map((state) => [state.id, state])),
     [project.states],
@@ -223,6 +294,10 @@ export function BoardLayout({ project, items, listInput }: BoardLayoutProps) {
                       item={item}
                       stateGroup={state.group}
                       identifier={identifierFor(project.key, item.sequence)}
+                      {...(facetsById.get(item.id)
+                        ? { facets: facetsById.get(item.id) as CardFacets }
+                        : {})}
+                      arrived={arrived.has(item.id)}
                     />
                   ))
                 )}
@@ -269,9 +344,12 @@ interface SortableCardProps {
   item: WorkItemView;
   identifier: string;
   stateGroup: StateGroup;
+  facets?: CardFacets;
+  /** True only for a card that appeared because somebody else moved it. */
+  arrived?: boolean;
 }
 
-function SortableCard({ item, identifier, stateGroup }: SortableCardProps) {
+function SortableCard({ item, identifier, stateGroup, facets, arrived }: SortableCardProps) {
   const {
     attributes,
     listeners,
@@ -288,6 +366,8 @@ function SortableCard({ item, identifier, stateGroup }: SortableCardProps) {
       item={item}
       identifier={identifier}
       stateGroup={stateGroup}
+      {...(facets ? { facets } : {})}
+      className={arrived ? 'animate-arrive' : undefined}
       dragging={isDragging}
       style={{ transform: CSS.Transform.toString(transform), transition: transition ?? undefined }}
       handle={
