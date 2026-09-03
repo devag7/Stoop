@@ -33,11 +33,16 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
   const workspaces = trpc.workspace.list.useQuery({}, { enabled: Boolean(workspaceId) });
   const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+  const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
 
   const base = `/w/${slug}`;
   const projectMatch = /^\/w\/[^/]+\/p\/([^/]+)/.exec(pathname ?? '');
   const activeProjectId = projectMatch?.[1];
   const activeProject = projects.data?.projects.find((project) => project.id === activeProjectId);
+
+  const channelMatch = /^\/w\/[^/]+\/c\/([^/]+)/.exec(pathname ?? '');
+  const activeChannelId = channelMatch?.[1];
+  const activeChannel = channels.data?.channels.find((channel) => channel.id === activeChannelId);
 
   return (
     <div className="flex h-dvh overflow-hidden bg-canvas">
@@ -65,6 +70,27 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               active={pathname?.startsWith(`${base}/d`) ?? false}
             />
           </NavGroup>
+
+          <div className="flex flex-col gap-1">
+            <NavSection label="Channels" />
+            {channels.isLoading ? (
+              <NavPlaceholder rows={2} />
+            ) : channels.data?.channels.length ? (
+              <NavGroup>
+                {channels.data.channels.map((channel) => (
+                  <NavItem
+                    key={channel.id}
+                    href={`${base}/c/${channel.id}`}
+                    label={channel.name ?? 'channel'}
+                    icon={<span className="font-mono text-2xs">#</span>}
+                    active={channel.id === activeChannelId}
+                  />
+                ))}
+              </NavGroup>
+            ) : (
+              <NavItem href={`${base}/c`} label="No channels yet" />
+            )}
+          </div>
 
           <div className="flex flex-col gap-1">
             <NavSection label="Projects" />
@@ -98,7 +124,12 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           <Breadcrumb
             base={base}
             workspaceName={workspace.data?.name}
-            section={sectionFor(pathname, base, activeProject?.name)}
+            section={sectionFor(
+              pathname,
+              base,
+              activeProject?.name,
+              activeChannel?.name ?? undefined,
+            )}
           />
         </header>
 
@@ -151,11 +182,14 @@ function sectionFor(
   pathname: string | null,
   base: string,
   projectName: string | undefined,
+  channelName: string | undefined,
 ): string | undefined {
   if (!pathname || pathname === base) return undefined;
   if (pathname.startsWith(`${base}/inbox`)) return 'Inbox';
   if (pathname.startsWith(`${base}/d`)) return 'Documents';
   if (pathname.startsWith(`${base}/p/`)) return projectName;
+  if (pathname === `${base}/c`) return 'Channels';
+  if (pathname.startsWith(`${base}/c/`)) return channelName ? `#${channelName}` : undefined;
   return undefined;
 }
 

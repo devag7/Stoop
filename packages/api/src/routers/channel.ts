@@ -6,9 +6,7 @@ import {
   channels,
   desc,
   eq,
-  exists,
   isNull,
-  sql,
   threads,
   users,
 } from '@sprintwire/db';
@@ -16,7 +14,7 @@ import { topics } from '@sprintwire/realtime';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { recordActivity } from '../lib/activity.js';
-import { channelColumns, readVisibleChannel, visibleTo } from '../lib/channel-access.js';
+import { channelColumns, memberOf, readVisibleChannel, visibleTo } from '../lib/channel-access.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -80,14 +78,7 @@ export const channelRouter = router({
 
       if (!input.includeArchived) where.push(isNull(channels.archivedAt));
       if (input.joinedOnly) {
-        where.push(
-          exists(
-            sql`select 1 from ${channelMembers}
-                where ${channelMembers.channelId} = ${channels.id}
-                  and ${channelMembers.userId} = ${ctx.actor.userId}
-                  and ${channelMembers.leftAt} is null`,
-          ),
-        );
+        where.push(memberOf(ctx.actor.userId));
       }
 
       const rows = await ctx.db

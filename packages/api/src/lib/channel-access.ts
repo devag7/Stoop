@@ -1,14 +1,4 @@
-import {
-  type SQL,
-  and,
-  channelMembers,
-  channels,
-  eq,
-  exists,
-  isNull,
-  or,
-  sql,
-} from '@sprintwire/db';
+import { type SQL, and, channelMembers, channels, eq, isNull, or, sql } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 
 import type { WorkspaceContext } from '../context.js';
@@ -35,26 +25,26 @@ import type { WorkspaceContext } from '../context.js';
  * the row survives as history and must not keep granting access.
  */
 export function visibleTo(userId: string): SQL {
-  const membership = exists(
-    sql`select 1 from ${channelMembers}
-        where ${channelMembers.channelId} = ${channels.id}
-          and ${channelMembers.userId} = ${userId}
-          and ${channelMembers.leftAt} is null`,
-  );
-
-  const predicate = or(eq(channels.type, 'public'), membership);
+  const predicate = or(eq(channels.type, 'public'), memberOf(userId));
   if (!predicate) throw errors.internal('channel visibility predicate collapsed');
   return predicate;
 }
 
-/** A live membership row for this caller, as a predicate on `channels`. */
+/**
+ * A live membership row for this caller, as a predicate on `channels`.
+ *
+ * Written as one `sql` fragment including its own parentheses rather than with
+ * drizzle's `exists()` helper. `exists()` does not wrap a raw fragment, and
+ * emits `exists select 1 …`, which Postgres rejects at parse time — invisible
+ * to any test that inspects the generated SQL without running it.
+ */
 export function memberOf(userId: string): SQL {
-  return exists(
-    sql`select 1 from ${channelMembers}
-        where ${channelMembers.channelId} = ${channels.id}
-          and ${channelMembers.userId} = ${userId}
-          and ${channelMembers.leftAt} is null`,
-  );
+  return sql`exists (
+    select 1 from ${channelMembers}
+    where ${channelMembers.channelId} = ${channels.id}
+      and ${channelMembers.userId} = ${userId}
+      and ${channelMembers.leftAt} is null
+  )`;
 }
 
 export const channelColumns = {

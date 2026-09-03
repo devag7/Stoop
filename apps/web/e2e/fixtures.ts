@@ -112,6 +112,14 @@ export interface App {
   ): Promise<{ id: string; stateId: string }>;
   /** An empty document. The body is written collaboratively afterwards. */
   createDocument(workspaceId: string, title: string): Promise<{ id: string; title: string }>;
+  /** A channel, and the timeline thread created with it. */
+  createChannel(
+    workspaceId: string,
+    name: string,
+    type?: 'public' | 'private',
+  ): Promise<{ id: string; name: string | null; slug: string | null }>;
+  /** A message posted through the same procedure the composer calls. */
+  sendMessage(workspaceId: string, channelId: string, body: string): Promise<{ id: string }>;
 }
 
 export interface Fixtures {
@@ -274,6 +282,14 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
       createDocument(workspaceId, title) {
         return trpc('document.create', { workspaceId, title });
+      },
+
+      async createChannel(workspaceId, name, type = 'public') {
+        return trpc('channel.create', { workspaceId, name, type });
+      },
+
+      async sendMessage(workspaceId, channelId, body) {
+        return trpc('message.send', { workspaceId, channelId, body });
       },
     });
   },
