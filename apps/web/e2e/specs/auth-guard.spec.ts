@@ -33,10 +33,20 @@ test.describe('auth guard', () => {
       .poll(
         async () => {
           if (page.url().endsWith('/w/anything')) return 'arrived';
-          const shown = page.locator('[role="alert"], .text-danger');
-          return (await shown.count())
-            ? `sign-in refused: ${await shown.first().innerText()}`
-            : 'waiting';
+          // `role="alert"` only, and only when it actually says something.
+          //
+          // The first version also matched `.text-danger`, which the text field
+          // renders empty as its error slot — so it reported "refused" the
+          // instant the page loaded, and failed before the sign-in had a chance
+          // to finish. A diagnostic that fires on the happy path is worse than
+          // none: it turned a green run red on CI and pointed at the wrong
+          // thing while doing it.
+          const alert = page.getByRole('alert');
+          if (await alert.count()) {
+            const said = (await alert.first().innerText()).trim();
+            if (said) return `sign-in refused: ${said}`;
+          }
+          return 'waiting';
         },
         { timeout: 15_000 },
       )
