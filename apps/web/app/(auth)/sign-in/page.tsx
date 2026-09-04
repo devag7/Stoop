@@ -43,8 +43,20 @@ function SignInForm() {
       return;
     }
 
-    router.push(next);
+    // Refresh first, then navigate. The other order is a race.
+    //
+    // `router.refresh()` re-fetches the *current* route's server payload, and
+    // firing it in the same tick as a pending `push` can land after it and put
+    // the router back where it started — the user is left on the sign-in form
+    // having entered correct credentials, with no error to explain it. It
+    // happens perhaps one time in six, which is why it read as a flaky test for
+    // three phases rather than as the bug it is.
+    //
+    // The refresh is not optional: the session cookie is set by the response to
+    // the request above, and the cached server render of this tree was made
+    // without it. Invalidating that and then navigating gets both.
     router.refresh();
+    router.push(next);
   }
 
   return (

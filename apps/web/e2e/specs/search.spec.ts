@@ -79,6 +79,23 @@ test.describe('search', () => {
     await app.createProject(workspace.id, 'Design System');
 
     await page.goto(`/w/${slug}`);
+
+    // Wait for the shell to be live before pressing anything.
+    //
+    // The shortcut is registered by an effect, so a keypress that lands before
+    // hydration goes nowhere at all — no dialog, no error, and a timeout that
+    // says "element(s) not found" about the dialog rather than anything about
+    // the cause. This spec had been flaky since Phase 3 and was diagnosed as a
+    // focus race; it is the same hydration window that was making the settings
+    // forms flaky, and the same fix.
+    //
+    // The project name in the sidebar is fetched by the client, so seeing it is
+    // proof that React is running and its effects have gone — which is exactly
+    // the condition the keypress needs and nothing weaker.
+    // `.first()` because the project appears in the sidebar and on the page;
+    // either one being there proves the same thing.
+    await expect(page.getByRole('link', { name: 'Design System' }).first()).toBeVisible();
+
     await page.keyboard.press('ControlOrMeta+k');
 
     const dialog = page.getByRole('dialog', { name: 'Search' });

@@ -63,6 +63,15 @@ const schema = z.object({
   BETTER_AUTH_URL: z.string().url().optional(),
 
   /**
+   * Sign-in attempts allowed per minute, per source address.
+   *
+   * Ten by default, which is right for one person guessing one password and
+   * wrong for fifty people behind one office NAT — to this limiter they are one
+   * caller. Raising it is an operator's decision, made knowingly.
+   */
+  AUTH_ATTEMPTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).optional(),
+
+  /**
    * Wraps the per-workspace AI provider keys. Losing it makes every stored key
    * undecryptable, which is why backups include it and why it is never rotated
    * casually.

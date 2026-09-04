@@ -80,6 +80,28 @@ export const authEnvSchema = z.object({
   APP_URL: z.url().optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
+  /**
+   * Sign-in attempts allowed per minute, per source address.
+   *
+   * The default of 10 is anti-brute-force and is the right number for one
+   * person guessing one password. It is the wrong number for a shared egress
+   * address: fifty people in an office behind one NAT are one caller to this
+   * limiter, and the sixth colleague to log in after lunch is refused for
+   * something nobody did.
+   *
+   * So it is configurable, and raising it is a decision an operator makes
+   * knowingly rather than a default that quietly punishes them. Raising it
+   * weakens per-address brute-force protection and nothing else — better-auth
+   * still requires a verified email and a correct password, and a stolen
+   * password is not slowed by any value here.
+   */
+  AUTH_ATTEMPTS_PER_MINUTE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10_000)
+    .default(RATE_LIMITS.authAttemptsPerMinute),
+
   GITHUB_CLIENT_ID: optionalSecret,
   GITHUB_CLIENT_SECRET: optionalSecret,
   GOOGLE_CLIENT_ID: optionalSecret,
@@ -314,7 +336,7 @@ export function createAuth(options: CreateAuthOptions) {
       customRules: Object.fromEntries(
         RATE_LIMITED_AUTH_PATHS.map((path) => [
           path,
-          { window: 60, max: RATE_LIMITS.authAttemptsPerMinute },
+          { window: 60, max: env.AUTH_ATTEMPTS_PER_MINUTE },
         ]),
       ),
     },

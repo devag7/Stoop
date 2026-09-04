@@ -1,5 +1,5 @@
 import { WEB_ORIGIN } from '../env';
-import { expect, test } from '../fixtures';
+import { expect, fillWhenReady, test } from '../fixtures';
 
 /**
  * How long to wait for a stored key to appear in the list.
@@ -35,9 +35,7 @@ const KEY_SAVED = { timeout: 30_000 };
  * depend on a timeout being long enough.
  */
 async function addProviderKey(page: import('@playwright/test').Page, secret: string) {
-  const field = page.getByLabel('API key');
-  await field.fill(secret);
-  await expect(field).toHaveValue(secret);
+  await fillWhenReady(page.getByLabel('API key'), secret);
   await page.getByRole('button', { name: 'Add key' }).click();
 }
 
@@ -226,9 +224,7 @@ test.describe('assistant', () => {
     // attaches its handlers the button is visible, enabled and inert, and the
     // click does nothing at all. The name field is controlled, so a value that
     // survives being typed is proof the handlers are live.
-    const purpose = page.getByLabel('What is it for');
-    await purpose.fill('Claude Desktop');
-    await expect(purpose).toHaveValue('Claude Desktop');
+    await fillWhenReady(page.getByLabel('What is it for'), 'Claude Desktop');
 
     await page.getByRole('button', { name: 'Create token' }).click();
 

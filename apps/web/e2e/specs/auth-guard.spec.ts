@@ -1,4 +1,4 @@
-import { expect, test } from '../fixtures';
+import { expect, fillWhenReady, test } from '../fixtures';
 
 test.describe('auth guard', () => {
   test('an unauthenticated visitor is sent to sign-in and returned afterwards', async ({
@@ -14,12 +14,33 @@ test.describe('auth guard', () => {
     await page.goto('/w/anything');
     await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent('/w/anything')}`);
 
-    await page.getByLabel('Email').fill(account.email);
-    await page.getByLabel('Password').fill(account.password);
+    // Hydration before the click. Sign-in is controlled, so a value that
+    // survives being typed is proof the submit handler is attached — without
+    // it the click lands on an inert button, nothing navigates, and the failure
+    // reads as "the redirect did not happen".
+    await fillWhenReady(page.getByLabel('Email'), account.email);
+    await fillWhenReady(page.getByLabel('Password'), account.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
 
     // Back to where they were headed, not dumped on a generic landing page.
-    await expect(page).toHaveURL('/w/anything');
+    //
+    // Polled through a check that reads the form's own error, because this
+    // spec has been intermittently failing with nothing but "the URL is still
+    // /sign-in" — which is true of a rejected password, a rate limit, an
+    // unverified email and a redirect that did not fire, and distinguishes
+    // none of them.
+    await expect
+      .poll(
+        async () => {
+          if (page.url().endsWith('/w/anything')) return 'arrived';
+          const shown = page.locator('[role="alert"], .text-danger');
+          return (await shown.count())
+            ? `sign-in refused: ${await shown.first().innerText()}`
+            : 'waiting';
+        },
+        { timeout: 15_000 },
+      )
+      .toBe('arrived');
   });
 
   test('an unauthenticated visitor to the root path is sent to sign-in', async ({ page }) => {

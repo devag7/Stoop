@@ -105,6 +105,11 @@ services:
       # and not a correctness one.
       AGENT_SCHEDULER_ENABLED: ${AGENT_SCHEDULER_ENABLED:-true}
 
+      # Sign-in attempts per minute, per source address. Raise it if your team
+      # shares one egress address — to this limiter, an office behind one NAT
+      # is a single caller.
+      AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-10}
+
       # Optional single sign-on. Leave empty to run on email and password only.
       # Setting only one half of a pair is a boot failure by design — silently
       # disabling a sign-in method an operator believes they enabled surfaces

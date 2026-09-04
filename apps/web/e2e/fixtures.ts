@@ -136,6 +136,32 @@ export interface App {
   ): Promise<{ id: string }>;
 }
 
+/**
+ * Type into a field, and prove the page is alive before relying on it.
+ *
+ * `fill` writes to the DOM and `click` waits for actionability, and neither
+ * waits for React to have attached its handlers. In the window before
+ * hydration a button is visible, enabled and inert: the click lands, nothing
+ * happens, and the failure arrives later as "element(s) not found" about
+ * whatever the click was supposed to produce.
+ *
+ * Every form in this app is controlled, so a typed value only survives if
+ * `onChange` ran. Asserting it is therefore a hydration check that costs
+ * nothing and does not depend on a timeout being generous enough — which is
+ * what the first attempt at these flakes used, and why it did not hold.
+ *
+ * Three specs had this bug: the provider-key form, the API token form, and the
+ * sign-in form. The command palette had it too, in the form of a keyboard
+ * shortcut registered by an effect.
+ */
+export async function fillWhenReady(
+  field: import('@playwright/test').Locator,
+  value: string,
+): Promise<void> {
+  await field.fill(value);
+  await expect(field).toHaveValue(value);
+}
+
 export interface Fixtures {
   /** A unique, never-before-seen account for this test. Not yet created. */
   account: Account;

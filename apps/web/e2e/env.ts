@@ -91,6 +91,15 @@ export function serverEnvironment(): Record<string, string> {
     // wall-clock time and on a model provider; `scheduler.tick()` is driven
     // directly where it needs testing.
     AGENT_SCHEDULER_ENABLED: 'false',
+    /**
+     * Raised, because the suite is not a realistic client.
+     *
+     * Four workers sign in dozens of accounts from 127.0.0.1 in seconds, which
+     * to a per-address limiter is one caller brute-forcing. The default of 10
+     * is correct and the suite was tripping it — an intermittent failure that
+     * looked like a broken redirect and was the limiter doing its job.
+     */
+    AUTH_ATTEMPTS_PER_MINUTE: '1000',
     S3_ENDPOINT,
     S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY,
