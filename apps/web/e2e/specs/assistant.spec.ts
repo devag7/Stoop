@@ -21,6 +21,26 @@ const KEY_SAVED = { timeout: 30_000 };
  * twice; catching the message is what will make the next occurrence
  * diagnosable rather than another shrug.
  */
+/**
+ * Type a provider key and submit it, once the form can actually receive it.
+ *
+ * `fill` writes to the DOM and `click` waits for actionability, and neither
+ * waits for React to have attached its handlers. Before hydration the click
+ * lands on a button that is visible, enabled and inert — the mutation never
+ * fires, so there is no key and no error either, which is exactly what the
+ * diagnostic reported from CI: "waiting".
+ *
+ * The field is controlled, so its value only survives if `onChange` ran.
+ * Asserting it is therefore a hydration check that costs nothing and does not
+ * depend on a timeout being long enough.
+ */
+async function addProviderKey(page: import('@playwright/test').Page, secret: string) {
+  const field = page.getByLabel('API key');
+  await field.fill(secret);
+  await expect(field).toHaveValue(secret);
+  await page.getByRole('button', { name: 'Add key' }).click();
+}
+
 async function expectKeySaved(page: import('@playwright/test').Page, hint: string) {
   const failure = page.locator('p.text-danger');
   await expect
@@ -80,8 +100,7 @@ test.describe('assistant', () => {
     await expect(page.getByRole('heading', { name: 'AI provider keys' })).toBeVisible();
 
     const secret = 'sk-ant-e2e-not-a-real-key-WXYZ';
-    await page.getByLabel('API key').fill(secret);
-    await page.getByRole('button', { name: 'Add key' }).click();
+    await addProviderKey(page, secret);
 
     await expectKeySaved(page, 'WXYZ');
 
@@ -111,8 +130,7 @@ test.describe('assistant', () => {
     await app.createFirstWorkspace(slug);
 
     await page.goto(`/w/${slug}/settings/ai`);
-    await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-1234');
-    await page.getByRole('button', { name: 'Add key' }).click();
+    await addProviderKey(page, 'sk-ant-e2e-not-a-real-key-1234');
     await expectKeySaved(page, '1234');
 
     await page.goto(`/w/${slug}/assistant`);
@@ -180,8 +198,7 @@ test.describe('assistant', () => {
     await app.createFirstWorkspace(slug);
 
     await page.goto(`/w/${slug}/settings/ai`);
-    await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-5678');
-    await page.getByRole('button', { name: 'Add key' }).click();
+    await addProviderKey(page, 'sk-ant-e2e-not-a-real-key-5678');
     await expectKeySaved(page, '5678');
 
     await page.getByRole('button', { name: 'Revoke' }).click();
@@ -204,6 +221,15 @@ test.describe('assistant', () => {
     await app.createFirstWorkspace(slug);
 
     await page.goto(`/w/${slug}/settings/ai`);
+
+    // Hydration, for the reason `addProviderKey` explains: before React
+    // attaches its handlers the button is visible, enabled and inert, and the
+    // click does nothing at all. The name field is controlled, so a value that
+    // survives being typed is proof the handlers are live.
+    const purpose = page.getByLabel('What is it for');
+    await purpose.fill('Claude Desktop');
+    await expect(purpose).toHaveValue('Claude Desktop');
+
     await page.getByRole('button', { name: 'Create token' }).click();
 
     await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible(KEY_SAVED);
