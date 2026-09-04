@@ -283,7 +283,9 @@ describe('workItem.update', () => {
   });
 
   it('allows a different parent', async () => {
-    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID }]] });
+    // `projectId` is selected because the update announces itself on the
+    // board's topic, and the fake refuses a fixture missing a selected column.
+    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }]] });
 
     await expect(caller.update({ id: ITEM_ID, parentId: NEIGHBOUR_A })).resolves.toEqual({
       id: ITEM_ID,
@@ -317,7 +319,7 @@ describe('workItem.delete', () => {
   });
 
   it('soft-deletes, so comments and history survive the row leaving the board', async () => {
-    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID }]] });
+    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }]] });
 
     await expect(caller.delete({ id: ITEM_ID })).resolves.toEqual({ id: ITEM_ID });
 

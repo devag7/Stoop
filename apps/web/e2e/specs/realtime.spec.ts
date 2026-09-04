@@ -94,6 +94,63 @@ test.describe('realtime', () => {
     }
   });
 
+  test('a card created in one browser appears in another without a reload', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+    db,
+    browser,
+  }) => {
+    /**
+     * The other half of "the board is alive", and the half that was missing.
+     *
+     * `workItem.move` was the only procedure in the router that announced
+     * anything — creating an item, changing its state from the detail view,
+     * assigning it, or deleting it all committed in silence. Two people on one
+     * board saw each other's *drags* and nothing else, and the Phase 2 exit
+     * criterion did not catch it because it drives `workItem.move`, which is
+     * precisely the one path that emitted.
+     */
+    expect(signedIn.email).toBeTruthy();
+
+    const workspace = await app.createFirstWorkspace(slug);
+    const project = await app.createProject(workspace.id, 'Design System');
+    const todo = stateNamed(project, 'Todo');
+
+    const watcher = {
+      name: 'Grace Hopper',
+      email: `e2e-create-${Date.now().toString(36)}@sprintwire.test`,
+      password: PASSWORD,
+    };
+    await app.createAccount(watcher);
+    await app.verifyEmail(watcher.email);
+    await db`
+      insert into members (workspace_id, user_id, role)
+      select ${workspace.id}::uuid, id, 'member' from users where email = ${watcher.email}
+    `;
+
+    const second = await signInSecondBrowser(browser, watcher);
+
+    try {
+      await Promise.all([
+        page.goto(`/w/${slug}/p/${project.id}`),
+        second.goto(`/w/${slug}/p/${project.id}`),
+      ]);
+
+      // Both are on the board first, so the assertion cannot pass on a load.
+      await expect(column(second, todo.name)).toBeVisible();
+
+      await app.createWorkItem(workspace.id, project.id, 'Order more coffee', todo.id);
+
+      await expect(column(second, todo.name)).toContainText('Order more coffee', {
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+    } finally {
+      await second.context().close();
+    }
+  });
+
   test('presence shows the other person on the board', async ({
     page,
     app,

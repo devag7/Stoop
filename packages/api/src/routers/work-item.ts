@@ -41,6 +41,33 @@ import { router, workspaceProcedure } from '../trpc.js';
 const uuid = z.string().uuid();
 const priority = z.enum(['urgent', 'high', 'medium', 'low', 'none']);
 
+/**
+ * Announce a change to a work item.
+ *
+ * Until Phase 4 only `move` did this, so a board showed you other people's
+ * drags and nothing else: creating an item, editing it, assigning it, archiving
+ * it or deleting it all committed in silence. Phase 2's exit criterion did not
+ * catch it because that spec drives `workItem.move` — deliberately, and for
+ * good reasons — which is precisely the one path that emitted.
+ *
+ * Announced, not published: the choke point stamps the workspace's write
+ * counter inside the transaction and publishes only once it has committed, so a
+ * mutation that fails afterwards tells nobody about a change that did not
+ * happen.
+ *
+ * The topic is the project, because that is what a board subscribes to. An item
+ * with no project cannot be shown on one, so there is nothing to announce.
+ */
+function announce(
+  ctx: WorkspaceContext,
+  projectId: string | null | undefined,
+  type: string,
+  payload: Record<string, unknown>,
+): void {
+  if (!projectId) return;
+  ctx.emit({ topic: topics.project(ctx.workspace.id, projectId), type, payload });
+}
+
 export const workItemRouter = router({
   list: workspaceProcedure
     .meta({
@@ -205,6 +232,10 @@ export const workItemRouter = router({
     .mutation(async ({ ctx, input }) => {
       return ctx.db.transaction(async (tx) => {
         const created = await insertWorkItem(ctx, tx, input);
+        announce(ctx, input.projectId, 'workItem.created', {
+          id: created.id,
+          projectId: input.projectId,
+        });
         return { id: created.id, identifier: created.identifier };
       });
     }),
@@ -262,9 +293,10 @@ export const workItemRouter = router({
             isNull(workItems.deletedAt),
           ),
         )
-        .returning({ id: workItems.id });
+        .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!updated[0]) throw errors.notFound('work item');
+      announce(ctx, updated[0].projectId, 'workItem.updated', { id: updated[0].id });
       return { id: updated[0].id };
     }),
 
@@ -415,9 +447,13 @@ export const workItemRouter = router({
           updatedById: ctx.actor.userId,
         })
         .where(and(eq(workItems.id, input.id), eq(workItems.workspaceId, ctx.workspace.id)))
-        .returning({ id: workItems.id });
+        .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!updated[0]) throw errors.notFound('work item');
+      announce(ctx, updated[0].projectId, 'workItem.archived', {
+        id: updated[0].id,
+        archived: input.archived,
+      });
       return { id: updated[0].id, archived: input.archived };
     }),
 
@@ -444,9 +480,10 @@ export const workItemRouter = router({
             isNull(workItems.deletedAt),
           ),
         )
-        .returning({ id: workItems.id });
+        .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!deleted[0]) throw errors.notFound('work item');
+      announce(ctx, deleted[0].projectId, 'workItem.deleted', { id: deleted[0].id });
       return { id: deleted[0].id };
     }),
 
@@ -467,7 +504,9 @@ export const workItemRouter = router({
 
       return ctx.db.transaction(async (tx) => {
         const found = await tx
-          .select({ id: workItems.id })
+          // The project comes back too, because the board that has to hear
+          // about this subscribes by project.
+          .select({ id: workItems.id, projectId: workItems.projectId })
           .from(workItems)
           .where(
             and(
@@ -487,6 +526,10 @@ export const workItemRouter = router({
             .values(input.userIds.map((id) => ({ workspaceId, workItemId: input.id, userId: id })));
         }
 
+        announce(ctx, found[0].projectId, 'workItem.assigned', {
+          id: input.id,
+          assigneeIds: input.userIds,
+        });
         return { id: input.id, assigneeIds: input.userIds };
       });
     }),
