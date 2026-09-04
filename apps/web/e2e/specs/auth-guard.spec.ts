@@ -48,7 +48,12 @@ test.describe('auth guard', () => {
           }
           return 'waiting';
         },
-        { timeout: 15_000 },
+        // Generous because the destination is compiled on first visit. `push`
+        // only changes the URL once the route's payload has arrived, and a cold
+        // compile of `/w/[workspaceSlug]` on a loaded CI runner has taken most
+        // of fifteen seconds on its own — which is what this was, reported as
+        // "waiting": no error, no navigation, just not yet.
+        { timeout: 45_000 },
       )
       .toBe('arrived');
   });
