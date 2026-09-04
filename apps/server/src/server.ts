@@ -1,5 +1,5 @@
 import { appRouter, createCallerFactory } from '@sprintwire/api';
-import type { Context, StorageSigner } from '@sprintwire/api';
+import type { Context, RateLimiter, StorageSigner } from '@sprintwire/api';
 import {
   AuthAttemptLimiter,
   betterAuthSessionResolver,
@@ -16,6 +16,7 @@ import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
 import { startScheduler } from './ai/scheduler.js';
 import type { Env } from './env.js';
+import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
@@ -45,6 +46,14 @@ export interface BuildServerOptions {
    */
   storage?: StorageSigner;
   /**
+   * Where the rate-limit counters live.
+   *
+   * Supplied by `index.ts` as a Valkey-backed limiter when there is a Valkey,
+   * so several replicas share one budget. Absent falls back to a per-process
+   * one — see `rate-limit.ts` for what that costs.
+   */
+  limits?: RateLimiter;
+  /**
    * Live updates.
    *
    * Optional, and absent means the app serves everything except realtime — the
@@ -67,6 +76,7 @@ export async function buildServer({
   db,
   storageReady = true,
   storage,
+  limits: suppliedLimits,
   realtime,
   https,
 }: BuildServerOptions): Promise<FastifyInstance> {
@@ -86,6 +96,15 @@ export async function buildServer({
    * takes effect on the next request rather than at the next restart.
    */
   const ai = createAiGateway();
+
+  /**
+   * Request throttling.
+   *
+   * Falls back to a per-process limiter when none is supplied, so a server
+   * built without one is throttled rather than unlimited — the wrong default
+   * here is the one that silently does nothing.
+   */
+  const limits = suppliedLimits ?? createMemoryRateLimiter();
 
   /**
    * The assistant.
@@ -331,6 +350,7 @@ export async function buildServer({
           ...(storage ? { storage } : {}),
           secrets,
           ai,
+          limits,
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},

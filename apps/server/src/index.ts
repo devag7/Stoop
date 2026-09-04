@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { closeDb, createDb } from '@sprintwire/db';
 import { createPresenceStore, createValkeyBus } from '@sprintwire/realtime';
 import { loadEnv } from './env.js';
+import { createValkeyRateLimiter } from './rate-limit.js';
 import { buildServer } from './server.js';
 import { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
 import { createValkeyConnections } from './valkey.js';
@@ -90,6 +91,11 @@ async function main(): Promise<void> {
     env,
     db,
     storageReady,
+    // Valkey-backed, so several replicas share one budget rather than each
+    // granting the full limit. It fails open if Valkey is unreachable — a rate
+    // limiter that failed closed would turn a cache outage into a total one,
+    // and what it protects here is cost and load, never access.
+    limits: createValkeyRateLimiter(valkey.commands),
     // Wired even when the bucket check failed: storage may come back, and the
     // procedures fail per call rather than being absent for the process's life.
     storage: createStorageSigner(storage, env.S3_BUCKET),

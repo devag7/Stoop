@@ -13,6 +13,7 @@ export type {
   AiToolDefinition,
   AiUsage,
   Context,
+  RateLimiter,
   RequestInfo,
   SealedSecret,
   SecretBinding,

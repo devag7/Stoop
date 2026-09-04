@@ -169,6 +169,30 @@ export interface AiGateway {
   client(provider: string, credential: AiCredential): AiProviderClient;
 }
 
+/**
+ * How many calls a caller may make, and how long they wait when they have made
+ * too many.
+ *
+ * An interface for the same reason `StorageSigner` is one: `packages/api`
+ * decides *what* is limited and by how much, and `apps/server` decides where
+ * the counter lives — in Valkey when there is one, so several replicas share a
+ * budget, and in memory when there is not.
+ */
+export interface RateLimiter {
+  /**
+   * Record a call against `key`.
+   *
+   * Returns `retryAfter` in seconds when the caller is over, which is what
+   * reaches them in the error — a number they can act on rather than "try
+   * later".
+   */
+  check(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<{ allowed: boolean; retryAfter: number }>;
+}
+
 export interface Context {
   db: Database;
   session: Session | null;
@@ -216,6 +240,15 @@ export interface Context {
    * layer knows what an HTTP request to a model provider looks like.
    */
   ai?: AiGateway;
+
+  /**
+   * Request throttling.
+   *
+   * Optional, and absent means unlimited — which is every unit test and
+   * `pnpm dev`. A limiter that could not be left out would make eight hundred
+   * tests share a budget and fail in an order nobody could reproduce.
+   */
+  limits?: RateLimiter;
 
   /**
    * Where the choke point records the workspace sequence this request observed,

@@ -144,6 +144,8 @@ function makeContext(overrides: {
   approvalToken?: string;
   /** The `ai_approvals` state this call meets. See {@link ApprovalFixture}. */
   approval?: ApprovalFixture;
+  /** Supply one to exercise throttling; absent means unlimited. */
+  limits?: Context['limits'];
   member?: boolean;
   /**
    * Whether the session carries an active workspace.
@@ -160,6 +162,7 @@ function makeContext(overrides: {
     actor,
     approvalToken,
     approval = {},
+    limits,
     member = true,
     activeWorkspace = false,
   } = overrides;
@@ -175,6 +178,7 @@ function makeContext(overrides: {
           },
     actor: actor === null ? null : ({ kind: 'human', userId: USER_ID, ...actor } as Actor),
     request: { approvalToken },
+    ...(limits ? { limits } : {}),
   };
 }
 
@@ -259,6 +263,12 @@ const appRouter = router({
     })
     .input(scoped)
     .mutation(() => 'marked'),
+
+  /** Declares the expensive bucket, the one that spends a workspace's money. */
+  askModel: workspaceProcedure
+    .meta({ permission: 'work_item:read', rateLimit: 'ai' })
+    .input(scoped)
+    .mutation(() => 'answered'),
 
   /** No input at all — the only shape that can rely on the session fallback. */
   readFromSession: workspaceProcedure.meta({ permission: 'work_item:read' }).query(() => 'ok'),
@@ -570,6 +580,110 @@ describe('what an approval authorises', () => {
 
     const db = ctx.db as unknown as { __transactions: string[] };
     expect(db.__transactions).toContain('rolled back');
+  });
+});
+
+/**
+ * Throttling.
+ *
+ * `RATE_LIMITS` has carried four buckets since Phase 1 and only the auth one
+ * was read, so every procedure here was unlimited — including `ai.complete`,
+ * which spends the workspace's own money on each call and could be looped by
+ * anyone holding `ai:use`. The limit was declared on the procedure, documented
+ * in the constants, and enforced nowhere.
+ */
+describe('rate limiting', () => {
+  /** Records what it was asked, and refuses once `refuseAfter` calls have passed. */
+  function limiter(refuseAfter = Number.POSITIVE_INFINITY) {
+    const asked: Array<{ key: string; limit: number; windowSeconds: number }> = [];
+    return {
+      asked,
+      limits: {
+        check: async (key: string, limit: number, windowSeconds: number) => {
+          asked.push({ key, limit, windowSeconds });
+          return asked.length > refuseAfter
+            ? { allowed: false, retryAfter: 30 }
+            : { allowed: true, retryAfter: 0 };
+        },
+      },
+    };
+  }
+
+  it('counts an ordinary call against the api bucket', async () => {
+    const { limits, asked } = limiter();
+    const caller = createCaller(makeContext({ limits }));
+
+    await caller.read({ workspaceId: WORKSPACE_ID });
+
+    expect(asked[0]?.key).toBe(`api:${USER_ID}`);
+    expect(asked[0]?.limit).toBe(600);
+    expect(asked[0]?.windowSeconds).toBe(60);
+  });
+
+  it('counts a model call against the much smaller ai bucket', async () => {
+    // The bucket that matters. Six hundred calls a minute to a provider is a
+    // bill, not a rate limit.
+    const { limits, asked } = limiter();
+    const caller = createCaller(makeContext({ limits }));
+
+    await caller.askModel({ workspaceId: WORKSPACE_ID });
+
+    expect(asked[0]?.key).toBe(`ai:${USER_ID}`);
+    expect(asked[0]?.limit).toBe(20);
+  });
+
+  it('keys on the person, so one caller cannot spend another’s budget', async () => {
+    const { limits, asked } = limiter();
+    const caller = createCaller(makeContext({ limits }));
+
+    await caller.read({ workspaceId: WORKSPACE_ID });
+    expect(asked[0]?.key).toContain(USER_ID);
+  });
+
+  it('refuses with a wait a caller can act on', async () => {
+    const { limits } = limiter(0);
+    const caller = createCaller(makeContext({ limits }));
+
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+    });
+  });
+
+  it('refuses before opening a transaction', async () => {
+    // Placed before `authed` on purpose. Both `authed` and `workspaceScoped`
+    // begin a transaction, so limiting further down would take a pool
+    // connection for every request it was about to refuse — an outage caused
+    // by the thing meant to prevent one.
+    const { limits } = limiter(0);
+    const ctx = makeContext({ limits });
+    const caller = createCaller(ctx);
+
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+    });
+
+    const db = ctx.db as unknown as { __transactions: string[] };
+    expect(db.__transactions).toHaveLength(0);
+  });
+
+  it('does not count a caller who has not signed in', async () => {
+    // Otherwise an unauthenticated flood exhausts a real user's budget, and
+    // `authed` refuses them a line later anyway.
+    const { limits, asked } = limiter();
+    const caller = createCaller(makeContext({ actor: null, limits }));
+
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    expect(asked).toHaveLength(0);
+  });
+
+  it('is unlimited when no limiter is configured', async () => {
+    // Which is every unit test and `pnpm dev`. A limiter that could not be left
+    // out would make the suite share a budget and fail in an order nobody could
+    // reproduce.
+    const caller = createCaller(makeContext({}));
+    await expect(caller.read({ workspaceId: WORKSPACE_ID })).resolves.toBe('ok');
   });
 });
 

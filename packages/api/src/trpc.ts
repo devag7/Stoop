@@ -4,6 +4,7 @@ import {
   AppError,
   type ErrorCode,
   type Permission,
+  RATE_LIMITS,
   type Role,
   agentCan,
   can,
@@ -161,6 +162,61 @@ class Rollback extends Error {
     this.name = 'Rollback';
   }
 }
+
+/**
+ * What each `.meta({ rateLimit })` bucket costs.
+ *
+ * The numbers have been in `RATE_LIMITS` since Phase 1 and nothing read them,
+ * which is the whole reason this middleware exists. `ai.complete` spends the
+ * workspace's own money on every call, and until now any member holding
+ * `ai:use` could call it in a loop — the limit was declared on the procedure,
+ * documented in the constants, and enforced nowhere.
+ *
+ * Fixed windows rather than sliding. A sliding window is fairer at the
+ * boundary and needs either a sorted set per caller or a second counter, and
+ * the failure it prevents — twice the limit across two adjacent windows — is
+ * not a failure worth that at these numbers.
+ */
+const BUCKETS = {
+  api: { limit: RATE_LIMITS.apiPerMinute, windowSeconds: 60 },
+  ai: { limit: RATE_LIMITS.aiRequestsPerMinute, windowSeconds: 60 },
+  auth: { limit: RATE_LIMITS.authAttemptsPerMinute, windowSeconds: 60 },
+  import: { limit: RATE_LIMITS.importJobsPerHour, windowSeconds: 3600 },
+} as const;
+
+/**
+ * Counts a call before anything opens a transaction.
+ *
+ * Placed before `authed` deliberately. Both `authed` and `workspaceScoped`
+ * begin a transaction, so limiting further down would let a flood take a
+ * connection from the pool for every request it was about to refuse — which is
+ * the shape of an outage caused by the thing meant to prevent one.
+ *
+ * `ctx.actor` is already resolved by the transport, so the key is the person
+ * rather than an address: two people behind one office NAT are not one caller,
+ * and one person on a laptop and a phone is.
+ */
+const rateLimited = middleware(async ({ ctx, meta, next }) => {
+  const { limits, actor } = ctx;
+
+  // No limiter configured, or nobody to attribute the call to. An anonymous
+  // caller is refused by `authed` a line later; counting it here would let an
+  // unauthenticated flood exhaust a real user's budget.
+  if (!limits || !actor) return next();
+
+  const bucket = BUCKETS[meta?.rateLimit ?? 'api'];
+  const { allowed, retryAfter } = await limits.check(
+    `${meta?.rateLimit ?? 'api'}:${actor.userId}`,
+    bucket.limit,
+    bucket.windowSeconds,
+  );
+
+  if (!allowed) {
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS', cause: errors.rateLimited(retryAfter) });
+  }
+
+  return next();
+});
 
 /**
  * Rejects anonymous callers, and puts the caller's identity where row-level
@@ -519,7 +575,7 @@ async function requireApproval(opts: {
 export const publicProcedure = t.procedure.use(typedErrors);
 
 /** Authenticated, but not yet scoped to a workspace. */
-export const protectedProcedure = t.procedure.use(typedErrors).use(authed);
+export const protectedProcedure = t.procedure.use(typedErrors).use(rateLimited).use(authed);
 
 /**
  * The default for almost everything.
@@ -530,6 +586,7 @@ export const protectedProcedure = t.procedure.use(typedErrors).use(authed);
  */
 export const workspaceProcedure = t.procedure
   .use(typedErrors)
+  .use(rateLimited)
   .use(authed)
   .use(workspaceScoped)
   // Inlined rather than defined as standalone middleware: `workspaceScoped`
