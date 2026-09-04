@@ -172,10 +172,12 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   async function finish(
     due: DueAgent,
     now: Date,
-    status: 'success' | 'failure',
-    failure: string | null,
+    ranAs: 'success' | 'failure',
+    ranError: string | null,
   ): Promise<void> {
     let nextAt: Date | null = null;
+    let status = ranAs;
+    let failure = ranError;
 
     try {
       nextAt = CronExpressionParser.parse(due.cron_expression, {
@@ -188,6 +190,10 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       // An unparseable expression must stop the agent, not retry it every
       // minute forever. `next_run_at = null` takes it out of the claim query,
       // and the error is on the row where somebody will see it.
+      //
+      // This overrides a successful run deliberately: the turn may well have
+      // worked, but an agent whose schedule cannot be read has no next
+      // occurrence, and reporting that as success would hide it.
       failure = `Could not read the schedule "${due.cron_expression}" (${due.timezone}): ${
         error instanceof Error ? error.message : String(error)
       }`;

@@ -117,7 +117,7 @@ describe.skipIf(unreachable !== null)('verifyApiToken, under row-level security'
     const [role] = await asAppRole.execute<{
       rolsuper: boolean;
       rolbypassrls: boolean;
-    }>(`select rolsuper, rolbypassrls from pg_roles where rolname = current_user`);
+    }>('select rolsuper, rolbypassrls from pg_roles where rolname = current_user');
 
     expect(role?.rolsuper).toBe(false);
     expect(role?.rolbypassrls).toBe(false);

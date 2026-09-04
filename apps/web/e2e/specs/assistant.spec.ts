@@ -2,6 +2,40 @@ import { WEB_ORIGIN } from '../env';
 import { expect, test } from '../fixtures';
 
 /**
+ * How long to wait for a stored key to appear in the list.
+ *
+ * Generous because the cost here is a cold Next compile of the settings route
+ * plus a mutation and a refetch, and on a loaded CI runner that has exceeded
+ * ten seconds — it went flaky there while passing every time locally. This is a
+ * slow start rather than a race, so waiting longer is the honest fix; a
+ * different signal to wait on would not make the compile faster.
+ */
+const KEY_SAVED = { timeout: 30_000 };
+
+/**
+ * Wait for a stored key, and say why if it never arrives.
+ *
+ * The form renders the mutation's error, and without checking it first a failed
+ * create presents as `getByText('ends WXYZ')` — "element(s) not found" — which
+ * says nothing about the cause. This spec has gone flaky under full-suite load
+ * twice; catching the message is what will make the next occurrence
+ * diagnosable rather than another shrug.
+ */
+async function expectKeySaved(page: import('@playwright/test').Page, hint: string) {
+  const failure = page.locator('p.text-danger');
+  await expect
+    .poll(
+      async () => {
+        if (await page.getByText(`ends ${hint}`).count()) return 'saved';
+        const shown = await failure.count();
+        return shown ? `create failed: ${await failure.first().innerText()}` : 'waiting';
+      },
+      { timeout: KEY_SAVED.timeout },
+    )
+    .toBe('saved');
+}
+
+/**
  * The assistant, as far as it can be driven without a model.
  *
  * No provider is called here and none should be: an end-to-end suite that
@@ -49,7 +83,7 @@ test.describe('assistant', () => {
     await page.getByLabel('API key').fill(secret);
     await page.getByRole('button', { name: 'Add key' }).click();
 
-    await expect(page.getByText('ends WXYZ')).toBeVisible({ timeout: 10_000 });
+    await expectKeySaved(page, 'WXYZ');
 
     const rows = await db`
       select provider, label, hint, ciphertext, iv, auth_tag, key_version
@@ -79,7 +113,7 @@ test.describe('assistant', () => {
     await page.goto(`/w/${slug}/settings/ai`);
     await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-1234');
     await page.getByRole('button', { name: 'Add key' }).click();
-    await expect(page.getByText('ends 1234')).toBeVisible({ timeout: 10_000 });
+    await expectKeySaved(page, '1234');
 
     await page.goto(`/w/${slug}/assistant`);
 
@@ -148,7 +182,7 @@ test.describe('assistant', () => {
     await page.goto(`/w/${slug}/settings/ai`);
     await page.getByLabel('API key').fill('sk-ant-e2e-not-a-real-key-5678');
     await page.getByRole('button', { name: 'Add key' }).click();
-    await expect(page.getByText('ends 5678')).toBeVisible({ timeout: 10_000 });
+    await expectKeySaved(page, '5678');
 
     await page.getByRole('button', { name: 'Revoke' }).click();
     // The provider-key section's own empty state, not a bare "None yet." — the
@@ -156,7 +190,7 @@ test.describe('assistant', () => {
     // return before the revoke had happened.
     await expect(
       page.getByText('None yet. The assistant is unavailable until there is one.'),
-    ).toBeVisible({ timeout: 10_000 });
+    ).toBeVisible(KEY_SAVED);
 
     await page.goto(`/w/${slug}/assistant`);
     await expect(page.getByText('The assistant needs a provider key.')).toBeVisible();
@@ -172,9 +206,7 @@ test.describe('assistant', () => {
     await page.goto(`/w/${slug}/settings/ai`);
     await page.getByRole('button', { name: 'Create token' }).click();
 
-    await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible(KEY_SAVED);
     // The config block is filled in, so nobody has to assemble it by hand.
     await expect(page.getByText('SPRINTWIRE_WORKSPACE_ID')).toBeVisible();
 

@@ -122,7 +122,7 @@ describe.skipIf(unreachable !== null)('sprintwire_claim_due_agents', () => {
 
   it('is genuinely subject to the policy it is being tested against', async () => {
     const [role] = await asAppRole.execute<{ rolsuper: boolean; rolbypassrls: boolean }>(
-      `select rolsuper, rolbypassrls from pg_roles where rolname = current_user`,
+      'select rolsuper, rolbypassrls from pg_roles where rolname = current_user',
     );
     expect(role?.rolsuper).toBe(false);
     expect(role?.rolbypassrls).toBe(false);
@@ -132,7 +132,7 @@ describe.skipIf(unreachable !== null)('sprintwire_claim_due_agents', () => {
     // The condition the function exists for. If this ever returns a row, the
     // policy has gone and the function is no longer the only way in.
     await makeAgent(workspaceA, `direct-${suffix}`, new Date());
-    const rows = await asAppRole.execute(`select id from agents`);
+    const rows = await asAppRole.execute('select id from agents');
     expect(rows).toHaveLength(0);
   });
 

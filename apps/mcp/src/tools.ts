@@ -37,7 +37,7 @@ async function proposeAndExplain(
   return {
     isError: true,
     content: [
-      `This change needs approval before it runs. Nothing has changed yet.`,
+      'This change needs approval before it runs. Nothing has changed yet.',
       '',
       `  tool:     ${tool.name}`,
       `  risk:     ${tool.risk}`,
