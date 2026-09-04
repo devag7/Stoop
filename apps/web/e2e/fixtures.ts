@@ -118,6 +118,15 @@ export interface App {
     name: string,
     type?: 'public' | 'private',
   ): Promise<{ id: string; name: string | null; slug: string | null }>;
+  /**
+   * Any procedure, by path.
+   *
+   * For features whose fixtures are one call and whose UI does not exist yet —
+   * automation rules, scheduled agents. A named helper per procedure would be
+   * eight lines each to say what this says once, and none of them would be
+   * about the behaviour under test.
+   */
+  call<T>(path: string, input: unknown): Promise<T>;
   /** A message posted through the same procedure the composer calls. */
   sendMessage(
     workspaceId: string,
@@ -287,6 +296,10 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
       createDocument(workspaceId, title) {
         return trpc('document.create', { workspaceId, title });
+      },
+
+      call<T>(path: string, input: unknown): Promise<T> {
+        return trpc<T>(path, input);
       },
 
       async createChannel(workspaceId, name, type = 'public') {

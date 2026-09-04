@@ -226,6 +226,23 @@ export const realtimeEventSchema = z.object({
    */
   actorId: z.string().min(1).optional(),
 
+  /**
+   * What caused this change, when it was not a person acting directly.
+   *
+   * Absent for a human at a keyboard. Present for the assistant, Claude over
+   * MCP, a scheduled agent, or an automation rule — and the last of those is
+   * why this field exists: the automation engine ignores anything an automation
+   * caused, which is what makes a rule that reacts to its own writes impossible
+   * rather than merely bounded by a depth counter.
+   *
+   * Optional, so adding it does not bump `REALTIME_VERSION`. An older process
+   * parsing a newer event drops the key it does not know about, and a newer one
+   * parsing an older event sees it absent — which is exactly the "no automation
+   * caused this" answer. Neither half of a rolling upgrade misreads the other,
+   * so the cost the version note describes is not incurred.
+   */
+  actorOrigin: z.enum(['assistant', 'mcp', 'scheduled', 'automation']).optional(),
+
   at: z.string().datetime(),
 
   /**
@@ -251,6 +268,7 @@ export interface NewRealtimeEvent<TPayload = unknown> {
   type: string;
   payload: TPayload;
   actorId?: string;
+  actorOrigin?: 'assistant' | 'mcp' | 'scheduled' | 'automation';
   /** Overridable so tests can pin one; defaults to now. */
   at?: Date;
   /** Overridable so tests can pin one; defaults to a random id. */
@@ -294,6 +312,7 @@ export function createEvent<TPayload>(input: NewRealtimeEvent<TPayload>): Realti
     topic: input.topic,
     type: input.type,
     ...(input.actorId ? { actorId: input.actorId } : {}),
+    ...(input.actorOrigin ? { actorOrigin: input.actorOrigin } : {}),
     at: (input.at ?? new Date()).toISOString(),
     payload: input.payload,
   };

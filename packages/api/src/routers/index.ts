@@ -4,6 +4,7 @@ import { aiKeyRouter } from './ai-key.js';
 import { aiRouter } from './ai.js';
 import { apiTokenRouter } from './api-token.js';
 import { attachmentRouter } from './attachment.js';
+import { automationRouter } from './automation.js';
 import { channelRouter } from './channel.js';
 import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
@@ -50,6 +51,7 @@ export const appRouter = router({
   aiKey: aiKeyRouter,
   apiToken: apiTokenRouter,
   agent: agentRouter,
+  automation: automationRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -58,6 +60,7 @@ export { aiRouter } from './ai.js';
 export { aiKeyRouter } from './ai-key.js';
 export { agentRouter } from './agent.js';
 export { apiTokenRouter } from './api-token.js';
+export { automationRouter } from './automation.js';
 export { customFieldRouter } from './custom-field.js';
 export { documentRouter } from './document.js';
 export { cycleRouter } from './cycle.js';

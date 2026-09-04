@@ -47,6 +47,13 @@ export interface CollectorOptions {
   workspaceId: string;
   /** Recorded on every event so a client can recognise its own echo. */
   actorId?: string;
+  /**
+   * What caused these changes, when it was not a person acting directly.
+   *
+   * The automation engine reads it and ignores anything an automation caused,
+   * which is what stops a rule reacting to its own writes. Absent for a human.
+   */
+  actorOrigin?: 'assistant' | 'mcp' | 'scheduled' | 'automation';
 }
 
 export function createEventCollector(options: CollectorOptions): EventCollector {
@@ -74,6 +81,7 @@ export function createEventCollector(options: CollectorOptions): EventCollector 
           type: event.type,
           payload: event.payload,
           ...(options.actorId ? { actorId: options.actorId } : {}),
+          ...(options.actorOrigin ? { actorOrigin: options.actorOrigin } : {}),
         }),
       );
     },

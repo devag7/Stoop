@@ -271,6 +271,10 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
   const collector = createEventCollector({
     workspaceId,
     ...(actor.kind === 'human' ? { actorId: actor.userId } : {}),
+    // What caused this, when it was not a person at a keyboard. The automation
+    // engine reads it to refuse anything an automation caused, which is what
+    // makes a rule that reacts to its own writes impossible.
+    ...(actor.origin ? { actorOrigin: actor.origin } : {}),
   });
 
   // See the note in `authed`: naming the call is what keeps the narrowed

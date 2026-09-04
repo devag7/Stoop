@@ -11,6 +11,7 @@ import type { PresenceStore, RealtimeBus } from '@sprintwire/realtime';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createAutomationEngine, withAutomations } from './ai/automations.js';
 import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
 import { startScheduler } from './ai/scheduler.js';
@@ -283,6 +284,20 @@ export async function buildServer({
   });
 
   /**
+   * Automation rules.
+   *
+   * Wraps the bus rather than subscribing to it — see `withAutomations`. Absent
+   * when realtime is, which is honest: with no bus there is no publish, and a
+   * rules engine with nothing to react to would be a timer nobody asked for.
+   */
+  const automations = realtime
+    ? createAutomationEngine({ db, bus: realtime.bus, log: app.log })
+    : undefined;
+
+  const bus =
+    realtime && automations ? withAutomations(realtime.bus, automations, app.log) : realtime?.bus;
+
+  /**
    * Scheduled agents, on a timer in this process.
    *
    * In-process because the four-container rule outranks the convenience of a
@@ -312,7 +327,7 @@ export async function buildServer({
           session: resolved.session,
           actor: resolved.actor,
           request: resolved.request,
-          ...(realtime ? { bus: realtime.bus } : {}),
+          ...(bus ? { bus } : {}),
           ...(storage ? { storage } : {}),
           secrets,
           ai,
