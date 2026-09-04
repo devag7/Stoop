@@ -158,6 +158,34 @@ const AGENT_DENIED: ReadonlySet<Permission> = new Set<Permission>([
   'ai:manage_keys',
   'api_token:manage',
   'message:delete_any',
+
+  /*
+   * The three below were added in Phase 4, when scheduled agents made the hole
+   * they leave reachable. Each is a way for an agent to build itself a path
+   * that runs *later*, with nobody watching — which defeats confirm-before-write
+   * without ever touching it.
+   *
+   * `ai:manage_agents` is the sharpest: an agent acting for an admin could
+   * create a scheduled agent, choose its prompt, set `run_as_user_id` to that
+   * admin, and put its own destructive tools in `auto_approve_tools`. One
+   * approved call becomes a standing, unattended version of itself.
+   *
+   * `automation:manage` is the same shape through the rules engine — a trigger
+   * the agent chooses, firing an action nobody confirms.
+   *
+   * `workspace:manage_integrations` is an exfiltration channel rather than an
+   * escalation: a webhook can point anywhere, and an agent that can add one can
+   * send this workspace's changes to an address of its choosing.
+   *
+   * `import:run` and `channel:manage` are deliberately *not* here. Bulk-creating
+   * work items and archiving a channel are both recoverable and both squarely
+   * within "do this work for me", which is the thing an agent is for. The line
+   * is not "destructive"; it is "creates authority that outlives the
+   * conversation".
+   */
+  'ai:manage_agents',
+  'automation:manage',
+  'workspace:manage_integrations',
 ]);
 
 export function agentCan(role: Role, permission: Permission): boolean {

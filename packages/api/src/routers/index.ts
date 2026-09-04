@@ -1,4 +1,5 @@
 import { router } from '../trpc.js';
+import { agentRouter } from './agent.js';
 import { aiKeyRouter } from './ai-key.js';
 import { aiRouter } from './ai.js';
 import { apiTokenRouter } from './api-token.js';
@@ -48,12 +49,14 @@ export const appRouter = router({
   ai: aiRouter,
   aiKey: aiKeyRouter,
   apiToken: apiTokenRouter,
+  agent: agentRouter,
 });
 
 export type AppRouter = typeof appRouter;
 
 export { aiRouter } from './ai.js';
 export { aiKeyRouter } from './ai-key.js';
+export { agentRouter } from './agent.js';
 export { apiTokenRouter } from './api-token.js';
 export { customFieldRouter } from './custom-field.js';
 export { documentRouter } from './document.js';

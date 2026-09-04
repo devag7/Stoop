@@ -99,6 +99,12 @@ services:
 
       SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
 
+      # Scheduled agents run in the app process. Set to `false` on all but one
+      # replica if you would rather keep model spend on a single machine — the
+      # claim already takes each agent exactly once, so this is a cost switch
+      # and not a correctness one.
+      AGENT_SCHEDULER_ENABLED: ${AGENT_SCHEDULER_ENABLED:-true}
+
       # Optional single sign-on. Leave empty to run on email and password only.
       # Setting only one half of a pair is a boot failure by design — silently
       # disabling a sign-in method an operator believes they enabled surfaces

@@ -13,6 +13,7 @@ import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/serve
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
+import { startScheduler } from './ai/scheduler.js';
 import type { Env } from './env.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
@@ -279,6 +280,25 @@ export async function buildServer({
       response.headers.forEach((value, key) => reply.header(key, value));
       return reply.send(response.body ? await response.text() : null);
     },
+  });
+
+  /**
+   * Scheduled agents, on a timer in this process.
+   *
+   * In-process because the four-container rule outranks the convenience of a
+   * worker (§13). Registered here rather than beside the driver because it
+   * needs the Fastify logger, and stopped on close so a timer does not keep the
+   * event loop alive through a graceful shutdown.
+   */
+  const scheduler = startScheduler({
+    db,
+    agent,
+    log: app.log,
+    enabled: env.AGENT_SCHEDULER_ENABLED,
+  });
+
+  app.addHook('onClose', async () => {
+    scheduler.stop();
   });
 
   await app.register(fastifyTRPCPlugin, {

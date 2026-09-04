@@ -87,6 +87,10 @@ export function serverEnvironment(): Record<string, string> {
     BETTER_AUTH_URL: API_ORIGIN,
     BETTER_AUTH_SECRET,
     ENCRYPTION_MASTER_KEY,
+    // Off, deliberately. A timer firing mid-suite would make the run depend on
+    // wall-clock time and on a model provider; `scheduler.tick()` is driven
+    // directly where it needs testing.
+    AGENT_SCHEDULER_ENABLED: 'false',
     S3_ENDPOINT,
     S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY,

@@ -69,6 +69,23 @@ const schema = z.object({
    */
   ENCRYPTION_MASTER_KEY: z.string().min(32, 'ENCRYPTION_MASTER_KEY must be at least 32 characters'),
 
+  /**
+   * Whether this process runs scheduled agents.
+   *
+   * On by default, because a self-hoster who creates one expects it to run and
+   * an agent that silently never fires is the worst failure this feature has.
+   * Turned off in the end-to-end suite, where a timer firing mid-test would
+   * make the run depend on wall-clock time and on a model provider.
+   *
+   * With several replicas it can stay on everywhere: the claim takes each agent
+   * exactly once (migration 0008). Turning it off on all but one is a way to
+   * keep model spend on a single machine, not a correctness requirement.
+   */
+  AGENT_SCHEDULER_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== 'false' && value !== '0'),
+
   // -- Object storage ------------------------------------------------------
   // AWS-conventional names, matching what compose passes through from the
   // MinIO root credentials.

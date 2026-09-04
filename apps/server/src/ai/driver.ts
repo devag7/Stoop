@@ -56,6 +56,15 @@ export interface TurnRequest {
   surface: 'web' | 'mcp_stdio' | 'mcp_http' | 'scheduler' | 'automation';
   maxSteps?: number;
   maxTokens?: number;
+  /**
+   * Narrow the tools further, to these procedure paths.
+   *
+   * A scheduled agent's `tool_allowlist`. Intersected with what the run-as
+   * user's role already allows, never unioned — so widening this list can only
+   * ever take tools away, and an allowlist naming `workspace.remove` grants
+   * nothing. Absent means "everything the role allows".
+   */
+  allowTools?: readonly string[];
 }
 
 export interface AgentDriver {
@@ -93,7 +102,16 @@ export function createAgentDriver(options: AgentDriverOptions): AgentDriver {
     async run(request) {
       const runId = crypto.randomUUID();
       const startedAt = Date.now();
-      const tools = toolsFor(registry, request.role);
+
+      // Intersected, not unioned. The allowlist is a second gate on top of the
+      // role, so a scheduled agent can be given less than its owner has and
+      // never more — and a path in the list that the role does not permit
+      // simply is not there.
+      const permitted = toolsFor(registry, request.role);
+      const allowed = request.allowTools?.length ? new Set(request.allowTools) : null;
+      const tools = allowed
+        ? permitted.filter((tool) => allowed.has(tool.path) || allowed.has(tool.name))
+        : permitted;
 
       const asHuman = createCaller(contextFor(request, 'human', runId));
 
