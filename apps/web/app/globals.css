@@ -12,3 +12,48 @@
 @source '../app';
 @source '../components';
 @source '../lib';
+
+/**
+ * The collaboration caret.
+ *
+ * Tiptap renders another person's cursor as a bare `<span>` with their name
+ * inside it, and ships no styles for it — so without these the name sits in the
+ * paragraph as ordinary text. "the gateway holds a capabilitySomeone, not a
+ * scope" is what a colleague's document looks like when this is missing, and it
+ * is what an end-to-end test read back after the Tiptap 3 upgrade made the
+ * label unconditional.
+ *
+ * Absolutely positioned and `user-select: none`, so the label floats above the
+ * line and cannot be selected, copied, or picked up by anything reading the
+ * document's text. The caret itself is a one-pixel rule in that person's own
+ * colour, which `DocumentEditor` derives from their id so it is stable across
+ * reloads.
+ */
+.collaboration-carets__caret,
+.collaboration-cursor__caret {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-carets__label,
+.collaboration-cursor__label {
+  position: absolute;
+  top: -1.4em;
+  left: -1px;
+  border-radius: 3px;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  color: white;
+  background-color: currentColor;
+  user-select: none;
+  pointer-events: none;
+}

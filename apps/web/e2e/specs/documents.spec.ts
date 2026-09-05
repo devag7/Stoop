@@ -66,10 +66,16 @@ test.describe('documents', () => {
       await other.pressSequentially(', not a scope');
 
       // Both contributions, in both browsers. Neither overwrote the other.
+      //
+      // Read without the collaboration carets. Another person's cursor renders
+      // their name as a `<span>` inside the paragraph — positioned above the
+      // line by CSS, but still part of the element's text — so `toContainText`
+      // sees "a capabilitySomeone, not a scope" and the sentence appears to
+      // have been corrupted by a feature working exactly as designed.
       for (const editor of [first, other]) {
-        await expect(editor).toContainText('the gateway holds a capability, not a scope', {
-          timeout: SYNC_BUDGET_MS,
-        });
+        await expect
+          .poll(() => documentText(editor), { timeout: SYNC_BUDGET_MS })
+          .toContain('the gateway holds a capability, not a scope');
       }
     } finally {
       await second.context().close();
@@ -169,4 +175,19 @@ async function signInSecondBrowser(
   ).toBeTruthy();
 
   return page;
+}
+
+/**
+ * The editor's text, without other people's name badges.
+ *
+ * A caret label is real rendered text that a person is meant to see and no
+ * assertion about the *document* should read. Stripping it on a clone keeps the
+ * live DOM untouched, so the editor is not disturbed by being measured.
+ */
+async function documentText(editor: import('@playwright/test').Locator): Promise<string> {
+  return editor.evaluate((element) => {
+    const clone = element.cloneNode(true) as HTMLElement;
+    for (const label of clone.querySelectorAll('.collaboration-carets__label')) label.remove();
+    return clone.textContent ?? '';
+  });
 }

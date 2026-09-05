@@ -3,8 +3,8 @@
 import { useSession } from '@/lib/auth-client';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import Collaboration from '@tiptap/extension-collaboration';
-import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
-import Placeholder from '@tiptap/extension-placeholder';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
+import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { useEffect, useMemo, useState } from 'react';
@@ -109,19 +109,24 @@ export function DocumentEditor({ workspaceId, documentId, enabled = true }: Docu
           /**
            * Off, and this is not optional.
            *
-           * StarterKit's history is a local undo stack. Yjs keeps its own, which
+           * StarterKit's undo stack is local. Yjs keeps its own, which
            * understands that someone else's paragraph is not yours to undo. Two
            * stacks racing means ctrl-Z reverts a colleague's sentence, which is
            * the kind of bug people do not report — they just stop trusting the
            * editor.
+           *
+           * Called `history` until Tiptap 3 renamed it. The old name is
+           * silently ignored rather than rejected, so this is one of the
+           * upgrade's quieter hazards: the editor keeps working and undo starts
+           * eating other people's text.
            */
-          history: false,
+          undoRedo: false,
         }),
         Placeholder.configure({ placeholder: 'Write something…' }),
         ...(provider
           ? [
               Collaboration.configure({ document: ydoc, field: FRAGMENT }),
-              CollaborationCursor.configure({
+              CollaborationCaret.configure({
                 provider,
                 user: {
                   name: session?.user?.name ?? 'Someone',

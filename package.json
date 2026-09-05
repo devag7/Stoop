@@ -2,7 +2,7 @@
   "name": "sprintwire",
   "version": "0.1.0",
   "private": true,
-  "description": "Self-hosted work platform — tasks, chat and docs as one graph, operable by Claude over MCP.",
+  "description": "Self-hosted work platform \u2014 tasks, chat and docs as one graph, operable by Claude over MCP.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.18.2",
@@ -30,6 +30,10 @@
     "typescript": "^5.7.2"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "sharp"]
+    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "sharp"],
+    "overrides": {
+      "postcss": "^8.5.26",
+      "vite": "^6.4.3"
+    }
   }
 }

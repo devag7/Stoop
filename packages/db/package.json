@@ -1,7 +1,7 @@
 {
   "name": "@sprintwire/db",
   "version": "0.1.0",
-  "description": "SprintWire data layer — Drizzle schema, migrations, and the typed client.",
+  "description": "SprintWire data layer \u2014 Drizzle schema, migrations, and the typed client.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -45,7 +45,7 @@
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
-    "drizzle-orm": "^0.44.2",
+    "drizzle-orm": "^0.45.2",
     "drizzle-zod": "^0.8.2",
     "postgres": "^3.4.5",
     "zod": "^4.0.0"
@@ -54,6 +54,6 @@
     "@types/node": "^26.4.0",
     "drizzle-kit": "^0.31.1",
     "typescript": "^5.7.3",
-    "vitest": "^2.1.8"
+    "vitest": "^3.2.6"
   }
 }

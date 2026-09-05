@@ -1,7 +1,7 @@
 {
   "name": "@sprintwire/ai",
   "version": "0.1.0",
-  "description": "SprintWire AI layer — the tool registry derived from the tRPC router.",
+  "description": "SprintWire AI layer \u2014 the tool registry derived from the tRPC router.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -35,6 +35,6 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.9"
+    "vitest": "^3.2.6"
   }
 }
