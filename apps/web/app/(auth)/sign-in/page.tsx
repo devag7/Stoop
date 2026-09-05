@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { authErrorMessage, signIn } from '@/lib/auth-client';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
 
 export default function SignInPage() {
@@ -16,7 +16,6 @@ export default function SignInPage() {
 }
 
 function SignInForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,20 +42,21 @@ function SignInForm() {
       return;
     }
 
-    // Refresh first, then navigate. The other order is a race.
+    // A real navigation, not a client-side one.
     //
-    // `router.refresh()` re-fetches the *current* route's server payload, and
-    // firing it in the same tick as a pending `push` can land after it and put
-    // the router back where it started — the user is left on the sign-in form
-    // having entered correct credentials, with no error to explain it. It
-    // happens perhaps one time in six, which is why it read as a flaky test for
-    // three phases rather than as the bug it is.
+    // Sign-in is the one moment where the client router is the wrong tool. The
+    // session cookie is set by the response to the request above, and the
+    // router's cache still holds whatever the destination returned while signed
+    // out — for `/w/anything` that is a redirect back to here. `push` alone
+    // replays it; `push` with `refresh` races, and the user is left on this
+    // form having entered correct credentials with nothing to explain it;
+    // `refresh` then `push` serialises two route loads and still misses on a
+    // slow machine. All three were tried, and the last two shipped.
     //
-    // The refresh is not optional: the session cookie is set by the response to
-    // the request above, and the cached server render of this tree was made
-    // without it. Invalidating that and then navigating gets both.
-    router.refresh();
-    router.push(next);
+    // A full load costs one page render, once per session, and removes the
+    // whole class. `next` is already checked to be a same-site path above, so
+    // this cannot be turned into an open redirect.
+    window.location.assign(next);
   }
 
   return (
