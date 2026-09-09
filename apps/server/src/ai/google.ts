@@ -31,6 +31,52 @@ import { type Fetch, baseUrlFrom, callProvider } from './http.js';
  * docs still show — it lands in every access log between here and Google.
  */
 
+/**
+ * Keywords the Gemini `functionDeclarations` schema rejects.
+ *
+ * The tRPC router emits standard JSON Schema from Zod, which may include
+ * keywords that OpenAPI-style function schemas (which Gemini uses) do not
+ * recognise. Sending them triggers an HTTP 400 with "Unknown name". Stripping
+ * them recursively is cheaper than maintaining a second schema derivation path.
+ */
+const UNSUPPORTED_KEYWORDS = new Set([
+  'additionalProperties',
+  'propertyNames',
+  '$schema',
+  'patternProperties',
+  'unevaluatedProperties',
+  'if',
+  'then',
+  'else',
+  'allOf',
+  'oneOf',
+  'not',
+  'dependentRequired',
+  'dependentSchemas',
+  '$id',
+  '$ref',
+  '$defs',
+  'definitions',
+  'examples',
+  'default',
+  'const',
+  'contentEncoding',
+  'contentMediaType',
+]);
+
+function sanitizeSchema(schema: unknown): unknown {
+  if (schema === null || schema === undefined) return schema;
+  if (Array.isArray(schema)) return schema.map(sanitizeSchema);
+  if (typeof schema !== 'object') return schema;
+
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
+    if (UNSUPPORTED_KEYWORDS.has(key)) continue;
+    out[key] = sanitizeSchema(value);
+  }
+  return out;
+}
+
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com';
 
 interface GooglePart {
@@ -72,7 +118,7 @@ export function createGoogleClient(fetchImpl: Fetch, credential: AiCredential): 
             functionDeclarations: request.tools.map((tool) => ({
               name: tool.name,
               description: tool.description,
-              parameters: tool.inputSchema,
+              parameters: sanitizeSchema(tool.inputSchema),
             })),
           },
         ];

@@ -202,6 +202,17 @@
   --sw-bg-selected: var(--sw-accent-50);
   --sw-bg-disabled: var(--sw-neutral-100);
 
+  /* Chrome — the persistent navigation frame.
+     Dark in both themes, deliberately: the frame is furniture, it stays
+     put while the working surface changes, and that is what makes it read
+     as the edge of the app rather than as one more panel. Anything sitting
+     on it needs the `on-chrome` foregrounds below — the surface text
+     tokens have the wrong contrast there. */
+  --sw-bg-chrome: var(--sw-neutral-950);
+  --sw-bg-chrome-raised: var(--sw-neutral-900);
+  --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
+  --sw-bg-chrome-active: oklch(1 0 0 / 0.11);
+
   /* Text */
   --sw-text-primary: var(--sw-neutral-1000);
   --sw-text-secondary: var(--sw-neutral-700);
@@ -210,6 +221,12 @@
   --sw-text-inverse: var(--sw-neutral-0);
   --sw-text-link: var(--sw-accent-700);
   --sw-text-on-accent: var(--sw-neutral-0);
+
+  /* Foregrounds for the chrome surface */
+  --sw-text-on-chrome: var(--sw-neutral-50);
+  --sw-text-on-chrome-muted: var(--sw-neutral-400);
+  --sw-text-on-chrome-faint: var(--sw-neutral-500);
+  --sw-border-on-chrome: oklch(1 0 0 / 0.08);
 
   /* Borders */
   --sw-border-subtle: var(--sw-neutral-200);
@@ -280,6 +297,11 @@
     --sw-bg-selected: var(--sw-accent-950);
     --sw-bg-disabled: var(--sw-neutral-950);
 
+    --sw-bg-chrome: var(--sw-neutral-1000);
+    --sw-bg-chrome-raised: var(--sw-neutral-950);
+    --sw-bg-chrome-hover: oklch(1 0 0 / 0.06);
+    --sw-bg-chrome-active: oklch(1 0 0 / 0.1);
+
     --sw-text-primary: var(--sw-neutral-100);
     --sw-text-secondary: var(--sw-neutral-400);
     --sw-text-tertiary: var(--sw-neutral-500);
@@ -287,6 +309,12 @@
     --sw-text-inverse: var(--sw-neutral-1000);
     --sw-text-link: var(--sw-accent-400);
     --sw-text-on-accent: var(--sw-neutral-1000);
+
+    /* Foregrounds for the chrome surface */
+    --sw-text-on-chrome: var(--sw-neutral-100);
+    --sw-text-on-chrome-muted: var(--sw-neutral-400);
+    --sw-text-on-chrome-faint: var(--sw-neutral-600);
+    --sw-border-on-chrome: oklch(1 0 0 / 0.07);
 
     --sw-border-subtle: var(--sw-neutral-900);
     --sw-border-default: var(--sw-neutral-850);
@@ -344,6 +372,11 @@
   --sw-bg-selected: var(--sw-accent-950);
   --sw-bg-disabled: var(--sw-neutral-950);
 
+  --sw-bg-chrome: var(--sw-neutral-1000);
+  --sw-bg-chrome-raised: var(--sw-neutral-950);
+  --sw-bg-chrome-hover: oklch(1 0 0 / 0.06);
+  --sw-bg-chrome-active: oklch(1 0 0 / 0.1);
+
   --sw-text-primary: var(--sw-neutral-100);
   --sw-text-secondary: var(--sw-neutral-400);
   --sw-text-tertiary: var(--sw-neutral-500);
@@ -351,6 +384,12 @@
   --sw-text-inverse: var(--sw-neutral-1000);
   --sw-text-link: var(--sw-accent-400);
   --sw-text-on-accent: var(--sw-neutral-1000);
+
+  /* Foregrounds for the chrome surface */
+  --sw-text-on-chrome: var(--sw-neutral-100);
+  --sw-text-on-chrome-muted: var(--sw-neutral-400);
+  --sw-text-on-chrome-faint: var(--sw-neutral-600);
+  --sw-border-on-chrome: oklch(1 0 0 / 0.07);
 
   --sw-border-subtle: var(--sw-neutral-900);
   --sw-border-default: var(--sw-neutral-850);

@@ -56,7 +56,7 @@ const OPTIONS: { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Dark theme' },
 ];
 
-export function ThemeToggle() {
+export function ThemeToggle({ onChrome = false }: { onChrome?: boolean }) {
   // Server and first client render must agree, so start at the default and
   // correct in an effect. Anything else is a hydration mismatch.
   const [choice, setChoice] = useState<ThemeChoice>('system');
@@ -71,7 +71,12 @@ export function ThemeToggle() {
   }
 
   return (
-    <fieldset className="flex items-center gap-0.5 rounded-lg border border-border-subtle bg-surface p-0.5">
+    <fieldset
+      className={cn(
+        'flex items-center gap-0.5 rounded-lg p-0.5',
+        onChrome ? 'bg-chrome-hover' : 'border border-border-subtle bg-surface',
+      )}
+    >
       <legend className="sr-only">Theme</legend>
       {OPTIONS.map((option) => {
         const active = choice === option.value;
@@ -84,9 +89,13 @@ export function ThemeToggle() {
             onClick={() => select(option.value)}
             className={cn(
               'flex h-7 w-7 items-center justify-center rounded-md transition-colors duration-150 ease-out',
-              active
-                ? 'bg-selected text-accent-subtle-text'
-                : 'text-tertiary hover:bg-hover hover:text-secondary',
+              onChrome
+                ? active
+                  ? 'bg-chrome-active text-on-chrome'
+                  : 'text-on-chrome-faint hover:text-on-chrome-muted'
+                : active
+                  ? 'bg-selected text-accent-subtle-text'
+                  : 'text-tertiary hover:bg-hover hover:text-secondary',
             )}
           >
             <ThemeIcon choice={option.value} />

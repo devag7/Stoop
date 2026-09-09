@@ -25,6 +25,13 @@
   --color-active: var(--sw-bg-active);
   --color-selected: var(--sw-bg-selected);
 
+  /* Chrome — the persistent nav frame. Dark in both themes; pair with the
+     `on-chrome` foregrounds, never with `text-primary`. */
+  --color-chrome: var(--sw-bg-chrome);
+  --color-chrome-raised: var(--sw-bg-chrome-raised);
+  --color-chrome-hover: var(--sw-bg-chrome-hover);
+  --color-chrome-active: var(--sw-bg-chrome-active);
+
   /* Text */
   --color-primary: var(--sw-text-primary);
   --color-secondary: var(--sw-text-secondary);
@@ -33,12 +40,16 @@
   --color-inverse: var(--sw-text-inverse);
   --color-link: var(--sw-text-link);
   --color-on-accent: var(--sw-text-on-accent);
+  --color-on-chrome: var(--sw-text-on-chrome);
+  --color-on-chrome-muted: var(--sw-text-on-chrome-muted);
+  --color-on-chrome-faint: var(--sw-text-on-chrome-faint);
 
   /* Borders */
   --color-border-subtle: var(--sw-border-subtle);
   --color-border-default: var(--sw-border-default);
   --color-border-strong: var(--sw-border-strong);
   --color-border-accent: var(--sw-border-accent);
+  --color-border-on-chrome: var(--sw-border-on-chrome);
 
   /* Accent */
   --color-accent: var(--sw-accent);

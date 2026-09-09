@@ -1,4 +1,4 @@
-import { Inbox } from '@/components/Inbox';
+import { Inbox, type InboxView } from '@/components/Inbox';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
@@ -7,9 +7,17 @@ export const metadata: Metadata = {
 
 interface PageProps {
   params: Promise<{ workspaceSlug: string }>;
+  searchParams: Promise<{ view?: string }>;
 }
 
-export default async function InboxPage({ params }: PageProps) {
-  const { workspaceSlug } = await params;
-  return <Inbox workspaceSlug={workspaceSlug} />;
+const VIEWS = new Set<InboxView>(['all', 'unread', 'archived']);
+
+/** An unknown `view` falls back to everything rather than 404ing on a typo. */
+function viewFrom(value: string | undefined): InboxView {
+  return VIEWS.has(value as InboxView) ? (value as InboxView) : 'all';
+}
+
+export default async function InboxPage({ params, searchParams }: PageProps) {
+  const [{ workspaceSlug }, { view }] = await Promise.all([params, searchParams]);
+  return <Inbox workspaceSlug={workspaceSlug} view={viewFrom(view)} />;
 }

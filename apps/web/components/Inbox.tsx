@@ -25,7 +25,26 @@ import { useEffect } from 'react';
  * payload that had to be trusted.
  */
 
-export function Inbox({ workspaceSlug }: { workspaceSlug: string }) {
+/**
+ * Which slice of the inbox to show. These three are exactly what
+ * `inbox.list` already accepts — no view here implies a filter the procedure
+ * cannot actually apply.
+ */
+export type InboxView = 'all' | 'unread' | 'archived';
+
+const VIEW_TITLE: Record<InboxView, string> = {
+  all: 'Inbox',
+  unread: 'Unread',
+  archived: 'Archived',
+};
+
+export function Inbox({
+  workspaceSlug,
+  view = 'all',
+}: {
+  workspaceSlug: string;
+  view?: InboxView;
+}) {
   const utils = trpc.useUtils();
   const { data: session } = useSession();
 
@@ -37,7 +56,14 @@ export function Inbox({ workspaceSlug }: { workspaceSlug: string }) {
     setActiveWorkspaceId(workspaceId);
   }, [workspaceId]);
 
-  const inbox = trpc.inbox.list.useQuery({ workspaceId }, { enabled: ready });
+  const inbox = trpc.inbox.list.useQuery(
+    {
+      workspaceId,
+      unreadOnly: view === 'unread',
+      includeArchived: view === 'archived',
+    },
+    { enabled: ready },
+  );
 
   const userId = session?.user?.id;
   useTopic(workspaceId && userId ? topics.user(workspaceId, userId) : undefined, () => {
@@ -70,7 +96,7 @@ export function Inbox({ workspaceSlug }: { workspaceSlug: string }) {
         <div className="flex flex-col gap-0.5">
           <p className="label-caps">Workspace</p>
           <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-            Inbox
+            {VIEW_TITLE[view]}
             {unread > 0 ? (
               <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle font-mono text-on-accent text-xs">
                 {unread}
@@ -91,7 +117,7 @@ export function Inbox({ workspaceSlug }: { workspaceSlug: string }) {
 
       {items.length === 0 ? (
         <EmptyState
-          title="Nothing needs you"
+          title={view === 'all' ? 'Nothing needs you' : `Nothing ${view}`}
           description="Mentions, assignments and review requests arrive here. An empty inbox is the normal state, not an error."
         />
       ) : (

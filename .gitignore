@@ -47,3 +47,7 @@ PHASE2-PROMPT.md
 PHASE3-PROMPT.md
 .serena/
 PHASE4-PROMPT.md
+
+# Local scratch — machine-specific run notes
+README_LOCAL.md
+run.sh

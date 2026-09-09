@@ -333,7 +333,7 @@ function modelFor(provider: string): string {
     case 'anthropic':
       return 'claude-sonnet-4-5';
     case 'google':
-      return 'gemini-2.0-flash';
+      return 'gemini-3.6-flash';
     case 'ollama':
       return 'llama3.1';
     default:

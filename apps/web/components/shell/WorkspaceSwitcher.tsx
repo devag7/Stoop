@@ -21,9 +21,16 @@ export interface SwitchableWorkspace {
 export function WorkspaceSwitcher({
   current,
   workspaces,
+  compact = false,
 }: {
   current: { name: string; slug: string } | undefined;
   workspaces: SwitchableWorkspace[];
+  /**
+   * Chevron only, for the sub-nav header — which already names the workspace
+   * on the line above, so repeating it in the trigger would be the same word
+   * twice, 4px apart.
+   */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -55,24 +62,32 @@ export function WorkspaceSwitcher({
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-haspopup="menu"
+        aria-label={compact ? 'Switch workspace' : undefined}
         className={cn(
-          'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left',
-          'transition-colors duration-fast ease-out hover:bg-hover',
-          open && 'bg-hover',
+          'flex items-center rounded-md text-left transition-colors duration-fast ease-out',
+          compact
+            ? 'h-[26px] w-[26px] justify-center hover:bg-chrome-hover'
+            : 'h-9 w-full gap-2 px-2 hover:bg-hover',
+          open && (compact ? 'bg-chrome-hover' : 'bg-hover'),
         )}
       >
-        <Mark size={18} />
-        <span className="min-w-0 flex-1 truncate font-medium text-sm text-primary">
-          {current?.name ?? 'SprintWire'}
-        </span>
-        <Chevron open={open} />
+        {compact ? null : (
+          <>
+            <Mark size={18} />
+            <span className="min-w-0 flex-1 truncate font-medium text-sm text-primary">
+              {current?.name ?? 'SprintWire'}
+            </span>
+          </>
+        )}
+        <Chevron compact={compact} open={open} />
       </button>
 
       {open ? (
         <div
           role="menu"
           className={cn(
-            'absolute top-full left-0 z-50 mt-1 w-full min-w-56 overflow-hidden rounded-lg',
+            'absolute top-full z-50 mt-1 min-w-56 overflow-hidden rounded-lg',
+            compact ? 'left-0' : 'left-0 w-full',
             'border border-border-subtle bg-surface-raised shadow-lg',
           )}
         >
@@ -108,7 +123,7 @@ export function WorkspaceSwitcher({
   );
 }
 
-function Chevron({ open }: { open: boolean }) {
+function Chevron({ compact, open }: { compact: boolean; open: boolean }) {
   return (
     <svg
       width="12"
@@ -121,7 +136,8 @@ function Chevron({ open }: { open: boolean }) {
       strokeLinejoin="round"
       aria-hidden="true"
       className={cn(
-        'shrink-0 text-tertiary transition-transform duration-fast ease-out',
+        'shrink-0 transition-transform duration-fast ease-out',
+        compact ? 'text-on-chrome-faint' : 'text-tertiary',
         open && 'rotate-180',
       )}
     >
