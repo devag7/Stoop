@@ -12,6 +12,7 @@ import { type AiProvider, aiKeys, and, desc, eq, isNull } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 
 import type { WorkspaceContext } from '../context.js';
+import { assertWithinBudget } from './spend.js';
 
 export interface ResolvedProviderKey {
   id: string;
@@ -20,7 +21,11 @@ export interface ResolvedProviderKey {
   key: string;
   /** Base URL, organisation id, deployment name — whatever the adapter needs. */
   config: Record<string, unknown> | null;
-  /** Hard monthly cap in USD, or `null` for uncapped. Enforced by the caller. */
+  /**
+   * Hard monthly cap in USD, or `null` for uncapped. Already enforced by the
+   * time a caller sees this — `openProviderKey` refuses rather than returning
+   * a credential the workspace may not spend. Returned for display.
+   */
   monthlyBudgetUsd: string | null;
 }
 
@@ -83,6 +88,12 @@ export async function openProviderKey(
   // The typed error the assistant surfaces as "add a key in Settings → AI",
   // rather than a provider failure the user cannot act on.
   if (!row) throw errors.aiKeyMissing();
+
+  // Before the credential is decrypted, not after: a caller that has the key
+  // in hand is one `await` away from spending it, and every spending path in
+  // the product comes through here. Enforcing at the two call sites instead
+  // would leave the third one to whoever adds it.
+  await assertWithinBudget(ctx, row);
 
   const key = ctx.secrets.open(
     { ciphertext: row.ciphertext, iv: row.iv, authTag: row.authTag, keyVersion: row.keyVersion },

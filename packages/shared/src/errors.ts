@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'PAYLOAD_TOO_LARGE',
   'AI_PROVIDER_ERROR',
   'AI_KEY_MISSING',
+  'AI_BUDGET_EXHAUSTED',
   'AI_CONFIRMATION_REQUIRED',
   'IMPORT_FAILED',
   'INTERNAL',
@@ -34,6 +35,7 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   PAYLOAD_TOO_LARGE: 413,
   AI_PROVIDER_ERROR: 502,
   AI_KEY_MISSING: 400,
+  AI_BUDGET_EXHAUSTED: 402,
   AI_CONFIRMATION_REQUIRED: 428,
   IMPORT_FAILED: 422,
   INTERNAL: 500,
@@ -110,6 +112,25 @@ export const errors = {
     new AppError(
       'AI_KEY_MISSING',
       'No AI provider key is set for this workspace. Add one in Settings → AI to use the assistant.',
+    ),
+
+  /**
+   * The workspace has spent its monthly cap on this provider.
+   *
+   * A refusal, not a warning: the cap exists so that a runaway agent loop costs
+   * a bounded amount, and a cap that only warns is a cap that has already been
+   * exceeded by the time anybody reads it. It clears on the first of the month
+   * without anyone doing anything, so the message says when rather than only
+   * what.
+   *
+   * `spent` and `budget` go in the details because the useful next action —
+   * raise the cap, or wait — depends on how far over it is.
+   */
+  aiBudgetExhausted: (provider: string, spent: number, budget: number) =>
+    new AppError(
+      'AI_BUDGET_EXHAUSTED',
+      `This workspace has spent its ${provider} budget for the month ($${spent.toFixed(2)} of $${budget.toFixed(2)}). Raise the cap in Settings → AI, or wait for the next calendar month.`,
+      { details: { provider, spentUsd: spent, budgetUsd: budget } },
     ),
 
   aiProvider: (provider: string, cause?: unknown) =>

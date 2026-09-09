@@ -2,6 +2,7 @@ import {
   type AiProvider,
   aiApprovals,
   aiAuditLog,
+  aiKeys,
   and,
   desc,
   documents,
@@ -24,6 +25,7 @@ import {
   assertEmbeddingWidth,
   embeddableText,
 } from '../lib/embeddings.js';
+import { costOf, pricesFrom } from '../lib/spend.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -538,6 +540,13 @@ export const aiRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      // What it cost, when that is knowable. Priced from the key's own
+      // configuration rather than from a table in here — see `lib/spend.ts`.
+      // A run with no token counts, no provider, or an unpriced key leaves the
+      // column null, which is what `spentThisMonth` skips: a cap enforced
+      // against a guessed cost cannot be reconciled against an invoice.
+      const costUsd = await costFor(ctx, input);
+
       const [recorded] = await ctx.db
         .insert(aiAuditLog)
         .values({
@@ -558,6 +567,7 @@ export const aiRouter = router({
           ...(input.inputTokens !== undefined ? { inputTokens: input.inputTokens } : {}),
           ...(input.outputTokens !== undefined ? { outputTokens: input.outputTokens } : {}),
           ...(input.durationMs !== undefined ? { durationMs: input.durationMs } : {}),
+          ...(costUsd !== null ? { costUsd } : {}),
           approved: input.approved,
         })
         .returning({ id: aiAuditLog.id });
@@ -593,3 +603,44 @@ export const aiRouter = router({
       return rejected;
     }),
 });
+
+/**
+ * What a recorded turn cost, or `null` when that is not knowable.
+ *
+ * Reads the price off the key for that provider — the row, not the credential,
+ * so nothing is decrypted to answer an accounting question. Three ways to get
+ * `null`, all of them honest: the caller reported no token counts, the run
+ * named no provider, or the key carries no prices. `spentThisMonth` sums only
+ * the rows that have a number, so a null here means this turn does not count
+ * against a cap rather than that it counted as zero.
+ */
+async function costFor(
+  ctx: WorkspaceContext,
+  input: { provider?: string; inputTokens?: number; outputTokens?: number },
+): Promise<string | null> {
+  if (!input.provider) return null;
+  if (input.inputTokens === undefined && input.outputTokens === undefined) return null;
+
+  const [key] = await ctx.db
+    .select({ config: aiKeys.config })
+    .from(aiKeys)
+    .where(
+      and(
+        eq(aiKeys.workspaceId, ctx.workspace.id),
+        eq(aiKeys.provider, input.provider as AiProvider),
+        isNull(aiKeys.revokedAt),
+      ),
+    )
+    // The same ordering `openProviderKey` uses, so the key that was charged is
+    // the key that prices it.
+    .orderBy(desc(aiKeys.isDefault), desc(aiKeys.createdAt))
+    .limit(1);
+
+  const prices = pricesFrom(key?.config);
+  if (!prices) return null;
+
+  return costOf(
+    { inputTokens: input.inputTokens ?? 0, outputTokens: input.outputTokens ?? 0 },
+    prices,
+  );
+}

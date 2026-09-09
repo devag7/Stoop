@@ -175,11 +175,84 @@ describe('storing a key', () => {
   });
 });
 
+/**
+ * A spend cap has to be enforceable to be stored.
+ *
+ * `monthly_budget_usd` sat in the schema for four phases with nothing reading
+ * it, and the reason enforcement never landed is that it needs prices. The
+ * resolution is that the two travel together: these tests are what stop the
+ * column going back to being a number somebody believes.
+ */
+describe('a budget and the prices that make it enforceable', () => {
+  const PRICES = { inputUsdPerMillionTokens: 3, outputUsdPerMillionTokens: 15 };
+
+  it('refuses a budget on a key with no prices', async () => {
+    const { caller } = makeCaller([[keyRow()]]);
+    await expect(
+      caller.create({
+        provider: 'anthropic',
+        key: 'sk-ant-api03-abcdefgh-WXYZ',
+        monthlyBudgetUsd: 20,
+      }),
+    ).rejects.toMatchObject({ cause: { code: 'VALIDATION_FAILED' } });
+  });
+
+  it('names both fields that are missing, because the message is the fix', async () => {
+    const { caller } = makeCaller([[keyRow()]]);
+    const error = await caller
+      .create({ provider: 'anthropic', key: 'sk-x', monthlyBudgetUsd: 20 })
+      .catch((thrown: unknown) => thrown as { message: string });
+
+    expect(error.message).toContain('inputUsdPerMillionTokens');
+    expect(error.message).toContain('outputUsdPerMillionTokens');
+  });
+
+  it('stores a budget when the prices are there', async () => {
+    const { caller, ops } = makeCaller([
+      [keyRow({ config: PRICES, monthlyBudgetUsd: '20.00' })],
+      [],
+    ]);
+    await caller.create({
+      provider: 'anthropic',
+      key: 'sk-ant-api03-abcdefgh-WXYZ',
+      config: PRICES,
+      monthlyBudgetUsd: 20,
+    });
+
+    expect(ops[0]?.values[0]?.monthlyBudgetUsd).toBe('20');
+  });
+
+  it('refuses an update that would take the prices away from a standing budget', async () => {
+    // The dangerous direction, and the one a naive check misses: the budget is
+    // not in this input at all, so a guard that only looked at the input would
+    // let the cap survive with nothing left to compute it from.
+    const { caller } = makeCaller([
+      [{ id: KEY_ID, provider: 'anthropic', config: PRICES, monthlyBudgetUsd: '20.00' }],
+    ]);
+    await expect(caller.update({ id: KEY_ID, config: {} })).rejects.toMatchObject({
+      cause: { code: 'VALIDATION_FAILED' },
+    });
+  });
+
+  it('allows clearing the prices once the budget is cleared in the same call', async () => {
+    const { caller } = makeCaller([
+      [{ id: KEY_ID, provider: 'anthropic', config: PRICES, monthlyBudgetUsd: '20.00' }],
+      [keyRow()],
+    ]);
+    await expect(
+      caller.update({ id: KEY_ID, config: {}, monthlyBudgetUsd: null }),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe('replacing and revoking', () => {
   it('moves the hint when the credential is replaced', async () => {
     // Otherwise the UI goes on naming a key that is no longer there, which is
     // the exact moment somebody decides the rotation did not work.
-    const { caller, ops } = makeCaller([[{ id: KEY_ID, provider: 'anthropic' }], [keyRow()]]);
+    const { caller, ops } = makeCaller([
+      [{ id: KEY_ID, provider: 'anthropic', config: null, monthlyBudgetUsd: null }],
+      [keyRow()],
+    ]);
     await caller.update({ id: KEY_ID, key: 'sk-ant-api03-zzzzzzzz-6789' });
 
     expect(ops[1]?.set?.hint).toBe('6789');
@@ -188,7 +261,7 @@ describe('replacing and revoking', () => {
 
   it('leaves the stored credential alone when the update does not mention it', async () => {
     const { caller, ops, sealed } = makeCaller([
-      [{ id: KEY_ID, provider: 'anthropic' }],
+      [{ id: KEY_ID, provider: 'anthropic', config: null, monthlyBudgetUsd: null }],
       [keyRow()],
     ]);
     await caller.update({ id: KEY_ID, label: 'renamed' });

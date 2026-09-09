@@ -57,6 +57,12 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
   const [key, setKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [label, setLabel] = useState('default');
+  // A cap and the two prices that make it computable. The API refuses a budget
+  // without them, so they belong on the same form — a control that can only be
+  // refused is not a control.
+  const [inputPrice, setInputPrice] = useState('');
+  const [outputPrice, setOutputPrice] = useState('');
+  const [budget, setBudget] = useState('');
 
   const create = trpc.aiKey.create.useMutation({
     onSuccess: async () => {
@@ -65,6 +71,9 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
       // snapshot.
       setKey('');
       setBaseUrl('');
+      setInputPrice('');
+      setOutputPrice('');
+      setBudget('');
       await utils.aiKey.list.invalidate();
     },
   });
@@ -79,12 +88,21 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!workspaceId) return;
+
+    const config: Record<string, unknown> = {};
+    if (baseUrl.trim()) config.baseUrl = baseUrl.trim();
+    const prices = pricesFromForm(inputPrice, outputPrice);
+    if (prices) Object.assign(config, prices);
+
+    const cap = Number(budget);
+
     create.mutate({
       workspaceId,
       provider,
       label: label.trim() || 'default',
       key: key.trim(),
-      ...(baseUrl.trim() ? { config: { baseUrl: baseUrl.trim() } } : {}),
+      ...(Object.keys(config).length > 0 ? { config } : {}),
+      ...(budget.trim() && Number.isFinite(cap) && cap > 0 ? { monthlyBudgetUsd: cap } : {}),
       isDefault: (keys.data ?? []).length === 0,
     });
   }
@@ -116,6 +134,9 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
                     {entry.lastUsedAt
                       ? ` · last used ${entry.lastUsedAt.toLocaleDateString()}`
                       : ''}
+                    {entry.monthlyBudgetUsd
+                      ? ` · capped at $${entry.monthlyBudgetUsd}/month`
+                      : ' · uncapped'}
                   </p>
                 </div>
                 <Button
@@ -175,6 +196,44 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
           value={baseUrl}
         />
 
+        <fieldset className="space-y-3 rounded-md border border-border-subtle p-3">
+          <legend className="px-1 text-secondary text-xs">Spending (optional)</legend>
+          <p className="text-muted text-xs">
+            A cap is enforced in dollars, so it needs prices — this instance does not ship a price
+            list, because provider pricing changes and a stale table would cap the wrong number.
+            Copy both figures from your provider&rsquo;s pricing page. Leave all three blank for an
+            uncapped key.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField
+              inputMode="decimal"
+              label="Input $ / million tokens"
+              onChange={(event) => setInputPrice(event.target.value)}
+              placeholder="3.00"
+              value={inputPrice}
+            />
+            <TextField
+              inputMode="decimal"
+              label="Output $ / million tokens"
+              onChange={(event) => setOutputPrice(event.target.value)}
+              placeholder="15.00"
+              value={outputPrice}
+            />
+          </div>
+          <TextField
+            inputMode="decimal"
+            label="Monthly cap in USD"
+            onChange={(event) => setBudget(event.target.value)}
+            placeholder="20.00"
+            value={budget}
+          />
+          {budget.trim() && !pricesFromForm(inputPrice, outputPrice) ? (
+            <p className="text-danger text-xs">
+              Both prices are needed before a cap can be enforced.
+            </p>
+          ) : null}
+        </fieldset>
+
         {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
 
         <Button
@@ -186,6 +245,23 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
       </form>
     </div>
   );
+}
+
+/**
+ * The two prices, as the API expects them, or `null` if either is missing.
+ *
+ * The field names are the API's contract, not a display detail — `spend.ts`
+ * reads exactly these two keys out of the stored configuration. Both or
+ * neither, because a key priced on input alone produces a cost that is
+ * quietly too low.
+ */
+function pricesFromForm(input: string, output: string): Record<string, number> | null {
+  const inputUsd = Number(input);
+  const outputUsd = Number(output);
+  if (!input.trim() || !output.trim()) return null;
+  if (!Number.isFinite(inputUsd) || !Number.isFinite(outputUsd)) return null;
+  if (inputUsd < 0 || outputUsd < 0) return null;
+  return { inputUsdPerMillionTokens: inputUsd, outputUsdPerMillionTokens: outputUsd };
 }
 
 /**

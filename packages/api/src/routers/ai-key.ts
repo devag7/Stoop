@@ -5,6 +5,7 @@ import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
 import type { SecretSealer, WorkspaceContext } from '../context.js';
+import { INPUT_PRICE_KEY, OUTPUT_PRICE_KEY, pricesFrom } from '../lib/spend.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -101,6 +102,29 @@ async function clearOtherDefaults(
     .where(and(eq(aiKeys.id, keepId), eq(aiKeys.workspaceId, ctx.workspace.id)));
 }
 
+/**
+ * A cap in dollars needs prices to be a cap at all.
+ *
+ * `spend.ts` explains why the prices are the operator's to supply. The
+ * consequence is here: storing `monthlyBudgetUsd` on a key with no prices
+ * would produce a number that is displayed, believed, and never once compared
+ * against anything — the exact failure §10 of CONTEXT.md records as "config
+ * that no code reads is worse than absent config". So it is refused, and the
+ * message says which two fields are missing.
+ */
+function assertBudgetIsEnforceable(
+  budget: number | null | undefined,
+  config: Record<string, unknown> | null | undefined,
+): void {
+  if (budget === null || budget === undefined) return;
+  if (pricesFrom(config)) return;
+
+  throw errors.invalid(
+    `A monthly budget needs token prices to be enforced. Set \`${INPUT_PRICE_KEY}\` and \`${OUTPUT_PRICE_KEY}\` in this key's configuration — both in US dollars per million tokens, from your provider's pricing page.`,
+    { details: { missing: [INPUT_PRICE_KEY, OUTPUT_PRICE_KEY] } },
+  );
+}
+
 export const aiKeyRouter = router({
   list: workspaceProcedure
     .meta({ permission: 'ai:manage_keys' })
@@ -135,6 +159,8 @@ export const aiKeyRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      assertBudgetIsEnforceable(input.monthlyBudgetUsd, input.config);
+
       const sealer = sealerOf(ctx);
 
       // Generated here rather than by the database default, because the id is
@@ -190,11 +216,28 @@ export const aiKeyRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const [existing] = await ctx.db
-        .select({ id: aiKeys.id, provider: aiKeys.provider })
+        .select({
+          id: aiKeys.id,
+          provider: aiKeys.provider,
+          config: aiKeys.config,
+          monthlyBudgetUsd: aiKeys.monthlyBudgetUsd,
+        })
         .from(aiKeys)
         .where(and(eq(aiKeys.id, input.id), eq(aiKeys.workspaceId, ctx.workspace.id)));
 
       if (!existing) throw errors.notFound('provider key');
+
+      // Either field may be absent from this update, so the pair is checked as
+      // the row will *end up* — clearing the prices while a budget stands has
+      // to be refused just as firmly as adding a budget with no prices.
+      const nextConfig = input.config !== undefined ? input.config : existing.config;
+      const nextBudget =
+        input.monthlyBudgetUsd !== undefined
+          ? input.monthlyBudgetUsd
+          : existing.monthlyBudgetUsd === null
+            ? null
+            : Number(existing.monthlyBudgetUsd);
+      assertBudgetIsEnforceable(nextBudget, nextConfig);
 
       const changes: Record<string, unknown> = {};
       if (input.label !== undefined) changes.label = input.label;

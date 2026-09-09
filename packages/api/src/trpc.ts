@@ -108,6 +108,7 @@ const TRPC_CODE: Record<ErrorCode, TRPC_ERROR_CODE_KEY> = {
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   AI_PROVIDER_ERROR: 'BAD_GATEWAY',
   AI_KEY_MISSING: 'PRECONDITION_FAILED',
+  AI_BUDGET_EXHAUSTED: 'PAYMENT_REQUIRED',
   // Confirm-before-write (§7 rule 3). `AppError` carries 428 and that is what
   // the REST facade and MCP will send; tRPC has no 428 in its table, so over
   // tRPC this is a 412 and the `AI_CONFIRMATION_REQUIRED` code in the payload
