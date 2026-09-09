@@ -10,14 +10,25 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/devag7/sprintwire.git",
     "directory": "apps/mcp"
   },
   "homepage": "https://github.com/devag7/sprintwire/tree/main/apps/mcp",
-  "keywords": ["mcp", "model-context-protocol", "claude", "sprintwire", "project-management"],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "sprintwire",
+    "project-management"
+  ],
   "engines": {
     "node": ">=20.18.0"
   },
