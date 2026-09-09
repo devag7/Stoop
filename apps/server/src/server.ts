@@ -71,6 +71,35 @@ export interface BuildServerOptions {
   https?: { key: Buffer; cert: Buffer };
 }
 
+/**
+ * What must never reach the log. Redaction is cheaper than an incident.
+ *
+ * Two of these are latent rather than live: nothing currently logs a provider
+ * credential or a sealed row. They are here because the first person to add a
+ * diagnostic near the AI path would otherwise print a plaintext API key, and
+ * that is a decision nobody would be making on purpose.
+ *
+ * `*.credential` rather than `*.key`, deliberately. The plaintext provider key
+ * is reached as `credential.key` (`ResolvedProviderKey`), while `key` on its
+ * own is also a project's short code — `PLT-318` — which is one of the more
+ * useful things a log line can carry. Censoring the container keeps the
+ * credential out without blinding the log.
+ *
+ * `server.redact.test.ts` pins this list to those field names, so renaming the
+ * field or trimming an entry fails rather than quietly widening what prints.
+ */
+export const REDACTED_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  '*.password',
+  '*.token',
+  '*.apiKey',
+  '*.credential',
+  '*.secret',
+  '*.ciphertext',
+] as const;
+
 export async function buildServer({
   env,
   db,
@@ -118,18 +147,7 @@ export async function buildServer({
     ...(https ? { https } : {}),
     logger: {
       level: env.LOG_LEVEL,
-      // Never let a secret reach the log. Redaction is cheaper than an incident.
-      redact: {
-        paths: [
-          'req.headers.authorization',
-          'req.headers.cookie',
-          'res.headers["set-cookie"]',
-          '*.password',
-          '*.token',
-          '*.apiKey',
-        ],
-        censor: '[redacted]',
-      },
+      redact: { paths: [...REDACTED_PATHS], censor: '[redacted]' },
     },
     // Off unless explicitly enabled. See TRUST_PROXY in env.ts — trusting
     // X-Forwarded-For unconditionally would let a caller choose the IP that
