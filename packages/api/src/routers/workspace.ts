@@ -139,10 +139,10 @@ export const workspaceRouter = router({
           'Fetch one workspace by its URL slug, including the caller’s role in it. Prefer workspace.byId when an id is available — slugs can be changed by an admin.',
         mutation: false,
         risk: 'low',
-        unscoped: {
-          reason:
-            'Runs before a workspace is resolved, so there is no role to check a permission against. Tenancy is enforced by the join on members.user_id in the query below, which is what makes a slug the caller cannot reach indistinguishable from one that does not exist.',
-        },
+      },
+      unscoped: {
+        reason:
+          'Runs before a workspace is resolved, so there is no role to check a permission against. Tenancy is enforced by the join on members.user_id in the query below, which is what makes a slug the caller cannot reach indistinguishable from one that does not exist.',
       },
     })
     .input(z.object({ slug }))

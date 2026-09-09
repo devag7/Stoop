@@ -195,9 +195,9 @@ describe('a procedure that cannot be a tool', () => {
               description: 'Resolves a slug.',
               mutation: false,
               risk: 'low',
-              unscoped: {
-                reason: 'Runs before a workspace exists; the query joins on the caller.',
-              },
+            },
+            unscoped: {
+              reason: 'Runs before a workspace exists; the query joins on the caller.',
             },
           })
           .input(z.object({ slug: z.string() }))

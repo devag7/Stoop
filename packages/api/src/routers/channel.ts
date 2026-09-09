@@ -440,7 +440,8 @@ export const channelRouter = router({
       permission: 'channel:read',
       ai: {
         expose: true,
-        description: 'List the people in a channel.',
+        description:
+          'List the people in one channel, with their role in it. Use this to answer who can see a conversation before posting to it, or to find a mention target. Scoped to the channel — workspace.members is the whole workspace.',
         mutation: false,
         risk: 'low',
       },

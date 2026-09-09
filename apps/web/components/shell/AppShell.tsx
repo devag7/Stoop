@@ -116,6 +116,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
         <ModeRail modes={modes} active={mode} />
 
         <SubNav
+          label={`${SECTION_LABEL[mode]} navigation`}
           header={
             <SubNavHeader
               title={workspace.data?.name ?? ' '}
@@ -246,7 +247,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               />
               <NavItem
                 href={`${base}/settings/ai`}
-                label="Providers &amp; keys"
+                label="Providers and keys"
                 active={pathname.startsWith(`${base}/settings/ai`)}
               />
             </NavGroup>

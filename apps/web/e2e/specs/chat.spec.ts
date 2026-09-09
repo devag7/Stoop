@@ -98,7 +98,7 @@ test.describe('chat', () => {
     await expect(page.getByText('Channel not found')).toBeVisible();
   });
 
-  test('a channel appears in the sidebar and opens from it', async ({
+  test('a channel is reachable from the navigation and opens from it', async ({
     page,
     app,
     signedIn,
@@ -108,7 +108,16 @@ test.describe('chat', () => {
     const workspace = await app.createFirstWorkspace(slug);
     await app.createChannel(workspace.id, 'Engineering');
 
+    // Both tiers, in the order a person uses them: the rail picks the section,
+    // the column picks the thing. Landing on Home and finding a channel in the
+    // sidebar is what the single-tier shell did, and the reason it read as a
+    // flat list — a channel was a sibling of "Documents".
     await page.goto(`/w/${slug}`);
+    await page
+      .getByRole('navigation', { name: 'Sections' })
+      .getByRole('link', { name: 'Chat' })
+      .click();
+
     const sidebar = page.getByRole('complementary');
     await sidebar.getByRole('link', { name: 'Engineering' }).click();
 

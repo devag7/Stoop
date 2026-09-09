@@ -37,30 +37,37 @@ export const onboardingRouter = router({
    * Doing it in one procedure keeps that decision on the server, so the answer
    * cannot disagree with what the user is actually permitted to see.
    */
-  status: protectedProcedure.query(async ({ ctx }) => {
-    const rows = await ctx.db
-      .select({
-        id: workspaces.id,
-        name: workspaces.name,
-        slug: workspaces.slug,
-        role: members.role,
-      })
-      .from(members)
-      .innerJoin(workspaces, eq(members.workspaceId, workspaces.id))
-      .where(
-        and(
-          eq(members.userId, ctx.actor.userId),
-          isNull(members.deactivatedAt),
-          isNull(workspaces.deletedAt),
-        ),
-      )
-      .orderBy(workspaces.name);
+  status: protectedProcedure
+    .meta({
+      unscoped: {
+        reason:
+          'Runs before the caller belongs to any workspace, so there is no role to check a permission against. Tenancy is enforced by the where clause below: it joins members on ctx.actor.userId, which the session sets and no input can influence, so the answer is the caller’s own memberships or nothing.',
+      },
+    })
+    .query(async ({ ctx }) => {
+      const rows = await ctx.db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          slug: workspaces.slug,
+          role: members.role,
+        })
+        .from(members)
+        .innerJoin(workspaces, eq(members.workspaceId, workspaces.id))
+        .where(
+          and(
+            eq(members.userId, ctx.actor.userId),
+            isNull(members.deactivatedAt),
+            isNull(workspaces.deletedAt),
+          ),
+        )
+        .orderBy(workspaces.name);
 
-    return {
-      needsWorkspace: rows.length === 0,
-      workspaces: rows,
-    };
-  }),
+      return {
+        needsWorkspace: rows.length === 0,
+        workspaces: rows,
+      };
+    }),
 
   /**
    * Create the caller's first workspace, along with the organization that
@@ -73,6 +80,12 @@ export const onboardingRouter = router({
    * justification is that they have none.
    */
   createFirstWorkspace: protectedProcedure
+    .meta({
+      unscoped: {
+        reason:
+          'Creates the workspace a permission would be checked against, so there is nothing to check it in. What replaces it is the refusal below: the transaction counts the caller’s own live memberships first and conflicts if there are any, so this procedure can run exactly once per account and only ever for ctx.actor.userId.',
+      },
+    })
     .input(
       z.object({
         name: z.string().trim().min(1).max(120),

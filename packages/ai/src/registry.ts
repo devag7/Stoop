@@ -177,10 +177,10 @@ export function buildToolRegistry(router: RouterLike): AiTool[] {
     // The check CONTEXT.md §9 asks for, made structural. Without it, forgetting
     // `permission` on an exposed procedure produces a tool the choke point
     // waves through — indistinguishable from one deliberately left open.
-    if (!meta?.permission && !ai.unscoped) {
+    if (!meta?.permission && !meta?.unscoped) {
       throw new ToolRegistryError(
         path,
-        'declares neither a permission nor `ai.unscoped` saying why it has none',
+        'declares neither a permission nor `unscoped` saying why it has none',
       );
     }
 
