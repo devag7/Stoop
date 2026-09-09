@@ -139,11 +139,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 label="Documents"
                 active={pathname.startsWith(`${base}/d`)}
               />
-              <NavItem
-                href={`${base}/settings/ai`}
-                label="Settings"
-                active={pathname.startsWith(`${base}/settings`)}
-              />
             </NavGroup>
           ) : null}
 
@@ -246,6 +241,16 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 active={pathname === `${base}/assistant`}
               />
               <NavItem
+                href={`${base}/settings/agents`}
+                label="Scheduled"
+                active={pathname.startsWith(`${base}/settings/agents`)}
+              />
+              <NavItem
+                href={`${base}/settings/automations`}
+                label="Automations"
+                active={pathname.startsWith(`${base}/settings/automations`)}
+              />
+              <NavItem
                 href={`${base}/settings/ai`}
                 label="Providers and keys"
                 active={pathname.startsWith(`${base}/settings/ai`)}
@@ -289,7 +294,9 @@ function modeFor(pathname: string, base: string): ModeKey {
   if (pathname.startsWith(`${base}/c`)) return 'chat';
   if (pathname.startsWith(`${base}/p`) || pathname.startsWith(`${base}/i`)) return 'work';
   if (pathname.startsWith(`${base}/inbox`)) return 'inbox';
-  if (pathname.startsWith(`${base}/assistant`)) return 'agents';
+  if (pathname.startsWith(`${base}/assistant`) || pathname.startsWith(`${base}/settings`)) {
+    return 'agents';
+  }
   return 'home';
 }
 

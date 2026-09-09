@@ -108,10 +108,20 @@ export const agentRouter = router({
          */
         toolAllowlist: z.array(z.string().min(1)).max(200).default([]),
         /**
-         * Mutations that may run without a person. Deliberately separate from
-         * the allowlist, and the scheduler refuses to honour it for anything
-         * marked `risk: 'destructive'` — an unattended run is exactly where a
-         * deletion must not be pre-approved.
+         * Mutations that could run without a person — **stored, and honoured
+         * by nothing**.
+         *
+         * This said the scheduler honours the list except for tools marked
+         * `risk: 'destructive'`. It does not honour any of it, on purpose, and
+         * says why at the top of `apps/server/src/ai/scheduler.ts`: naming a
+         * tool in a column once is not an act of approval by a person, and
+         * treating it as one is the thing confirm-before-write exists to stop.
+         * Every mutation a scheduled agent proposes waits for a human, and the
+         * run reports what is waiting.
+         *
+         * Kept because the column is the shape the eventual mechanism needs.
+         * Not offered in the UI, because a control that does nothing is worse
+         * than an absent one.
          */
         autoApproveTools: z.array(z.string().min(1)).max(200).default([]),
         deliveryTarget: deliveryTarget.default('none'),
