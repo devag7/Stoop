@@ -339,6 +339,11 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
               2,
             )}
           </pre>
+          <p className="mt-2 text-muted text-xs">
+            If <code>npx</code> cannot find the package, point <code>command</code> at{' '}
+            <code>node</code> and <code>args</code> at a checkout&rsquo;s{' '}
+            <code>apps/mcp/dist/index.js</code>.
+          </p>
           <Button className="mt-3" onClick={() => setMinted(null)} type="button" variant="ghost">
             Done
           </Button>

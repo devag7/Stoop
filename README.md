@@ -7,14 +7,16 @@
 Tasks, chat, and docs as one object graph — with an AI layer that executes instead of suggesting.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Status](https://img.shields.io/badge/status-pre--release-orange)](docs/PROJECT.md)
+[![Status](https://img.shields.io/badge/status-beta-yellow)](docs/PROJECT.md)
 
 </div>
 
 ---
 
-> **Pre-release.** Phase 1 of 5 is in progress. Not yet usable.
-> The full specification lives in [`docs/PROJECT.md`](docs/PROJECT.md) — it is the single source of truth for this project.
+> **Beta.** It installs, it runs, and every feature described below is built and
+> tested. It has not yet been run by a team other than its author, so treat the
+> first week as a trial and keep the backups the installer sets up for you.
+> The full specification lives in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## What this is
 
@@ -41,18 +43,54 @@ Requires Docker and 2 vCPU / 4 GB RAM. See [`infra/README.md`](infra/README.md) 
 
 ## Connect Claude
 
-SprintWire ships an MCP server, so Claude can plan sprints, triage backlogs, and create work items without a browser open.
+SprintWire ships an MCP server over **stdio**, so Claude Desktop and Claude Code can plan sprints, triage backlogs and create work items without a browser open. Authenticate with a workspace API token from Settings → AI, which is also where the screen hands you this exact block with the values filled in.
 
-| Transport | For | Auth |
-| --- | --- | --- |
-| stdio | Claude Desktop, Claude Code | Workspace API token |
-| Streamable HTTP | claude.ai connectors | OAuth 2.1 + PKCE |
+```json
+{
+  "mcpServers": {
+    "sprintwire": {
+      "command": "npx",
+      "args": ["-y", "@sprintwire/mcp"],
+      "env": {
+        "SPRINTWIRE_URL": "https://your-instance.example.com",
+        "SPRINTWIRE_TOKEN": "swk_live_…",
+        "SPRINTWIRE_WORKSPACE_ID": "…"
+      }
+    }
+  }
+}
+```
 
-Every action Claude takes is permission-checked against *your* account, previewed before it writes, and written to an audit log. The assistant cannot reach data you cannot reach — enforced structurally, not by prompt instruction.
+If `npx` cannot find the package yet, point `command` at `node` and `args` at a checkout's `apps/mcp/dist/index.js`.
+
+Streamable HTTP with OAuth 2.1, which is what claude.ai connectors need, is **not built yet** — stdio is the only transport today.
+
+Three properties hold for everything Claude does, and they are enforced structurally rather than by prompt instruction:
+
+- **It calls the same procedures you do.** One tRPC choke point is the only path to the database, for the web app, the agent runtime, MCP and the schedulers alike. The assistant cannot reach data you cannot reach because there is nowhere else to reach it from.
+- **An API token acts as an agent, not as you.** Narrower than your own role: a token can never invite a member, manage another agent, or write an automation, however senior the person who minted it. Authority that outlives the conversation is not something a conversation may create.
+- **Writes wait for you.** A mutation proposes a diff and stops. Approving it is an act of a human actor, bound to that exact tool and those exact arguments, single-use, and recorded — so approving "archive project A" cannot execute "delete project B".
+
+## What is in it
+
+| | |
+| --- | --- |
+| Work | Board, list, table, timeline and calendar views · cycles · modules · custom fields · estimates · labels · sub-items |
+| Chat | Channels, DMs, threads, reactions, mentions, private channels |
+| Docs | Collaborative editing over Yjs, with live carets |
+| Realtime | Every mutation announces itself; two browsers converge in ~150ms end to end |
+| AI | Anthropic, Google, and any OpenAI-compatible endpoint including Ollama · scheduled agents · automations · confirm-before-write · per-workspace spend caps |
+| Security | Row-level security forced on 45 tables · envelope-encrypted provider keys · Valkey-backed rate limits · an audit row per agent turn |
+
+Roughly: 51 tables, 128 procedures, 680 unit tests, 48 end-to-end tests against a real stack.
+
+**Not built:** importers from ClickUp or Slack (parked on the `importers` branch until somebody asks), MCP over HTTP, and a Helm chart. See §7 of [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## Stack
 
-TypeScript end to end · Next.js 15 · tRPC · Drizzle · PostgreSQL 17 + pgvector · Valkey · Yjs/Hocuspocus · Vercel AI SDK
+TypeScript end to end · Next.js 15 · tRPC v11 · Drizzle · PostgreSQL 17 + pgvector · Valkey · Yjs/Hocuspocus · `@modelcontextprotocol/sdk`
+
+Provider adapters are written here rather than taken from an SDK — three files, one interface, no framework between us and an HTTP request we need to reason about.
 
 Every dependency is permissively licensed. CI fails on copyleft.
 
@@ -64,11 +102,12 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Node 22+, pnpm 10+, Docker.
+Node 22+, pnpm 10+, Docker. `pnpm test` for unit tests, `pnpm test:e2e` for the end-to-end suite, which brings up its own stack.
 
 ## Contributing
 
-Not yet open to contributions — the foundation is still moving weekly. Watch the repo; a roadmap and good-first-issues land at Phase 4.
+Issues and discussion are welcome. Pull requests are not being merged yet — the
+foundation still moves week to week and a PR would rot before it landed.
 
 One rule that will not change: **no code from copyleft-licensed projects enters this repository.** See [`NOTICE`](NOTICE).
 
