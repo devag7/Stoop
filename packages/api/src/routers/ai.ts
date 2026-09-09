@@ -477,22 +477,58 @@ export const aiRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const table = EMBEDDABLE[input.kind];
-      const ids = input.entries.map((entry) => entry.id);
 
-      for (const entry of input.entries) {
-        await ctx.db
-          .update(table.table)
-          .set({
-            embedding: entry.embedding,
-            // Which model produced it. Comparing vectors from two models
-            // silently ranks nonsense, so a re-index after a model change needs
-            // to be detectable, and this is where it is detected from.
-            aiContext: { embeddingModel: input.model, generatedAt: new Date().toISOString() },
-          })
-          .where(and(eq(table.id, entry.id), eq(table.workspaceId, ctx.workspace.id)));
-      }
+      // Which model produced them. Comparing vectors from two models silently
+      // ranks nonsense, so a re-index after a model change has to be
+      // detectable, and this is where it is detected from.
+      const aiContext = JSON.stringify({
+        embeddingModel: input.model,
+        generatedAt: new Date().toISOString(),
+      });
 
-      return { indexed: ids.length };
+      /**
+       * One statement for the whole batch.
+       *
+       * This was a `for` loop of up to a hundred single-row updates, each its
+       * own round trip, all inside the procedure's transaction — so a re-index
+       * held a transaction open for a hundred round trips and the indexer's
+       * throughput was network latency times batch size. Against a managed
+       * Postgres that is most of a second per batch, spent waiting.
+       *
+       * Drizzle has no multi-row update builder, hence the raw statement. The
+       * column names are written out rather than derived because `embedding`
+       * and `ai_context` come from the shared mixin in `schema/_shared.ts` —
+       * every embeddable table has exactly these two.
+       */
+      const values = sql.join(
+        input.entries.map(
+          (entry) =>
+            sql`(${entry.id}::uuid, ${JSON.stringify(entry.embedding)}::vector, ${aiContext}::jsonb)`,
+        ),
+        sql`, `,
+      );
+
+      const written = await ctx.db.execute<{ id: string }>(sql`
+        update ${table.table} as target
+           set embedding = source.embedding,
+               ai_context = source.ai_context
+          from (values ${values}) as source(id, embedding, ai_context)
+         where target.id = source.id
+           and target.workspace_id = ${ctx.workspace.id}
+           and target.deleted_at is null
+        returning target.id
+      `);
+
+      /**
+       * What was actually written, not what was asked for.
+       *
+       * This returned `input.entries.length` regardless — so an indexer handed
+       * ids from another workspace was told it had indexed them, in the one
+       * procedure whose own docstring says such a call must write nothing. A
+       * caller that retries until the count matches would have looped forever
+       * on a silent success.
+       */
+      return { indexed: written.length, requested: input.entries.length };
     }),
 
   /**

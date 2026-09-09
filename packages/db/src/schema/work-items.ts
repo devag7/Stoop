@@ -100,6 +100,16 @@ export const workItems = pgTable(
       table.projectId,
       table.stateId,
     ),
+    // The board, which is the default view: `workItem.list` sorts by
+    // `sort_order` unless told otherwise, and until migration 0009 nothing
+    // indexed it — so the one ordering nobody chooses was the one that sorted.
+    index('work_items_workspace_project_sort_idx')
+      .on(table.workspaceId, table.projectId, table.sortOrder)
+      .where(sql`deleted_at IS NULL`),
+    // Newest first. There was an index on updated_at and none on created_at.
+    index('work_items_workspace_created_idx')
+      .on(table.workspaceId, table.createdAt.desc())
+      .where(sql`deleted_at IS NULL`),
     index('work_items_workspace_updated_idx').on(table.workspaceId, table.updatedAt),
     index('work_items_workspace_priority_idx').on(table.workspaceId, table.priority),
     index('work_items_workspace_target_date_idx').on(table.workspaceId, table.targetDate),

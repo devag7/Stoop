@@ -323,8 +323,8 @@ describe('indexing for semantic search', () => {
       entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
     });
 
-    expect(ops[0]?.kind).toBe('update');
-    expect(ops[0]?.params).toContain(WORKSPACE_ID);
+    expect(ops[0]?.where).toContain('workspace_id');
+    expect(ops[0]?.where).toContain(WORKSPACE_ID);
   });
 
   it('records which model produced the vector', async () => {
@@ -337,7 +337,51 @@ describe('indexing for semantic search', () => {
       entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
     });
 
-    expect(ops[0]?.set?.aiContext).toMatchObject({ embeddingModel: 'text-embedding-3-small' });
+    expect(ops[0]?.where).toContain('text-embedding-3-small');
+  });
+
+  it('writes a whole batch in one statement', async () => {
+    // It was one round trip per entry, up to a hundred, inside the procedure's
+    // transaction — so the indexer's throughput was latency times batch size,
+    // and a re-index held a transaction open for all of it.
+    const { caller, ops } = makeCaller([[{ id: uuid(65) }, { id: uuid(66) }, { id: uuid(67) }]]);
+    await caller.storeEmbeddings({
+      kind: 'work_item',
+      model: 'text-embedding-3-small',
+      entries: [uuid(65), uuid(66), uuid(67)].map((id) => ({
+        id,
+        embedding: Array(1536).fill(0.1),
+      })),
+    });
+
+    expect(ops).toHaveLength(1);
+  });
+
+  it('reports what it wrote, not what it was handed', async () => {
+    // This returned the requested count regardless, so an indexer given ids
+    // from another workspace was told it had indexed them — in the procedure
+    // whose docstring says exactly that call must write nothing.
+    const { caller } = makeCaller([[{ id: uuid(65) }]]);
+    const result = await caller.storeEmbeddings({
+      kind: 'work_item',
+      model: 'text-embedding-3-small',
+      entries: [uuid(65), uuid(66)].map((id) => ({ id, embedding: Array(1536).fill(0.1) })),
+    });
+
+    expect(result).toEqual({ indexed: 1, requested: 2 });
+  });
+
+  it('skips a row that has been deleted', async () => {
+    // A vector on a soft-deleted row is work spent making something
+    // unreachable findable.
+    const { caller, ops } = makeCaller([[]]);
+    await caller.storeEmbeddings({
+      kind: 'work_item',
+      model: 'text-embedding-3-small',
+      entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
+    });
+
+    expect(ops[0]?.where).toContain('deleted_at is null');
   });
 
   it('refuses a vector the column cannot hold', async () => {
