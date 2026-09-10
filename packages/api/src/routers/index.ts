@@ -11,6 +11,7 @@ import { cycleRouter } from './cycle.js';
 import { documentRouter } from './document.js';
 import { estimateRouter } from './estimate.js';
 import { inboxRouter } from './inbox.js';
+import { intakeRouter } from './intake.js';
 import { labelRouter } from './label.js';
 import { messageRouter } from './message.js';
 import { moduleRouter } from './module.js';
@@ -19,6 +20,9 @@ import { projectRouter } from './project.js';
 import { relationRouter } from './relation.js';
 import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
+import { teamRouter } from './team.js';
+import { timeRouter } from './time.js';
+import { viewRouter } from './view.js';
 import { workItemRouter } from './work-item.js';
 import { workspaceRouter } from './workspace.js';
 
@@ -47,6 +51,10 @@ export const appRouter = router({
   module: moduleRouter,
   workItem: workItemRouter,
   relation: relationRouter,
+  view: viewRouter,
+  team: teamRouter,
+  time: timeRouter,
+  intake: intakeRouter,
   inbox: inboxRouter,
   onboarding: onboardingRouter,
   ai: aiRouter,
@@ -62,6 +70,10 @@ export { aiRouter } from './ai.js';
 export { aiKeyRouter } from './ai-key.js';
 export { agentRouter } from './agent.js';
 export { relationRouter } from './relation.js';
+export { viewRouter } from './view.js';
+export { teamRouter } from './team.js';
+export { timeRouter } from './time.js';
+export { intakeRouter } from './intake.js';
 export { apiTokenRouter } from './api-token.js';
 export { automationRouter } from './automation.js';
 export { customFieldRouter } from './custom-field.js';

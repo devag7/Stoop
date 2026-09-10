@@ -49,6 +49,13 @@ export const PERMISSIONS = [
   'cycle:manage',
   'module:manage',
   'automation:manage',
+  'team:manage',
+  'goal:manage',
+  'intake:triage',
+
+  // Time
+  'time:log',
+  'time:read_all',
 
   // Chat
   'channel:create',
@@ -99,6 +106,9 @@ const MEMBER: Permission[] = [
   'work_item:transition',
   'cycle:manage',
   'module:manage',
+  'goal:manage',
+  'intake:triage',
+  'time:log',
   'channel:create',
   'document:create',
   'document:update',
@@ -115,6 +125,11 @@ const ADMIN: Permission[] = [
   'project:delete',
   'project:manage_settings',
   'automation:manage',
+  'team:manage',
+  // Everyone's hours, not only your own. A timesheet is about a person, so
+  // reading the whole workspace's is a management action rather than a
+  // reporting convenience.
+  'time:read_all',
   'channel:manage',
   'message:delete_any',
   'ai:manage_keys',
@@ -186,6 +201,18 @@ const AGENT_DENIED: ReadonlySet<Permission> = new Set<Permission>([
   'ai:manage_agents',
   'automation:manage',
   'workspace:manage_integrations',
+
+  /*
+   * Timesheets are the one record in this product with money attached, and
+   * they are attributed to a person by name. An agent writing billable hours
+   * under somebody's identity is not a destructive act and not an escalation —
+   * it is a forgery, and the person it names is the one who has to answer for
+   * it. Logging time stays a thing a human does.
+   *
+   * Reading is not denied: "how long did this take" is an ordinary question
+   * and `time:read_all` is already admin-only.
+   */
+  'time:log',
 ]);
 
 export function agentCan(role: Role, permission: Permission): boolean {

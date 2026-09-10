@@ -50,6 +50,8 @@ export interface Op {
   /** The rows handed to `.values(…)`, with any SQL expression rendered inline. */
   values: Row[];
   orderBy: string[];
+  /** Columns handed to `.groupBy(…)`, rendered. Empty when the query is not grouped. */
+  groupBy: string[];
   limit: number | null;
   onConflict: 'nothing' | 'update' | null;
 }
@@ -199,6 +201,7 @@ interface Chain extends PromiseLike<Row[]> {
   leftJoin(table: unknown, on: unknown): Chain;
   where(predicate: unknown): Chain;
   orderBy(...expressions: unknown[]): Chain;
+  groupBy(...expressions: unknown[]): Chain;
   limit(count: number): Chain;
   offset(count: number): Chain;
   set(values: unknown): Chain;
@@ -229,6 +232,14 @@ function makeChain(op: Op, run: (op: Op) => Row[]): Chain {
     },
     orderBy(...expressions) {
       for (const expression of expressions) op.orderBy.push(render(expression, [], true));
+      return chain;
+    },
+    groupBy(...expressions) {
+      // Recorded rather than simulated. The fake answers from a queued reply,
+      // so it cannot aggregate — but a test asserting "this counted in one
+      // query rather than one per row" needs to see that the grouping is
+      // actually there, and an ignored `groupBy` would let that pass wrongly.
+      for (const expression of expressions) op.groupBy.push(render(expression, [], true));
       return chain;
     },
     limit(count) {
@@ -343,6 +354,7 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
         set: null,
         values: [],
         orderBy: [],
+        groupBy: [],
         limit: null,
         onConflict: null,
       },
@@ -396,6 +408,7 @@ export function createFakeDb(options: FakeDbOptions = {}): FakeDb {
         set: null,
         values: [],
         orderBy: [],
+        groupBy: [],
         limit: null,
         onConflict: null,
       });
