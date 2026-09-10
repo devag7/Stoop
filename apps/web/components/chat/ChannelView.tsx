@@ -192,6 +192,9 @@ export function ChannelView({
   // rather than only by its identifier.
   const [mentionQuery, setMentionQuery] = useState('');
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
+  // Teams are the workspace's user groups. Small and stable, so the whole list
+  // is fetched once and filtered here rather than searched per keystroke.
+  const teams = trpc.team.list.useQuery({ workspaceId }, { enabled: ready });
   const mentionable = trpc.search.query.useQuery(
     { workspaceId, q: mentionQuery, kinds: ['work_item'], limit: 5 },
     { enabled: ready && mentionQuery.trim().length > 0 },
@@ -222,6 +225,16 @@ export function ChannelView({
         detail: member.email,
       }));
 
+    const groups = (teams.data?.teams ?? [])
+      .filter((team) => !needle || team.name.toLowerCase().includes(needle))
+      .slice(0, 3)
+      .map((team) => ({
+        type: 'team' as const,
+        id: team.id,
+        label: team.name,
+        detail: `${team.memberCount} ${team.memberCount === 1 ? 'person' : 'people'}`,
+      }));
+
     const items = (mentionable.data?.hits ?? []).map((hit) => ({
       type: 'work_item' as const,
       id: hit.id,
@@ -229,8 +242,11 @@ export function ChannelView({
       detail: hit.detail,
     }));
 
-    return [...users, ...items];
-  }, [people.data, mentionable.data, mentionQuery]);
+    // People first, then teams, then tasks. Naming one person is the common
+    // case by a wide margin, and a team pushed above them costs a keystroke
+    // every time.
+    return [...users, ...groups, ...items];
+  }, [people.data, teams.data, mentionable.data, mentionQuery]);
 
   // Only offered when there is somewhere to file a task. A "turn into task"
   // action that opens an empty picker teaches people the feature is broken.

@@ -16,6 +16,7 @@ import {
   reactions,
   sql,
   states,
+  teamMembers,
   threads,
   users,
   workItemMessageLinks,
@@ -286,6 +287,76 @@ export const messageRouter = router({
       const addressesEveryone = input.mentions.some(
         (mention) => mention.type === 'everyone' || mention.type === 'channel',
       );
+
+      /**
+       * `@team` — the user groups a workspace already has.
+       *
+       * `team` has been in the mention vocabulary since the schema was written
+       * and, like `channel` before it, reached nobody: a team mention
+       * validated, stored and rendered, and notified no one in it.
+       *
+       * Resolved through `team_members` rather than through the channel, and
+       * that difference is deliberate: naming a team means the people in that
+       * team, whether or not they are all in this channel. Anybody who cannot
+       * see the channel is filtered out below by the same membership read the
+       * `@channel` path uses, so this cannot be used to tell somebody about a
+       * conversation they have no access to.
+       */
+      const namedTeams = input.mentions
+        .filter((mention) => mention.type === 'team' && mention.id)
+        .map((mention) => mention.id as string);
+
+      if (namedTeams.length > 0) {
+        const inTeams = await ctx.db
+          .select({ userId: teamMembers.userId })
+          .from(teamMembers)
+          .where(
+            and(
+              eq(teamMembers.workspaceId, ctx.workspace.id),
+              inArray(teamMembers.teamId, namedTeams),
+            ),
+          );
+
+        if (target.channelId) {
+          /**
+           * Only those who can already see this channel.
+           *
+           * A public channel is readable by the whole workspace, so everyone in
+           * the team qualifies. A private one is not: naming a team in it must
+           * not tell the half of that team who are not in it that the
+           * conversation exists. Silently not notifying them is the correct
+           * outcome — the alternative is the leak.
+           */
+          const [row] = await ctx.db
+            .select({ type: channels.type })
+            .from(channels)
+            .where(eq(channels.id, target.channelId))
+            .limit(1);
+
+          if (row?.type === 'public') {
+            for (const member of inTeams) named.add(member.userId);
+          } else {
+            const inChannel = await ctx.db
+              .select({ userId: channelMembers.userId })
+              .from(channelMembers)
+              .where(
+                and(
+                  eq(channelMembers.channelId, target.channelId),
+                  inArray(
+                    channelMembers.userId,
+                    inTeams.map((member) => member.userId),
+                  ),
+                  isNull(channelMembers.leftAt),
+                ),
+              );
+            for (const member of inChannel) named.add(member.userId);
+          }
+        } else {
+          // A work item's thread. Workspace membership is the whole access
+          // rule there, and every team member has it by definition.
+          for (const member of inTeams) named.add(member.userId);
+        }
+      }
 
       if (addressesEveryone && target.channelId) {
         const everyone = await ctx.db

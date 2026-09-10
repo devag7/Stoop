@@ -3,7 +3,7 @@
 import { cn } from '@sprintwire/ui';
 
 export interface MentionCandidate {
-  type: 'user' | 'work_item';
+  type: 'user' | 'team' | 'work_item';
   id: string;
   /** What gets typed into the message. */
   label: string;
@@ -58,7 +58,7 @@ export function MentionPicker({
             )}
           >
             <span className="w-10 shrink-0 font-mono text-2xs text-tertiary uppercase tracking-caps">
-              {candidate.type === 'user' ? 'Who' : 'Task'}
+              {candidate.type === 'user' ? 'Who' : candidate.type === 'team' ? 'Team' : 'Task'}
             </span>
             <span className="min-w-0 flex-1 truncate text-primary">{candidate.label}</span>
             {candidate.detail ? (

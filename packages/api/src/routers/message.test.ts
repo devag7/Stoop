@@ -19,6 +19,7 @@ const CHANNEL_ID = uuid(70);
 const THREAD_ID = uuid(71);
 const MESSAGE_ID = uuid(72);
 const OTHER_USER = uuid(73);
+const TEAM_ID = uuid(78);
 const MEMBER_ROW = uuid(74);
 const WORK_ITEM_ID = uuid(76);
 const PROJECT_ID = uuid(77);
@@ -247,6 +248,62 @@ describe('sending', () => {
     });
 
     expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
+  });
+
+  it('notifies a team’s members when the team is named', async () => {
+    // `team` has been in the mention vocabulary since the schema was written
+    // and reached nobody — the same way `@channel` did before it.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [{ userId: OTHER_USER }], // who is in the team
+        [{ type: 'public' }], // the channel everyone can already see
+        [], // nobody has silenced this channel
+        [], // notification insert
+        [], // do-not-disturb
+        [], // badge
+      ],
+    });
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'design, this needs a look',
+      mentions: [{ type: 'team', id: TEAM_ID }],
+    });
+
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
+  });
+
+  it('leaves out the half of a team that cannot see a private channel', async () => {
+    // Naming a team in a private channel must not tell the people who are not
+    // in it that the conversation exists. Silently not notifying them is the
+    // correct outcome; the alternative is the leak.
+    const harness = makeCaller({
+      replies: [
+        [channelRow({ type: 'private' })],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [{ userId: OTHER_USER }], // in the team
+        [{ type: 'private' }],
+        [], // …and not in the channel
+      ],
+    });
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'design, this needs a look',
+      mentions: [{ type: 'team', id: TEAM_ID }],
+    });
+
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(false);
   });
 
   it('lets "notify me about nothing" stop even a direct mention', async () => {
