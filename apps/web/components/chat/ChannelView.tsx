@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
 import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
+import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
@@ -285,6 +286,21 @@ export function ChannelView({
 
         <div className="flex items-center gap-3">
           <PresenceBar users={present} />
+          {channel.data && !isDirect ? (
+            <ChannelMenu
+              // `channel:manage` belongs to admin and owner, and a channel's
+              // own owner holds it for their channel. Mirrored here so the
+              // menu does not offer a control the API will refuse — the API
+              // is still what decides.
+              canManage={
+                channel.data.membership?.role === 'owner' ||
+                workspace.data?.role === 'admin' ||
+                workspace.data?.role === 'owner'
+              }
+              channel={channel.data}
+              workspaceId={workspaceId}
+            />
+          ) : null}
           {!isMember ? (
             <Button
               size="sm"

@@ -129,7 +129,16 @@ export const channelRouter = router({
       const channel = await readVisibleChannel(ctx, input.id);
 
       const [membership] = await ctx.db
-        .select({ role: channelMembers.role, lastReadAt: channelMembers.lastReadAt })
+        .select({
+          role: channelMembers.role,
+          lastReadAt: channelMembers.lastReadAt,
+          // The header renders the caller's own preferences, so they have to
+          // arrive with the channel rather than in a second round trip that
+          // makes the star and the bell pop in a frame late.
+          isMuted: channelMembers.isMuted,
+          isStarred: channelMembers.isStarred,
+          notificationLevel: channelMembers.notificationLevel,
+        })
         .from(channelMembers)
         .where(
           and(
