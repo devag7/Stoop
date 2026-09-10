@@ -273,3 +273,78 @@ jobs:
           exit 1
         env:
           GITHUB_SHA: ${{ github.sha }}
+
+  # ---------------------------------------------------------------------------
+  # The MCP bridge, to npm.
+  #
+  # Tags only. `main` publishes an image on every push because an image is
+  # addressed by digest and an extra one costs nothing; npm is a public
+  # namespace where every publish is permanent and a version can never be
+  # reused, so it moves when somebody decides a version is a release.
+  #
+  # No token. Trusted Publishing exchanges this workflow's OIDC identity for a
+  # short-lived credential, which means there is no npm secret in this
+  # repository to leak, rotate, or forget to rotate. It needs a one-time setup
+  # on npmjs.com — the package's Settings, "Trusted Publisher", this repository
+  # and this workflow filename — and until that exists the step fails loudly
+  # rather than falling back to anything.
+  #
+  # The version published is whatever `apps/mcp/package.json` says. The guard
+  # below refuses a mismatch with the tag instead of publishing a version whose
+  # number disagrees with the release it came from.
+  npm:
+    name: Publish the MCP bridge to npm
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # What Trusted Publishing exchanges for a registry credential.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+
+      # Trusted Publishing landed in npm 11.5.1; the CLI bundled with Node 22
+      # predates it and would fall back to asking for a token that is not there.
+      - run: npm install -g npm@latest
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Refuse a version that disagrees with the tag
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG=$(node -p "require('./apps/mcp/package.json').version")
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::tag v$TAG does not match apps/mcp/package.json ($PKG)."
+            echo "Bump the package version in the same commit as the tag."
+            exit 1
+          fi
+          echo "Publishing @sprintwire/mcp@$PKG"
+
+      # Already on the registry at this version? Then this tag was re-run, and
+      # re-publishing is an error npm would reject anyway. Skipping keeps a
+      # re-run of a whole release green.
+      - id: exists
+        run: |
+          set -euo pipefail
+          PKG=$(node -p "require('./apps/mcp/package.json').version")
+          if npm view "@sprintwire/mcp@$PKG" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "@sprintwire/mcp@$PKG is already on the registry; nothing to do."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.exists.outputs.published == 'false'
+        run: pnpm --filter @sprintwire/mcp build
+
+      - if: steps.exists.outputs.published == 'false'
+        run: npm publish --access public --provenance
+        working-directory: apps/mcp
