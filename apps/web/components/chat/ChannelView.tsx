@@ -8,6 +8,7 @@ import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
+import { HuddlePanel } from '@/components/huddle/HuddlePanel';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
@@ -187,6 +188,18 @@ export function ChannelView({
     { enabled: ready && mentionQuery.trim().length > 0 },
   );
 
+  /**
+   * userId → name, for anything that has an id and needs a person.
+   *
+   * The huddle roster carries connection ids and user ids and nothing else —
+   * the gateway knows who connected, not what they are called — so the name has
+   * to be joined in here, where the member list already is.
+   */
+  const memberNames = useMemo(
+    () => new Map((people.data?.members ?? []).map((member) => [member.userId, member.name])),
+    [people.data],
+  );
+
   const mentionCandidates: MentionCandidate[] = useMemo(() => {
     const needle = mentionQuery.trim().toLowerCase();
 
@@ -328,6 +341,20 @@ export function ChannelView({
           ) : null}
         </div>
       </header>
+
+      {/*
+        Under the header and above the timeline. A huddle belongs to the
+        conversation it is in, and putting it anywhere else — a corner, a
+        floating window — makes it a second place to look.
+      */}
+      {isMember ? (
+        <HuddlePanel
+          channelId={channelId}
+          meId={session?.user?.id}
+          names={memberNames}
+          workspaceId={workspaceId}
+        />
+      ) : null}
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

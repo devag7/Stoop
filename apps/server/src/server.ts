@@ -7,7 +7,7 @@ import {
   resolveActor,
 } from '@sprintwire/auth';
 import type { Database } from '@sprintwire/db';
-import type { PresenceStore, RealtimeBus } from '@sprintwire/realtime';
+import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@sprintwire/realtime';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -63,6 +63,10 @@ export interface BuildServerOptions {
   realtime?: {
     bus: RealtimeBus;
     presence: PresenceStore;
+    /** Huddles. Absent means the gateway refuses a `huddle` frame outright. */
+    huddles?: HuddleStore;
+    /** Cross-process signalling. Absent means huddles work within one process. */
+    relay?: SignalRelay;
   };
   /**
    * TLS material. Fastify only accepts this at construction, which is why it
@@ -453,6 +457,9 @@ export async function buildServer({
       router: appRouter,
       bus: realtime.bus,
       presence: realtime.presence,
+      ...(realtime.huddles ? { huddles: realtime.huddles } : {}),
+      ...(realtime.relay ? { relay: realtime.relay } : {}),
+      iceServers: env.SPRINTWIRE_ICE_SERVERS,
       // The check that stops any page on the internet opening an authenticated
       // socket to this server with the user's cookies. A WebSocket handshake is
       // not subject to the same-origin policy, so nothing else would.

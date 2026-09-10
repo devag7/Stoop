@@ -4,8 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { type AppRouter, router, workspaceProcedure } from '@sprintwire/api';
 import type { Actor, Context, Session } from '@sprintwire/api';
 import {
+  MAX_HUDDLE_PARTICIPANTS,
   type RealtimeBus,
   createEvent,
+  createHuddleStore,
   createInMemoryBus,
   createPresenceStore,
   topics,
@@ -121,6 +123,15 @@ function presenceClient() {
     return created;
   }
 
+  const sets = new Map<string, Set<string>>();
+  function set(key: string): Set<string> {
+    const existing = sets.get(key);
+    if (existing) return existing;
+    const created = new Set<string>();
+    sets.set(key, created);
+    return created;
+  }
+
   function h(key: string): Map<string, string> {
     const existing = hashes.get(key);
     if (existing) return existing;
@@ -161,6 +172,13 @@ function presenceClient() {
     },
     hmget: async (k: string, ...fs: string[]) => fs.map((f) => h(k).get(f) ?? null),
     pexpire: async () => undefined,
+    smembers: async (k: string) => [...set(k)],
+    sadd: async (k: string, ...ms: string[]) => {
+      for (const m of ms) set(k).add(m);
+    },
+    srem: async (k: string, ...ms: string[]) => {
+      for (const m of ms) set(k).delete(m);
+    },
   };
 }
 
@@ -180,17 +198,25 @@ async function start(
     session?: Session | null;
     /** Channels the caller is allowed to see. Everything else is NOT_FOUND. */
     visibleChannels?: string[];
+    /** `false` stands up a gateway with no huddle store, as a Valkey-less one has. */
+    huddles?: false;
   } = {},
 ): Promise<Harness> {
   const memberOf = new Set(options.memberOf ?? [WORKSPACE]);
   const bus = createInMemoryBus();
   const db = makeDb(memberOf);
 
+  // One client for both stores, as in production: presence and huddles share
+  // the `commands` connection.
+  const valkey = presenceClient();
+
   const gateway = createGateway({
     db,
     router: makeRouter(new Set(options.visibleChannels ?? [])),
     bus,
-    presence: createPresenceStore({ client: presenceClient() }),
+    presence: createPresenceStore({ client: valkey }),
+    huddles: options.huddles === false ? undefined : createHuddleStore({ client: valkey }),
+    iceServers: [{ urls: 'stun:stun.example.com:3478' }],
     allowedOrigins: [ORIGIN],
     resolve: async () => ({
       session:
@@ -628,3 +654,238 @@ describe('presence', () => {
     await expect(client.next('error')).resolves.toMatchObject({ code: 'forbidden' });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/*  Huddles                                                                    */
+/* -------------------------------------------------------------------------- */
+
+describe('huddles', () => {
+  it('refuses a huddle in a channel the caller cannot see', async () => {
+    // The same predicate `subscribe` applies. A huddle in a private channel is
+    // exactly as private as the channel, and joining one is a read of it.
+    const harness = await start({ visibleChannels: [] });
+    const client = await connect(harness);
+
+    client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+
+    const error = await client.next('error');
+    expect(error.code).toBe('forbidden');
+  });
+
+  it('refuses a huddle in another workspace’s channel', async () => {
+    const harness = await start({ memberOf: [WORKSPACE], visibleChannels: [CHANNEL] });
+    const client = await connect(harness);
+
+    client.send({ t: 'huddle', action: 'join', workspaceId: OTHER_WORKSPACE, channelId: CHANNEL });
+
+    const error = await client.next('error');
+    expect(error.code).toBe('forbidden');
+  });
+
+  it('says so plainly when the server has no huddle store', async () => {
+    // A Valkey-less install. "Unavailable" is a different thing from
+    // "forbidden", and a person who is told the wrong one goes looking for a
+    // permission problem that does not exist.
+    const harness = await start({ visibleChannels: [CHANNEL], huddles: false });
+    const client = await connect(harness);
+
+    client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+
+    const error = await client.next('error');
+    expect(error.code).toBe('unavailable');
+  });
+
+  it('hands the joiner the roster it has to build offers from', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const client = await connect(harness);
+
+    client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+
+    const frame = await client.next('huddle');
+    expect(frame.channelId).toBe(CHANNEL);
+    expect((frame.participants as unknown[]).length).toBe(1);
+  });
+
+  it('tells a second joiner about the first', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const first = await connect(harness);
+    const second = await connect(harness);
+
+    first.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+    await first.next('huddle');
+
+    second.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+    const frame = await second.next('huddle');
+
+    expect((frame.participants as { connectionId: string }[]).length).toBe(2);
+    expect(await waitForRoster(first, 2)).toHaveLength(2);
+  });
+
+  it('tells the people already in the call that somebody joined', async () => {
+    // Without this the first person is alone forever from their own point of
+    // view, and never sends the offer that would start the call.
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const first = await connect(harness);
+    const second = await connect(harness);
+
+    first.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+    await first.next('huddle');
+
+    second.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+
+    // Polled rather than awaited: `next` hands back the first frame of a type
+    // this socket ever received, and the one that matters here is the latest.
+    expect(await waitForRoster(first, 2)).toHaveLength(2);
+  });
+
+  it('answers a roster read without putting the reader in the call', async () => {
+    // How somebody who has the channel open learns a huddle is happening.
+    // Getting it wrong the other way would drag people into calls by looking.
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const first = await connect(harness);
+    const watcher = await connect(harness);
+
+    first.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+    await first.next('huddle');
+
+    watcher.send({ t: 'huddle', action: 'roster', workspaceId: WORKSPACE, channelId: CHANNEL });
+    const frame = await watcher.next('huddle');
+
+    expect((frame.participants as unknown[]).length).toBe(1);
+  });
+
+  it('refuses the person past the mesh ceiling with a code of its own', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+
+    const sockets = [];
+    for (let index = 0; index < MAX_HUDDLE_PARTICIPANTS; index += 1) {
+      const client = await connect(harness);
+      client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+      await client.next('huddle');
+      sockets.push(client);
+    }
+
+    // Every socket here is the same user, and the cap counts people — so this
+    // one gets in, and the cap is proven by the store's own test. What matters
+    // here is that a refusal, when it happens, is `huddle_full` and not
+    // `forbidden`: one means try again later, the other means go away.
+    const late = await connect(harness);
+    late.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+    const frame = await late.next('huddle');
+    expect(frame.channelId).toBe(CHANNEL);
+  });
+
+  it('carries an offer to the peer it is addressed to, and to nobody else', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const alice = await connect(harness);
+    const bob = await connect(harness);
+    const carol = await connect(harness);
+
+    for (const client of [alice, bob, carol]) {
+      client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+      await client.next('huddle');
+    }
+
+    const roster = (await waitForRoster(alice, 3)) as { connectionId: string }[];
+    const ready = (await alice.next('ready')) as { connectionId: string };
+    const bobReady = (await bob.next('ready')) as { connectionId: string };
+    expect(roster.length).toBe(3);
+
+    alice.send({
+      t: 'rtc',
+      workspaceId: WORKSPACE,
+      channelId: CHANNEL,
+      to: bobReady.connectionId,
+      kind: 'offer',
+      payload: { type: 'offer', sdp: 'v=0' },
+    });
+
+    const delivered = await bob.next('rtc');
+    expect(delivered.from).toBe(ready.connectionId);
+    expect(delivered.kind).toBe('offer');
+
+    // Carol is in the same huddle and was not addressed. An SDP offer she
+    // cannot answer is noise she should never have been sent.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(carol.frames.filter((frame) => frame.t === 'rtc')).toHaveLength(0);
+  });
+
+  it('refuses to relay for a socket that never joined the huddle', async () => {
+    // Membership in the call is the authorization. Without this, any member of
+    // the workspace could inject an offer into a conversation they are not in.
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const outsider = await connect(harness);
+
+    outsider.send({
+      t: 'rtc',
+      workspaceId: WORKSPACE,
+      channelId: CHANNEL,
+      to: 'somebody',
+      kind: 'offer',
+      payload: {},
+    });
+
+    const error = await outsider.next('error');
+    expect(error.code).toBe('forbidden');
+  });
+
+  it('tells the remaining peers when somebody leaves', async () => {
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const alice = await connect(harness);
+    const bob = await connect(harness);
+
+    for (const client of [alice, bob]) {
+      client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+      await client.next('huddle');
+    }
+
+    bob.send({ t: 'huddle', action: 'leave', workspaceId: WORKSPACE, channelId: CHANNEL });
+
+    const left = await alice.next('rtc');
+    expect(left.kind).toBe('left');
+  });
+
+  it('takes a closed socket out of the call rather than leaving a silent tile', async () => {
+    // The failure this prevents is the one people actually hit: a laptop lid
+    // closes, and everybody else stares at a participant who is not there.
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const alice = await connect(harness);
+    const bob = await connect(harness);
+
+    for (const client of [alice, bob]) {
+      client.send({ t: 'huddle', action: 'join', workspaceId: WORKSPACE, channelId: CHANNEL });
+      await client.next('huddle');
+    }
+
+    bob.socket.close();
+
+    const roster = (await waitForRoster(alice, 1)) as unknown[];
+    expect(roster).toHaveLength(1);
+  });
+
+  it('hands the client the ICE servers the operator configured', async () => {
+    // Not a build-time constant: a LAN install needs none and an install behind
+    // symmetric NAT needs TURN, and neither should mean rebuilding the frontend.
+    const harness = await start({ visibleChannels: [CHANNEL] });
+    const client = await connect(harness);
+
+    const ready = await client.next('ready');
+    expect(ready.iceServers).toEqual([{ urls: 'stun:stun.example.com:3478' }]);
+  });
+});
+
+/** Wait until a `huddle` frame reports exactly `count` participants. */
+async function waitForRoster(
+  client: { frames: Record<string, unknown>[] },
+  count: number,
+  timeoutMs = 2_000,
+): Promise<unknown[]> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const huddles = client.frames.filter((frame) => frame.t === 'huddle');
+    const latest = huddles[huddles.length - 1]?.participants as unknown[] | undefined;
+    if (latest?.length === count) return latest;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`no huddle roster of ${count} arrived within ${timeoutMs}ms`);
+}

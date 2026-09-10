@@ -103,6 +103,29 @@ app:
   # ingress controller; on without a trusted proxy in front means a caller can
   # choose their own address.
   trustProxy: true
+  # STUN/TURN for huddles.
+  #
+  # Huddle audio is peer to peer and never passes through these pods, so the two
+  # browsers have to find a route to each other. Inside one office network they
+  # will. Across the internet, behind symmetric NAT, they will not without a
+  # relay — and in Kubernetes that is the common case, because the people in a
+  # call are usually not on the same network as each other either.
+  #
+  # A list of RTCIceServer objects, rendered into the pod as JSON:
+  #
+  #   iceServers:
+  #     - urls: stun:stun.example.com:3478
+  #     - urls: turn:turn.example.com:3478
+  #       username: sprintwire
+  #       credential: CHANGE_ME
+  #
+  # Empty by default: pointing this at a public STUN service would send every
+  # install's addresses to a third party without anyone asking for it.
+  #
+  # Note that TURN credentials placed here land in the Deployment's env, which
+  # is readable by anyone with `get pods`. Use short-lived credentials from your
+  # TURN server if that matters to you.
+  iceServers: []
 
 # ---------------------------------------------------------------------------
 # Scheduled agents

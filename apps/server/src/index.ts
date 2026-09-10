@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { closeDb, createDb } from '@sprintwire/db';
-import { createPresenceStore, createValkeyBus } from '@sprintwire/realtime';
+import {
+  createHuddleStore,
+  createPresenceStore,
+  createSignalRelay,
+  createValkeyBus,
+} from '@sprintwire/realtime';
 import { loadEnv } from './env.js';
 import { createValkeyRateLimiter } from './rate-limit.js';
 import { buildServer } from './server.js';
@@ -77,6 +82,21 @@ async function main(): Promise<void> {
       },
     }),
     presence: createPresenceStore({ client: valkey.commands }),
+    huddles: createHuddleStore({ client: valkey.commands }),
+    /**
+     * Signalling shares the bus's two pub/sub connections rather than opening a
+     * fourth and fifth. Both fan-outs see every message on that subscriber; the
+     * relay's key prefix is one `parseTopic` refuses, so the event bus drops a
+     * signal it was never meant to read, and the relay ignores anything that is
+     * not on a channel it subscribed to.
+     */
+    relay: createSignalRelay({
+      publisher: valkey.publisher,
+      subscriber: valkey.subscriber,
+      onError: (error) => {
+        console.error(`realtime: the huddle relay threw: ${describeError(error)}`);
+      },
+    }),
   };
 
   // Read before the server is built: Fastify needs the certificate at

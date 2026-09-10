@@ -47,9 +47,14 @@ import { type AppRouter, type Context, createCallerFactory } from '@sprintwire/a
 import type { Actor, Session } from '@sprintwire/api';
 import type { Database } from '@sprintwire/db';
 import {
+  type HuddleParticipant,
+  type HuddleSignal,
+  type HuddleStore,
+  MAX_HUDDLE_PARTICIPANTS,
   type ParsedTopic,
   type PresenceStore,
   type RealtimeBus,
+  type SignalRelay,
   type Subscription,
   type Topic,
   parseTopic,
@@ -106,12 +111,36 @@ interface Connection {
   watching: Map<string, Subscription>;
   alive: boolean;
   signals: { windowStartedAt: number; count: number };
+  /** `workspaceId/channelId` for every huddle this connection is a peer in. */
+  huddling: Set<string>;
+  /** Signalling-relay subscriptions, one per workspace this socket huddles in. */
+  relaying: Map<string, () => void>;
+}
+
+/** The two halves of a huddle key, which is stored joined for cheap set membership. */
+function huddleKey(workspaceId: string, channelId: string): string {
+  return `${workspaceId}/${channelId}`;
 }
 
 export interface GatewayOptions {
   db: Database;
   bus: RealtimeBus;
   presence: PresenceStore;
+  /**
+   * Huddles. Optional: without a store, a `huddle` frame is refused and the
+   * rest of the gateway is unchanged — which is what a deployment with no
+   * Valkey gets, and is honest about, rather than a call that half works.
+   */
+  huddles?: HuddleStore;
+  /** Cross-process signalling. Without it, huddles work within one process. */
+  relay?: SignalRelay;
+  /**
+   * STUN/TURN servers, handed to the client in the `ready` frame.
+   *
+   * An operator's setting: none on a LAN, a TURN server with credentials behind
+   * symmetric NAT. See `SPRINTWIRE_ICE_SERVERS`.
+   */
+  iceServers?: unknown[];
   /**
    * The procedure router this gateway authorizes through.
    *
@@ -148,7 +177,7 @@ export interface Gateway {
 export const REALTIME_PATH = '/api/realtime';
 
 export function createGateway(options: GatewayOptions): Gateway {
-  const { db, bus, presence, resolve, router, log } = options;
+  const { db, bus, presence, huddles, relay, resolve, router, log } = options;
   const createCaller = createCallerFactory(router);
   const connections = new Set<Connection>();
   const server = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
@@ -274,6 +303,21 @@ export function createGateway(options: GatewayOptions): Gateway {
   async function revoke(connection: Connection, workspaceId: string): Promise<void> {
     connection.verified.delete(workspaceId);
     send(connection, { t: 'revoked', workspaceId });
+
+    // Including any call they are in. Someone removed from a workspace mid-huddle
+    // keeps a direct peer connection to everybody in it — media that does not
+    // pass through this server and cannot be stopped from here once it is up.
+    // Telling the peers to tear down is the only lever there is, so pull it.
+    for (const key of [...connection.huddling]) {
+      const [scopeId, channelId] = key.split('/');
+      if (scopeId !== workspaceId || !channelId) continue;
+      await leaveHuddle(connection, workspaceId, channelId).catch(() => undefined);
+    }
+    const release = connection.relaying.get(workspaceId);
+    if (release) {
+      release();
+      connection.relaying.delete(workspaceId);
+    }
 
     const releases: Promise<void>[] = [];
     for (const [topic, subscription] of connection.held) {
@@ -499,7 +543,281 @@ export function createGateway(options: GatewayOptions): Gateway {
         }
         return;
       }
+
+      case 'huddle': {
+        if (!huddles) {
+          send(connection, {
+            t: 'error',
+            ...(frame.id ? { id: frame.id } : {}),
+            code: 'unavailable',
+            message: 'huddles need Valkey, and this server has none',
+          });
+          return;
+        }
+
+        // The same question `subscribe` asks, asked the same way: workspace
+        // membership, then the channel's own visibility. A huddle in a private
+        // channel is as private as the channel, and joining one is exactly as
+        // much of a read as opening it.
+        const scope: ParsedTopic = {
+          workspaceId: frame.workspaceId,
+          scope: 'channel',
+          id: frame.channelId,
+        };
+        const allowed =
+          (await verify(connection, frame.workspaceId)) &&
+          (await mayWatchChannel(connection, scope));
+
+        if (!allowed) {
+          send(connection, {
+            t: 'error',
+            ...(frame.id ? { id: frame.id } : {}),
+            code: 'forbidden',
+            message: 'you cannot watch that',
+          });
+          return;
+        }
+
+        const key = huddleKey(frame.workspaceId, frame.channelId);
+
+        switch (frame.action) {
+          case 'roster': {
+            // A read, and only a read — this is how a channel someone has just
+            // opened finds out a call is already happening in it.
+            const roster = await huddles.roster(frame.workspaceId, frame.channelId);
+            send(connection, {
+              t: 'huddle',
+              workspaceId: frame.workspaceId,
+              channelId: frame.channelId,
+              participants: roster,
+            });
+            return;
+          }
+
+          case 'join': {
+            const result = await huddles.join(frame.workspaceId, frame.channelId, {
+              connectionId: connection.id,
+              userId: connection.actor.userId,
+              ...(frame.muted === undefined ? {} : { muted: frame.muted }),
+              ...(frame.sharing === undefined ? {} : { sharing: frame.sharing }),
+            });
+
+            if (!result.ok) {
+              send(connection, {
+                t: 'error',
+                ...(frame.id ? { id: frame.id } : {}),
+                code: 'huddle_full',
+                message: `a huddle holds at most ${MAX_HUDDLE_PARTICIPANTS} people`,
+              });
+              return;
+            }
+
+            connection.huddling.add(key);
+            await watchRelay(connection, frame.workspaceId);
+
+            // The joiner is on the roster it just produced, and `pushRoster`
+            // reaches everyone in the huddle — so one broadcast serves both.
+            // Sending it directly *as well* delivers the same roster twice, and
+            // the second copy arrives after the next thing that happens, which
+            // makes a client that reacts to roster frames rebuild a mesh it had
+            // already finished building.
+            await relaySignal({
+              workspaceId: frame.workspaceId,
+              channelId: frame.channelId,
+              from: connection.id,
+              fromUserId: connection.actor.userId,
+              kind: 'roster',
+              payload: result.roster,
+            });
+            return;
+          }
+
+          case 'update': {
+            const roster = await huddles.update(frame.workspaceId, frame.channelId, connection.id, {
+              ...(frame.muted === undefined ? {} : { muted: frame.muted }),
+              ...(frame.sharing === undefined ? {} : { sharing: frame.sharing }),
+            });
+            await relaySignal({
+              workspaceId: frame.workspaceId,
+              channelId: frame.channelId,
+              from: connection.id,
+              fromUserId: connection.actor.userId,
+              kind: 'roster',
+              payload: roster,
+            });
+            return;
+          }
+
+          case 'leave': {
+            await leaveHuddle(connection, frame.workspaceId, frame.channelId);
+            return;
+          }
+        }
+        return;
+      }
+
+      case 'rtc': {
+        // Rate limited on the same budget as cursors. A negotiation is a few
+        // dozen frames; a peer sending thousands is either broken or hostile,
+        // and either way is not worth the fan-out.
+        if (!allowSignal(connection)) {
+          send(connection, { t: 'error', code: 'rate_limited', message: 'too many signals' });
+          return;
+        }
+
+        // Membership in the huddle *is* the authorization, and it was proven on
+        // join. A socket that never joined cannot address a peer in the call,
+        // which is what stops a workspace member injecting an offer into a
+        // conversation they are not part of.
+        if (!connection.huddling.has(huddleKey(frame.workspaceId, frame.channelId))) {
+          send(connection, {
+            t: 'error',
+            code: 'forbidden',
+            message: 'you are not in that huddle',
+          });
+          return;
+        }
+
+        await relaySignal({
+          workspaceId: frame.workspaceId,
+          channelId: frame.channelId,
+          from: connection.id,
+          fromUserId: connection.actor.userId,
+          to: frame.to,
+          kind: frame.kind,
+          payload: frame.payload,
+        });
+        return;
+      }
     }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /*  Huddles                                                                */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Deliver a huddle roster to every local socket watching that channel.
+   *
+   * Watching, not participating. Somebody with the channel open but not in the
+   * call has to see that a call is happening — that is the entire mechanism by
+   * which a huddle gets a second person in it.
+   */
+  function pushRoster(
+    workspaceId: string,
+    channelId: string,
+    participants: HuddleParticipant[],
+  ): void {
+    const topic = topics.channel(workspaceId, channelId);
+    for (const peer of connections) {
+      if (!peer.held.has(topic) && !peer.huddling.has(huddleKey(workspaceId, channelId))) continue;
+      send(peer, { t: 'huddle', workspaceId, channelId, participants });
+    }
+  }
+
+  /** Hand one relayed signal to whichever local socket it is addressed to. */
+  function deliverSignal(signal: HuddleSignal): void {
+    if (signal.kind === 'roster') {
+      pushRoster(
+        signal.workspaceId,
+        signal.channelId,
+        (signal.payload as HuddleParticipant[]) ?? [],
+      );
+      return;
+    }
+
+    for (const peer of connections) {
+      // Addressed to one connection: everybody else's copy is noise, and an
+      // SDP offer is meaningless to a peer it was not made for.
+      if (signal.to && peer.id !== signal.to) continue;
+      if (peer.id === signal.from) continue;
+      if (!peer.huddling.has(huddleKey(signal.workspaceId, signal.channelId))) continue;
+
+      send(peer, {
+        t: 'rtc',
+        workspaceId: signal.workspaceId,
+        channelId: signal.channelId,
+        from: signal.from,
+        fromUserId: signal.fromUserId,
+        kind: signal.kind,
+        payload: signal.payload,
+      });
+    }
+  }
+
+  /**
+   * Publish a signal, and deliver it locally.
+   *
+   * Both, always. The relay does not loop a publisher's own message back to it,
+   * and even if it did, waiting for a Valkey round trip to reach the peer in
+   * the next tab is latency bought for nothing.
+   */
+  async function relaySignal(signal: HuddleSignal): Promise<void> {
+    deliverSignal(signal);
+    if (!relay) return;
+    try {
+      await relay.publish(signal);
+    } catch (error) {
+      // A relay that is down means huddles do not span processes. It does not
+      // mean the call in this one should fail, so this is logged, not thrown.
+      log?.warn({ err: error }, 'realtime: could not relay a huddle signal');
+    }
+  }
+
+  /** Hold one relay subscription per workspace this socket huddles in. */
+  async function watchRelay(connection: Connection, workspaceId: string): Promise<void> {
+    if (!relay || connection.relaying.has(workspaceId)) return;
+
+    // Claim the slot before awaiting. Two `join` frames in the same tick would
+    // otherwise both see no subscription and open two.
+    connection.relaying.set(workspaceId, () => {});
+    try {
+      const release = await relay.subscribe(workspaceId, (signal) => {
+        if (signal.workspaceId !== workspaceId) return;
+        deliverSignal(signal);
+      });
+      connection.relaying.set(workspaceId, release);
+    } catch (error) {
+      connection.relaying.delete(workspaceId);
+      log?.warn({ err: error }, 'realtime: could not subscribe to the huddle relay');
+    }
+  }
+
+  /**
+   * Take a connection out of one huddle and tell everyone.
+   *
+   * Used by `leave`, by teardown, and by revocation — the three ways somebody
+   * stops being in a call, only one of which is deliberate.
+   */
+  async function leaveHuddle(
+    connection: Connection,
+    workspaceId: string,
+    channelId: string,
+  ): Promise<void> {
+    if (!huddles) return;
+    connection.huddling.delete(huddleKey(workspaceId, channelId));
+
+    const roster = await huddles.leave(workspaceId, channelId, connection.id);
+
+    // `left` first: a peer that hears it tears its RTCPeerConnection down
+    // immediately rather than waiting for an ICE timeout, which is the
+    // difference between a participant vanishing and a participant fading.
+    await relaySignal({
+      workspaceId,
+      channelId,
+      from: connection.id,
+      fromUserId: connection.actor.userId,
+      kind: 'left',
+      payload: null,
+    });
+    await relaySignal({
+      workspaceId,
+      channelId,
+      from: connection.id,
+      fromUserId: connection.actor.userId,
+      kind: 'roster',
+      payload: roster,
+    });
   }
 
   function allowSignal(connection: Connection): boolean {
@@ -519,6 +837,21 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function teardown(connection: Connection): Promise<void> {
     connections.delete(connection);
+
+    // Out of every call first, and before the socket is forgotten: a
+    // participant who is still on the roster after their browser is gone is a
+    // silent tile nobody can remove, and the peers hold a dead
+    // RTCPeerConnection open waiting for audio that will never come.
+    const inCalls = [...connection.huddling];
+    for (const key of inCalls) {
+      const [workspaceId, channelId] = key.split('/');
+      if (!workspaceId || !channelId) continue;
+      await leaveHuddle(connection, workspaceId, channelId).catch((error: unknown) => {
+        log?.warn({ err: error }, 'realtime: could not remove a socket from a huddle');
+      });
+    }
+    for (const release of connection.relaying.values()) release();
+    connection.relaying.clear();
 
     const releases = [
       ...[...connection.held.values()].map((s) => s.release()),
@@ -576,6 +909,8 @@ export function createGateway(options: GatewayOptions): Gateway {
         watching: new Map(),
         alive: true,
         signals: { windowStartedAt: Date.now(), count: 0 },
+        huddling: new Set(),
+        relaying: new Map(),
       };
 
       connections.add(connection);
@@ -583,6 +918,9 @@ export function createGateway(options: GatewayOptions): Gateway {
         t: 'ready',
         connectionId: connection.id,
         userId: connection.actor.userId,
+        ...(options.iceServers && options.iceServers.length > 0
+          ? { iceServers: options.iceServers }
+          : {}),
       });
 
       socket.on('pong', () => {

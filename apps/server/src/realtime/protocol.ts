@@ -75,6 +75,47 @@ const signal = z.object({
   detail: z.record(z.string(), z.unknown()).optional(),
 });
 
+/**
+ * Huddle control.
+ *
+ * `join` doubles as the heartbeat: a client already in a huddle re-sends it on
+ * a timer, which refreshes the roster TTL. That means one frame keeps a
+ * participant alive rather than two, and a client that stops sending it drops
+ * out of the call on its own — which is what has to happen when a laptop lid
+ * closes and no goodbye is ever sent.
+ */
+const huddle = z.object({
+  t: z.literal('huddle'),
+  id: requestId,
+  action: z.enum(['join', 'leave', 'update', 'roster']),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  muted: z.boolean().optional(),
+  sharing: z.boolean().optional(),
+});
+
+/**
+ * One WebRTC introduction, addressed to exactly one other connection.
+ *
+ * `payload` is opaque on purpose: it is an `RTCSessionDescriptionInit` or an
+ * `RTCIceCandidateInit`, both of which are the browser's shapes and not ours.
+ * Describing them here would put a second, drifting copy of the WebRTC spec in
+ * a Zod schema; the browser rejects a malformed one at `setRemoteDescription`,
+ * which is the only check that means anything.
+ *
+ * Larger than a cursor — an SDP offer with a dozen codecs runs to a few
+ * kilobytes — but still well inside `MAX_FRAME_BYTES`.
+ */
+const rtc = z.object({
+  t: z.literal('rtc'),
+  workspaceId: z.string().uuid(),
+  channelId: z.string().uuid(),
+  /** The peer connection this is for. */
+  to: z.string().min(1).max(64),
+  kind: z.enum(['offer', 'answer', 'candidate']),
+  payload: z.unknown(),
+});
+
 const ping = z.object({ t: z.literal('ping'), id: requestId });
 
 export const clientFrameSchema = z.discriminatedUnion('t', [
@@ -82,6 +123,8 @@ export const clientFrameSchema = z.discriminatedUnion('t', [
   unsubscribe,
   presence,
   signal,
+  huddle,
+  rtc,
   ping,
 ]);
 
@@ -133,10 +176,20 @@ export type ServerErrorCode =
   | 'forbidden'
   | 'unknown_topic'
   | 'too_many_topics'
-  | 'rate_limited';
+  | 'rate_limited'
+  /** The huddle is at its mesh ceiling. Distinct from `forbidden`: try later. */
+  | 'huddle_full'
+  /** The server cannot do this at all right now — huddles with no Valkey. */
+  | 'unavailable';
 
 export type ServerFrame =
-  | { t: 'ready'; connectionId: string; userId: string }
+  /**
+   * `iceServers` is here rather than in the web build because it is an
+   * operator's decision, not a compile-time one: a LAN install needs none, a
+   * install behind symmetric NAT needs a TURN server with credentials, and
+   * neither should require rebuilding the frontend to change.
+   */
+  | { t: 'ready'; connectionId: string; userId: string; iceServers?: unknown[] }
   | { t: 'ack'; id?: string; topic: string }
   | { t: 'error'; id?: string; code: ServerErrorCode; message: string }
   | { t: 'event'; event: unknown }
@@ -149,6 +202,27 @@ export type ServerFrame =
       detail?: unknown;
     }
   | { t: 'presence'; workspaceId: string; users: unknown[] }
+  /**
+   * Who is in a huddle, as of now. Sent to everyone watching the channel — not
+   * only to the participants — because the sidebar has to show that a huddle is
+   * happening to somebody who has not joined it yet.
+   */
+  | {
+      t: 'huddle';
+      workspaceId: string;
+      channelId: string;
+      participants: unknown[];
+    }
+  /** One peer's introduction to another. Forwarded verbatim. */
+  | {
+      t: 'rtc';
+      workspaceId: string;
+      channelId: string;
+      from: string;
+      fromUserId: string;
+      kind: string;
+      payload: unknown;
+    }
   /**
    * The caller's access to a workspace ended while they were connected. Sent
    * once, immediately before their subscriptions to it are dropped, so a client

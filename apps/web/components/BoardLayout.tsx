@@ -268,7 +268,7 @@ export function BoardLayout({ project, items, facets, listInput }: BoardLayoutPr
         </p>
       ) : null}
 
-      <div className="scroll-x flex items-start gap-4 px-4 pb-6">
+      <div className="scroll-x flex items-start gap-5 px-5 pt-1 pb-8">
         {project.states.map((state) => {
           const columnItems = grouped.byState.get(state.id) ?? [];
           return (

@@ -27,6 +27,43 @@ const schema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(20),
   VALKEY_URL: z.string().url().default('redis://valkey:6379'),
 
+  /**
+   * ICE servers for huddles, as a JSON array of `RTCIceServer` objects.
+   *
+   * Empty by default, and that is the right default for the deployment this
+   * product is for: on one LAN, or between two machines with ordinary NAT,
+   * host and server-reflexive candidates found without help are enough.
+   *
+   * It is not enough behind symmetric NAT or a restrictive corporate firewall,
+   * where a relay is the only path — so an operator sets this to their own STUN
+   * and TURN servers:
+   *
+   *     SPRINTWIRE_ICE_SERVERS='[{"urls":"stun:stun.example.com:3478"},
+   *       {"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]'
+   *
+   * Deliberately not defaulted to a public STUN server. That would send every
+   * self-hosted install's IP addresses to a third party by default, to fix a
+   * case many installs do not have — which is exactly the kind of quiet egress
+   * a self-hosted product exists to avoid. It is one setting away for anyone
+   * who needs it, and the huddle UI says so when a connection fails.
+   */
+  SPRINTWIRE_ICE_SERVERS: z
+    .string()
+    .default('[]')
+    .transform((raw, ctx) => {
+      try {
+        const parsed: unknown = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error('not an array');
+        return parsed as unknown[];
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'SPRINTWIRE_ICE_SERVERS must be a JSON array of RTCIceServer objects',
+        });
+        return z.NEVER;
+      }
+    }),
+
   // -- HTTP ----------------------------------------------------------------
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   HTTPS_PORT: z.coerce.number().int().min(1).max(65535).default(8443),

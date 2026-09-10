@@ -58,7 +58,7 @@ export function WorkItemCard({
       ref={ref}
       style={style}
       className={cn(
-        'group/card rounded-lg border border-border-subtle bg-surface p-2.5',
+        'group/card rounded-lg border border-border-subtle bg-surface p-3',
         // The elevation language, and the only place it is defined for a card:
         // a resting shadow so the card sits above the column rather than being
         // drawn on it, a lift on hover, and a settle on press. A 1px translate
@@ -78,10 +78,12 @@ export function WorkItemCard({
         {handle}
       </div>
 
-      <h3 className="mt-1 font-sans text-sm font-medium leading-snug text-primary">{item.title}</h3>
+      <h3 className="mt-1.5 font-sans text-[13.5px] font-semibold leading-[1.35] text-primary">
+        {item.title}
+      </h3>
 
       {facets && facets.labels.length > 0 ? (
-        <ul className="mt-1.5 flex flex-wrap gap-1">
+        <ul className="mt-2.5 flex flex-wrap gap-1">
           {facets.labels.slice(0, 3).map((label) => (
             <li
               key={label.labelId}
@@ -109,7 +111,7 @@ export function WorkItemCard({
       ) : null}
 
       {stateName && stateGroup ? (
-        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-secondary">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-secondary">
           <StateDot group={stateGroup} />
           {stateName}
         </p>
@@ -129,7 +131,7 @@ export function WorkItemCard({
 
       {facets &&
       (facets.assignees.length > 0 || facets.commentCount > 0 || facets.subItemCount > 0) ? (
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2.5 flex items-center gap-2">
           {facets.subItemCount > 0 ? (
             <span className="flex items-center gap-1 text-2xs text-tertiary">
               <SubItemIcon />

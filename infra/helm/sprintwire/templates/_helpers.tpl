@@ -89,6 +89,8 @@ parameter rather than part of this.
   value: {{ .Values.app.signupEnabled | quote }}
 - name: TRUST_PROXY
   value: {{ .Values.app.trustProxy | quote }}
+- name: SPRINTWIRE_ICE_SERVERS
+  value: {{ .Values.app.iceServers | toJson | quote }}
 - name: DATABASE_POOL_MAX
   value: {{ .Values.database.poolMax | quote }}
 - name: S3_ENDPOINT

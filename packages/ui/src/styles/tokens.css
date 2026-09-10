@@ -46,72 +46,74 @@
   --sw-neutral-975: oklch(0.142 0.017 258);
   --sw-neutral-1000: oklch(0.112 0.016 260);
 
-  /* -- Accent. Deep teal. ---------------------------------------------------
+  /* -- Accent. Slack blue, hue 223. ----------------------------------------
    *
-   * Hue 195 is chosen against the rest of this file rather than in isolation.
-   * The palette already spends 25 on danger, 75 on warning and the started
-   * state, 155 on success and the completed state, 245 on info, and 265 on
-   * unstarted — so 195 sits in the widest unoccupied band there is, 40° from
-   * the nearest green and 50° from the nearest blue. An accent that lands near
-   * a status colour is one a person has to read twice on a board.
+   * `#36C5F0` is the anchor and it sits at L 0.768 — a *light* blue, which is
+   * why it appears here as 300 rather than as 600. A button that has to carry
+   * white text needs L around 0.5, so the primary action uses 600: the same
+   * hue, the lightness the job requires. Slack does exactly this in its own
+   * product, where the logo blue and the button blue are different values of
+   * one colour.
    *
-   * The lightness ladder is unchanged from the copper ramp it replaces. Every
-   * contrast pairing in the semantic layer was tuned against those numbers —
-   * white text on 600, 800 as text on a 50 ground — so holding L fixed means
-   * the repaint is a hue change and not a re-audit of the whole file.
+   * The four hues in this file are Slack's, mapped to the four roles a token
+   * system needs — blue for action, green for success, yellow for warning,
+   * red for danger. Colour as UI vocabulary. The logo and the wordmark are
+   * theirs and appear nowhere in this repository.
    *
-   * Chroma is lower throughout, and that is teal rather than timidity: at
-   * these lightnesses the gamut simply holds less chroma at 195 than at 45.
-   * Matching copper's numbers would clip on sRGB displays and read as a
-   * different colour on each one.
+   * The lightness ladder is unchanged again, so every contrast pairing tuned
+   * against it still holds and this stays a hue change.
    */
-  --sw-accent-50: oklch(0.972 0.012 200);
-  --sw-accent-100: oklch(0.938 0.026 199);
-  --sw-accent-200: oklch(0.878 0.048 198);
-  --sw-accent-300: oklch(0.802 0.072 197);
-  --sw-accent-400: oklch(0.716 0.094 196);
-  --sw-accent-500: oklch(0.638 0.103 195);
-  --sw-accent-600: oklch(0.556 0.1 195);
-  --sw-accent-700: oklch(0.468 0.088 194);
-  --sw-accent-800: oklch(0.386 0.072 193);
-  --sw-accent-900: oklch(0.312 0.056 192);
-  --sw-accent-950: oklch(0.218 0.038 191);
+  --sw-accent-50: oklch(0.972 0.016 226);
+  --sw-accent-100: oklch(0.938 0.036 225);
+  --sw-accent-200: oklch(0.878 0.068 224);
+  --sw-accent-300: oklch(0.802 0.108 223); /* ~#36C5F0, the brand blue itself */
+  --sw-accent-400: oklch(0.716 0.13 223);
+  --sw-accent-500: oklch(0.638 0.142 235);
+  --sw-accent-600: oklch(0.556 0.145 243);
+  --sw-accent-700: oklch(0.468 0.132 245);
+  --sw-accent-800: oklch(0.386 0.108 247);
+  --sw-accent-900: oklch(0.312 0.082 249);
+  --sw-accent-950: oklch(0.218 0.055 251);
 
-  /* -- Status. Deliberately not the accent hue: severity must never be ------ */
-  /*    confused with brand. ------------------------------------------------ */
-  --sw-success-100: oklch(0.936 0.048 155);
-  --sw-success-400: oklch(0.74 0.13 155);
-  --sw-success-600: oklch(0.552 0.118 155);
-  --sw-success-900: oklch(0.3 0.062 155);
+  /* -- Status. Slack's other three hues, one per role. --------------------- */
+  /*    Green 160, yellow 83, red 11 — far enough from the blue accent that -- */
+  /*    severity is never mistaken for "this is the thing to click". --------- */
+  --sw-success-100: oklch(0.945 0.042 160);
+  --sw-success-400: oklch(0.762 0.132 160);
+  --sw-success-600: oklch(0.606 0.132 160); /* ~#2EB67D at button lightness */
+  --sw-success-900: oklch(0.32 0.066 160);
 
-  --sw-warning-100: oklch(0.95 0.048 85);
-  --sw-warning-400: oklch(0.792 0.132 80);
-  --sw-warning-600: oklch(0.622 0.126 75);
-  --sw-warning-900: oklch(0.33 0.06 75);
+  --sw-warning-100: oklch(0.958 0.048 83);
+  --sw-warning-400: oklch(0.831 0.152 83); /* ~#ECB22E */
+  --sw-warning-600: oklch(0.662 0.132 80);
+  --sw-warning-900: oklch(0.35 0.064 80);
 
-  --sw-danger-100: oklch(0.94 0.04 25);
-  --sw-danger-400: oklch(0.706 0.166 25);
-  --sw-danger-600: oklch(0.56 0.192 26);
-  --sw-danger-900: oklch(0.31 0.098 26);
+  --sw-danger-100: oklch(0.942 0.038 11);
+  --sw-danger-400: oklch(0.706 0.176 11);
+  --sw-danger-600: oklch(0.588 0.222 11); /* ~#E01E5A exactly */
+  --sw-danger-900: oklch(0.322 0.108 11);
 
-  --sw-info-100: oklch(0.94 0.036 240);
-  --sw-info-400: oklch(0.72 0.126 245);
-  --sw-info-600: oklch(0.56 0.148 250);
-  --sw-info-900: oklch(0.31 0.078 250);
+  /* Info shares the accent hue on purpose: an informational note and a
+     primary action are the same colour family in Slack, and inventing a
+     fifth hue to distinguish them would be a colour nobody recognises. */
+  --sw-info-100: oklch(0.938 0.036 225);
+  --sw-info-400: oklch(0.716 0.13 223);
+  --sw-info-600: oklch(0.556 0.145 243);
+  --sw-info-900: oklch(0.312 0.082 249);
 
   /* -- Work item state groups. Fixed hues so a board is readable at a -------- */
   /*    glance and colour-consistent across every view. ---------------------- */
   --sw-state-backlog: oklch(0.634 0.017 250);
-  --sw-state-unstarted: oklch(0.64 0.09 265);
-  --sw-state-started: oklch(0.7 0.14 75);
-  --sw-state-completed: oklch(0.6 0.13 155);
+  --sw-state-unstarted: oklch(0.716 0.13 223); /* Slack blue */
+  --sw-state-started: oklch(0.831 0.152 83); /* Slack yellow */
+  --sw-state-completed: oklch(0.691 0.142 160); /* Slack green */
   --sw-state-cancelled: oklch(0.56 0.06 250);
 
   /* -- Priority ------------------------------------------------------------- */
-  --sw-priority-urgent: oklch(0.56 0.192 26);
-  --sw-priority-high: oklch(0.66 0.15 50);
-  --sw-priority-medium: oklch(0.72 0.13 85);
-  --sw-priority-low: oklch(0.64 0.08 240);
+  --sw-priority-urgent: oklch(0.588 0.222 11); /* Slack red */
+  --sw-priority-high: oklch(0.7 0.18 32);
+  --sw-priority-medium: oklch(0.831 0.152 83); /* Slack yellow */
+  --sw-priority-low: oklch(0.716 0.09 223);
   --sw-priority-none: oklch(0.634 0.017 250);
 
   /* -- Typography ----------------------------------------------------------- */
@@ -228,10 +230,14 @@
      as the edge of the app rather than as one more panel. Anything sitting
      on it needs the `on-chrome` foregrounds below — the surface text
      tokens have the wrong contrast there. */
-  --sw-bg-chrome: var(--sw-neutral-950);
-  --sw-bg-chrome-raised: var(--sw-neutral-900);
-  --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
-  --sw-bg-chrome-active: oklch(1 0 0 / 0.11);
+  /* A deep indigo, not near-black. The frame carries the accent's hue at low
+     chroma, which is what makes a dark sidebar read as designed rather than
+     as an absence of colour — and it is the difference between "dark theme"
+     and "this product has a look". */
+  --sw-bg-chrome: oklch(0.243 0.048 268);
+  --sw-bg-chrome-raised: oklch(0.298 0.052 267);
+  --sw-bg-chrome-hover: oklch(1 0 0 / 0.09);
+  --sw-bg-chrome-active: oklch(1 0 0 / 0.15);
 
   /* Text */
   --sw-text-primary: var(--sw-neutral-1000);
@@ -317,10 +323,10 @@
     --sw-bg-selected: var(--sw-accent-950);
     --sw-bg-disabled: var(--sw-neutral-950);
 
-    --sw-bg-chrome: var(--sw-neutral-1000);
-    --sw-bg-chrome-raised: var(--sw-neutral-950);
-    --sw-bg-chrome-hover: oklch(1 0 0 / 0.06);
-    --sw-bg-chrome-active: oklch(1 0 0 / 0.1);
+    --sw-bg-chrome: oklch(0.182 0.036 268);
+    --sw-bg-chrome-raised: oklch(0.232 0.042 267);
+    --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
+    --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
 
     --sw-text-primary: var(--sw-neutral-100);
     --sw-text-secondary: var(--sw-neutral-400);
@@ -392,10 +398,10 @@
   --sw-bg-selected: var(--sw-accent-950);
   --sw-bg-disabled: var(--sw-neutral-950);
 
-  --sw-bg-chrome: var(--sw-neutral-1000);
-  --sw-bg-chrome-raised: var(--sw-neutral-950);
-  --sw-bg-chrome-hover: oklch(1 0 0 / 0.06);
-  --sw-bg-chrome-active: oklch(1 0 0 / 0.1);
+  --sw-bg-chrome: oklch(0.182 0.036 268);
+  --sw-bg-chrome-raised: oklch(0.232 0.042 267);
+  --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
+  --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
 
   --sw-text-primary: var(--sw-neutral-100);
   --sw-text-secondary: var(--sw-neutral-400);

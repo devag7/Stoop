@@ -46,3 +46,14 @@ export {
   type PresentUser,
   createPresenceStore,
 } from './presence.js';
+
+export {
+  MAX_HUDDLE_PARTICIPANTS,
+  type HuddleParticipant,
+  type HuddleSignal,
+  type HuddleStore,
+  type HuddleStoreOptions,
+  type SignalRelay,
+  createHuddleStore,
+  createSignalRelay,
+} from './huddle.js';

@@ -85,6 +85,15 @@ services:
 
       VALKEY_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@valkey:6379/0
 
+      # Huddle audio goes browser to browser and never through this server, so
+      # the two peers have to find a path between themselves. On one LAN they
+      # will. Behind symmetric NAT or a restrictive firewall they will not, and
+      # a TURN server is the only fix — put yours here as a JSON array of
+      # RTCIceServer objects. Empty by default on purpose: defaulting to a
+      # public STUN service would send every install's addresses to a third
+      # party to fix a case many installs do not have.
+      SPRINTWIRE_ICE_SERVERS: ${SPRINTWIRE_ICE_SERVERS:-[]}
+
       S3_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:-sprintwire}

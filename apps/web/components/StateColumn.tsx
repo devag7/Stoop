@@ -36,12 +36,20 @@ export function StateColumn({
   return (
     <section
       aria-label={`${name}, ${count} ${count === 1 ? 'item' : 'items'}`}
-      className="flex w-72 shrink-0 flex-col"
+      className="flex w-[300px] shrink-0 flex-col"
     >
-      <header className="flex items-center gap-2 px-1 pb-2">
+      {/*
+        The column header carries the weight the board needs to be scannable
+        from across a desk. It was 13px semibold beside an 11px pill, which is
+        the same size as a card title — so nothing announced where one column
+        ended and the next began.
+      */}
+      <header className="flex items-center gap-2 px-1.5 pb-2.5">
         <StateDot group={group} />
-        <h2 className="font-sans text-sm font-semibold tracking-tight text-primary">{name}</h2>
-        <span className="rounded-full bg-muted px-1.5 text-2xs font-medium text-secondary">
+        <h2 className="font-sans font-semibold text-[13px] text-primary uppercase tracking-caps">
+          {name}
+        </h2>
+        <span className="rounded-full bg-muted px-2 py-0.5 font-mono font-medium text-2xs text-secondary tabular-nums">
           {count}
         </span>
       </header>
@@ -49,7 +57,7 @@ export function StateColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          'flex min-h-24 flex-1 flex-col gap-2 rounded-xl border p-2 transition-colors duration-150 ease-out',
+          'flex min-h-24 flex-1 flex-col gap-2.5 rounded-xl border p-2.5 transition-colors duration-150 ease-out',
           isOver && !inert ? 'border-border-accent bg-selected' : 'border-transparent bg-sunken',
         )}
       >

@@ -42,6 +42,31 @@ export interface SignalFrame {
   detail?: unknown;
 }
 
+export interface HuddleParticipantFrame {
+  connectionId: string;
+  userId: string;
+  muted: boolean;
+  sharing: boolean;
+  joinedAt: number;
+  seenAt: number;
+}
+
+export interface HuddleFrame {
+  workspaceId: string;
+  channelId: string;
+  participants: HuddleParticipantFrame[];
+}
+
+/** One WebRTC introduction, from one peer connection to this one. */
+export interface RtcFrame {
+  workspaceId: string;
+  channelId: string;
+  from: string;
+  fromUserId: string;
+  kind: 'offer' | 'answer' | 'candidate' | 'left';
+  payload: unknown;
+}
+
 export interface PresentUser {
   userId: string;
   connections: number;
@@ -76,6 +101,9 @@ export type EventListener = (event: RealtimeEventFrame) => void;
 export type SignalListener = (signal: SignalFrame) => void;
 export type StateListener = (state: ConnectionState) => void;
 export type PresenceListener = (workspaceId: string, users: PresentUser[]) => void;
+export type HuddleListener = (frame: HuddleFrame) => void;
+export type RtcListener = (frame: RtcFrame) => void;
+export type RealtimeErrorListener = (error: { code: string; message: string }) => void;
 
 export interface RealtimeClient {
   /** Watch a topic until the returned function is called. */
@@ -84,6 +112,37 @@ export interface RealtimeClient {
   onSignal(listener: SignalListener): () => void;
   onPresence(listener: PresenceListener): () => void;
   onStateChange(listener: StateListener): () => void;
+  /** Who is in a huddle, whenever that changes. */
+  onHuddle(listener: HuddleListener): () => void;
+  /** One peer's offer, answer, candidate, or departure. */
+  onRtc(listener: RtcListener): () => void;
+  /** Refusals from the server — a full huddle, a forbidden topic. */
+  onError(listener: RealtimeErrorListener): () => void;
+  /** Join, leave, refresh, or ask who is in the huddle on a channel. */
+  huddle(
+    action: 'join' | 'leave' | 'update' | 'roster',
+    workspaceId: string,
+    channelId: string,
+    state?: { muted?: boolean; sharing?: boolean },
+  ): void;
+  /** Send one WebRTC introduction to one peer. */
+  rtc(
+    workspaceId: string,
+    channelId: string,
+    to: string,
+    kind: 'offer' | 'answer' | 'candidate',
+    payload: unknown,
+  ): void;
+  /**
+   * This socket's own connection id, once the server has named it.
+   *
+   * The identity a huddle peers on: the same person in two tabs is two peers,
+   * and each has to know which of them it is to tell its own offer from
+   * somebody else's.
+   */
+  connectionId(): string | undefined;
+  /** ICE servers the operator configured, from the `ready` frame. */
+  iceServers(): RTCIceServer[];
   /** Send a cursor or typing indicator. Dropped silently while disconnected. */
   signal(topic: string, kind: 'cursor' | 'typing' | 'selection', detail?: unknown): void;
   /** Heartbeat, and say where this tab is looking. */
@@ -118,6 +177,22 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   const signalListeners = new Set<SignalListener>();
   const presenceListeners = new Set<PresenceListener>();
   const stateListeners = new Set<StateListener>();
+  const huddleListeners = new Set<HuddleListener>();
+  const rtcListeners = new Set<RtcListener>();
+  const errorListeners = new Set<RealtimeErrorListener>();
+
+  /**
+   * Huddles this tab is in, re-joined on reconnect.
+   *
+   * A dropped socket must not drop the call. The peer connections survive it —
+   * media is peer to peer and does not go through this server — so re-sending
+   * `join` puts the tab back on the roster before its TTL expires and nobody
+   * sees it leave.
+   */
+  const joined = new Map<
+    string,
+    { workspaceId: string; channelId: string; muted: boolean; sharing: boolean }
+  >();
 
   /** Where each tab says it is looking, re-sent on reconnect. */
   const announced = new Map<string, { surface: string; id?: string } | undefined>();
@@ -128,6 +203,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let reconnectTimer: unknown;
   let presenceTimer: unknown;
   let disposed = false;
+  let myConnectionId: string | undefined;
+  let ice: RTCIceServer[] = [];
 
   function setState(next: ConnectionState): void {
     if (state === next) return;
@@ -156,6 +233,16 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       for (const topic of wanted.keys()) send({ t: 'subscribe', topic });
       for (const [workspaceId, location] of announced) {
         send({ t: 'presence', workspaceId, ...(location ? { location } : {}) });
+      }
+      for (const call of joined.values()) {
+        send({
+          t: 'huddle',
+          action: 'join',
+          workspaceId: call.workspaceId,
+          channelId: call.channelId,
+          muted: call.muted,
+          sharing: call.sharing,
+        });
       }
     };
 
@@ -195,6 +282,41 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     }
 
     switch (frame.t) {
+      case 'ready': {
+        myConnectionId = frame.connectionId as string | undefined;
+        const servers = frame.iceServers;
+        ice = Array.isArray(servers) ? (servers as RTCIceServer[]) : [];
+        return;
+      }
+
+      case 'huddle': {
+        const workspaceId = frame.workspaceId as string | undefined;
+        const channelId = frame.channelId as string | undefined;
+        const participants = frame.participants as HuddleParticipantFrame[] | undefined;
+        if (!workspaceId || !channelId || !Array.isArray(participants)) return;
+        for (const listener of [...huddleListeners]) {
+          listener({ workspaceId, channelId, participants });
+        }
+        return;
+      }
+
+      case 'rtc': {
+        const rtcFrame = frame as unknown as RtcFrame;
+        if (typeof rtcFrame.from !== 'string' || typeof rtcFrame.channelId !== 'string') return;
+        for (const listener of [...rtcListeners]) listener(rtcFrame);
+        return;
+      }
+
+      case 'error': {
+        const code = frame.code as string | undefined;
+        const message = frame.message as string | undefined;
+        if (!code) return;
+        for (const listener of [...errorListeners]) {
+          listener({ code, message: message ?? 'the server refused that' });
+        }
+        return;
+      }
+
       case 'event': {
         const event = frame.event as RealtimeEventFrame | undefined;
         if (!event || typeof event.topic !== 'string') return;
@@ -244,6 +366,20 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     for (const [workspaceId, location] of announced) {
       send({ t: 'presence', workspaceId, ...(location ? { location } : {}) });
     }
+    // A re-`join` is the huddle heartbeat — one timer, not two, and the same
+    // frame the client would send anyway. Stop sending it and the server ages
+    // this tab out of the call, which is exactly what should happen to a
+    // browser that has gone away without saying so.
+    for (const call of joined.values()) {
+      send({
+        t: 'huddle',
+        action: 'join',
+        workspaceId: call.workspaceId,
+        channelId: call.channelId,
+        muted: call.muted,
+        sharing: call.sharing,
+      });
+    }
     presenceTimer = setTimer(beat, PRESENCE_INTERVAL_MS);
   }, PRESENCE_INTERVAL_MS);
 
@@ -289,6 +425,52 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       return () => stateListeners.delete(listener);
     },
 
+    onHuddle(listener) {
+      huddleListeners.add(listener);
+      return () => huddleListeners.delete(listener);
+    },
+
+    onRtc(listener) {
+      rtcListeners.add(listener);
+      return () => rtcListeners.delete(listener);
+    },
+
+    onError(listener) {
+      errorListeners.add(listener);
+      return () => errorListeners.delete(listener);
+    },
+
+    huddle(action, workspaceId, channelId, state) {
+      const key = `${workspaceId}/${channelId}`;
+      if (action === 'leave') {
+        joined.delete(key);
+      } else if (action !== 'roster') {
+        const existing = joined.get(key);
+        joined.set(key, {
+          workspaceId,
+          channelId,
+          muted: state?.muted ?? existing?.muted ?? false,
+          sharing: state?.sharing ?? existing?.sharing ?? false,
+        });
+      }
+
+      const current = joined.get(key);
+      send({
+        t: 'huddle',
+        action,
+        workspaceId,
+        channelId,
+        ...(current ? { muted: current.muted, sharing: current.sharing } : {}),
+      });
+    },
+
+    rtc(workspaceId, channelId, to, kind, payload) {
+      send({ t: 'rtc', workspaceId, channelId, to, kind, payload });
+    },
+
+    connectionId: () => myConnectionId,
+    iceServers: () => ice,
+
     signal(topic, kind, detail) {
       send({ t: 'signal', topic, kind, ...(detail ? { detail } : {}) });
     },
@@ -307,6 +489,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       clearTimer(presenceTimer);
       wanted.clear();
       announced.clear();
+      joined.clear();
       socket?.close();
       socket = undefined;
       setState('closed');

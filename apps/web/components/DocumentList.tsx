@@ -3,11 +3,9 @@
 import { EmptyState } from '@/components/EmptyState';
 import { useTopic } from '@/components/RealtimeProvider';
 import { Skeleton } from '@/components/Skeleton';
-import { Button } from '@/components/ui/Button';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 /**
@@ -18,10 +16,15 @@ import { useEffect } from 'react';
  * when there is a sidebar to put it in. Shipping a collapsible tree before
  * anyone has more than a handful of pages would be building the navigation for
  * a wiki that does not exist yet.
+ *
+ * Titles only, and no way to make one from here. A document's contents are
+ * never previewed in a list — an excerpt of a page called "Incident 2026-03"
+ * leaks the incident to everyone who can see the sidebar, and there is no
+ * per-document permission to hide behind. You open the page or you learn
+ * nothing.
  */
 
 export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
-  const router = useRouter();
   const utils = trpc.useUtils();
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
@@ -38,14 +41,6 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
   // that may not exist yet.
   useTopic(workspaceId ? topics.workspace(workspaceId) : undefined, () => {
     void utils.document.list.invalidate();
-  });
-
-  const create = trpc.document.create.useMutation({
-    onSuccess: (created) => {
-      // Straight into the new page. A document with no body is only useful once
-      // someone is typing in it.
-      router.push(`/w/${workspaceSlug}/d/${created.id}`);
-    },
   });
 
   if (workspace.isPending || documents.isPending) {
@@ -68,29 +63,12 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
             Documents
           </h1>
         </div>
-        {items.length > 0 ? (
-          <Button
-            size="sm"
-            disabled={!workspaceId || create.isPending}
-            onClick={() => workspaceId && create.mutate({ workspaceId, title: 'Untitled' })}
-          >
-            New document
-          </Button>
-        ) : null}
       </header>
 
       {items.length === 0 ? (
         <EmptyState
-          title="No documents yet"
-          description="Documents are for the things a work item is the wrong shape for — a spec, a decision, a runbook. Everyone edits them at the same time."
-          action={
-            <Button
-              disabled={!workspaceId || create.isPending}
-              onClick={() => workspaceId && create.mutate({ workspaceId, title: 'Untitled' })}
-            >
-              Create your first document
-            </Button>
-          }
+          title="No documents"
+          description="Documents arrive from an import or from the API. They are not created here."
         />
       ) : (
         <ul className="flex flex-col gap-1">
@@ -106,11 +84,6 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
                 <span className="min-w-0 flex-1 truncate font-medium text-primary">
                   {document.title}
                 </span>
-                {document.ydocVersion === 0 ? (
-                  <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-tertiary">
-                    empty
-                  </span>
-                ) : null}
               </Link>
             </li>
           ))}
