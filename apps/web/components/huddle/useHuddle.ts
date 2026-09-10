@@ -129,23 +129,27 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
 
     let microphone: MediaStream;
     try {
-      microphone = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          // The three that make a laptop speaker and its own microphone
-          // survivable in one room. Without echo cancellation a huddle is a
-          // feedback loop the first time two people are on the same call.
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
+      microphone = await withTimeout(
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            // The three that make a laptop speaker and its own microphone
+            // survivable in one room. Without echo cancellation a huddle is a
+            // feedback loop the first time two people are on the same call.
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+          video: false,
+        }),
+      );
     } catch (problem) {
       setJoining(false);
       setError(
         problem instanceof DOMException && problem.name === 'NotAllowedError'
           ? 'This browser is blocking the microphone for this site.'
-          : 'No microphone is available.',
+          : problem instanceof Error && problem.message === 'timeout'
+            ? 'The microphone did not respond. Check which device this browser is using.'
+            : 'No microphone is available.',
       );
       return;
     }
@@ -238,4 +242,35 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
     toggleShare,
     localStream,
   };
+}
+
+/**
+ * `getUserMedia` does not always answer.
+ *
+ * The specification says it resolves or rejects; in practice a permission
+ * prompt nobody is looking at, or a device that has gone away, leaves the
+ * promise pending forever. Without this the Join button sits at "Starting…"
+ * with no error and no call — which is exactly what a browser configured with
+ * an auto-granted prompt and no device behind it does, and it looks like a
+ * button that is simply broken.
+ *
+ * Ten seconds is long enough for somebody to find the permission dialog and
+ * short enough that nobody concludes the feature does not work.
+ */
+const MEDIA_TIMEOUT_MS = 10_000;
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), MEDIA_TIMEOUT_MS);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }

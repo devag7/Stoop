@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 import { WEB_ORIGIN } from '../env';
-import { PASSWORD, expect, test } from '../fixtures';
+import { type Database, PASSWORD, expect, test } from '../fixtures';
 
 /**
  * The second half of Phase 2's exit criterion: documents survive concurrent
@@ -138,7 +138,7 @@ async function addCollaborator(
     createAccount: (a: { name: string; email: string; password: string }) => Promise<void>;
     verifyEmail: (e: string) => Promise<void>;
   },
-  db: (strings: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>,
+  db: Database,
   workspaceId: string,
   tag: string,
 ): Promise<{ email: string; password: string }> {

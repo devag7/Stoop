@@ -5,7 +5,7 @@ import type { HuddleParticipantFrame } from '@/lib/realtime/client';
 import { cn } from '@sprintwire/ui';
 import { useEffect, useMemo, useRef } from 'react';
 
-import { useHuddle } from '@/components/huddle/useHuddle';
+import type { HuddleState } from '@/components/huddle/useHuddle';
 import { useSpeaking } from '@/components/huddle/useSpeaking';
 
 /**
@@ -31,18 +31,23 @@ import { useSpeaking } from '@/components/huddle/useSpeaking';
 /**
  * The header control that starts one.
  *
- * Separate from the panel because it lives in the header and the panel lives
- * under it — and because it has to disappear the moment a call exists, at
- * which point the panel's own Join button is the thing to press.
+ * Takes the state rather than calling `useHuddle` itself, and that is
+ * load-bearing: two calls to the hook are two independent copies of the same
+ * call — two microphones, two meshes, and an error raised in one of them
+ * invisible in the other. The first version of this did exactly that, and the
+ * symptom was a Start button that silently did nothing while the failure sat
+ * in a copy of the state nothing rendered.
+ *
+ * It lives in the header while the panel lives under it, so they cannot be one
+ * component; sharing one hook's result is what keeps them one feature.
  */
 export function HuddleButton({
-  workspaceId,
-  channelId,
+  huddle,
+  disabled,
 }: {
-  workspaceId: string | undefined;
-  channelId: string;
+  huddle: HuddleState;
+  disabled?: boolean;
 }) {
-  const huddle = useHuddle(workspaceId, channelId);
   if (huddle.roster.length > 0 || huddle.joined) return null;
 
   return (
@@ -53,9 +58,9 @@ export function HuddleButton({
         'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
         'disabled:opacity-50',
       )}
-      disabled={huddle.joining || !workspaceId}
+      disabled={huddle.joining || disabled}
       onClick={() => void huddle.join()}
-      title="Start a huddle"
+      title={huddle.error ?? 'Start a huddle'}
       type="button"
     >
       <HeadphonesIcon />
@@ -64,15 +69,16 @@ export function HuddleButton({
 }
 
 export interface HuddlePanelProps {
-  workspaceId: string | undefined;
-  channelId: string;
+  /** The one `useHuddle` for this channel, shared with the header button. */
+  huddle: HuddleState;
   /** userId → display name, from the member list. Ids are not a name. */
   names: Map<string, string>;
   meId: string | undefined;
+  /** False while the workspace is still resolving. */
+  ready: boolean;
 }
 
-export function HuddlePanel({ workspaceId, channelId, names, meId }: HuddlePanelProps) {
-  const huddle = useHuddle(workspaceId, channelId);
+export function HuddlePanel({ huddle, names, meId, ready }: HuddlePanelProps) {
   const { roster, peers, joined, joining, muted, sharing, error } = huddle;
 
   // People, not connections: one person in two tabs is one tile.
@@ -157,7 +163,7 @@ export function HuddlePanel({ workspaceId, channelId, names, meId }: HuddlePanel
         ) : (
           <button
             className="rounded-md bg-accent px-2.5 py-1 font-medium text-2xs text-on-accent transition-opacity duration-fast ease-out hover:opacity-90 disabled:opacity-60"
-            disabled={joining || !workspaceId}
+            disabled={joining || !ready}
             onClick={() => void huddle.join()}
             type="button"
           >
@@ -219,7 +225,7 @@ function Tile({
           <ScreenIcon />
         </span>
       ) : null}
-      {stream ? <Audio stream={stream} /> : null}
+      {stream ? <Audio peer={name} stream={stream} /> : null}
     </span>
   );
 }
@@ -232,7 +238,7 @@ function Tile({
  * hidden rather than absent because an `<audio>` that is not in the document
  * does not reliably play in every browser.
  */
-function Audio({ stream }: { stream: MediaStream }) {
+function Audio({ stream, peer }: { stream: MediaStream; peer: string }) {
   const ref = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
@@ -248,8 +254,12 @@ function Audio({ stream }: { stream: MediaStream }) {
     };
   }, [stream]);
 
+  // `data-peer` is how the end-to-end test finds a specific participant's
+  // audio: the element only exists once `ontrack` has fired, so its presence is
+  // proof that media arrived rather than that a connection was attempted.
+  //
   // biome-ignore lint/a11y/useMediaCaption: live peer audio has no track to caption.
-  return <audio autoPlay className="hidden" ref={ref} />;
+  return <audio autoPlay className="hidden" data-peer={peer} ref={ref} />;
 }
 
 function ScreenShare({ stream, name }: { stream: MediaStream; name: string }) {

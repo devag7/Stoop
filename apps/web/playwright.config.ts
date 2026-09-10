@@ -85,7 +85,48 @@ export default defineConfig({
    * browser-specific. Add a browser when there is a rendering guarantee worth
    * paying for.
    */
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      // Huddles have their own project below, because the flags it needs
+      // change how every other test's browser behaves.
+      testIgnore: /huddle\.spec\.ts/,
+    },
+    {
+      /**
+       * Huddles, with a synthetic microphone.
+       *
+       * Three flags, and each one replaces a thing a person would otherwise
+       * have to do: `--use-fake-device-for-media-stream` supplies a tone
+       * instead of a microphone, `--use-fake-ui-for-media-stream` grants the
+       * permission prompt, and `--autoplay-policy` lets the received audio play
+       * without a click.
+       *
+       * The device flag is the one to get right. With only the UI flag the
+       * prompt is auto-granted and there is no device behind it, so
+       * `getUserMedia` neither resolves nor rejects — it simply never returns,
+       * which presents as a Join button that does nothing at all.
+       *
+       * Deliberately a second project rather than a flag on the first. A fake
+       * capture device is a global change to the browser, and a suite where
+       * every test silently runs with one is a suite that cannot tell you what
+       * happens with a real one.
+       */
+      name: 'chromium-media',
+      testMatch: /huddle\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: [
+            '--use-fake-device-for-media-stream',
+            '--use-fake-ui-for-media-stream',
+            '--autoplay-policy=no-user-gesture-required',
+          ],
+        },
+      },
+    },
+  ],
 
   globalSetup: './e2e/global-setup.ts',
 

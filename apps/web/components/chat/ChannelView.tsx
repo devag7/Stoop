@@ -10,6 +10,7 @@ import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
 import { HuddleButton, HuddlePanel } from '@/components/huddle/HuddlePanel';
+import { useHuddle } from '@/components/huddle/useHuddle';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
@@ -49,6 +50,17 @@ export function ChannelView({
   const messages = trpc.message.list.useQuery(listInput, { enabled: ready });
 
   const [typists, setTypists] = useState<string[]>([]);
+
+  /**
+   * One huddle per channel, held here.
+   *
+   * The header button and the panel under it are two places on screen and one
+   * piece of state — a microphone, a mesh and whatever went wrong. Calling the
+   * hook in each of them makes two of everything, which is how a Start button
+   * ends up silently doing nothing while the error sits in a copy nothing
+   * renders.
+   */
+  const huddle = useHuddle(workspaceId, channelId);
 
   useTopic(workspaceId ? topics.channel(workspaceId, channelId) : undefined, () => {
     void utils.message.list.invalidate(listInput);
@@ -353,9 +365,7 @@ export function ChannelView({
 
         <div className="flex items-center gap-2">
           <PresenceBar names={memberNames} users={present} />
-          {channel.data && isMember ? (
-            <HuddleButton channelId={channelId} workspaceId={workspaceId} />
-          ) : null}
+          {channel.data && isMember ? <HuddleButton disabled={!ready} huddle={huddle} /> : null}
           {channel.data && !isDirect ? (
             <ChannelMenu
               // `channel:manage` belongs to admin and owner, and a channel's
@@ -387,12 +397,7 @@ export function ChannelView({
         floating window — makes it a second place to look.
       */}
       {isMember ? (
-        <HuddlePanel
-          channelId={channelId}
-          meId={session?.user?.id}
-          names={memberNames}
-          workspaceId={workspaceId}
-        />
+        <HuddlePanel huddle={huddle} meId={session?.user?.id} names={memberNames} ready={ready} />
       ) : null}
 
       <div className="flex min-h-0 flex-1">
