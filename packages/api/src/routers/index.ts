@@ -10,6 +10,7 @@ import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
 import { documentRouter } from './document.js';
 import { estimateRouter } from './estimate.js';
+import { goalRouter } from './goal.js';
 import { inboxRouter } from './inbox.js';
 import { intakeRouter } from './intake.js';
 import { labelRouter } from './label.js';
@@ -55,6 +56,7 @@ export const appRouter = router({
   team: teamRouter,
   time: timeRouter,
   intake: intakeRouter,
+  goal: goalRouter,
   inbox: inboxRouter,
   onboarding: onboardingRouter,
   ai: aiRouter,
@@ -74,6 +76,7 @@ export { viewRouter } from './view.js';
 export { teamRouter } from './team.js';
 export { timeRouter } from './time.js';
 export { intakeRouter } from './intake.js';
+export { goalRouter } from './goal.js';
 export { apiTokenRouter } from './api-token.js';
 export { automationRouter } from './automation.js';
 export { customFieldRouter } from './custom-field.js';
