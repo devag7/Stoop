@@ -17,8 +17,10 @@
  * tokens never passes through grey.
  *
  * Neutrals carry a slight blue bias (hue 250) rather than sitting at zero
- * chroma. Pure grey reads as unconsidered next to a warm accent; a neutral
- * that leans away from the accent reads as chosen.
+ * chroma. Pure grey reads as unconsidered next to a coloured accent; a
+ * neutral that carries a trace of its own hue reads as chosen. These lean
+ * blue at 250–260, which sits close enough to the teal accent to feel of a
+ * piece and far enough not to be mistaken for it.
  */
 
 /* ========================================================================== */
@@ -44,18 +46,36 @@
   --sw-neutral-975: oklch(0.142 0.017 258);
   --sw-neutral-1000: oklch(0.112 0.016 260);
 
-  /* -- Accent. Copper — a conductor against a schematic ground. ------------- */
-  --sw-accent-50: oklch(0.972 0.014 58);
-  --sw-accent-100: oklch(0.938 0.031 58);
-  --sw-accent-200: oklch(0.878 0.062 56);
-  --sw-accent-300: oklch(0.802 0.096 54);
-  --sw-accent-400: oklch(0.716 0.128 50);
-  --sw-accent-500: oklch(0.638 0.142 47);
-  --sw-accent-600: oklch(0.556 0.132 45);
-  --sw-accent-700: oklch(0.468 0.112 43);
-  --sw-accent-800: oklch(0.386 0.09 42);
-  --sw-accent-900: oklch(0.312 0.07 41);
-  --sw-accent-950: oklch(0.218 0.048 40);
+  /* -- Accent. Deep teal. ---------------------------------------------------
+   *
+   * Hue 195 is chosen against the rest of this file rather than in isolation.
+   * The palette already spends 25 on danger, 75 on warning and the started
+   * state, 155 on success and the completed state, 245 on info, and 265 on
+   * unstarted — so 195 sits in the widest unoccupied band there is, 40° from
+   * the nearest green and 50° from the nearest blue. An accent that lands near
+   * a status colour is one a person has to read twice on a board.
+   *
+   * The lightness ladder is unchanged from the copper ramp it replaces. Every
+   * contrast pairing in the semantic layer was tuned against those numbers —
+   * white text on 600, 800 as text on a 50 ground — so holding L fixed means
+   * the repaint is a hue change and not a re-audit of the whole file.
+   *
+   * Chroma is lower throughout, and that is teal rather than timidity: at
+   * these lightnesses the gamut simply holds less chroma at 195 than at 45.
+   * Matching copper's numbers would clip on sRGB displays and read as a
+   * different colour on each one.
+   */
+  --sw-accent-50: oklch(0.972 0.012 200);
+  --sw-accent-100: oklch(0.938 0.026 199);
+  --sw-accent-200: oklch(0.878 0.048 198);
+  --sw-accent-300: oklch(0.802 0.072 197);
+  --sw-accent-400: oklch(0.716 0.094 196);
+  --sw-accent-500: oklch(0.638 0.103 195);
+  --sw-accent-600: oklch(0.556 0.1 195);
+  --sw-accent-700: oklch(0.468 0.088 194);
+  --sw-accent-800: oklch(0.386 0.072 193);
+  --sw-accent-900: oklch(0.312 0.056 192);
+  --sw-accent-950: oklch(0.218 0.038 191);
 
   /* -- Status. Deliberately not the accent hue: severity must never be ------ */
   /*    confused with brand. ------------------------------------------------ */

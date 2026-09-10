@@ -172,6 +172,7 @@ describe('sending', () => {
         [],
         [],
         [], // notification insert
+        [], // unread mention count
       ],
     });
     await harness.watchUser(OTHER_USER);
@@ -184,6 +185,91 @@ describe('sending', () => {
 
     expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
     expect(harness.announced[0]).toMatchObject({ type: 'notification.created' });
+  });
+
+  it('counts the mention against the badge, for the person named', async () => {
+    // `unread_mention_count` was zeroed by `markRead` and incremented by
+    // nothing, so it sat at 0 forever and the badge it exists for could never
+    // appear. Counted rather than derived: "three people said your name" is
+    // not recoverable from a pair of timestamps.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [],
+        [],
+      ],
+    });
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'ready for review',
+      mentions: [{ type: 'user', id: OTHER_USER }],
+    });
+
+    const bump = harness.ops.find((op) => op.kind === 'update' && op.table === 'channel_members');
+    expect(bump?.params).toContain(OTHER_USER);
+    expect(JSON.stringify(bump?.set)).toContain('unread_mention_count');
+  });
+
+  it('reaches the whole channel for @channel, which used to notify nobody', async () => {
+    // `everyone` and `channel` have been in the mention vocabulary since the
+    // schema was written, and only `type === 'user'` was ever read — so
+    // `@channel` validated, stored, rendered, and told no one.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [{ userId: OTHER_USER }], // the channel's live, unmuted members
+        [],
+        [],
+      ],
+    });
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'deploying in ten',
+      mentions: [{ type: 'channel' }],
+    });
+
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
+  });
+
+  it('leaves a muted member out of an @channel', async () => {
+    // Muting is honoured here rather than at delivery: someone who muted a
+    // channel asked not to be pulled back into it by a broadcast, which is the
+    // whole reason people mute channels.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [],
+      ],
+    });
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'deploying in ten',
+      mentions: [{ type: 'everyone' }],
+    });
+
+    const lookup = harness.ops.find(
+      (op) => op.kind === 'select' && op.table === 'channel_members' && op.where.includes('muted'),
+    );
+    expect(lookup?.where).toContain('is_muted');
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(false);
   });
 
   it('does not notify the author for mentioning themselves', async () => {
@@ -448,5 +534,52 @@ describe('the unification', () => {
     // No channel means no membership gate: anyone who can see the item can
     // comment on it.
     expect(harness.ops.some((op) => op.table === 'channel_members')).toBe(false);
+  });
+});
+
+/**
+ * Pinning: two columns that were projected into every list response and set by
+ * nothing, so a client could render a pin indicator no path could turn on.
+ */
+describe('pinning', () => {
+  it('stamps who pinned it, not only when', async () => {
+    // "Who decided this was the important one" is most of what a pin is for.
+    const harness = makeCaller({
+      replies: [[messageRef()], [channelRow()], [messageRow({ pinnedAt: new Date() })]],
+    });
+    await harness.caller.setPinned({ id: MESSAGE_ID, pinned: true });
+
+    const update = harness.ops.find((op) => op.kind === 'update' && op.table === 'messages');
+    expect(update?.set?.pinnedAt).toBeInstanceOf(Date);
+    expect(update?.set?.pinnedById).toBe(USER_ID);
+  });
+
+  it('clears both columns on unpin, so no stale author is left behind', async () => {
+    const harness = makeCaller({
+      replies: [[messageRef()], [channelRow()], [messageRow()]],
+    });
+    await harness.caller.setPinned({ id: MESSAGE_ID, pinned: false });
+
+    const update = harness.ops.find((op) => op.kind === 'update' && op.table === 'messages');
+    expect(update?.set?.pinnedAt).toBeNull();
+    expect(update?.set?.pinnedById).toBeNull();
+  });
+
+  it('will not list the pins of a channel the caller cannot see', async () => {
+    // The visibility rule runs before any message is read. Without it, pins
+    // are a readable summary of a private conversation.
+    const harness = makeCaller({ replies: [[]] });
+    await expect(harness.caller.pinned({ channelId: CHANNEL_ID })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('orders by when it was pinned, not when it was written', async () => {
+    // A pin is an act. The most recent decision is the one people came for.
+    const harness = makeCaller({ replies: [[channelRow()], [messageRow()]] });
+    await harness.caller.pinned({ channelId: CHANNEL_ID });
+
+    const read = harness.ops.find((op) => op.kind === 'select' && op.table === 'messages');
+    expect(read?.orderBy.join(' ')).toContain('pinned_at');
   });
 });

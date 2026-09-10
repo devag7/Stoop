@@ -47,6 +47,58 @@ export function memberOf(userId: string): SQL {
   )`;
 }
 
+/**
+ * The caller's own state in a channel — their read position, their mention
+ * count, and the three preferences they control.
+ *
+ * Selected through a LEFT JOIN rather than correlated subqueries, which
+ * `channel_members_channel_user_uq` makes safe: unique on (channel_id,
+ * user_id), so the join cannot multiply a channel into several rows. Every
+ * column is nullable in the result because a public channel the caller has not
+ * joined has no membership row at all, and that is a real state rather than a
+ * missing one.
+ */
+export const membershipColumns = {
+  lastReadAt: channelMembers.lastReadAt,
+  unreadMentions: channelMembers.unreadMentionCount,
+  notificationLevel: channelMembers.notificationLevel,
+  isMuted: channelMembers.isMuted,
+  isStarred: channelMembers.isStarred,
+  memberRole: channelMembers.role,
+};
+
+/** The join `membershipColumns` needs: this caller's live row, or nothing. */
+export function myMembership(userId: string): SQL {
+  const predicate = and(
+    eq(channelMembers.channelId, channels.id),
+    eq(channelMembers.userId, userId),
+    isNull(channelMembers.leftAt),
+  );
+  if (!predicate) throw errors.internal('membership join predicate collapsed');
+  return predicate;
+}
+
+/**
+ * Whether there is anything new here for the caller.
+ *
+ * Derived, not counted. A stored "unread messages" integer has to be
+ * incremented on every send for every member and decremented on every read,
+ * and the first missed path leaves a channel bold forever — which is exactly
+ * how `unread_mention_count` came to be zeroed by `markRead` and incremented
+ * by nothing. The comparison is free and cannot drift.
+ *
+ * Mentions are the opposite case and *are* counted: "three people said your
+ * name" is not derivable from two timestamps.
+ */
+export function hasUnread(channel: {
+  lastMessageAt: Date | null;
+  lastReadAt: Date | null;
+}): boolean {
+  if (!channel.lastMessageAt) return false;
+  if (!channel.lastReadAt) return true;
+  return channel.lastMessageAt > channel.lastReadAt;
+}
+
 export const channelColumns = {
   id: channels.id,
   type: channels.type,

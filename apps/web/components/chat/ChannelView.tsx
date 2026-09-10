@@ -104,7 +104,14 @@ export function ChannelView({
     },
   });
 
-  const markRead = trpc.message.markRead.useMutation();
+  const markRead = trpc.message.markRead.useMutation({
+    // The sidebar reads unread state off `channel.list`. Without this the row
+    // stays bold and the badge stays up while you are reading the channel,
+    // which reads as the mark-read having failed.
+    onSuccess: () => {
+      void utils.channel.list.invalidate();
+    },
+  });
 
   const createUpload = trpc.attachment.createUpload.useMutation();
   const confirmUpload = trpc.attachment.confirm.useMutation();

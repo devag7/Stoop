@@ -17,7 +17,15 @@ import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';
-import { channelColumns, memberOf, readVisibleChannel, visibleTo } from '../lib/channel-access.js';
+import {
+  channelColumns,
+  hasUnread,
+  memberOf,
+  membershipColumns,
+  myMembership,
+  readVisibleChannel,
+  visibleTo,
+} from '../lib/channel-access.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -85,13 +93,24 @@ export const channelRouter = router({
       }
 
       const rows = await ctx.db
-        .select(channelColumns)
+        .select({ ...channelColumns, ...membershipColumns })
         .from(channels)
+        // The caller's own row, or nulls. A sidebar has to say which channels
+        // have something new in them, and answering that per channel with a
+        // second round trip is what makes a sidebar slow.
+        .leftJoin(channelMembers, myMembership(ctx.actor.userId))
         .where(and(...where))
         .orderBy(desc(channels.lastMessageAt), asc(channels.name), asc(channels.id))
         .limit(input.limit);
 
-      return { channels: await withParticipants(ctx, rows) };
+      const withUnread = rows.map((row) => ({
+        ...row,
+        hasUnread: hasUnread(row),
+        unreadMentions: row.unreadMentions ?? 0,
+        isJoined: row.memberRole !== null,
+      }));
+
+      return { channels: await withParticipants(ctx, withUnread) };
     }),
 
   byId: workspaceProcedure
@@ -340,6 +359,193 @@ export const channelRouter = router({
       }
 
       return { ...created, created: true };
+    }),
+
+  /**
+   * Rename a channel, or change what it says it is for.
+   *
+   * There was no way to do this at all: name, topic and description were set
+   * once at creation and then fixed for the life of the channel. A team that
+   * renames a project renames its channel on the same afternoon, and the
+   * absence showed up as people making a second channel and abandoning the
+   * first.
+   *
+   * The slug deliberately does not move with the name. Links to a channel are
+   * shared in other channels, in work items and outside the product, and a
+   * rename that breaks them trades a small tidiness for a class of dead link.
+   */
+  update: workspaceProcedure
+    .meta({
+      permission: 'channel:manage',
+      ai: {
+        expose: true,
+        description:
+          'Rename a channel or change its topic or description. Use this to keep a channel’s purpose accurate; it does not move the slug, so existing links keep working.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        id: uuid,
+        name: z.string().trim().min(1).max(80).optional(),
+        topic: z.string().trim().max(250).nullable().optional(),
+        description: z.string().trim().max(1000).nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Through the visibility rule first, always: taking the id straight into
+      // an UPDATE would let a member of the workspace rename a private channel
+      // they cannot see.
+      const before = await readVisibleChannel(ctx, input.id);
+
+      const changes: Record<string, unknown> = {};
+      if (input.name !== undefined) changes.name = input.name;
+      if (input.topic !== undefined) changes.topic = input.topic;
+      if (input.description !== undefined) changes.description = input.description;
+
+      if (Object.keys(changes).length === 0) return before;
+
+      const [updated] = await ctx.db
+        .update(channels)
+        .set(changes)
+        .where(and(eq(channels.id, input.id), eq(channels.workspaceId, ctx.workspace.id)))
+        .returning(channelColumns);
+
+      if (!updated) throw errors.notFound('channel');
+
+      await recordActivity(ctx, {
+        entityType: 'channel',
+        entityId: updated.id,
+        action: 'updated',
+        oldValue: before.name,
+        newValue: updated.name,
+      });
+
+      ctx.emit({
+        topic: topics.channel(ctx.workspace.id, updated.id),
+        type: 'channel.updated',
+        payload: { id: updated.id, name: updated.name, topic: updated.topic },
+      });
+
+      return updated;
+    }),
+
+  /**
+   * Archive a channel, or bring it back.
+   *
+   * `archived_at` has been filtered on by `list` since the schema was written
+   * and set by nothing, so `includeArchived` was a switch between "everything"
+   * and "everything". Archiving is the honest end of a channel: the history
+   * stays readable and searchable, which is the whole reason a team keeps a
+   * finished project's conversation rather than deleting it.
+   */
+  setArchived: workspaceProcedure
+    .meta({
+      permission: 'channel:manage',
+      ai: {
+        expose: true,
+        description:
+          'Archive a channel or restore one. Archiving hides it from the channel list while keeping every message readable and searchable. Prefer this over deleting a channel that is simply finished.',
+        mutation: true,
+        risk: 'medium',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), id: uuid, archived: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const channel = await readVisibleChannel(ctx, input.id);
+
+      if (channel.isDefault && input.archived) {
+        throw errors.conflict(
+          'The default channel cannot be archived — a workspace needs somewhere everyone can post.',
+        );
+      }
+
+      const [updated] = await ctx.db
+        .update(channels)
+        .set({ archivedAt: input.archived ? new Date() : null })
+        .where(and(eq(channels.id, input.id), eq(channels.workspaceId, ctx.workspace.id)))
+        .returning(channelColumns);
+
+      if (!updated) throw errors.notFound('channel');
+
+      await recordActivity(ctx, {
+        entityType: 'channel',
+        entityId: updated.id,
+        action: input.archived ? 'archived' : 'restored',
+        newValue: updated.name,
+      });
+
+      ctx.emit({
+        topic: topics.workspace(ctx.workspace.id),
+        type: 'channel.updated',
+        payload: { id: updated.id, archived: input.archived },
+      });
+
+      return updated;
+    }),
+
+  /**
+   * The caller's own preferences for one channel: mute, star, notification
+   * level.
+   *
+   * Three columns that were read and written by nothing. Only the caller's own
+   * row is ever touched — there is no shape of call here that could mute
+   * somebody else, which is why this needs `channel:read` rather than
+   * `channel:manage`: it is a preference, not administration.
+   */
+  setPreferences: workspaceProcedure
+    .meta({
+      permission: 'channel:read',
+      ai: {
+        expose: true,
+        description:
+          'Set the caller’s own notification preferences for one channel — mute it, star it, or choose how much it notifies. Only ever affects the caller; it cannot change anyone else’s settings.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        id: uuid,
+        isMuted: z.boolean().optional(),
+        isStarred: z.boolean().optional(),
+        notificationLevel: z.enum(['all', 'mentions', 'none']).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await readVisibleChannel(ctx, input.id);
+
+      const changes: Record<string, unknown> = {};
+      if (input.isMuted !== undefined) changes.isMuted = input.isMuted;
+      if (input.isStarred !== undefined) changes.isStarred = input.isStarred;
+      if (input.notificationLevel !== undefined) {
+        changes.notificationLevel = input.notificationLevel;
+      }
+
+      if (Object.keys(changes).length === 0) return { ok: true };
+
+      const [updated] = await ctx.db
+        .update(channelMembers)
+        .set(changes)
+        .where(
+          and(
+            eq(channelMembers.channelId, input.id),
+            // The caller, from the session. No input names a user, so there is
+            // no argument that could point this at somebody else's row.
+            eq(channelMembers.userId, ctx.actor.userId),
+            isNull(channelMembers.leftAt),
+          ),
+        )
+        .returning({ id: channelMembers.id });
+
+      if (!updated) {
+        throw errors.conflict('Join the channel before changing your notifications for it.');
+      }
+
+      return { ok: true };
     }),
 
   join: workspaceProcedure

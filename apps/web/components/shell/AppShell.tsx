@@ -76,11 +76,46 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   // rows would have to invent a title.
   const named = allChannels.filter((channel) => !isDirect(channel.type));
   const direct = allChannels.filter((channel) => isDirect(channel.type));
+  // Starred first, and only when there are any: a "Starred" heading over an
+  // empty list is a section that teaches people the feature is broken.
+  const starred = named.filter((channel) => channel.isStarred);
+  const unstarred = named.filter((channel) => !channel.isStarred);
   const allProjects = projects.data?.projects ?? [];
+
+  /**
+   * One channel row, for every list that shows one.
+   *
+   * A closure rather than a component so the starred, unstarred and direct
+   * lists cannot drift: unread was wired into one of three lists in the first
+   * draft of this, and the other two looked fine and were wrong.
+   *
+   * A muted channel keeps its mention badge and loses its bold. That is the
+   * distinction muting is for — "stop shouting at me" is not "hide it".
+   */
+  const channelRow = (channel: (typeof allChannels)[number]) => (
+    <NavItem
+      key={channel.id}
+      href={`${base}/c/${channel.id}`}
+      label={isDirect(channel.type) ? nameOfDirect(channel) : (channel.name ?? 'channel')}
+      icon={<span className="text-[15px] leading-none">{isDirect(channel.type) ? '@' : '#'}</span>}
+      active={channel.id === activeChannelId}
+      unread={channel.hasUnread && !channel.isMuted && channel.id !== activeChannelId}
+      trailing={<NavCount value={channel.unreadMentions} active={channel.id === activeChannelId} />}
+    />
+  );
 
   const modes: Mode[] = [
     { key: 'home', label: 'Home', href: base, icon: <HomeGlyph /> },
-    { key: 'chat', label: 'Chat', href: `${base}/c`, icon: <ChatGlyph /> },
+    {
+      key: 'chat',
+      label: 'Chat',
+      href: `${base}/c`,
+      icon: <ChatGlyph />,
+      // Mentions only, summed across every channel — the same thing the rows
+      // below count. A badge for "unread messages" would sit permanently at
+      // some number nobody can clear, which teaches people to ignore badges.
+      badge: allChannels.reduce((total, channel) => total + channel.unreadMentions, 0),
+    },
     {
       key: 'work',
       // Work has no index route of its own — the section *is* its projects, so
@@ -144,21 +179,18 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
           {mode === 'chat' ? (
             <>
+              {starred.length > 0 ? (
+                <>
+                  <NavSection label="Starred" />
+                  <NavGroup>{starred.map(channelRow)}</NavGroup>
+                </>
+              ) : null}
+
               <NavSection label="Channels" />
               {channels.isLoading ? (
                 <NavPlaceholder rows={3} />
               ) : named.length > 0 ? (
-                <NavGroup>
-                  {named.map((channel) => (
-                    <NavItem
-                      key={channel.id}
-                      href={`${base}/c/${channel.id}`}
-                      label={channel.name ?? 'channel'}
-                      icon={<span className="text-[15px] leading-none">#</span>}
-                      active={channel.id === activeChannelId}
-                    />
-                  ))}
-                </NavGroup>
+                <NavGroup>{unstarred.map(channelRow)}</NavGroup>
               ) : (
                 <NavItem href={`${base}/c`} label="No channels yet" />
               )}
@@ -166,17 +198,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               {direct.length > 0 ? (
                 <>
                   <NavSection label="Direct messages" />
-                  <NavGroup>
-                    {direct.map((channel) => (
-                      <NavItem
-                        key={channel.id}
-                        href={`${base}/c/${channel.id}`}
-                        label={nameOfDirect(channel)}
-                        icon={<span className="text-[15px] leading-none">@</span>}
-                        active={channel.id === activeChannelId}
-                      />
-                    ))}
-                  </NavGroup>
+                  <NavGroup>{direct.map(channelRow)}</NavGroup>
                 </>
               ) : null}
             </>

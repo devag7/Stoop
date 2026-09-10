@@ -256,3 +256,111 @@ describe('members', () => {
     expect(harness.ops[1]?.where).toContain('"channel_members"."left_at" is null');
   });
 });
+
+/**
+ * Four features whose schema shipped and whose procedures did not.
+ *
+ * `name`, `topic` and `description` could be set at creation and never
+ * changed; `archived_at` was filtered on by `list` and set by nothing, so
+ * `includeArchived` switched between everything and everything; and
+ * `is_muted`, `is_starred` and `notification_level` were read and written by
+ * no code at all. Each looked finished from the schema and from the client
+ * types, which is the shape this codebase keeps finding.
+ */
+describe('changing a channel', () => {
+  it('goes through the visibility rule before it updates anything', async () => {
+    // Taking the id straight into an UPDATE is the mistake worth making hard:
+    // the policy would allow it, and a member of the workspace would be able to
+    // rename a private channel they cannot see.
+    const { caller, ops } = makeCaller({
+      replies: [[channelRow({ type: 'private' })], [channelRow({ name: 'Platform' })], []],
+    });
+    await caller.update({ id: CHANNEL_ID, name: 'Platform' });
+
+    expect(ops[0]?.kind).toBe('select');
+    expect(ops[0]?.where).toContain('exists');
+  });
+
+  it('refuses a channel the caller cannot see', async () => {
+    const { caller } = makeCaller({ replies: [[]] });
+    await expect(caller.update({ id: CHANNEL_ID, name: 'Platform' })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('leaves the slug where it is when the name moves', async () => {
+    // Links to a channel are shared in other channels, in work items and
+    // outside the product. A rename that breaks them trades a small tidiness
+    // for a class of dead link.
+    const { caller, ops } = makeCaller({
+      replies: [[channelRow()], [channelRow({ name: 'Platform' })], []],
+    });
+    await caller.update({ id: CHANNEL_ID, name: 'Platform' });
+
+    const update = ops.find((op) => op.kind === 'update' && op.table === 'channels');
+    expect(update?.set).toMatchObject({ name: 'Platform' });
+    expect(update?.set).not.toHaveProperty('slug');
+  });
+
+  it('writes nothing when the update names no change', async () => {
+    const { caller, ops } = makeCaller({ replies: [[channelRow()]] });
+    await caller.update({ id: CHANNEL_ID });
+    expect(ops.some((op) => op.kind === 'update')).toBe(false);
+  });
+});
+
+describe('archiving a channel', () => {
+  it('sets the column that list has been filtering on all along', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [[channelRow()], [channelRow({ archivedAt: new Date() })], []],
+    });
+    await caller.setArchived({ id: CHANNEL_ID, archived: true });
+
+    const update = ops.find((op) => op.kind === 'update' && op.table === 'channels');
+    expect(update?.set?.archivedAt).toBeInstanceOf(Date);
+  });
+
+  it('clears it again on restore, rather than needing a second column', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [[channelRow({ archivedAt: new Date() })], [channelRow()], []],
+    });
+    await caller.setArchived({ id: CHANNEL_ID, archived: false });
+
+    const update = ops.find((op) => op.kind === 'update' && op.table === 'channels');
+    expect(update?.set?.archivedAt).toBeNull();
+  });
+
+  it('will not archive the default channel', async () => {
+    // A workspace needs somewhere everyone can post. Archiving the one channel
+    // every new member lands in leaves them with nowhere.
+    const { caller } = makeCaller({ replies: [[channelRow({ isDefault: true })]] });
+    await expect(caller.setArchived({ id: CHANNEL_ID, archived: true })).rejects.toMatchObject({
+      cause: { code: 'CONFLICT' },
+    });
+  });
+});
+
+describe('my own notification preferences', () => {
+  it('can only ever touch the caller’s own membership row', async () => {
+    // The property that matters. No input here names a user, so there is no
+    // shape of call that could mute somebody else — the predicate carries
+    // `ctx.actor.userId`, which comes from the session.
+    const { caller, ops } = makeCaller({
+      replies: [[channelRow()], [{ id: uuid(62) }]],
+    });
+    await caller.setPreferences({ id: CHANNEL_ID, isMuted: true });
+
+    const update = ops.find((op) => op.kind === 'update' && op.table === 'channel_members');
+    expect(update?.params).toContain(USER_ID);
+    expect(update?.params).not.toContain(OTHER_USER);
+  });
+
+  it('refuses when the caller is not in the channel', async () => {
+    // Otherwise it silently updates nothing and reports success, and somebody
+    // mutes a channel three times wondering why it keeps notifying them.
+    const { caller } = makeCaller({ replies: [[channelRow()], []] });
+    await expect(caller.setPreferences({ id: CHANNEL_ID, isMuted: true })).rejects.toMatchObject({
+      cause: { code: 'CONFLICT' },
+    });
+  });
+});

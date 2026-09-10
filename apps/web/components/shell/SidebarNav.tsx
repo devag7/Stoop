@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
  *
  * These rows sit on the chrome surface, so their colours come from the
  * `on-chrome` foregrounds — `text-secondary` here would be a 2:1 grey on near
- * black. Selection is carried by the copper fill plus a weight change rather
+ * black. Selection is carried by the accent fill plus a weight change rather
  * than by colour alone, the same rule the status colours follow.
  */
 export function NavItem({
@@ -64,7 +64,7 @@ export function NavItem({
 
 /**
  * A count on a nav row. Reads as a quantity rather than as an alert — the
- * copper badge on the mode rail is the only thing that gets to shout.
+ * accent badge on the mode rail is the only thing that gets to shout.
  */
 export function NavCount({ value, active = false }: { value: number; active?: boolean }) {
   if (value <= 0) return null;

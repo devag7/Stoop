@@ -8,6 +8,7 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   messages,
@@ -267,14 +268,53 @@ export const messageRouter = router({
         }
       }
 
-      // A mention is a notification, not a new mechanism. `notify` drops the
-      // author's own and de-duplicates, so mentioning someone twice in one
-      // message reaches them once.
-      const mentioned = input.mentions
-        .filter((mention) => mention.type === 'user' && mention.id)
-        .map((mention) => mention.id as string);
+      /**
+       * Who this message names.
+       *
+       * `everyone` and `channel` have been in the mention vocabulary since the
+       * schema was written and reached nobody: only `type === 'user'` was ever
+       * read, so `@channel` validated, stored, rendered — and notified no one.
+       * They resolve to the channel's live membership, which is also why they
+       * are meaningless on a work item's thread and are skipped there.
+       */
+      const named = new Set(
+        input.mentions
+          .filter((mention) => mention.type === 'user' && mention.id)
+          .map((mention) => mention.id as string),
+      );
+
+      const addressesEveryone = input.mentions.some(
+        (mention) => mention.type === 'everyone' || mention.type === 'channel',
+      );
+
+      if (addressesEveryone && target.channelId) {
+        const everyone = await ctx.db
+          .select({ userId: channelMembers.userId })
+          .from(channelMembers)
+          .where(
+            and(
+              eq(channelMembers.channelId, target.channelId),
+              isNull(channelMembers.leftAt),
+              // Muting is the one preference that has to be honoured here
+              // rather than at delivery: someone who muted a channel asked not
+              // to be pulled into it by a broadcast, which is the whole reason
+              // people mute channels.
+              eq(channelMembers.isMuted, false),
+            ),
+          );
+        for (const member of everyone) named.add(member.userId);
+      }
+
+      // Never the author, whichever route put them in the set. Being notified
+      // of your own `@channel` is the kind of small wrongness that makes a
+      // product feel unfinished.
+      named.delete(ctx.actor.userId);
+      const mentioned = [...named];
 
       if (mentioned.length > 0) {
+        // A mention is a notification, not a new mechanism. `notify`
+        // de-duplicates, so mentioning someone twice in one message reaches
+        // them once.
         await notify(
           ctx,
           mentioned.map((userId) => ({
@@ -286,6 +326,28 @@ export const messageRouter = router({
             body: input.body.slice(0, 280),
           })),
         );
+
+        /**
+         * The badge count.
+         *
+         * `unread_mention_count` was zeroed by `markRead` and incremented by
+         * nothing, so it was permanently 0 and the badge it exists for could
+         * never appear. Counted rather than derived because "three people said
+         * your name" is not recoverable from two timestamps — unlike "there is
+         * something new here", which `hasUnread` derives and never drifts.
+         */
+        if (target.channelId) {
+          await ctx.db
+            .update(channelMembers)
+            .set({ unreadMentionCount: sql`${channelMembers.unreadMentionCount} + 1` })
+            .where(
+              and(
+                eq(channelMembers.channelId, target.channelId),
+                inArray(channelMembers.userId, mentioned),
+                isNull(channelMembers.leftAt),
+              ),
+            );
+        }
       }
 
       // Announced where the conversation lives. A work item's thread fans out
@@ -502,6 +564,101 @@ export const messageRouter = router({
    * which is the claim competitors cannot copy quickly because their comments
    * and their chat are different tables.
    */
+  /**
+   * Pin a message to its channel, or unpin it.
+   *
+   * `pinned_at` and `pinned_by_id` have been on the row and in `messageColumns`
+   * since the schema was written, projected into every list response, and set
+   * by nothing — so the client could render a pin indicator that no path could
+   * ever turn on.
+   *
+   * `channel:manage` rather than `channel:post`. A pin is the channel saying
+   * "this is the important one", which is a different act from contributing to
+   * it, and a pin anybody can set is a pin nobody trusts.
+   */
+  setPinned: workspaceProcedure
+    .meta({
+      permission: 'channel:manage',
+      ai: {
+        expose: true,
+        description:
+          'Pin a message to its channel so it stays easy to find, or unpin one. Use this for a decision or a link the channel needs to keep returning to, not as a bookmark for yourself.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), id: uuid, pinned: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const message = await readVisibleMessage(ctx, input.id);
+
+      const [updated] = await ctx.db
+        .update(messages)
+        .set({
+          pinnedAt: input.pinned ? new Date() : null,
+          pinnedById: input.pinned ? ctx.actor.userId : null,
+        })
+        .where(and(eq(messages.id, input.id), eq(messages.workspaceId, ctx.workspace.id)))
+        .returning(messageColumns);
+
+      if (!updated) throw errors.notFound('message');
+
+      if (message.channelId) {
+        ctx.emit({
+          topic: topics.channel(ctx.workspace.id, message.channelId),
+          type: 'message.edited',
+          payload: { id: input.id, threadId: message.threadId },
+        });
+      }
+
+      return updated;
+    }),
+
+  /**
+   * What a channel has pinned, newest pin first.
+   *
+   * Ordered by when it was pinned rather than when it was written: a pin is an
+   * act, and the most recent decision is the one people are looking for.
+   */
+  pinned: workspaceProcedure
+    .meta({
+      permission: 'channel:read',
+      ai: {
+        expose: true,
+        description:
+          'List the pinned messages in a channel, most recently pinned first. Use this to find what a channel has decided or keeps referring back to, without reading its whole history.',
+        mutation: false,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        channelId: uuid,
+        limit: z.number().int().min(1).max(100).default(50),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      // The visibility rule, before any message is read. Without it a caller
+      // could list the pins of a private channel they are not in.
+      await readVisibleChannel(ctx, input.channelId);
+
+      const rows = await ctx.db
+        .select(messageColumns)
+        .from(messages)
+        .where(
+          and(
+            eq(messages.workspaceId, ctx.workspace.id),
+            eq(messages.channelId, input.channelId),
+            isNotNull(messages.pinnedAt),
+            isNull(messages.deletedAt),
+          ),
+        )
+        .orderBy(desc(messages.pinnedAt))
+        .limit(input.limit);
+
+      return { messages: rows };
+    }),
+
   convertToWorkItem: workspaceProcedure
     .meta({
       permission: 'work_item:create',
