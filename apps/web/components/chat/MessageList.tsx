@@ -1,6 +1,8 @@
 'use client';
 
 import { StateDot } from '@/components/StateDot';
+import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { glyphFor } from '@/lib/emoji';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -108,6 +110,8 @@ export function MessageList({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const editor = useRef<HTMLTextAreaElement>(null);
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!editingId) return;
@@ -320,10 +324,48 @@ export function MessageList({
                             aria-label={`React with ${emoji}`}
                             className="rounded px-1 py-0.5 text-2xs transition-colors duration-fast ease-out hover:bg-hover"
                           >
-                            {SHORTCODE_GLYPH[emoji]}
+                            {glyphFor(emoji)}
                           </button>
                         ))
                       : null}
+                    {onReact ? (
+                      <div className="relative">
+                        <button
+                          aria-label="React with any emoji"
+                          className="rounded px-1 py-0.5 text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary"
+                          onClick={(event) => {
+                            setPickerAnchor(event.currentTarget);
+                            setPickerFor((current) => (current === message.id ? null : message.id));
+                          }}
+                          title="React with any emoji"
+                          type="button"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            fill="none"
+                            height="13"
+                            stroke="currentColor"
+                            strokeLinecap="round"
+                            strokeWidth="1.4"
+                            viewBox="0 0 16 16"
+                            width="13"
+                          >
+                            <circle cx="8" cy="8" r="6" />
+                            <path d="M5.6 9.4a3 3 0 0 0 4.8 0M6 6.2v.01M10 6.2v.01" />
+                          </svg>
+                        </button>
+                        {pickerFor === message.id ? (
+                          <EmojiPicker
+                            anchor={pickerAnchor}
+                            onClose={() => setPickerFor(null)}
+                            onPick={(shortcode) => {
+                              onReact(message.id, shortcode);
+                              setPickerFor(null);
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    ) : null}
                     {onOpenThread ? (
                       <button
                         type="button"
@@ -458,12 +500,6 @@ function formatBytes(bytes: number): string {
  */
 const QUICK_REACTIONS = ['thumbsup', 'eyes', 'tada'] as const;
 
-const SHORTCODE_GLYPH: Record<string, string> = {
-  thumbsup: '👍',
-  eyes: '👀',
-  tada: '🎉',
-};
-
 /**
  * Reactions already on a message.
  *
@@ -506,7 +542,7 @@ function Reactions({
                 : 'border-border-subtle bg-surface text-secondary hover:bg-hover',
             )}
           >
-            <span aria-hidden="true">{SHORTCODE_GLYPH[emoji] ?? emoji}</span>
+            <span aria-hidden="true">{glyphFor(emoji)}</span>
             <span className="font-mono">{userIds.length}</span>
           </button>
         );
