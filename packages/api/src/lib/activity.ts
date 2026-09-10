@@ -1,4 +1,12 @@
-import { type ActorType, activityLog, notifications } from '@sprintwire/db';
+import {
+  type ActorType,
+  activityLog,
+  and,
+  eq,
+  inArray,
+  members,
+  notifications,
+} from '@sprintwire/db';
 import { topics } from '@sprintwire/realtime';
 import type { WorkspaceContext } from '../context.js';
 
@@ -117,6 +125,29 @@ export async function notify(ctx: WorkspaceContext, entries: NotificationEntry[]
     })),
   );
 
+  /**
+   * Who is not to be interrupted right now.
+   *
+   * The row above was written for everybody — do-not-disturb defers the
+   * interruption, it does not lose the notification. What is skipped is the
+   * live push, so a badge does not appear and a tab does not react while
+   * somebody is in focus time; the inbox has it waiting when they come back.
+   *
+   * Read once for the whole batch rather than per recipient: a mention of four
+   * people is one query, not four.
+   */
+  const quiet = new Set<string>();
+  const recipients = [...new Set(unique.map((entry) => entry.userId))];
+  const paused = await ctx.db
+    .select({ userId: members.userId, dndUntil: members.dndUntil })
+    .from(members)
+    .where(and(eq(members.workspaceId, ctx.workspace.id), inArray(members.userId, recipients)));
+
+  const now = Date.now();
+  for (const member of paused) {
+    if (member.dndUntil && member.dndUntil.getTime() > now) quiet.add(member.userId);
+  }
+
   // One event per recipient, on their own stream.
   //
   // Not the workspace topic: a notification is addressed to one person, and
@@ -124,6 +155,7 @@ export async function notify(ctx: WorkspaceContext, entries: NotificationEntry[]
   // readable by anyone who knew the channel name. `mayWatch` in the gateway
   // refuses a `user` topic that is not your own for exactly this.
   for (const entry of unique) {
+    if (quiet.has(entry.userId)) continue;
     ctx.emit({
       topic: topics.user(ctx.workspace.id, entry.userId),
       type: 'notification.created',

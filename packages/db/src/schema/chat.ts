@@ -427,3 +427,109 @@ export type NewWorkItemMessageLink = typeof workItemMessageLinks.$inferInsert;
 export type ChannelType = (typeof channelTypeEnum.enumValues)[number];
 export type ThreadOwnerType = (typeof threadOwnerTypeEnum.enumValues)[number];
 export type WorkItemMessageLinkType = (typeof workItemMessageLinkTypeEnum.enumValues)[number];
+
+/* -------------------------------------------------------------------------- */
+/*  Channel bookmarks                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The links a channel needs at hand: the runbook, the dashboard, the design.
+ *
+ * Distinct from a pinned message, and the distinction is the reason this table
+ * exists. A pin says "read this thing somebody said"; a bookmark says "this is
+ * where the thing lives", and it is not part of the conversation at all — it
+ * survives the message that introduced it being deleted, and it does not push
+ * anything off the top of the pinned list.
+ */
+export const channelBookmarks = pgTable(
+  'channel_bookmarks',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    /**
+     * Where it points.
+     *
+     * Stored as given and never fetched by the server. A bookmark is a link
+     * somebody typed, and a server that resolved one would be a request to an
+     * arbitrary address made from inside the network on a user's say-so — the
+     * same reason `call_webhook` is refused by the automation router.
+     */
+    url: text('url').notNull(),
+    emoji: text('emoji'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps(),
+  },
+  (table) => [
+    index('channel_bookmarks_channel_idx').on(table.channelId, table.sortOrder),
+    index('channel_bookmarks_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/*  Saved items                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * "Come back to this."
+ *
+ * One row per person per thing, and the thing is a message, a work item or a
+ * document — the three that can be read. Exactly one of the three columns is
+ * non-null, enforced by a check constraint rather than by convention, because
+ * a saved item pointing at two things has no sensible way to render.
+ *
+ * `remindAt` is what separates this from a bookmark bar: saving something with
+ * a time is the lightest possible reminder, and it needs no scheduler of its
+ * own — the inbox asks for saved items whose time has passed, the same way it
+ * asks for anything else.
+ */
+export const savedItems = pgTable(
+  'saved_items',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+
+    messageId: uuid('message_id').references(() => messages.id, { onDelete: 'cascade' }),
+    workItemId: uuid('work_item_id').references(() => workItems.id, { onDelete: 'cascade' }),
+    /** Documents are declared in `documents.ts`; no FK, to avoid a module cycle. */
+    documentId: uuid('document_id'),
+
+    /** A line to self. Not shown to anyone else; this whole row is private. */
+    note: text('note'),
+    remindAt: timestamp('remind_at', { withTimezone: true, mode: 'date' }),
+    completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
+    ...timestamps(),
+  },
+  (table) => [
+    check(
+      'saved_items_single_target_ck',
+      sql`(
+        (${table.messageId} is not null)::int
+        + (${table.workItemId} is not null)::int
+        + (${table.documentId} is not null)::int
+      ) = 1`,
+    ),
+    // The list a person actually reads: their own, not yet done, oldest first.
+    index('saved_items_user_idx').on(table.workspaceId, table.userId, table.completedAt),
+    uniqueIndex('saved_items_user_message_uq')
+      .on(table.userId, table.messageId)
+      .where(sql`${table.messageId} is not null`),
+    uniqueIndex('saved_items_user_work_item_uq')
+      .on(table.userId, table.workItemId)
+      .where(sql`${table.workItemId} is not null`),
+    uniqueIndex('saved_items_user_document_uq')
+      .on(table.userId, table.documentId)
+      .where(sql`${table.documentId} is not null`),
+  ],
+);

@@ -204,6 +204,32 @@ export const members = pgTable(
     /** Weekly planning capacity in hours — drives sprint load and burndown. */
     capacityHours: doublePrecision('capacity_hours').notNull().default(40),
     jobTitle: text('job_title'),
+
+    /**
+     * "In a meeting until 3", "🌴 on leave", "🤒 out sick".
+     *
+     * Per workspace, not per user, and that is the point: the same person is a
+     * contractor in one workspace and a full-time employee in another, and
+     * "back Monday" is not a fact about them everywhere at once.
+     *
+     * `statusExpiresAt` is read at the point of display rather than swept by a
+     * job. A status that says "until 3" and is still showing at five is worse
+     * than no status, and a cleanup job that stops running is exactly how that
+     * happens — so an expired status simply stops being returned, and the row
+     * is tidied whenever it is next written.
+     */
+    statusEmoji: text('status_emoji'),
+    statusText: text('status_text'),
+    statusExpiresAt: timestamp('status_expires_at', { withTimezone: true, mode: 'date' }),
+
+    /**
+     * Notifications are held until this passes.
+     *
+     * Held, not dropped: a notification suppressed during focus time still has
+     * to be there afterwards, or "do not disturb" quietly becomes "lose my
+     * mentions". Only the delivery is deferred.
+     */
+    dndUntil: timestamp('dnd_until', { withTimezone: true, mode: 'date' }),
     invitedById: uuid('invited_by_id').references(() => users.id, { onDelete: 'set null' }),
     joinedAt: timestamp('joined_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
     deactivatedAt: timestamp('deactivated_at', { withTimezone: true, mode: 'date' }),

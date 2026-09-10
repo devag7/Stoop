@@ -5,6 +5,7 @@ import { aiRouter } from './ai.js';
 import { apiTokenRouter } from './api-token.js';
 import { attachmentRouter } from './attachment.js';
 import { automationRouter } from './automation.js';
+import { bookmarkRouter } from './bookmark.js';
 import { channelRouter } from './channel.js';
 import { customFieldRouter } from './custom-field.js';
 import { cycleRouter } from './cycle.js';
@@ -19,6 +20,7 @@ import { moduleRouter } from './module.js';
 import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
 import { relationRouter } from './relation.js';
+import { savedRouter } from './saved.js';
 import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
 import { teamRouter } from './team.js';
@@ -45,7 +47,9 @@ export const appRouter = router({
   customField: customFieldRouter,
   document: documentRouter,
   channel: channelRouter,
+  bookmark: bookmarkRouter,
   message: messageRouter,
+  saved: savedRouter,
   search: searchRouter,
   attachment: attachmentRouter,
   cycle: cycleRouter,
@@ -72,6 +76,8 @@ export { aiRouter } from './ai.js';
 export { aiKeyRouter } from './ai-key.js';
 export { agentRouter } from './agent.js';
 export { relationRouter } from './relation.js';
+export { savedRouter } from './saved.js';
+export { bookmarkRouter } from './bookmark.js';
 export { viewRouter } from './view.js';
 export { teamRouter } from './team.js';
 export { timeRouter } from './time.js';

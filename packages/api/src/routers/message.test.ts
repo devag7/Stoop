@@ -172,6 +172,7 @@ describe('sending', () => {
         [],
         [],
         [], // notification insert
+        [], // do-not-disturb state for the recipients
         [], // unread mention count
       ],
     });
@@ -201,6 +202,7 @@ describe('sending', () => {
         [],
         [],
         [],
+        [], // do-not-disturb state for the recipients
         [],
       ],
     });
@@ -230,6 +232,7 @@ describe('sending', () => {
         [],
         [{ userId: OTHER_USER }], // the channel's live, unmuted members
         [],
+        [], // do-not-disturb state for the recipients
         [],
       ],
     });
@@ -241,6 +244,60 @@ describe('sending', () => {
     });
 
     expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
+  });
+
+  it('holds the push for somebody in do not disturb, but writes the row anyway', async () => {
+    // The distinction the whole feature turns on. Dropping the notification
+    // would make "do not disturb" mean "lose my mentions"; only the live
+    // interruption is deferred, and the inbox has it waiting afterwards.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [], // notification insert
+        [{ userId: OTHER_USER, dndUntil: new Date(Date.now() + 3_600_000) }],
+        [], // unread mention count
+      ],
+    });
+    await harness.watchUser(OTHER_USER);
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'ready for review',
+      mentions: [{ type: 'user', id: OTHER_USER }],
+    });
+
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
+    expect(harness.announced.some((event) => event.type === 'notification.created')).toBe(false);
+  });
+
+  it('pushes once a pause has expired', async () => {
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [],
+        [{ userId: OTHER_USER, dndUntil: new Date(Date.now() - 1_000) }],
+        [],
+      ],
+    });
+    await harness.watchUser(OTHER_USER);
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'ready for review',
+      mentions: [{ type: 'user', id: OTHER_USER }],
+    });
+
+    expect(harness.announced.some((event) => event.type === 'notification.created')).toBe(true);
   });
 
   it('leaves a muted member out of an @channel', async () => {

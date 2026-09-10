@@ -313,6 +313,10 @@ export const workspaceRouter = router({
           role: members.role,
           capacityHours: members.capacityHours,
           jobTitle: members.jobTitle,
+          statusEmoji: members.statusEmoji,
+          statusText: members.statusText,
+          statusExpiresAt: members.statusExpiresAt,
+          dndUntil: members.dndUntil,
           joinedAt: members.joinedAt,
           deactivatedAt: members.deactivatedAt,
           name: users.name,
@@ -333,7 +337,102 @@ export const workspaceRouter = router({
         ? rows.filter((m) => input.roles?.includes(m.role))
         : rows;
 
-      return { members: selected };
+      // An expired status is not returned, rather than being swept by a job.
+      // "In a meeting until 3" still showing at five is worse than no status at
+      // all, and the way that happens is a cleanup job that stopped running.
+      const now = Date.now();
+      return {
+        members: selected.map((member) =>
+          member.statusExpiresAt && member.statusExpiresAt.getTime() <= now
+            ? { ...member, statusEmoji: null, statusText: null, statusExpiresAt: null }
+            : member,
+        ),
+      };
+    }),
+
+  setStatus: workspaceProcedure
+    .meta({
+      permission: 'workspace:read',
+      ai: {
+        expose: true,
+        description:
+          'Set the caller’s own status in this workspace — an emoji, a short line of text, and optionally a time it clears itself. Clearing is setting both to null. There is no way to set anybody else’s.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        emoji: z.string().trim().max(16).nullable().optional(),
+        text: z.string().trim().max(120).nullable().optional(),
+        /**
+         * When it clears. Null means "until I change it".
+         *
+         * Capped at a week: a status set to expire in 2041 is a status nobody
+         * will remember setting, which is the same as one that never expires
+         * and reads as deliberate.
+         */
+        expiresAt: z.coerce.date().nullable().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const week = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      if (input.expiresAt && input.expiresAt > week) {
+        throw errors.invalid('A status can clear itself at most a week from now.');
+      }
+      if (input.expiresAt && input.expiresAt.getTime() <= Date.now()) {
+        throw errors.invalid('That time has already passed.');
+      }
+
+      const set = {
+        ...(input.emoji === undefined ? {} : { statusEmoji: input.emoji }),
+        ...(input.text === undefined ? {} : { statusText: input.text }),
+        ...(input.expiresAt === undefined ? {} : { statusExpiresAt: input.expiresAt }),
+      };
+      if (Object.keys(set).length === 0) throw errors.invalid('Name something to change.');
+
+      const [updated] = await ctx.db
+        .update(members)
+        .set(set)
+        // Always the caller's own row. No input names a user, so there is no
+        // shape of call that writes a status onto a colleague.
+        .where(and(eq(members.workspaceId, ctx.workspace.id), eq(members.userId, ctx.actor.userId)))
+        .returning({
+          statusEmoji: members.statusEmoji,
+          statusText: members.statusText,
+          statusExpiresAt: members.statusExpiresAt,
+        });
+
+      if (!updated) throw errors.notFound('member');
+      return updated;
+    }),
+
+  setDoNotDisturb: workspaceProcedure
+    .meta({
+      permission: 'workspace:read',
+      ai: {
+        expose: true,
+        description:
+          'Pause the caller’s notifications until a time, or end the pause by passing null. Notifications are held rather than dropped — nothing is lost, only deferred.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), until: z.coerce.date().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.until && input.until.getTime() <= Date.now()) {
+        throw errors.invalid('That time has already passed.');
+      }
+
+      const [updated] = await ctx.db
+        .update(members)
+        .set({ dndUntil: input.until })
+        .where(and(eq(members.workspaceId, ctx.workspace.id), eq(members.userId, ctx.actor.userId)))
+        .returning({ dndUntil: members.dndUntil });
+
+      if (!updated) throw errors.notFound('member');
+      return updated;
     }),
 
   updateMemberRole: workspaceProcedure

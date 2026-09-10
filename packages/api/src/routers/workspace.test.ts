@@ -215,3 +215,82 @@ describe('workspace.removeMember', () => {
     expect(ops[1]?.params).toContain(OTHER_USER_ID);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/*  Status and do-not-disturb                                                  */
+/* -------------------------------------------------------------------------- */
+
+describe('a member’s own status', () => {
+  it('writes onto the caller’s row, never anyone else’s', async () => {
+    // No input names a user. This proves the predicate rather than trusting
+    // that nobody adds one later.
+    const { caller, ops } = makeCaller({
+      replies: [[{ statusEmoji: '🌴', statusText: 'On leave', statusExpiresAt: null }]],
+    });
+    await caller.setStatus({ emoji: '🌴', text: 'On leave' });
+
+    const update = ops.find((op) => op.kind === 'update');
+    expect(update?.where).toContain('user_id');
+    expect(update?.params).toContain(USER_ID);
+  });
+
+  it('clears with an explicit null rather than an omission', async () => {
+    // `undefined` means "leave it alone" and `null` means "clear it". Collapsing
+    // the two makes clearing a status impossible.
+    const { caller, ops } = makeCaller({
+      replies: [[{ statusEmoji: null, statusText: null, statusExpiresAt: null }]],
+    });
+    await caller.setStatus({ emoji: null, text: null });
+
+    const update = ops.find((op) => op.kind === 'update');
+    expect(update?.set).toMatchObject({ statusEmoji: null, statusText: null });
+  });
+
+  it('refuses an expiry that has already passed', async () => {
+    const { caller } = makeCaller();
+    await expect(
+      caller.setStatus({ text: 'Back soon', expiresAt: new Date('2020-01-01') }),
+    ).rejects.toMatchObject({ cause: { code: 'VALIDATION_FAILED' } });
+  });
+
+  it('refuses an expiry further out than a week', async () => {
+    // A status set to clear in 2041 is one nobody will remember setting, which
+    // is the same as never clearing — and reads as deliberate to everyone else.
+    const { caller } = makeCaller();
+    const distant = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000);
+    await expect(caller.setStatus({ text: 'Away', expiresAt: distant })).rejects.toMatchObject({
+      cause: { code: 'VALIDATION_FAILED' },
+    });
+  });
+
+  it('refuses a call that changes nothing', async () => {
+    const { caller } = makeCaller();
+    await expect(caller.setStatus({})).rejects.toMatchObject({
+      cause: { code: 'VALIDATION_FAILED' },
+    });
+  });
+});
+
+describe('do not disturb', () => {
+  it('sets the pause on the caller’s own row', async () => {
+    const { caller, ops } = makeCaller({ replies: [[{ dndUntil: new Date('2030-01-01') }]] });
+    await caller.setDoNotDisturb({ until: new Date(Date.now() + 60_000) });
+
+    const update = ops.find((op) => op.kind === 'update');
+    expect(update?.params).toContain(USER_ID);
+  });
+
+  it('ends the pause with null', async () => {
+    const { caller, ops } = makeCaller({ replies: [[{ dndUntil: null }]] });
+    await caller.setDoNotDisturb({ until: null });
+
+    expect(ops.find((op) => op.kind === 'update')?.set).toMatchObject({ dndUntil: null });
+  });
+
+  it('refuses a time in the past, which would be a pause that never started', async () => {
+    const { caller } = makeCaller();
+    await expect(caller.setDoNotDisturb({ until: new Date('2020-01-01') })).rejects.toMatchObject({
+      cause: { code: 'VALIDATION_FAILED' },
+    });
+  });
+});

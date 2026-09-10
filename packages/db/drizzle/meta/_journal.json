@@ -71,6 +71,13 @@
       "when": 1788934904756,
       "tag": "0009_work_item_list_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1789056597905,
+      "tag": "0010_status_saved_bookmarks",
+      "breakpoints": true
     }
   ]
 }
