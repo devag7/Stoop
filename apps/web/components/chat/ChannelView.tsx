@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
 import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
+import { BookmarkBar } from '@/components/chat/BookmarkBar';
 import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
@@ -111,6 +112,14 @@ export function ChannelView({
   };
 
   const setPinned = trpc.message.setPinned.useMutation({ onSuccess: refreshMessages });
+
+  // Saving is the caller's own list, so nothing about the channel changes and
+  // there is nothing here to refetch.
+  const save = trpc.saved.add.useMutation({
+    onSuccess: () => {
+      void utils.saved.list.invalidate();
+    },
+  });
   const editMessage = trpc.message.edit.useMutation({ onSuccess: refreshMessages });
   const removeMessage = trpc.message.remove.useMutation({ onSuccess: refreshMessages });
 
@@ -342,6 +351,8 @@ export function ChannelView({
         </div>
       </header>
 
+      <BookmarkBar canEdit={isMember} channelId={channelId} workspaceId={workspaceId} />
+
       {/*
         Under the header and above the timeline. A huddle belongs to the
         conversation it is in, and putting it anywhere else — a corner, a
@@ -379,6 +390,7 @@ export function ChannelView({
               onPin={(messageId, pinned) =>
                 workspaceId && setPinned.mutate({ workspaceId, id: messageId, pinned })
               }
+              onSave={(messageId) => workspaceId && save.mutate({ workspaceId, messageId })}
               onEdit={(messageId, body) =>
                 workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
               }

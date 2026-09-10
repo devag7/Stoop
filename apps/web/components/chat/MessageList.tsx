@@ -65,6 +65,7 @@ export function MessageList({
   onReact,
   onOpenThread,
   onPin,
+  onSave,
   onEdit,
   onDelete,
   canPin = false,
@@ -85,6 +86,12 @@ export function MessageList({
   onOpenThread?: (messageId: string) => void;
   /** Pin or unpin — the caller is told which, from the message's own state. */
   onPin?: (messageId: string, pinned: boolean) => void;
+  /**
+   * Save for later. Private to the person clicking it, which is why it sits
+   * beside Pin rather than replacing it: a pin is for the channel, this is for
+   * you, and confusing the two puts somebody's reading list on a shared wall.
+   */
+  onSave?: (messageId: string) => void;
   /** Save an edit. The in-place editor is this component's; the write is not. */
   onEdit?: (messageId: string, body: string) => void;
   onDelete?: (messageId: string) => void;
@@ -382,6 +389,15 @@ export function MessageList({
                         className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
                       >
                         Turn into task
+                      </button>
+                    ) : null}
+                    {onSave ? (
+                      <button
+                        type="button"
+                        onClick={() => onSave(message.id)}
+                        className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      >
+                        Save
                       </button>
                     ) : null}
                     {onPin && canPin ? (

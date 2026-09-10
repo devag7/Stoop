@@ -1,6 +1,5 @@
 'use client';
 
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import {
   AgentsGlyph,
@@ -22,6 +21,7 @@ import {
   SubNavHeader,
 } from '@/components/shell/SidebarNav';
 import { TopBar } from '@/components/shell/TopBar';
+import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
 import { trpc } from '@/lib/trpc';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -144,7 +144,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       <TopBar
         onSearch={() => setPaletteOpen(true)}
         searchHint={`Search ${workspace.data?.name ?? 'this workspace'} — items, messages, documents`}
-        right={<ThemeToggle onChrome />}
+        right={<UserMenu workspaceId={workspace.data?.id} />}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -173,6 +173,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 href={`${base}/d`}
                 label="Documents"
                 active={pathname.startsWith(`${base}/d`)}
+              />
+              <NavItem
+                href={`${base}/saved`}
+                label="Saved"
+                active={pathname.startsWith(`${base}/saved`)}
               />
             </NavGroup>
           ) : null}
