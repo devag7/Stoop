@@ -16,6 +16,7 @@ import { messageRouter } from './message.js';
 import { moduleRouter } from './module.js';
 import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
+import { relationRouter } from './relation.js';
 import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
 import { workItemRouter } from './work-item.js';
@@ -45,6 +46,7 @@ export const appRouter = router({
   cycle: cycleRouter,
   module: moduleRouter,
   workItem: workItemRouter,
+  relation: relationRouter,
   inbox: inboxRouter,
   onboarding: onboardingRouter,
   ai: aiRouter,
@@ -59,6 +61,7 @@ export type AppRouter = typeof appRouter;
 export { aiRouter } from './ai.js';
 export { aiKeyRouter } from './ai-key.js';
 export { agentRouter } from './agent.js';
+export { relationRouter } from './relation.js';
 export { apiTokenRouter } from './api-token.js';
 export { automationRouter } from './automation.js';
 export { customFieldRouter } from './custom-field.js';
