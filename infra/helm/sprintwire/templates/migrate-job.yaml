@@ -1,0 +1,57 @@
+{{/*
+Migrations, before the new image serves anything.
+
+A Helm hook rather than an init container on the Deployment. An init container
+runs once per pod, so a three-replica rollout races three migrators against
+each other — `runMigrations` takes an advisory lock and would survive that, but
+"survives" is not the same as "was designed for", and the lock exists for the
+two-servers-booting case rather than as a scheduling strategy.
+
+`before-hook-creation` deletes the previous Job first: without it a second
+upgrade fails on an immutable Job that already exists, which reads as the
+upgrade being broken.
+*/}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "sprintwire.fullname" . }}-migrate
+  labels:
+    {{- include "sprintwire.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  # A failed migration should stop the release, not retry until the timeout.
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "sprintwire.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "sprintwire.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          command: ["node", "packages/db/dist/migrate.js"]
+          env:
+            # The owner role. DDL is what migrations are, and the app's own
+            # role deliberately cannot do it — that separation is what makes
+            # row-level security apply to the running app at all.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sprintwire.secretName" . }}
+                  key: MIGRATION_DATABASE_URL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi

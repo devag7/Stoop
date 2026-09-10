@@ -1,0 +1,122 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sprintwire.fullname" . }}
+  labels:
+    {{- include "sprintwire.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sprintwire.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        {{- include "sprintwire.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+      annotations:
+        {{- with .Values.podAnnotations }}{{- toYaml . | nindent 8 }}{{- end }}
+        {{- if not .Values.existingSecret }}
+        # Roll the pods when the Secret's contents change. Without this a
+        # rotated credential sits in the Secret and the running pods keep using
+        # the old one until something unrelated restarts them.
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "sprintwire.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: sprintwire
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            {{- include "sprintwire.env" . | nindent 12 }}
+            - name: AGENT_SCHEDULER_ENABLED
+              # Off on the web pods when a dedicated one is running, so model
+              # spend stays on one machine. The claim is atomic either way.
+              value: {{ ternary "false" (.Values.scheduler.enabled | toString) .Values.scheduler.dedicatedReplica | quote }}
+          # `/api/health` reports database and storage separately and stays 200
+          # while degraded, so readiness has to read the body rather than trust
+          # the status — see the smoke test in the release workflow, which was
+          # written after an image passed a 200-only check and could not reach
+          # object storage.
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+{{- if and .Values.scheduler.enabled .Values.scheduler.dedicatedReplica }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sprintwire.fullname" . }}-scheduler
+  labels:
+    {{- include "sprintwire.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+spec:
+  # Exactly one. Not for correctness — the claim takes each agent once however
+  # many are running — but because this exists to keep model spend on one pod,
+  # and two would defeat the only reason to run it separately.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "sprintwire.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: scheduler
+  template:
+    metadata:
+      labels:
+        {{- include "sprintwire.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: scheduler
+    spec:
+      serviceAccountName: {{ include "sprintwire.serviceAccountName" . }}
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: sprintwire
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            {{- include "sprintwire.env" . | nindent 12 }}
+            - name: AGENT_SCHEDULER_ENABLED
+              value: "true"
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+{{- end }}

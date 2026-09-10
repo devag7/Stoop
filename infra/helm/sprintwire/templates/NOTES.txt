@@ -1,0 +1,27 @@
+SprintWire is installing.
+
+{{- if .Values.ingress.enabled }}
+It will be reachable at {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+No ingress is enabled. To reach it locally:
+
+  kubectl port-forward svc/{{ include "sprintwire.fullname" . }} 8080:{{ .Values.service.port }}
+{{- end }}
+
+Check it is actually healthy — the endpoint stays 200 while degraded, so read
+the body rather than the status:
+
+  kubectl exec deploy/{{ include "sprintwire.fullname" . }} -- \
+    wget -qO- http://localhost:3000/api/health
+
+  {"status":"ok","database":"ok","storage":"ok"}
+
+{{- if not .Values.existingSecret }}
+
+Back up ENCRYPTION_MASTER_KEY somewhere other than the database. Every
+workspace's AI provider keys are sealed under it, and a database backup does
+not contain it — lose it and those keys can only be re-entered by hand.
+
+  kubectl get secret {{ include "sprintwire.fullname" . }} \
+    -o jsonpath='{.data.ENCRYPTION_MASTER_KEY}' | base64 -d
+{{- end }}
