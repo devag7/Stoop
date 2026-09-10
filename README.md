@@ -76,15 +76,30 @@ Three properties hold for everything Claude does, and they are enforced structur
 | | |
 | --- | --- |
 | Work | Board, list, table, timeline and calendar views · cycles · modules · custom fields · estimates · labels · sub-items |
-| Chat | Channels, DMs, threads, reactions, mentions, private channels |
+| Chat | Channels, DMs, threads, reactions, mentions (people, `@team`, `@channel`), private channels, per-channel notification level, channel bookmarks, drafts that survive closing the tab |
+| Huddles | Live audio in any channel, with screen sharing. Peer to peer in a mesh — the media never touches the server, so there is nothing here to record and nothing to leak from a compromised backend |
+| You | Per-workspace status with an expiry · do not disturb that defers rather than drops · saved items with reminders |
 | Docs | Collaborative editing over Yjs, with live carets |
 | Realtime | Every mutation announces itself; two browsers converge in ~150ms end to end |
 | AI | Anthropic, Google, and any OpenAI-compatible endpoint including Ollama · scheduled agents · automations · confirm-before-write · per-workspace spend caps |
-| Security | Row-level security forced on 45 tables · envelope-encrypted provider keys · Valkey-backed rate limits · an audit row per agent turn |
+| Security | Row-level security forced on every one of the 45 tenant-scoped tables — a migration refuses to run if a new one is missing a policy · envelope-encrypted provider keys · Valkey-backed rate limits · an audit row per agent turn |
 
-Roughly: 51 tables, 128 procedures, 680 unit tests, 48 end-to-end tests against a real stack.
+Roughly: 53 tables, 174 procedures, 868 unit tests, 50 end-to-end tests against a real stack.
 
-**Not built:** importers from ClickUp or Slack (parked on the `importers` branch until somebody asks), MCP over HTTP, and a Helm chart. See §7 of [`docs/PROJECT.md`](docs/PROJECT.md).
+**Not built:** importers from ClickUp or Slack (parked on the `importers` branch until somebody asks), MCP over HTTP, webhooks and public intake forms (both are a request made from inside your network on somebody else's say-so — see §7 of [`docs/PROJECT.md`](docs/PROJECT.md) for the reasoning, which is the same reason the automation engine refuses `call_webhook`).
+
+### Huddles and your network
+
+A huddle's audio goes browser to browser. On one office network, or between two
+machines behind ordinary NAT, the two browsers find each other with no help and
+you need to configure nothing.
+
+Behind symmetric NAT or a restrictive firewall they cannot, and a relay is the
+only path. Set `SPRINTWIRE_ICE_SERVERS` to your own STUN and TURN servers — the
+UI says so plainly when a connection fails rather than leaving a silent tile.
+It is empty by default on purpose: pointing it at a public STUN service would
+send every self-hosted install's addresses to a third party out of the box, to
+fix a case many installs do not have.
 
 ## Stack
 

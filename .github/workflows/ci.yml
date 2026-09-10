@@ -82,6 +82,53 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      # `lint` catches a malformed chart; `template` is the one that matters,
+      # because it is the step that actually evaluates every expression in
+      # every template. A chart that lints and fails to render is a chart that
+      # breaks at `helm install` on somebody else's cluster, which is the worst
+      # possible place to find out.
+      - run: helm lint infra/helm/sprintwire
+      - name: Render with the defaults a real install needs
+        run: |
+          helm template sprintwire infra/helm/sprintwire \
+            --set publicUrl=https://sprintwire.example.com \
+            --set storage.endpoint=http://minio:9000 \
+            --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
+            --set secrets.valkeyUrl=redis://valkey:6379 \
+            --set secrets.s3AccessKeyId=key \
+            --set secrets.s3SecretAccessKey=secret \
+            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
+            --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
+            > /tmp/rendered.yaml
+          # Rendering to something Kubernetes would reject is still a failure,
+          # so the output is parsed rather than merely produced.
+          python3 -c "import sys, yaml; list(yaml.safe_load_all(open('/tmp/rendered.yaml')))"
+          grep -q 'SPRINTWIRE_ICE_SERVERS' /tmp/rendered.yaml
+      - name: Render the TURN and scheduler options too
+        run: |
+          helm template sprintwire infra/helm/sprintwire \
+            --set publicUrl=https://sprintwire.example.com \
+            --set storage.endpoint=http://minio:9000 \
+            --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
+            --set secrets.valkeyUrl=redis://valkey:6379 \
+            --set secrets.s3AccessKeyId=key \
+            --set secrets.s3SecretAccessKey=secret \
+            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
+            --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
+            --set 'app.iceServers[0].urls=turn:turn.example.com:3478' \
+            --set 'app.iceServers[0].username=sprintwire' \
+            --set 'app.iceServers[0].credential=change-me' \
+            --set ingress.enabled=true \
+            > /tmp/rendered-turn.yaml
+          python3 -c "import sys, yaml; list(yaml.safe_load_all(open('/tmp/rendered-turn.yaml')))"
+          grep -q 'turn.example.com' /tmp/rendered-turn.yaml
+
   licenses:
     name: License policy
     runs-on: ubuntu-latest
