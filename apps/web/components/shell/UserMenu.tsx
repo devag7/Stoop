@@ -1,5 +1,6 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
@@ -97,8 +98,8 @@ export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
         onClick={() => setOpen((value) => !value)}
         type="button"
       >
-        <span className="relative flex size-[22px] items-center justify-center rounded-[5px] bg-accent-600 font-medium text-[10.5px] text-white">
-          {initials(name)}
+        <span className="relative flex">
+          <Avatar id={session?.user?.id} image={session?.user?.image} name={name} size="sm" />
           {/*
             The dot is the whole point of putting the status here. Somebody with
             notifications paused looks identical to somebody who is ignoring
@@ -269,13 +270,4 @@ function timeOfDay(value: Date | string | null | undefined): string {
   if (!value) return '';
   const date = value instanceof Date ? value : new Date(value);
   return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
-
-function initials(value: string): string {
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return `${words[0]?.[0] ?? ''}${words[1]?.[0] ?? ''}`.toUpperCase();
-  return value
-    .replace(/[^a-z0-9]/gi, '')
-    .slice(0, 2)
-    .toUpperCase();
 }

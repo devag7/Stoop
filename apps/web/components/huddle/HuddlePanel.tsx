@@ -1,5 +1,6 @@
 'use client';
 
+import { Avatar, initials } from '@/components/Avatar';
 import type { HuddleParticipantFrame } from '@/lib/realtime/client';
 import { cn } from '@sprintwire/ui';
 import { useEffect, useMemo, useRef } from 'react';
@@ -17,11 +18,50 @@ import { useSpeaking } from '@/components/huddle/useSpeaking';
  *
  * Three states, and they are the shape of the component:
  *
- *  1. **Nothing happening.** One quiet button in the header. Not this panel.
+ *  1. **Nothing happening.** One headphones button in the channel header, and
+ *     no strip at all. A permanent "Start a huddle" bar spends a whole row of
+ *     the conversation on something nobody has done yet — and stacked under a
+ *     bookmark bar it turns the top of every channel into a pile of thin
+ *     strips.
  *  2. **A call is running and you are not in it.** A strip saying who is in it,
  *     with a Join button. This is how a huddle gets its second person.
  *  3. **You are in it.** Tiles, and the controls.
  */
+
+/**
+ * The header control that starts one.
+ *
+ * Separate from the panel because it lives in the header and the panel lives
+ * under it — and because it has to disappear the moment a call exists, at
+ * which point the panel's own Join button is the thing to press.
+ */
+export function HuddleButton({
+  workspaceId,
+  channelId,
+}: {
+  workspaceId: string | undefined;
+  channelId: string;
+}) {
+  const huddle = useHuddle(workspaceId, channelId);
+  if (huddle.roster.length > 0 || huddle.joined) return null;
+
+  return (
+    <button
+      aria-label="Start a huddle"
+      className={cn(
+        'flex size-7 items-center justify-center rounded-md text-tertiary',
+        'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
+        'disabled:opacity-50',
+      )}
+      disabled={huddle.joining || !workspaceId}
+      onClick={() => void huddle.join()}
+      title="Start a huddle"
+      type="button"
+    >
+      <HeadphonesIcon />
+    </button>
+  );
+}
 
 export interface HuddlePanelProps {
   workspaceId: string | undefined;
@@ -41,25 +81,14 @@ export function HuddlePanel({ workspaceId, channelId, names, meId }: HuddlePanel
 
   const screen = peers.find((peer) => peer.sharing && peer.stream);
 
+  // Nothing to show until there is a call. The header's own button is what
+  // starts one — see `HuddleButton` below.
   if (people.length === 0 && !joined) {
-    return (
-      <div className="flex items-center gap-2 border-border-subtle border-b px-4 py-1.5">
-        <button
-          className={cn(
-            'flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-2xs text-secondary',
-            'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
-            'disabled:opacity-60',
-          )}
-          disabled={joining || !workspaceId}
-          onClick={() => void huddle.join()}
-          type="button"
-        >
-          <HeadphonesIcon />
-          {joining ? 'Starting…' : 'Start a huddle'}
-        </button>
-        {error ? <span className="text-danger text-2xs">{error}</span> : null}
-      </div>
-    );
+    return error ? (
+      <output className="block border-border-subtle border-b px-4 py-1.5 text-danger text-2xs">
+        {error}
+      </output>
+    ) : null;
   }
 
   return (
@@ -178,14 +207,7 @@ function Tile({
       )}
       title={connecting ? `${name} — connecting` : name}
     >
-      <span
-        className={cn(
-          'flex size-5 items-center justify-center rounded-full bg-subtle font-mono text-2xs',
-          connecting && 'animate-pulse',
-        )}
-      >
-        {initials(name)}
-      </span>
+      <Avatar className={cn('rounded-full', connecting && 'animate-pulse')} name={name} size="xs" />
       <span className="max-w-24 truncate">{name}</span>
       {muted ? (
         <span aria-label="muted" className="text-tertiary">
@@ -311,22 +333,13 @@ function collapse(roster: HuddleParticipantFrame[]): HuddleParticipantFrame[] {
   return [...byUser.values()];
 }
 
-function initials(value: string): string {
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) return `${words[0]?.[0] ?? ''}${words[1]?.[0] ?? ''}`.toUpperCase();
-  return value
-    .replace(/[^a-z0-9]/gi, '')
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 /* -------------------------------------------------------------------------- */
 /*  Icons                                                                      */
 /* -------------------------------------------------------------------------- */
 
 function HeadphonesIcon() {
   return (
-    <svg aria-hidden="true" fill="none" height="12" viewBox="0 0 16 16" width="12">
+    <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 16 16" width="14">
       <path
         d="M3 10V8a5 5 0 0 1 10 0v2M3 10h1.5a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.5.5H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1Zm10 0h-1.5a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H13a1 1 0 0 0 1-1v-1a1 1 0 0 0-1-1Z"
         stroke="currentColor"

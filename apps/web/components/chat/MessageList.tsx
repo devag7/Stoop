@@ -1,5 +1,7 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
+
 import { StateDot } from '@/components/StateDot';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { glyphFor } from '@/lib/emoji';
@@ -174,9 +176,29 @@ export function MessageList({
 
   if (ordered.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8">
-        <p className="text-center text-sm text-tertiary">
-          Nothing here yet. Say something to start the conversation.
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+        <span
+          aria-hidden="true"
+          className="flex size-11 items-center justify-center rounded-full bg-accent-subtle text-accent-subtle-text"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="20"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+            viewBox="0 0 20 20"
+            width="20"
+          >
+            <path d="M16.8 11.4a1.9 1.9 0 0 1-1.9 1.9H7.4L4 16.3V5.4a1.9 1.9 0 0 1 1.9-1.9h9a1.9 1.9 0 0 1 1.9 1.9v6Z" />
+          </svg>
+        </span>
+        <p className="font-medium text-primary text-sm">This is the beginning</p>
+        <p className="max-w-xs text-secondary text-xs">
+          Say something to start it off. Anything said here can become a work item without leaving
+          the conversation.
         </p>
       </div>
     );
@@ -186,7 +208,12 @@ export function MessageList({
     <div className="flex flex-1 flex-col justify-end gap-3 px-4 py-4">
       {groups.map((group) => (
         <article key={group.key} className="flex gap-2.5">
-          <Avatar name={group.authorName} image={group.authorImage} />
+          <Avatar
+            className="mt-0.5"
+            id={group.authorId}
+            image={group.authorImage}
+            name={group.authorName}
+          />
 
           <div className="min-w-0 flex-1">
             <header className="flex items-baseline gap-2">
@@ -608,31 +635,6 @@ function WorkItemChip({ link, slug }: { link: MessageLink; slug: string | undefi
         <span className={className}>{body}</span>
       )}
     </div>
-  );
-}
-
-function Avatar({ name, image }: { name: string | null; image: string | null }) {
-  if (image) {
-    return (
-      <img
-        src={image}
-        alt=""
-        className="mt-0.5 size-7 shrink-0 rounded-md object-cover"
-        aria-hidden="true"
-      />
-    );
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md',
-        'bg-subtle font-mono text-2xs text-secondary uppercase',
-      )}
-    >
-      {(name ?? '?').slice(0, 1)}
-    </span>
   );
 }
 

@@ -24,6 +24,7 @@ import { TopBar } from '@/components/shell/TopBar';
 import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
 import { trpc } from '@/lib/trpc';
+import { cn } from '@sprintwire/ui';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 
@@ -286,8 +287,20 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           ) : null}
         </SubNav>
 
+        {/*
+          The content plane, resting on the frame rather than cut into it.
+          Three cues have to agree or it reads as a hole: the surface is lighter
+          than the chrome behind it, a hairline separates the two, and a shadow
+          puts the card in front. Getting one of the three backwards is what a
+          flat app looks like.
+        */}
         <div className="min-w-0 flex-1 pt-0 pr-2 pb-2 pl-0">
-          <main className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-surface">
+          <main
+            className={cn(
+              'flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface',
+              'shadow-lg ring-1 ring-border-subtle',
+            )}
+          >
             <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
           </main>
         </div>

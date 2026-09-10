@@ -9,7 +9,7 @@ import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
-import { HuddlePanel } from '@/components/huddle/HuddlePanel';
+import { HuddleButton, HuddlePanel } from '@/components/huddle/HuddlePanel';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
@@ -313,21 +313,33 @@ export function ChannelView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="font-mono text-sm text-tertiary">
+      {/*
+        The channel's name is the heading of the screen and was set two steps
+        below the size of a card title on the board — so the most important
+        word on the page read as a caption. The topic sits under it rather than
+        beside it: on the same line it competes with the name for the same
+        glance, and it is the thing you read second.
+      */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-4">
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span aria-hidden="true" className="font-mono text-[15px] text-tertiary">
             {isDirect ? '@' : '#'}
           </span>
-          <h1 className="truncate font-medium text-primary text-sm">{name}</h1>
+          <h1 className="truncate font-display font-semibold text-[15px] text-primary tracking-tight">
+            {name}
+          </h1>
           {channel.data?.topic ? (
-            <span className="hidden truncate text-tertiary text-xs sm:block">
+            <span className="hidden min-w-0 truncate border-border-subtle border-l pl-2 text-tertiary text-xs sm:block">
               {channel.data.topic}
             </span>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-3">
-          <PresenceBar users={present} />
+        <div className="flex items-center gap-2">
+          <PresenceBar names={memberNames} users={present} />
+          {channel.data && isMember ? (
+            <HuddleButton channelId={channelId} workspaceId={workspaceId} />
+          ) : null}
           {channel.data && !isDirect ? (
             <ChannelMenu
               // `channel:manage` belongs to admin and owner, and a channel's

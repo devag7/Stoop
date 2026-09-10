@@ -39,7 +39,7 @@ export function ModeRail({
   return (
     <nav
       aria-label="Sections"
-      className="flex w-[78px] shrink-0 flex-col bg-chrome px-2 pt-0.5 pb-2.5"
+      className="flex w-[76px] shrink-0 flex-col bg-rail px-2 pt-0.5 pb-2.5"
     >
       <div className="flex flex-col gap-0.5">
         {modes.map((mode) => (

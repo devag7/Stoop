@@ -31,6 +31,7 @@
   --color-chrome-raised: var(--sw-bg-chrome-raised);
   --color-chrome-hover: var(--sw-bg-chrome-hover);
   --color-chrome-active: var(--sw-bg-chrome-active);
+  --color-rail: var(--sw-bg-rail);
 
   /* Text */
   --color-primary: var(--sw-text-primary);

@@ -238,6 +238,11 @@
   --sw-bg-chrome-raised: oklch(0.298 0.052 267);
   --sw-bg-chrome-hover: oklch(1 0 0 / 0.09);
   --sw-bg-chrome-active: oklch(1 0 0 / 0.15);
+  /* The outer rail, one step darker than the rest of the frame.
+     Two navigation tiers painted the same colour read as one tier with a
+     gutter — the separation has to be in the surface, not in the spacing,
+     because the spacing is already carrying the row rhythm. */
+  --sw-bg-rail: oklch(0.196 0.044 269);
 
   /* Text */
   --sw-text-primary: var(--sw-neutral-1000);
@@ -310,23 +315,31 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --sw-bg-canvas: var(--sw-neutral-1000);
-    --sw-bg-surface: var(--sw-neutral-975);
-    --sw-bg-surface-raised: var(--sw-neutral-950);
-    --sw-bg-sunken: oklch(0.092 0.014 260);
-    --sw-bg-overlay: oklch(0.075 0.012 260 / 0.65);
+    /* The content plane is LIGHTER than the frame, in both themes.
+       It was darker here, and that one relationship is what made the dark
+       theme look like a hole cut in a panel rather than a card resting on
+       one: every cue that says "this is the thing you are reading" —
+       lightness, the hairline, the shadow — was pointing the wrong way.
+       Light mode already had it right (white on a deep frame); these values
+       are that same arrangement, moved down the ramp rather than inverted. */
+    --sw-bg-canvas: oklch(0.128 0.026 266);
+    --sw-bg-surface: oklch(0.196 0.014 262);
+    --sw-bg-surface-raised: oklch(0.232 0.014 262);
+    --sw-bg-sunken: oklch(0.166 0.014 262);
+    --sw-bg-overlay: oklch(0.075 0.012 260 / 0.72);
 
-    --sw-bg-subtle: var(--sw-neutral-950);
-    --sw-bg-muted: var(--sw-neutral-900);
-    --sw-bg-hover: var(--sw-neutral-950);
-    --sw-bg-active: var(--sw-neutral-900);
+    --sw-bg-subtle: oklch(0.232 0.014 262);
+    --sw-bg-muted: oklch(0.262 0.015 262);
+    --sw-bg-hover: oklch(0.238 0.015 262);
+    --sw-bg-active: oklch(0.268 0.016 262);
     --sw-bg-selected: var(--sw-accent-950);
-    --sw-bg-disabled: var(--sw-neutral-950);
+    --sw-bg-disabled: oklch(0.222 0.012 262);
 
-    --sw-bg-chrome: oklch(0.182 0.036 268);
-    --sw-bg-chrome-raised: oklch(0.232 0.042 267);
+    --sw-bg-chrome: oklch(0.158 0.034 268);
+    --sw-bg-chrome-raised: oklch(0.208 0.04 267);
     --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
     --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
+    --sw-bg-rail: oklch(0.124 0.028 269);
 
     --sw-text-primary: var(--sw-neutral-100);
     --sw-text-secondary: var(--sw-neutral-400);
@@ -342,9 +355,11 @@
     --sw-text-on-chrome-faint: var(--sw-neutral-600);
     --sw-border-on-chrome: oklch(1 0 0 / 0.07);
 
-    --sw-border-subtle: var(--sw-neutral-900);
-    --sw-border-default: var(--sw-neutral-850);
-    --sw-border-strong: var(--sw-neutral-800);
+    /* Borders move up with the surface they sit on. A hairline defined
+       against the old near-black surface is invisible against this one. */
+    --sw-border-subtle: oklch(0.262 0.015 262);
+    --sw-border-default: oklch(0.302 0.016 262);
+    --sw-border-strong: oklch(0.362 0.017 262);
     --sw-border-accent: var(--sw-accent-500);
 
     --sw-accent: var(--sw-accent-400);
@@ -385,23 +400,28 @@
 }
 
 [data-theme="dark"] {
-  --sw-bg-canvas: var(--sw-neutral-1000);
-  --sw-bg-surface: var(--sw-neutral-975);
-  --sw-bg-surface-raised: var(--sw-neutral-950);
-  --sw-bg-sunken: oklch(0.092 0.014 260);
-  --sw-bg-overlay: oklch(0.075 0.012 260 / 0.65);
+  /* Kept identical to the media-query block above. Two copies is the price of
+     an in-app toggle that has to beat `prefers-color-scheme` in both
+     directions; the alternative is a colour whose only definition lives inside
+     a media query, invisible in the un-stamped state. */
+  --sw-bg-canvas: oklch(0.128 0.026 266);
+  --sw-bg-surface: oklch(0.196 0.014 262);
+  --sw-bg-surface-raised: oklch(0.232 0.014 262);
+  --sw-bg-sunken: oklch(0.166 0.014 262);
+  --sw-bg-overlay: oklch(0.075 0.012 260 / 0.72);
 
-  --sw-bg-subtle: var(--sw-neutral-950);
-  --sw-bg-muted: var(--sw-neutral-900);
-  --sw-bg-hover: var(--sw-neutral-950);
-  --sw-bg-active: var(--sw-neutral-900);
+  --sw-bg-subtle: oklch(0.232 0.014 262);
+  --sw-bg-muted: oklch(0.262 0.015 262);
+  --sw-bg-hover: oklch(0.238 0.015 262);
+  --sw-bg-active: oklch(0.268 0.016 262);
   --sw-bg-selected: var(--sw-accent-950);
-  --sw-bg-disabled: var(--sw-neutral-950);
+  --sw-bg-disabled: oklch(0.222 0.012 262);
 
-  --sw-bg-chrome: oklch(0.182 0.036 268);
-  --sw-bg-chrome-raised: oklch(0.232 0.042 267);
+  --sw-bg-chrome: oklch(0.158 0.034 268);
+  --sw-bg-chrome-raised: oklch(0.208 0.04 267);
   --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
   --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
+  --sw-bg-rail: oklch(0.124 0.028 269);
 
   --sw-text-primary: var(--sw-neutral-100);
   --sw-text-secondary: var(--sw-neutral-400);
@@ -417,9 +437,9 @@
   --sw-text-on-chrome-faint: var(--sw-neutral-600);
   --sw-border-on-chrome: oklch(1 0 0 / 0.07);
 
-  --sw-border-subtle: var(--sw-neutral-900);
-  --sw-border-default: var(--sw-neutral-850);
-  --sw-border-strong: var(--sw-neutral-800);
+  --sw-border-subtle: oklch(0.262 0.015 262);
+  --sw-border-default: oklch(0.302 0.016 262);
+  --sw-border-strong: oklch(0.362 0.017 262);
   --sw-border-accent: var(--sw-accent-500);
 
   --sw-accent: var(--sw-accent-400);
