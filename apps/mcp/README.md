@@ -32,7 +32,7 @@ All three variables are required and the server refuses to start without them,
 naming the ones that are missing — a half-configured bridge that starts and
 then fails on every call is worse than one that does not start.
 
-Running from a checkout instead of npm:
+Running a local build instead of the published package:
 
 ```json
 { "command": "node", "args": ["/path/to/sprintwire/apps/mcp/dist/index.js"] }

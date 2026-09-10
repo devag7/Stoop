@@ -86,7 +86,7 @@ function readConfig(): Config {
         '    }',
         '  }',
         '',
-        'If npx cannot find the package, point "command" at "node" and "args" at',
+        'To run a local build instead, point "command" at "node" and "args" at',
         'your checkout: ["/path/to/sprintwire/apps/mcp/dist/index.js"].',
         '',
         'Create the token in Settings → API tokens. It carries your own permissions,',

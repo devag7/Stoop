@@ -61,7 +61,7 @@ SprintWire ships an MCP server over **stdio**, so Claude Desktop and Claude Code
 }
 ```
 
-If `npx` cannot find the package yet, point `command` at `node` and `args` at a checkout's `apps/mcp/dist/index.js`.
+To run a local build instead of the published package, point `command` at `node` and `args` at your checkout's `apps/mcp/dist/index.js`.
 
 Streamable HTTP with OAuth 2.1, which is what claude.ai connectors need, is **not built yet** — stdio is the only transport today.
 
