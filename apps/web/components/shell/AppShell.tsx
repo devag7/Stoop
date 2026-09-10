@@ -217,6 +217,14 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
           {mode === 'work' ? (
             <>
+              <NavGroup>
+                <NavItem
+                  href={`${base}/goals`}
+                  label="Goals"
+                  active={pathname.startsWith(`${base}/goals`)}
+                />
+              </NavGroup>
+
               <NavSection label="Projects" />
               {projects.isLoading ? (
                 <NavPlaceholder rows={4} />
@@ -337,7 +345,13 @@ const SECTION_LABEL: Record<ModeKey, string> = {
  */
 function modeFor(pathname: string, base: string): ModeKey {
   if (pathname.startsWith(`${base}/c`)) return 'chat';
-  if (pathname.startsWith(`${base}/p`) || pathname.startsWith(`${base}/i`)) return 'work';
+  if (
+    pathname.startsWith(`${base}/p`) ||
+    pathname.startsWith(`${base}/i`) ||
+    pathname.startsWith(`${base}/goals`)
+  ) {
+    return 'work';
+  }
   if (pathname.startsWith(`${base}/inbox`)) return 'inbox';
   // Teams is a workspace setting, not an agent one. It lives under `/settings`
   // because that is where the route belongs, and under Home in the rail because
