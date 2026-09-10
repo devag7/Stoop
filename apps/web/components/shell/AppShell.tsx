@@ -180,6 +180,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 label="Saved"
                 active={pathname.startsWith(`${base}/saved`)}
               />
+              <NavItem
+                href={`${base}/settings/teams`}
+                label="Teams"
+                active={pathname.startsWith(`${base}/settings/teams`)}
+              />
             </NavGroup>
           ) : null}
 
@@ -334,6 +339,11 @@ function modeFor(pathname: string, base: string): ModeKey {
   if (pathname.startsWith(`${base}/c`)) return 'chat';
   if (pathname.startsWith(`${base}/p`) || pathname.startsWith(`${base}/i`)) return 'work';
   if (pathname.startsWith(`${base}/inbox`)) return 'inbox';
+  // Teams is a workspace setting, not an agent one. It lives under `/settings`
+  // because that is where the route belongs, and under Home in the rail because
+  // that is where a person looks for it — the two do not have to agree, and
+  // making them agree would mean a worse URL or a worse menu.
+  if (pathname.startsWith(`${base}/settings/teams`)) return 'home';
   if (pathname.startsWith(`${base}/assistant`) || pathname.startsWith(`${base}/settings`)) {
     return 'agents';
   }
