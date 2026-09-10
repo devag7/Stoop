@@ -7,6 +7,8 @@ import { Skeleton } from '@/components/Skeleton';
 import { StateDot } from '@/components/StateDot';
 import { Composer } from '@/components/chat/Composer';
 import { MessageList } from '@/components/chat/MessageList';
+import { Relations } from '@/components/work-item/Relations';
+import { TimeTracker } from '@/components/work-item/TimeTracker';
 import { trpc } from '@/lib/trpc';
 import { type StateGroup, identifierFor } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
@@ -96,6 +98,15 @@ export function WorkItemView({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
+
+        <Relations
+          canEdit
+          workItemId={workItemId}
+          workspaceId={workspaceId}
+          workspaceSlug={workspaceSlug}
+        />
+
         {origin.length > 0 ? (
           <section className="border-border-subtle border-b bg-sunken px-4 py-3">
             <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">

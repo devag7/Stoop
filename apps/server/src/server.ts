@@ -154,6 +154,27 @@ export async function buildServer({
     // auth rate limiting keys on.
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 10 * 1024 * 1024,
+
+    /**
+     * How long a single route parameter may be.
+     *
+     * Fastify defaults to 100 characters, and a batched tRPC query puts every
+     * procedure name into one parameter: `/api/trpc/a.b,c.d,e.f`. Seven
+     * procedures is 102 characters, so the work-item page — the item, its
+     * thread, its links, and the four the shell needs — was answered `414 URI
+     * Too Long` while a three-procedure board page at 43 characters was fine.
+     *
+     * The failure is the worst shape available. The *whole batch* fails, so
+     * the page renders "work item not found" beside an empty project list,
+     * neither of which is true, and the 414 never reaches a log because it is
+     * refused by the router before any handler runs. It survives a reload,
+     * which rules out the first three things anybody would suspect.
+     *
+     * 1000 is arbitrary but far past any batch this client will build: the
+     * longest today is a tenth of it, and a batch approaching this is one
+     * nobody is watching the size of.
+     */
+    maxParamLength: 1000,
     // Request-log volume is controlled by LOG_LEVEL rather than Fastify's
     // `disableRequestLogging`, which is deprecated in 5 and gone in 6. Set
     // LOG_LEVEL=warn in production to keep only errors; the access log belongs

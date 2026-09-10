@@ -5,6 +5,7 @@ import {
   inArray,
   isNull,
   or,
+  projects,
   workItemRelations,
   workItems,
 } from '@sprintwire/db';
@@ -156,18 +157,60 @@ export const relationRouter = router({
           and(eq(workItemRelations.workspaceId, ctx.workspace.id), eitherEnd(input.workItemId)),
         );
 
-      const relations = rows.map((row) => {
+      const related = rows.map((row) =>
+        row.sourceId === input.workItemId ? row.targetId : row.sourceId,
+      );
+
+      // What the other end actually *is*, in one query. Without this a client
+      // has an id and nothing to render, and resolving them one at a time is
+      // an N+1 on a panel that shows on every item.
+      const items =
+        related.length === 0
+          ? []
+          : await ctx.db
+              .select({
+                id: workItems.id,
+                title: workItems.title,
+                sequence: workItems.sequence,
+                projectKey: projects.key,
+                stateId: workItems.stateId,
+              })
+              .from(workItems)
+              .innerJoin(projects, eq(projects.id, workItems.projectId))
+              .where(
+                and(
+                  eq(workItems.workspaceId, ctx.workspace.id),
+                  inArray(workItems.id, related),
+                  isNull(workItems.deletedAt),
+                ),
+              );
+
+      const byId = new Map(items.map((item) => [item.id, item]));
+
+      const relations = rows.flatMap((row) => {
         const outgoing = row.sourceId === input.workItemId;
-        return {
-          id: row.id,
-          /** Always the item at the other end, whichever column held it. */
-          relatedItemId: outgoing ? row.targetId : row.sourceId,
-          /** Stated from `workItemId`'s point of view. */
-          relationType: outgoing
-            ? row.relationType
-            : (INVERSE[row.relationType] ?? row.relationType),
-          createdAt: row.createdAt,
-        };
+        const otherId = outgoing ? row.targetId : row.sourceId;
+        const other = byId.get(otherId);
+
+        // A relation whose other end has been deleted is dropped rather than
+        // returned as an id with no title. The row survives the soft delete on
+        // purpose — restoring the item restores the link — but there is
+        // nothing useful to render meanwhile.
+        if (!other) return [];
+
+        return [
+          {
+            id: row.id,
+            relatedItemId: otherId,
+            relatedTitle: other.title,
+            relatedIdentifier: `${other.projectKey}-${other.sequence}`,
+            /** Stated from `workItemId`'s point of view. */
+            relationType: outgoing
+              ? row.relationType
+              : (INVERSE[row.relationType] ?? row.relationType),
+            createdAt: row.createdAt,
+          },
+        ];
       });
 
       return { relations };

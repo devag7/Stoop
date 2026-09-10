@@ -23,7 +23,12 @@ function makeCaller(replies: readonly (readonly Record<string, unknown>[])[] = [
   return { ...fake, caller: createCallerFactory(relationRouter)(fakeContext(fake.db)) };
 }
 
-/** Both items resolve — what `assertBothReachable` asks for. */
+/** What the second query in `list` projects for the far end. */
+const RELATED = [
+  { id: ITEM_B, title: 'Ship the importer', sequence: 12, projectKey: 'PLT', stateId: null },
+];
+
+/** Both items resolve — what `reachableItems` asks for. */
 const PROJECT_ID = uuid(83);
 const BOTH_REACHABLE = [
   { id: ITEM_A, projectId: PROJECT_ID },
@@ -124,10 +129,16 @@ describe('reading relations back', () => {
           createdAt: new Date('2026-01-01'),
         },
       ],
+      RELATED,
     ]);
 
     const { relations } = await caller.list({ workItemId: ITEM_A });
-    expect(relations[0]).toMatchObject({ relatedItemId: ITEM_B, relationType: 'blocked_by' });
+    expect(relations[0]).toMatchObject({
+      relatedItemId: ITEM_B,
+      relationType: 'blocked_by',
+      relatedIdentifier: 'PLT-12',
+      relatedTitle: 'Ship the importer',
+    });
   });
 
   it('leaves an outgoing relation as stored', async () => {
@@ -141,6 +152,7 @@ describe('reading relations back', () => {
           createdAt: new Date('2026-01-01'),
         },
       ],
+      RELATED,
     ]);
 
     const { relations } = await caller.list({ workItemId: ITEM_A });
@@ -155,9 +167,29 @@ describe('reading relations back', () => {
       relationType: 'relates_to',
       createdAt: new Date('2026-01-01'),
     };
-    const { caller } = makeCaller([[row]]);
+    const { caller } = makeCaller([[row], RELATED]);
     const { relations } = await caller.list({ workItemId: ITEM_A });
     expect(relations[0]?.relationType).toBe('relates_to');
+  });
+
+  it('drops a relation whose other end has been deleted', async () => {
+    // The row survives the soft delete on purpose — restoring the item
+    // restores the link — but an id with no title is nothing a page can draw.
+    const { caller } = makeCaller([
+      [
+        {
+          id: RELATION_ID,
+          sourceId: ITEM_A,
+          targetId: ITEM_B,
+          relationType: 'blocks',
+          createdAt: new Date('2026-01-01'),
+        },
+      ],
+      [],
+    ]);
+
+    const { relations } = await caller.list({ workItemId: ITEM_A });
+    expect(relations).toEqual([]);
   });
 
   it('looks at both columns, so a link stored from the far end is still found', async () => {
