@@ -121,11 +121,22 @@ export const workItemRouter = router({
       }
 
       if (input.assigneeIds?.length) {
+        /**
+         * `inArray`, not `= ANY(${...})`.
+         *
+         * Drizzle interpolates a JavaScript array as a comma-separated
+         * parameter list, so `ANY(${ids})` becomes `ANY($2)` for one id and
+         * `ANY($2, $3)` for two — the first hands Postgres a bare uuid where it
+         * expects an array literal, and the second is a syntax error. Neither
+         * had ever run: the filter was in the input schema with nothing in the
+         * product calling it, so a query that could not execute looked exactly
+         * like a query nobody used.
+         */
         where.push(
           sql`EXISTS (
             SELECT 1 FROM ${workItemAssignees}
             WHERE ${workItemAssignees.workItemId} = ${workItems.id}
-              AND ${workItemAssignees.userId} = ANY(${input.assigneeIds})
+              AND ${inArray(workItemAssignees.userId, input.assigneeIds)}
           )`,
         );
       }

@@ -391,3 +391,39 @@ describe('workItem.move announcements', () => {
     expect(harness.seq()).toBe(0);
   });
 });
+
+describe('workItem.list filters', () => {
+  it('builds an assignee filter Postgres can actually run', async () => {
+    /**
+     * This filter had been in the input schema since the list was written, with
+     * nothing in the product calling it — so a query that could not execute
+     * looked exactly like a query nobody used. It emitted
+     * `user_id = ANY($2)`, because drizzle interpolates a JavaScript array as a
+     * comma-separated parameter list: one id handed Postgres a bare uuid where
+     * it wanted an array literal, and two produced a syntax error.
+     *
+     * Asserted on the generated SQL rather than on the result, because the
+     * result of a query that throws is an exception either way and does not say
+     * which shape was wrong.
+     */
+    const { caller, ops } = makeCaller({ replies: [[], [], [], [], []] });
+    await caller.list({ assigneeIds: [uuid(50), uuid(51)] });
+
+    const where = ops[0]?.where ?? '';
+    expect(where).toContain('work_item_assignees');
+    expect(where).not.toContain('ANY(');
+    expect(where).toContain('in (');
+    expect(ops[0]?.params).toContain(uuid(50));
+    expect(ops[0]?.params).toContain(uuid(51));
+  });
+
+  it('narrows in the database rather than in the client', async () => {
+    // A filter applied after the fetch would make the column counts "true of
+    // the first two hundred" rather than true.
+    const { caller, ops } = makeCaller({ replies: [[], [], [], [], []] });
+    await caller.list({ priorities: ['urgent'], search: 'gateway' });
+
+    expect(ops[0]?.where).toContain('priority');
+    expect(ops[0]?.where).toContain('websearch_to_tsquery');
+  });
+});

@@ -1,5 +1,6 @@
 'use client';
 
+import { type BoardFilter, BoardFilters, EMPTY_FILTER } from '@/components/BoardFilters';
 import { BoardLayout } from '@/components/BoardLayout';
 import { CalendarLayout } from '@/components/CalendarLayout';
 import { EmptyState } from '@/components/EmptyState';
@@ -8,13 +9,14 @@ import { ListLayout } from '@/components/ListLayout';
 import { LiveCursors } from '@/components/LiveCursors';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useTopic } from '@/components/RealtimeProvider';
+import { SavedViews } from '@/components/SavedViews';
 import { BoardSkeleton, Skeleton } from '@/components/Skeleton';
 import { TableLayout } from '@/components/TableLayout';
 import { TimelineLayout } from '@/components/TimelineLayout';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface ProjectViewProps {
   workspaceSlug: string;
@@ -48,9 +50,26 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
 
+  const [filter, setFilter] = useState<BoardFilter>(EMPTY_FILTER);
+
+  /**
+   * Filtering narrows the *query*, not the rendered list.
+   *
+   * The procedure already takes all three, so a narrowed board fetches less
+   * rather than hiding what it already fetched — which is what makes the counts
+   * on the columns true rather than "true of the first two hundred".
+   */
   const listInput: WorkItemListInput = useMemo(
-    () => ({ workspaceId, projectId, orderBy: 'sortOrder', limit: 200 }),
-    [workspaceId, projectId],
+    () => ({
+      workspaceId,
+      projectId,
+      orderBy: 'sortOrder',
+      limit: 200,
+      ...(filter.search.trim() ? { search: filter.search.trim() } : {}),
+      ...(filter.assigneeIds.length > 0 ? { assigneeIds: filter.assigneeIds } : {}),
+      ...(filter.priorities.length > 0 ? { priorities: filter.priorities } : {}),
+    }),
+    [workspaceId, projectId, filter],
   );
 
   const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled: ready });
@@ -69,7 +88,12 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
    */
   const members = trpc.workspace.members.useQuery(
     { workspaceId, limit: 200 },
-    { enabled: ready && layout === 'table' },
+    // The filter bar needs names too, so this is no longer gated on the table
+    // alone. The note above still holds for the board's keyboard drag: the
+    // query is warm by the time anyone picks a card up, because the bar renders
+    // above the board and asks for it on the first paint rather than on a
+    // layout switch halfway through an interaction.
+    { enabled: ready },
   );
 
   /**
@@ -100,11 +124,13 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex h-11 shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-4">
+      <div className="flex h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-4">
         <div className="flex min-w-0 items-center gap-2">
           {project.data ? (
             <>
-              <h1 className="truncate font-medium text-primary text-sm">{project.data.name}</h1>
+              <h1 className="truncate font-display font-semibold text-[15px] text-primary tracking-tight">
+                {project.data.name}
+              </h1>
               <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-tertiary">
                 {project.data.key}
               </span>
@@ -119,6 +145,24 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
           <LayoutSwitcher value={layout} onChange={setLayout} />
         </div>
       </div>
+
+      <BoardFilters
+        members={memberList}
+        onChange={setFilter}
+        right={
+          <SavedViews
+            filter={filter}
+            layout={layout}
+            onApply={(state) => {
+              setFilter(state.filter);
+              setLayout(state.layout);
+            }}
+            projectId={projectId}
+            workspaceId={workspaceId}
+          />
+        }
+        value={filter}
+      />
 
       {workspace.isPending || project.isPending || workItems.isPending ? <BoardSkeleton /> : null}
 
