@@ -171,6 +171,7 @@ describe('sending', () => {
         [messageRow()],
         [],
         [],
+        [], // nobody has silenced this channel
         [], // notification insert
         [], // do-not-disturb state for the recipients
         [], // unread mention count
@@ -201,6 +202,7 @@ describe('sending', () => {
         [messageRow()],
         [],
         [],
+        [], // nobody has silenced this channel
         [],
         [], // do-not-disturb state for the recipients
         [],
@@ -231,6 +233,7 @@ describe('sending', () => {
         [],
         [],
         [{ userId: OTHER_USER }], // the channel's live, unmuted members
+        [], // nobody has silenced this channel
         [],
         [], // do-not-disturb state for the recipients
         [],
@@ -246,6 +249,37 @@ describe('sending', () => {
     expect(harness.ops.some((op) => op.table === 'notifications')).toBe(true);
   });
 
+  it('lets "notify me about nothing" stop even a direct mention', async () => {
+    // The setting people set on the channel where somebody will type their
+    // name. A version of it that let a direct mention through would be a
+    // setting that does not do what its own label says.
+    const harness = makeCaller({
+      replies: [
+        [channelRow()],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [],
+        [],
+        [{ userId: OTHER_USER }], // they asked for nothing from this channel
+      ],
+    });
+    await harness.watchUser(OTHER_USER);
+
+    await harness.caller.send({
+      channelId: CHANNEL_ID,
+      body: 'ready for review',
+      mentions: [{ type: 'user', id: OTHER_USER }],
+    });
+
+    // No notification row, and no badge increment either — a badge for a
+    // notification that was never written is a number nothing can clear.
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(false);
+    expect(harness.ops.some((op) => op.kind === 'update' && op.table === 'channel_members')).toBe(
+      false,
+    );
+  });
+
   it('holds the push for somebody in do not disturb, but writes the row anyway', async () => {
     // The distinction the whole feature turns on. Dropping the notification
     // would make "do not disturb" mean "lose my mentions"; only the live
@@ -258,6 +292,7 @@ describe('sending', () => {
         [messageRow()],
         [],
         [],
+        [], // nobody has silenced this channel
         [], // notification insert
         [{ userId: OTHER_USER, dndUntil: new Date(Date.now() + 3_600_000) }],
         [], // unread mention count
@@ -284,6 +319,7 @@ describe('sending', () => {
         [messageRow()],
         [],
         [],
+        [], // nobody has silenced this channel
         [],
         [{ userId: OTHER_USER, dndUntil: new Date(Date.now() - 1_000) }],
         [],

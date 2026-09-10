@@ -13,11 +13,32 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
  * the two people toggle daily, and a preference two clicks deep is a
  * preference that gets set once and forgotten.
  *
- * Muting and starring are the caller's own; renaming and archiving change the
- * channel for everyone. They are visually separated for that reason — the same
+ * Muting, starring and the notification level are the caller's own; renaming
+ * and archiving change the channel for everyone. They are visually separated for that reason — the same
  * menu holding "quieten this for me" and "close this for the team" needs to
  * make the difference obvious before somebody clicks.
  */
+
+/**
+ * What reaches the inbox from this channel.
+ *
+ * Two options, not the three the column can hold. The schema's `mentions` is
+ * deliberately not offered, because it is exactly what `all` already does:
+ * this product does not write a notification per message — the sidebar's
+ * unread state is that, and duplicating it in the inbox would make the inbox
+ * a second unread count rather than a list of things addressed to you.
+ *
+ * Offering a third button that behaved identically to the first would be a
+ * setting that teaches people their settings do nothing.
+ */
+const NOTIFICATION_LEVELS = [
+  {
+    value: 'all' as const,
+    label: 'Mentions',
+    hint: 'When your name, @channel or @everyone is used.',
+  },
+  { value: 'none' as const, label: 'Nothing', hint: 'Nothing from this channel reaches you.' },
+];
 
 export interface ChannelMenuChannel {
   id: string;
@@ -26,7 +47,11 @@ export interface ChannelMenuChannel {
   description: string | null;
   isDefault: boolean;
   archivedAt: Date | null;
-  membership: { isMuted: boolean; isStarred: boolean } | null;
+  membership: {
+    isMuted: boolean;
+    isStarred: boolean;
+    notificationLevel: 'all' | 'mentions' | 'none';
+  } | null;
 }
 
 export function ChannelMenu({
@@ -86,6 +111,7 @@ export function ChannelMenu({
     },
   });
 
+  const notificationLevel = channel.membership?.notificationLevel ?? 'all';
   const isStarred = channel.membership?.isStarred ?? false;
   const isMuted = channel.membership?.isMuted ?? false;
   const isArchived = channel.archivedAt !== null;
@@ -183,6 +209,60 @@ export function ChannelMenu({
               </form>
             ) : (
               <>
+                {/*
+                  Notifications first, and above the line that separates "mine"
+                  from "everyone's". This is the setting people come here for —
+                  the star and the mute are in the header precisely because they
+                  are the two they change daily, and this is the third.
+                */}
+                {joined ? (
+                  <div className="px-2 py-1.5">
+                    <p className="mb-1.5 font-mono text-2xs text-tertiary uppercase tracking-caps">
+                      Notify me about
+                    </p>
+                    <div className="flex gap-1">
+                      {NOTIFICATION_LEVELS.map((level) => (
+                        <button
+                          className={cn(
+                            'flex-1 rounded-md border px-2 py-1 font-medium text-2xs',
+                            'transition-colors duration-fast ease-out',
+                            notificationLevel === level.value
+                              ? 'border-border-accent bg-accent-subtle text-accent-subtle-text'
+                              : 'border-border-subtle text-secondary hover:text-primary',
+                          )}
+                          disabled={!workspaceId || setPreferences.isPending}
+                          key={level.value}
+                          onClick={() =>
+                            workspaceId &&
+                            setPreferences.mutate({
+                              workspaceId,
+                              id: channel.id,
+                              notificationLevel: level.value,
+                            })
+                          }
+                          title={level.hint}
+                          type="button"
+                        >
+                          {level.label}
+                        </button>
+                      ))}
+                    </div>
+                    {/*
+                      Muting and this setting are not the same control and are
+                      easy to mistake for one. Muting takes the channel out of
+                      the sidebar's unread state; this decides what reaches the
+                      inbox. Said here rather than left to be discovered.
+                    */}
+                    {isMuted ? (
+                      <p className="mt-1.5 text-2xs text-tertiary">
+                        Muted, so the sidebar stays quiet whatever this says.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {canManage ? <div className="my-1 border-border-subtle border-t" /> : null}
+
                 {canManage ? (
                   <MenuItem onClick={() => setEditing(true)}>Rename or set a topic</MenuItem>
                 ) : null}

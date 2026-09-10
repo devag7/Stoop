@@ -309,6 +309,34 @@ export const messageRouter = router({
       // of your own `@channel` is the kind of small wrongness that makes a
       // product feel unfinished.
       named.delete(ctx.actor.userId);
+
+      /**
+       * Anybody who set this channel to notify them about nothing.
+       *
+       * Honoured here rather than at delivery, and it applies to a direct
+       * mention too — which is the point. "Nothing from this channel reaches
+       * me" that still let a colleague through by typing your name is a
+       * setting that does not do what it says, and the channel people set it
+       * on is exactly the one where somebody will type your name.
+       *
+       * Muting is the neighbouring, different control: it quietens the sidebar
+       * and still lets a mention through.
+       */
+      if (named.size > 0 && target.channelId) {
+        const silenced = await ctx.db
+          .select({ userId: channelMembers.userId })
+          .from(channelMembers)
+          .where(
+            and(
+              eq(channelMembers.channelId, target.channelId),
+              inArray(channelMembers.userId, [...named]),
+              eq(channelMembers.notificationLevel, 'none'),
+              isNull(channelMembers.leftAt),
+            ),
+          );
+        for (const member of silenced) named.delete(member.userId);
+      }
+
       const mentioned = [...named];
 
       if (mentioned.length > 0) {
