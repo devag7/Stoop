@@ -24,6 +24,7 @@ import {
 import { TopBar } from '@/components/shell/TopBar';
 import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
+import { modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -224,6 +225,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   label="Goals"
                   active={pathname.startsWith(`${base}/goals`)}
                 />
+                <NavItem
+                  href={`${base}/intake`}
+                  label="Intake"
+                  active={pathname.startsWith(`${base}/intake`)}
+                />
               </NavGroup>
 
               <NavSection label="Projects" />
@@ -346,26 +352,6 @@ const SECTION_LABEL: Record<ModeKey, string> = {
  * project: an item opened from a message still belongs to the work section, and
  * having the rail jump to Home while you read one was disorienting.
  */
-function modeFor(pathname: string, base: string): ModeKey {
-  if (pathname.startsWith(`${base}/c`)) return 'chat';
-  if (
-    pathname.startsWith(`${base}/p`) ||
-    pathname.startsWith(`${base}/i`) ||
-    pathname.startsWith(`${base}/goals`)
-  ) {
-    return 'work';
-  }
-  if (pathname.startsWith(`${base}/inbox`)) return 'inbox';
-  // Teams is a workspace setting, not an agent one. It lives under `/settings`
-  // because that is where the route belongs, and under Home in the rail because
-  // that is where a person looks for it — the two do not have to agree, and
-  // making them agree would mean a worse URL or a worse menu.
-  if (pathname.startsWith(`${base}/settings/teams`)) return 'home';
-  if (pathname.startsWith(`${base}/assistant`) || pathname.startsWith(`${base}/settings`)) {
-    return 'agents';
-  }
-  return 'home';
-}
 
 function isDirect(type: string): boolean {
   return type === 'dm' || type === 'group_dm';
