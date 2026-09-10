@@ -2,7 +2,7 @@
 
 import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
 import { cn } from '@sprintwire/ui';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 /** A mention, resolved at send time so the inbox never re-parses a body. */
 export interface ComposedMention {
@@ -21,9 +21,20 @@ export interface ComposedMention {
  * The field grows with its content up to a ceiling rather than scrolling from
  * the first wrap, because a composer that hides the start of what you are
  * writing makes people paste from somewhere else.
+ *
+ * ## Drafts
+ *
+ * What is half-written survives leaving the channel, and survives closing the
+ * tab. It is kept in `localStorage` rather than sent anywhere: an unsent
+ * message is not a message, and syncing one would mean storing something the
+ * author has not decided to say — visible to an admin reading the database,
+ * and recoverable from a backup. The cost of that choice is that a draft does
+ * not follow you to another machine, which is the right trade for the thing it
+ * protects.
  */
 export function Composer({
   channelName,
+  draftKey,
   disabled = false,
   onSend,
   onTyping,
@@ -31,6 +42,13 @@ export function Composer({
   onMentionQuery,
 }: {
   channelName: string;
+  /**
+   * What identifies this composer's draft. A channel id, a thread id.
+   *
+   * Omitting it turns drafts off, which is right for a composer that is opened
+   * and closed as part of another action rather than lived in.
+   */
+  draftKey?: string;
   disabled?: boolean;
   onSend: (body: string, mentions: ComposedMention[], files: File[]) => Promise<void> | void;
   onTyping?: () => void;
@@ -47,6 +65,39 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
 
   const picking = mentionAt !== null && mentionCandidates.length > 0;
+
+  /**
+   * Load this channel's draft, and clear the field when there is none.
+   *
+   * The `else` matters as much as the `if`: without it, switching from a
+   * channel with a draft to one without leaves the first channel's half-written
+   * message in the second one's box, ready to be sent to the wrong people.
+   *
+   * Every access is guarded. A private window, cleared site data, or a browser
+   * set to block storage all make this throw, and a composer that will not
+   * render because it could not read a draft is worse than one with no drafts.
+   */
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      setValue(window.localStorage.getItem(draftStorageKey(draftKey)) ?? '');
+    } catch {
+      setValue('');
+    }
+    setPicked([]);
+    setMentionAt(null);
+  }, [draftKey]);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      if (value.trim()) window.localStorage.setItem(draftStorageKey(draftKey), value);
+      else window.localStorage.removeItem(draftStorageKey(draftKey));
+    } catch {
+      // Storage is unavailable or full. The message is still in the field and
+      // still sends; only its survival across a reload is lost.
+    }
+  }, [draftKey, value]);
 
   /**
    * Where each chosen mention ended up in the finished text.
@@ -313,4 +364,12 @@ function SendIcon() {
       <path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" />
     </svg>
   );
+}
+
+/**
+ * Namespaced, so a draft cannot collide with anything else this origin stores
+ * and so every draft can be found at once if they ever need clearing.
+ */
+function draftStorageKey(key: string): string {
+  return `sw:draft:${key}`;
 }

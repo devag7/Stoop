@@ -451,6 +451,7 @@ export function ChannelView({
       <TypingLine count={typists.length} />
 
       <Composer
+        draftKey={`channel:${channelId}`}
         channelName={name}
         disabled={!isMember}
         onTyping={onTyping}
@@ -512,6 +513,7 @@ function ThreadPanel({
 
       <Composer
         channelName="thread"
+        draftKey={`thread:${rootMessageId}`}
         onSend={async (body) => {
           await send.mutateAsync({ workspaceId, replyToMessageId: rootMessageId, body });
         }}

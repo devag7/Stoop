@@ -11,6 +11,7 @@ import {
   ModeRail,
   WorkGlyph,
 } from '@/components/shell/ModeRail';
+import { Shortcuts } from '@/components/shell/Shortcuts';
 import {
   NavCount,
   NavGroup,
@@ -318,6 +319,8 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           </main>
         </div>
       </div>
+
+      <Shortcuts />
 
       <CommandPalette
         workspaceId={workspaceId}
