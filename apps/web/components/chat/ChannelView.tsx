@@ -105,6 +105,14 @@ export function ChannelView({
     },
   });
 
+  const refreshMessages = () => {
+    void utils.message.list.invalidate({ workspaceId, channelId });
+  };
+
+  const setPinned = trpc.message.setPinned.useMutation({ onSuccess: refreshMessages });
+  const editMessage = trpc.message.edit.useMutation({ onSuccess: refreshMessages });
+  const removeMessage = trpc.message.remove.useMutation({ onSuccess: refreshMessages });
+
   const markRead = trpc.message.markRead.useMutation({
     // The sidebar reads unread state off `channel.list`. Without this the row
     // stays bold and the badge stays up while you are reading the channel,
@@ -264,6 +272,18 @@ export function ChannelView({
   // A DM carries no name — the constraint allows the null precisely for these —
   // so it is named after whoever else is in it.
   const isDirect = channel.data?.type === 'dm' || channel.data?.type === 'group_dm';
+  /**
+   * `channel:manage`, mirrored for the interface only.
+   *
+   * Admin and owner hold it workspace-wide; a channel's own owner holds it for
+   * their channel. Computed once because the header menu and every message's
+   * pin control have to agree — two copies of this is one that gets updated.
+   * The API is still what decides; this only avoids offering a refusal.
+   */
+  const canManageChannel =
+    channel.data?.membership?.role === 'owner' ||
+    workspace.data?.role === 'admin' ||
+    workspace.data?.role === 'owner';
   const name =
     channel.data?.name ??
     (channel.data?.participants ?? []).map((person) => person.name).join(', ') ??
@@ -292,11 +312,7 @@ export function ChannelView({
               // own owner holds it for their channel. Mirrored here so the
               // menu does not offer a control the API will refuse — the API
               // is still what decides.
-              canManage={
-                channel.data.membership?.role === 'owner' ||
-                workspace.data?.role === 'admin' ||
-                workspace.data?.role === 'owner'
-              }
+              canManage={canManageChannel}
               channel={channel.data}
               workspaceId={workspaceId}
             />
@@ -331,6 +347,17 @@ export function ChannelView({
               {...(isMember && (projects.data?.projects.length ?? 0) > 0
                 ? { onConvert: setConverting }
                 : {})}
+              canPin={canManageChannel}
+              canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
+              onPin={(messageId, pinned) =>
+                workspaceId && setPinned.mutate({ workspaceId, id: messageId, pinned })
+              }
+              onEdit={(messageId, body) =>
+                workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
+              }
+              onDelete={(messageId) =>
+                workspaceId && removeMessage.mutate({ workspaceId, id: messageId })
+              }
             />
           )}
         </div>

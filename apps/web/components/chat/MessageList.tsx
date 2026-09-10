@@ -3,7 +3,7 @@
 import { StateDot } from '@/components/StateDot';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface MessageLink {
   messageId: string;
@@ -23,6 +23,8 @@ export interface ChatMessage {
   authorName: string | null;
   authorImage: string | null;
   editedAt: Date | string | null;
+  /** Set when the channel has pinned this. Projected by `messageColumns`. */
+  pinnedAt?: Date | string | null;
   replyCount: number;
   createdAt: Date | string;
 }
@@ -60,6 +62,11 @@ export function MessageList({
   onConvert,
   onReact,
   onOpenThread,
+  onPin,
+  onEdit,
+  onDelete,
+  canPin = false,
+  canDeleteAny = false,
   reactions = [],
   attachments = [],
   workspaceSlug,
@@ -74,6 +81,15 @@ export function MessageList({
   onConvert?: (messageId: string) => void;
   onReact?: (messageId: string, emoji: string) => void;
   onOpenThread?: (messageId: string) => void;
+  /** Pin or unpin — the caller is told which, from the message's own state. */
+  onPin?: (messageId: string, pinned: boolean) => void;
+  /** Save an edit. The in-place editor is this component's; the write is not. */
+  onEdit?: (messageId: string, body: string) => void;
+  onDelete?: (messageId: string) => void;
+  /** `channel:manage`. A pin anybody can set is a pin nobody trusts. */
+  canPin?: boolean;
+  /** `message:delete_any` — moderating, as against deleting your own. */
+  canDeleteAny?: boolean;
   reactions?: { messageId: string; emoji: string; userId: string }[];
   attachments?: {
     id: string;
@@ -86,6 +102,23 @@ export function MessageList({
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   const ordered = useMemo(() => [...messages].reverse(), [messages]);
+  // Editing state lives here rather than in the parent: it is a property of
+  // this list's rendering, and lifting it would make every channel view carry
+  // a field it only passes back down.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const editor = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!editingId) return;
+    const box = editor.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    // Caret at the end, not selecting everything: an edit is usually a
+    // correction to the tail of a sentence, and a full selection means the
+    // next keystroke destroys the message.
+    box.setSelectionRange(box.value.length, box.value.length);
+  }, [editingId]);
 
   const groups = useMemo(() => groupMessages(ordered), [ordered]);
   const reactionsByMessage = useMemo(() => {
@@ -162,12 +195,85 @@ export function MessageList({
               {group.messages.map((message) => (
                 <div key={message.id} className="group/message relative">
                   {message.id === firstUnreadId ? <UnreadDivider /> : null}
-                  <p className="whitespace-pre-wrap break-words text-primary text-sm leading-relaxed">
-                    {message.body}
-                    {message.editedAt ? (
-                      <span className="ml-1.5 font-mono text-2xs text-tertiary">edited</span>
-                    ) : null}
-                  </p>
+                  {/*
+                    A pin is a property of the message, so it is stated on the
+                    message. Only the hover row's label would otherwise say so,
+                    and a hover row is invisible on touch and to anybody
+                    scanning.
+                  */}
+                  {message.pinnedAt ? (
+                    <p className="mb-0.5 flex items-center gap-1 font-medium text-2xs text-accent">
+                      <svg
+                        aria-hidden="true"
+                        fill="none"
+                        height="11"
+                        stroke="currentColor"
+                        strokeLinejoin="round"
+                        strokeWidth="1.5"
+                        viewBox="0 0 16 16"
+                        width="11"
+                      >
+                        <path d="M6 2h4l-.5 4 2.2 2.2H4.3L6.5 6 6 2Z" />
+                        <path d="M8 8.2V14" strokeLinecap="round" />
+                      </svg>
+                      Pinned
+                    </p>
+                  ) : null}
+                  {editingId === message.id && onEdit ? (
+                    <form
+                      className="flex flex-col gap-1.5"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const next = draft.trim();
+                        // An empty edit is a delete wearing a different hat,
+                        // and the API refuses it. Cancelling is the control
+                        // for "I did not mean to start this".
+                        if (next && next !== message.body) onEdit(message.id, next);
+                        setEditingId(null);
+                      }}
+                    >
+                      <textarea
+                        // Focused through a ref rather than `autoFocus`: the
+                        // attribute steals focus on mount wherever it renders,
+                        // and this box mounts inside a scrolled list. Moving
+                        // the caret is right; yanking the viewport is not.
+                        ref={editor}
+                        className={cn(
+                          'w-full resize-y rounded-md border border-border-default bg-surface p-2',
+                          'text-primary text-sm leading-relaxed',
+                        )}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') setEditingId(null);
+                        }}
+                        rows={2}
+                        value={draft}
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          className="rounded-md bg-accent px-2 py-1 font-medium text-2xs text-on-accent"
+                          type="submit"
+                        >
+                          Save
+                        </button>
+                        <button
+                          className="rounded-md px-2 py-1 font-medium text-2xs text-tertiary hover:text-secondary"
+                          onClick={() => setEditingId(null)}
+                          type="button"
+                        >
+                          Cancel
+                        </button>
+                        <span className="text-2xs text-tertiary">Escape to cancel</span>
+                      </div>
+                    </form>
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words text-primary text-sm leading-relaxed">
+                      {message.body}
+                      {message.editedAt ? (
+                        <span className="ml-1.5 font-mono text-2xs text-tertiary">edited</span>
+                      ) : null}
+                    </p>
+                  )}
 
                   {(linksByMessage.get(message.id) ?? []).map((link) => (
                     <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
@@ -234,6 +340,44 @@ export function MessageList({
                         className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
                       >
                         Turn into task
+                      </button>
+                    ) : null}
+                    {onPin && canPin ? (
+                      <button
+                        type="button"
+                        onClick={() => onPin(message.id, message.pinnedAt === null)}
+                        className={cn(
+                          'rounded px-1.5 py-0.5 font-medium text-2xs transition-colors duration-fast ease-out hover:bg-hover',
+                          message.pinnedAt ? 'text-accent' : 'text-secondary hover:text-primary',
+                        )}
+                      >
+                        {message.pinnedAt ? 'Unpin' : 'Pin'}
+                      </button>
+                    ) : null}
+                    {/*
+                      Editing is the author's alone at every role — deleting
+                      someone's message is moderation, rewriting one is putting
+                      words in their mouth, and the API refuses it too.
+                    */}
+                    {onEdit && message.authorId === currentUserId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraft(message.body);
+                          setEditingId(message.id);
+                        }}
+                        className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                    {onDelete && (message.authorId === currentUserId || canDeleteAny) ? (
+                      <button
+                        type="button"
+                        onClick={() => onDelete(message.id)}
+                        className="rounded px-1.5 py-0.5 font-medium text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-danger-bg hover:text-danger"
+                      >
+                        Delete
                       </button>
                     ) : null}
                   </div>
