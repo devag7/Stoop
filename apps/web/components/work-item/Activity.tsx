@@ -52,6 +52,14 @@ export function Activity({
   );
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled });
   const labelList = trpc.label.list.useQuery({ workspaceId }, { enabled });
+  const project = trpc.project.byId.useQuery(
+    { workspaceId, id: projectId ?? '' },
+    { enabled: enabled && Boolean(projectId) },
+  );
+  const scales = trpc.estimate.list.useQuery(
+    { workspaceId, projectId: projectId ?? '' },
+    { enabled: enabled && Boolean(projectId) },
+  );
 
   const names = useMemo(
     () => new Map((people.data?.members ?? []).map((member) => [member.userId, member])),
@@ -61,6 +69,16 @@ export function Activity({
     () => new Map((labelList.data?.labels ?? []).map((label) => [label.id, label.name])),
     [labelList.data],
   );
+  // Statuses and estimates are stored by id. "Changed status from 3f2a… to
+  // 9b1c…" records that something happened and tells nobody what.
+  const valueNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const state of project.data?.states ?? []) map.set(state.id, state.name);
+    for (const scale of scales.data?.estimates ?? []) {
+      for (const point of scale.points) map.set(point.id, point.value);
+    }
+    return map;
+  }, [project.data, scales.data]);
 
   const rows = activity.data?.activity ?? [];
   if (activity.isPending || rows.length === 0) return null;
@@ -103,11 +121,11 @@ export function Activity({
               />
               <p className="min-w-0 flex-1 text-secondary leading-snug">
                 <span className="font-medium text-primary">{who}</span>{' '}
-                {sentence(row.action, row.field, row.oldValue, row.newValue, (id, kind) =>
-                  kind === 'assignees'
-                    ? (names.get(id)?.name ?? 'someone')
-                    : (labelNames.get(id) ?? 'a removed label'),
-                )}
+                {sentence(row.action, row.field, row.oldValue, row.newValue, (id, field) => {
+                  if (field === 'assignees') return names.get(id)?.name ?? 'someone';
+                  if (field === 'labels') return labelNames.get(id) ?? 'a removed label';
+                  return valueNames.get(id) ?? null;
+                })}
                 <span className="text-tertiary"> · {relativeTime(new Date(row.createdAt))}</span>
               </p>
             </li>
@@ -130,15 +148,19 @@ function sentence(
   field: string | null,
   from: unknown,
   to: unknown,
-  nameOf: (id: string, kind: 'assignees' | 'labels') => string,
+  nameOf: (id: string, field: string) => string | null,
 ): string {
   if (!field) return `${verb(action)} this`;
 
   if (field === 'assignees' || field === 'labels') {
     const before = new Set(ids(from));
     const after = new Set(ids(to));
-    const added = [...after].filter((id) => !before.has(id)).map((id) => nameOf(id, field));
-    const removed = [...before].filter((id) => !after.has(id)).map((id) => nameOf(id, field));
+    const added = [...after]
+      .filter((id) => !before.has(id))
+      .map((id) => nameOf(id, field) ?? 'someone');
+    const removed = [...before]
+      .filter((id) => !after.has(id))
+      .map((id) => nameOf(id, field) ?? 'someone');
     const [gave, took] =
       field === 'assignees' ? ['assigned', 'unassigned'] : ['labelled it', 'removed'];
 
@@ -149,15 +171,38 @@ function sentence(
     return parts.length ? parts.join(' and ') : `changed ${field}`;
   }
 
-  const before = display(from);
-  const after = display(to);
-  const what = humanise(field.replace(/Id$/, ''));
+  const what = FIELD_NAMES[field] ?? humanise(field.replace(/Id$/, ''));
+
+  // An id this page cannot name — a cycle, a parent — is left out rather than
+  // printed. "Changed cycle" says less than a name and much more than a uuid.
+  if ((isId(from) && !nameOf(from, field)) || (isId(to) && !nameOf(to, field))) {
+    return `changed ${what}`;
+  }
+
+  const before = isId(from) ? nameOf(from, field) : display(from);
+  const after = isId(to) ? nameOf(to, field) : display(to);
 
   if (before && after) return `changed ${what} from ${before} to ${after}`;
   if (after) return `set ${what} to ${after}`;
   if (before) return `cleared ${what} (was ${before})`;
   return `changed ${what}`;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isId(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
+
+/** What the task panel calls each field, so the history and the controls agree. */
+const FIELD_NAMES: Record<string, string> = {
+  stateId: 'status',
+  estimatePointId: 'estimate',
+  startDate: 'start date',
+  targetDate: 'due date',
+  cycleId: 'cycle',
+  parentId: 'parent',
+};
 
 /**
  * A stored value, readable.

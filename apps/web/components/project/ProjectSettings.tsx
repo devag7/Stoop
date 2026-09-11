@@ -769,7 +769,24 @@ function Estimates({
 
   const create = trpc.estimate.create.useMutation({ onSuccess: refresh });
   const activate = trpc.estimate.activate.useMutation({ onSuccess: refresh });
-  const error = create.error ?? activate.error;
+  // Editing a point in place rather than delete-then-add: every task already
+  // sized with it keeps its estimate, and the API refuses to delete a point
+  // that is still in use rather than silently clearing those sizes.
+  const createPoint = trpc.estimate.createPoint.useMutation({ onSuccess: refresh });
+  const updatePoint = trpc.estimate.updatePoint.useMutation({ onSuccess: refresh });
+  const deletePoint = trpc.estimate.deletePoint.useMutation({ onSuccess: refresh });
+  const [newPoint, setNewPoint] = useState<Record<string, string>>({});
+  const error =
+    create.error ?? activate.error ?? createPoint.error ?? updatePoint.error ?? deletePoint.error;
+
+  function addPoint(estimateId: string) {
+    const value = (newPoint[estimateId] ?? '').trim();
+    if (!workspaceId || !value) return;
+    createPoint.mutate(
+      { workspaceId, estimateId, value },
+      { onSuccess: () => setNewPoint((drafts) => ({ ...drafts, [estimateId]: '' })) },
+    );
+  }
   const list = estimates.data?.estimates ?? [];
 
   return (
@@ -791,15 +808,65 @@ function Estimates({
               key={estimate.id}
             >
               <span className="font-medium text-primary text-sm">{estimate.name}</span>
-              <span className="flex flex-wrap gap-1">
-                {estimate.points.map((point) => (
-                  <span
-                    className="rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-secondary"
-                    key={point.id}
-                  >
-                    {point.value}
-                  </span>
-                ))}
+              <span className="flex flex-wrap items-center gap-1">
+                {estimate.points.map((point) =>
+                  canManage ? (
+                    <span className="flex items-center rounded bg-subtle" key={point.id}>
+                      <input
+                        aria-label={`Point ${point.value} in ${estimate.name}`}
+                        className="w-12 bg-transparent py-0.5 pl-1.5 font-mono text-2xs text-secondary outline-none focus:text-primary"
+                        defaultValue={point.value}
+                        maxLength={60}
+                        onBlur={(event) => {
+                          const next = event.target.value.trim();
+                          if (workspaceId && next && next !== point.value) {
+                            updatePoint.mutate({ workspaceId, id: point.id, value: next });
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+                        }}
+                      />
+                      <button
+                        aria-label={`Remove ${point.value} from ${estimate.name}`}
+                        className="px-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-danger disabled:opacity-40"
+                        disabled={deletePoint.isPending}
+                        onClick={() =>
+                          workspaceId && deletePoint.mutate({ workspaceId, id: point.id })
+                        }
+                        type="button"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ) : (
+                    <span
+                      className="rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-secondary"
+                      key={point.id}
+                    >
+                      {point.value}
+                    </span>
+                  ),
+                )}
+                {canManage ? (
+                  <input
+                    aria-label={`Add a point to ${estimate.name}`}
+                    className="w-14 rounded border border-border-subtle border-dashed bg-transparent px-1.5 py-0.5 font-mono text-2xs text-secondary outline-none placeholder:text-disabled focus:border-border-accent"
+                    disabled={createPoint.isPending}
+                    maxLength={60}
+                    onChange={(event) =>
+                      setNewPoint((drafts) => ({ ...drafts, [estimate.id]: event.target.value }))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        addPoint(estimate.id);
+                      }
+                    }}
+                    placeholder="+ add"
+                    value={newPoint[estimate.id] ?? ''}
+                  />
+                ) : null}
               </span>
               <span className="ml-auto">
                 {estimate.isActive ? (

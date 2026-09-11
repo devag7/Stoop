@@ -33,6 +33,7 @@ export interface WorkItemDetailsProps {
   title: string;
   description: string | null;
   priority: Priority;
+  estimatePointId: string | null;
   stateId: string | null;
   assigneeIds: string[];
   labelIds: string[];
@@ -50,6 +51,12 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled });
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled });
   const labels = trpc.label.list.useQuery({ workspaceId }, { enabled });
+  // The active scale only. Sizing against a scale the project stopped using
+  // would give velocity two units that cannot be added up.
+  const estimates = trpc.estimate.list.useQuery(
+    { workspaceId, projectId, activeOnly: true },
+    { enabled },
+  );
 
   const refresh = async () => {
     await Promise.all([
@@ -81,6 +88,7 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const states = project.data?.states ?? [];
   const members = people.data?.members ?? [];
   const labelList = labels.data?.labels ?? [];
+  const scale = estimates.data?.estimates[0];
 
   return (
     <aside className="flex w-full flex-col gap-4 border-border-subtle border-b p-4 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-l">
@@ -142,6 +150,24 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
           </select>
         </div>
       </Field>
+
+      {scale ? (
+        <Field label="Estimate">
+          <select
+            aria-label="Estimate"
+            className={selectClass}
+            onChange={(event) => patch({ estimatePointId: event.target.value || null })}
+            value={props.estimatePointId ?? ''}
+          >
+            <option value="">Not sized</option>
+            {scale.points.map((point) => (
+              <option key={point.id} value={point.id}>
+                {point.value}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
 
       <Field label="Assignees">
         <ul className="flex flex-col gap-0.5">

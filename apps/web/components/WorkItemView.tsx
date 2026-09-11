@@ -169,6 +169,7 @@ export function WorkItemView({
             archived={Boolean(item.data.archivedAt)}
             assigneeIds={item.data.assigneeIds}
             description={item.data.description}
+            estimatePointId={item.data.estimatePointId}
             labelIds={item.data.labelIds}
             priority={item.data.priority}
             projectId={item.data.projectId}
