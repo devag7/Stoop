@@ -16,6 +16,7 @@ import { TimelineLayout } from '@/components/TimelineLayout';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface ProjectViewProps {
@@ -143,6 +144,21 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
         <div className="flex items-center gap-3">
           <PresenceBar users={present} />
           <LayoutSwitcher value={layout} onChange={setLayout} />
+          <Link
+            aria-label="Project settings"
+            className="flex size-8 items-center justify-center rounded-md text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+            href={`/w/${workspaceSlug}/p/${projectId}/settings`}
+            title="Project settings — workflow, labels, cycles"
+          >
+            <svg aria-hidden="true" fill="none" height="15" viewBox="0 0 20 20" width="15">
+              <path
+                d="M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm6.1-1.2.9.7-1.4 2.5-1.1-.4a6 6 0 0 1-1.6.9l-.2 1.2H9.3l-.2-1.2a6 6 0 0 1-1.6-.9l-1.1.4L5 12l.9-.7a6 6 0 0 1 0-1.8L5 8.8 6.4 6.3l1.1.4a6 6 0 0 1 1.6-.9l.2-1.2h2.8l.2 1.2a6 6 0 0 1 1.6.9l1.1-.4 1.4 2.5-.9.7a6 6 0 0 1 0 1.8Z"
+                stroke="currentColor"
+                strokeLinejoin="round"
+                strokeWidth="1.3"
+              />
+            </svg>
+          </Link>
         </div>
       </div>
 

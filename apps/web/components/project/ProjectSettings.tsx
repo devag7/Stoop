@@ -1,0 +1,1011 @@
+'use client';
+
+import { Skeleton } from '@/components/Skeleton';
+import { StateDot } from '@/components/StateDot';
+import { Button } from '@/components/ui/Button';
+import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import type { StateGroup } from '@/lib/work-items';
+import { cn } from '@sprintwire/ui';
+import Link from 'next/link';
+import { type FormEvent, useEffect, useState } from 'react';
+
+/**
+ * Everything about a project that is set up once and then lived with: what it
+ * is called, the columns work moves through, and the labels it is sorted by.
+ *
+ * Every procedure behind this page existed, with tests, and none of it was
+ * reachable — a project's workflow was whatever the template gave it, forever,
+ * and a label could only be added by writing SQL. Each row here saves on its
+ * own, like the task panel, so two people tidying the same project do not
+ * overwrite each other with a stale form.
+ */
+
+const GROUPS: Array<{ value: StateGroup; label: string }> = [
+  { value: 'backlog', label: 'Backlog' },
+  { value: 'unstarted', label: 'Not started' },
+  { value: 'started', label: 'In progress' },
+  { value: 'completed', label: 'Done' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+export function ProjectSettings({
+  workspaceSlug,
+  projectId,
+}: {
+  workspaceSlug: string;
+  projectId: string;
+}) {
+  const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
+  const workspaceId = workspace.data?.id;
+  const ready = Boolean(workspaceId);
+
+  useEffect(() => {
+    setActiveWorkspaceId(workspaceId);
+  }, [workspaceId]);
+
+  const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled: ready });
+
+  // `project:manage_settings` is admin and above; the workflow section is shown
+  // to everyone but only editable by them. The API is still what decides.
+  const role = workspace.data?.role;
+  const canManage = role === 'admin' || role === 'owner';
+  // `cycle:manage` is a member permission — planning the next sprint is part of
+  // doing the work, not administering the workspace.
+  const canCycle = canManage || role === 'member';
+
+  if (workspace.isPending || project.isPending) {
+    return (
+      <Page>
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-40 w-full" />
+      </Page>
+    );
+  }
+
+  if (!project.data) {
+    return (
+      <Page>
+        <p className="text-secondary text-sm">This project could not be found.</p>
+      </Page>
+    );
+  }
+
+  return (
+    <Page>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <p className="label-caps">
+            {project.data.key} · {workspace.data?.name}
+          </p>
+          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
+            Project settings
+          </h1>
+        </div>
+        <Link
+          className="text-link text-sm hover:underline"
+          href={`/w/${workspaceSlug}/p/${projectId}`}
+        >
+          Back to the board
+        </Link>
+      </header>
+
+      <General
+        description={project.data.description ?? null}
+        name={project.data.name}
+        projectId={projectId}
+        startDate={project.data.startDate ?? null}
+        targetDate={project.data.targetDate ?? null}
+        workspaceId={workspaceId}
+        workspaceSlug={workspaceSlug}
+        archived={Boolean(project.data.archivedAt)}
+      />
+
+      <Workflow
+        canManage={canManage}
+        projectId={projectId}
+        states={project.data.states}
+        workspaceId={workspaceId}
+      />
+
+      <Cycles canManage={canCycle} projectId={projectId} workspaceId={workspaceId} />
+
+      <Modules canManage={canCycle} projectId={projectId} workspaceId={workspaceId} />
+
+      <Estimates canManage={canManage} projectId={projectId} workspaceId={workspaceId} />
+
+      <Labels workspaceId={workspaceId} />
+    </Page>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function General(props: {
+  workspaceId: string | undefined;
+  workspaceSlug: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  startDate: string | null;
+  targetDate: string | null;
+  archived: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState(props.name);
+  const [description, setDescription] = useState(props.description ?? '');
+
+  const refresh = async () => {
+    await Promise.all([
+      utils.project.byId.invalidate({ workspaceId: props.workspaceId, id: props.projectId }),
+      utils.project.list.invalidate(),
+    ]);
+  };
+
+  const update = trpc.project.update.useMutation({ onSuccess: refresh });
+  const archive = trpc.project.archive.useMutation({ onSuccess: refresh });
+
+  const save = (fields: Omit<Parameters<typeof update.mutate>[0], 'id' | 'workspaceId'>) => {
+    if (!props.workspaceId) return;
+    update.mutate({ ...fields, workspaceId: props.workspaceId, id: props.projectId });
+  };
+
+  return (
+    <Section title="General">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Labelled label="Name">
+          <input
+            className={inputClass}
+            onBlur={() => name.trim() && name.trim() !== props.name && save({ name: name.trim() })}
+            onChange={(event) => setName(event.target.value)}
+            value={name}
+          />
+        </Labelled>
+        <div className="grid grid-cols-2 gap-2">
+          <Labelled label="Starts">
+            <input
+              className={inputClass}
+              onChange={(event) => save({ startDate: event.target.value || null })}
+              type="date"
+              value={props.startDate ?? ''}
+            />
+          </Labelled>
+          <Labelled label="Due">
+            <input
+              className={inputClass}
+              onChange={(event) => save({ targetDate: event.target.value || null })}
+              type="date"
+              value={props.targetDate ?? ''}
+            />
+          </Labelled>
+        </div>
+      </div>
+      <Labelled label="Description">
+        <textarea
+          className={cn(inputClass, 'min-h-20 resize-y')}
+          onBlur={() =>
+            description !== (props.description ?? '') &&
+            save({ description: description.trim() || null })
+          }
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What this project is for, in a sentence or two."
+          value={description}
+        />
+      </Labelled>
+
+      {update.error ? <p className="text-danger text-xs">{update.error.message}</p> : null}
+
+      <div className="flex items-center justify-between gap-3 border-border-subtle border-t pt-3">
+        <p className="text-tertiary text-xs">
+          Archiving takes the project off the sidebar and keeps every task, comment and link.
+        </p>
+        <Button
+          loading={archive.isPending}
+          onClick={() =>
+            props.workspaceId &&
+            archive.mutate({
+              workspaceId: props.workspaceId,
+              id: props.projectId,
+              archived: !props.archived,
+            })
+          }
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {props.archived ? 'Restore project' : 'Archive project'}
+        </Button>
+      </div>
+      {archive.error ? <p className="text-danger text-xs">{archive.error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+interface State {
+  id: string;
+  name: string;
+  group: StateGroup;
+  color: string | null;
+  isDefault: boolean;
+}
+
+function Workflow({
+  workspaceId,
+  projectId,
+  states,
+  canManage,
+}: {
+  workspaceId: string | undefined;
+  projectId: string;
+  states: State[];
+  canManage: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState('');
+  const [group, setGroup] = useState<StateGroup>('unstarted');
+
+  const refresh = async () => {
+    await Promise.all([
+      utils.project.byId.invalidate({ workspaceId, id: projectId }),
+      utils.workItem.list.invalidate(),
+    ]);
+  };
+
+  const create = trpc.state.create.useMutation({
+    onSuccess: async () => {
+      setName('');
+      await refresh();
+    },
+  });
+  const update = trpc.state.update.useMutation({ onSuccess: refresh });
+  const reorder = trpc.state.reorder.useMutation({ onSuccess: refresh });
+  const remove = trpc.state.delete.useMutation({ onSuccess: refresh });
+
+  const error = create.error ?? update.error ?? reorder.error ?? remove.error;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!workspaceId || !name.trim()) return;
+    create.mutate({ workspaceId, projectId, name: name.trim(), group });
+  }
+
+  return (
+    <Section
+      title="Workflow"
+      description="The columns on the board, in order. Each belongs to a group, which is what reports and the home screen use to tell started work from done work."
+    >
+      <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
+        {states.map((state, index) => (
+          <li className="flex flex-wrap items-center gap-2 bg-surface px-3 py-2" key={state.id}>
+            <StateDot group={state.group} />
+            <input
+              aria-label={`Name of ${state.name}`}
+              className={cn(inputClass, 'min-w-32 flex-1')}
+              defaultValue={state.name}
+              disabled={!canManage}
+              onBlur={(event) => {
+                const next = event.target.value.trim();
+                if (workspaceId && next && next !== state.name) {
+                  update.mutate({ workspaceId, id: state.id, name: next });
+                }
+              }}
+            />
+            <input
+              aria-label={`Colour of ${state.name}`}
+              className="h-7 w-8 cursor-pointer rounded border border-border-subtle bg-surface p-0.5 disabled:cursor-not-allowed"
+              defaultValue={state.color ?? '#6b7280'}
+              disabled={!canManage}
+              onBlur={(event) =>
+                workspaceId &&
+                event.target.value !== state.color &&
+                update.mutate({ workspaceId, id: state.id, color: event.target.value })
+              }
+              type="color"
+            />
+            <select
+              aria-label={`Group of ${state.name}`}
+              className={cn(inputClass, 'w-32')}
+              disabled={!canManage}
+              onChange={(event) =>
+                workspaceId &&
+                update.mutate({
+                  workspaceId,
+                  id: state.id,
+                  group: event.target.value as StateGroup,
+                })
+              }
+              value={state.group}
+            >
+              {GROUPS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+
+            {state.isDefault ? (
+              <span className="rounded bg-accent-subtle px-1.5 py-0.5 font-medium text-[10px] text-accent-subtle-text uppercase tracking-caps">
+                Default
+              </span>
+            ) : canManage ? (
+              <button
+                className={textButton}
+                onClick={() =>
+                  workspaceId && update.mutate({ workspaceId, id: state.id, isDefault: true })
+                }
+                title="New tasks start here"
+                type="button"
+              >
+                Make default
+              </button>
+            ) : null}
+
+            {canManage ? (
+              <span className="ml-auto flex items-center gap-0.5">
+                <button
+                  aria-label={`Move ${state.name} up`}
+                  className={textButton}
+                  disabled={index === 0 || reorder.isPending}
+                  onClick={() =>
+                    workspaceId && reorder.mutate({ workspaceId, id: state.id, index: index - 1 })
+                  }
+                  type="button"
+                >
+                  ↑
+                </button>
+                <button
+                  aria-label={`Move ${state.name} down`}
+                  className={textButton}
+                  disabled={index === states.length - 1 || reorder.isPending}
+                  onClick={() =>
+                    workspaceId && reorder.mutate({ workspaceId, id: state.id, index: index + 1 })
+                  }
+                  type="button"
+                >
+                  ↓
+                </button>
+                <button
+                  className={cn(textButton, 'hover:text-danger')}
+                  disabled={state.isDefault || remove.isPending}
+                  onClick={() => workspaceId && remove.mutate({ workspaceId, id: state.id })}
+                  title={
+                    state.isDefault ? 'The default column cannot be deleted' : 'Delete this column'
+                  }
+                  type="button"
+                >
+                  Delete
+                </button>
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+
+      {canManage ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+          <Labelled label="New column">
+            <input
+              className={inputClass}
+              maxLength={120}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="In review"
+              value={name}
+            />
+          </Labelled>
+          <Labelled label="Group">
+            <select
+              className={inputClass}
+              onChange={(event) => setGroup(event.target.value as StateGroup)}
+              value={group}
+            >
+              {GROUPS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </Labelled>
+          <Button disabled={!name.trim()} loading={create.isPending} size="sm" type="submit">
+            Add column
+          </Button>
+        </form>
+      ) : (
+        <p className="text-tertiary text-xs">Changing the workflow needs an admin.</p>
+      )}
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+const CYCLE_STATUSES = [
+  { value: 'draft' as const, label: 'Draft' },
+  { value: 'upcoming' as const, label: 'Upcoming' },
+  { value: 'active' as const, label: 'Active' },
+  { value: 'completed' as const, label: 'Completed' },
+  { value: 'cancelled' as const, label: 'Cancelled' },
+];
+type CycleStatus = (typeof CYCLE_STATUSES)[number]['value'];
+
+/**
+ * Sprints, by another name.
+ *
+ * Only the lifecycle lives here — name, dates, status. Which tasks are *in* a
+ * cycle is decided from the task itself, where the decision is actually made,
+ * rather than from a picker on this page listing the whole backlog.
+ */
+function Cycles({
+  workspaceId,
+  projectId,
+  canManage,
+}: {
+  workspaceId: string | undefined;
+  projectId: string;
+  canManage: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const cycles = trpc.cycle.list.useQuery(
+    { workspaceId, projectId },
+    { enabled: Boolean(workspaceId) },
+  );
+
+  const refresh = () => utils.cycle.list.invalidate();
+
+  const create = trpc.cycle.create.useMutation({
+    onSuccess: async () => {
+      setName('');
+      setStartDate('');
+      setEndDate('');
+      await refresh();
+    },
+  });
+  const update = trpc.cycle.update.useMutation({ onSuccess: refresh });
+  const error = create.error ?? update.error;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!workspaceId || !name.trim()) return;
+    create.mutate({
+      workspaceId,
+      projectId,
+      name: name.trim(),
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
+    });
+  }
+
+  const list = cycles.data?.cycles ?? [];
+
+  return (
+    <Section
+      title="Cycles"
+      description="Time-boxed stretches of work. A task joins a cycle from its own page."
+    >
+      {cycles.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : list.length === 0 ? (
+        <p className="text-tertiary text-xs">No cycles yet.</p>
+      ) : (
+        <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
+          {list.map((cycle) => (
+            <li className="flex flex-wrap items-center gap-2 bg-surface px-3 py-2" key={cycle.id}>
+              <input
+                aria-label={`Name of ${cycle.name}`}
+                className={cn(inputClass, 'min-w-32 flex-1')}
+                defaultValue={cycle.name}
+                disabled={!canManage}
+                onBlur={(event) => {
+                  const next = event.target.value.trim();
+                  if (workspaceId && next && next !== cycle.name) {
+                    update.mutate({ workspaceId, id: cycle.id, name: next });
+                  }
+                }}
+              />
+              <input
+                aria-label={`Start of ${cycle.name}`}
+                className={cn(inputClass, 'w-36')}
+                disabled={!canManage}
+                onChange={(event) =>
+                  workspaceId &&
+                  update.mutate({
+                    workspaceId,
+                    id: cycle.id,
+                    startDate: event.target.value || null,
+                  })
+                }
+                type="date"
+                value={cycle.startDate ?? ''}
+              />
+              <input
+                aria-label={`End of ${cycle.name}`}
+                className={cn(inputClass, 'w-36')}
+                disabled={!canManage}
+                onChange={(event) =>
+                  workspaceId &&
+                  update.mutate({ workspaceId, id: cycle.id, endDate: event.target.value || null })
+                }
+                type="date"
+                value={cycle.endDate ?? ''}
+              />
+              <select
+                aria-label={`Status of ${cycle.name}`}
+                className={cn(inputClass, 'w-32')}
+                disabled={!canManage}
+                onChange={(event) =>
+                  workspaceId &&
+                  update.mutate({
+                    workspaceId,
+                    id: cycle.id,
+                    status: event.target.value as CycleStatus,
+                  })
+                }
+                value={cycle.status}
+              >
+                {CYCLE_STATUSES.map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canManage ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+          <Labelled label="New cycle">
+            <input
+              className={inputClass}
+              maxLength={200}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Sprint 14"
+              value={name}
+            />
+          </Labelled>
+          <Labelled label="Starts">
+            <input
+              className={inputClass}
+              onChange={(event) => setStartDate(event.target.value)}
+              type="date"
+              value={startDate}
+            />
+          </Labelled>
+          <Labelled label="Ends">
+            <input
+              className={inputClass}
+              onChange={(event) => setEndDate(event.target.value)}
+              type="date"
+              value={endDate}
+            />
+          </Labelled>
+          <Button disabled={!name.trim()} loading={create.isPending} size="sm" type="submit">
+            Add cycle
+          </Button>
+        </form>
+      ) : null}
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+const MODULE_STATUSES = [
+  { value: 'backlog' as const, label: 'Backlog' },
+  { value: 'planned' as const, label: 'Planned' },
+  { value: 'in_progress' as const, label: 'In progress' },
+  { value: 'paused' as const, label: 'Paused' },
+  { value: 'completed' as const, label: 'Completed' },
+  { value: 'cancelled' as const, label: 'Cancelled' },
+];
+type ModuleStatus = (typeof MODULE_STATUSES)[number]['value'];
+
+/**
+ * Larger pieces of a project — "billing", "onboarding revamp" — that outlive
+ * any one cycle. Tasks join one from their own page, for the same reason they
+ * join a cycle there.
+ */
+function Modules({
+  workspaceId,
+  projectId,
+  canManage,
+}: {
+  workspaceId: string | undefined;
+  projectId: string;
+  canManage: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState('');
+
+  const modules = trpc.module.list.useQuery(
+    { workspaceId, projectId },
+    { enabled: Boolean(workspaceId) },
+  );
+  const refresh = () => utils.module.list.invalidate();
+
+  const create = trpc.module.create.useMutation({
+    onSuccess: async () => {
+      setName('');
+      await refresh();
+    },
+  });
+  const update = trpc.module.update.useMutation({ onSuccess: refresh });
+  const error = create.error ?? update.error;
+  const list = modules.data?.modules ?? [];
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!workspaceId || !name.trim()) return;
+    create.mutate({ workspaceId, projectId, name: name.trim() });
+  }
+
+  return (
+    <Section title="Modules" description="Bigger pieces of the project that span several cycles.">
+      {modules.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : list.length === 0 ? (
+        <p className="text-tertiary text-xs">No modules yet.</p>
+      ) : (
+        <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
+          {list.map((module) => (
+            <li className="flex flex-wrap items-center gap-2 bg-surface px-3 py-2" key={module.id}>
+              <input
+                aria-label={`Name of ${module.name}`}
+                className={cn(inputClass, 'min-w-32 flex-1')}
+                defaultValue={module.name}
+                disabled={!canManage}
+                onBlur={(event) => {
+                  const next = event.target.value.trim();
+                  if (workspaceId && next && next !== module.name) {
+                    update.mutate({ workspaceId, id: module.id, name: next });
+                  }
+                }}
+              />
+              <input
+                aria-label={`Target date of ${module.name}`}
+                className={cn(inputClass, 'w-36')}
+                disabled={!canManage}
+                onChange={(event) =>
+                  workspaceId &&
+                  update.mutate({
+                    workspaceId,
+                    id: module.id,
+                    targetDate: event.target.value || null,
+                  })
+                }
+                type="date"
+                value={module.targetDate ?? ''}
+              />
+              <select
+                aria-label={`Status of ${module.name}`}
+                className={cn(inputClass, 'w-32')}
+                disabled={!canManage}
+                onChange={(event) =>
+                  workspaceId &&
+                  update.mutate({
+                    workspaceId,
+                    id: module.id,
+                    status: event.target.value as ModuleStatus,
+                  })
+                }
+                value={module.status}
+              >
+                {MODULE_STATUSES.map((entry) => (
+                  <option key={entry.value} value={entry.value}>
+                    {entry.label}
+                  </option>
+                ))}
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canManage ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+          <Labelled label="New module">
+            <input
+              className={inputClass}
+              maxLength={200}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Billing"
+              value={name}
+            />
+          </Labelled>
+          <Button disabled={!name.trim()} loading={create.isPending} size="sm" type="submit">
+            Add module
+          </Button>
+        </form>
+      ) : null}
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+const SCALES = [
+  { value: 'fibonacci' as const, label: 'Fibonacci — 1, 2, 3, 5, 8, 13' },
+  { value: 'linear' as const, label: 'Linear — 1 to 5' },
+  { value: 'tshirt' as const, label: 'T-shirt — XS to XL' },
+  { value: 'hours' as const, label: 'Hours' },
+];
+type Scale = (typeof SCALES)[number]['value'];
+
+/**
+ * How work is sized. One scale is active at a time, and that is the one the
+ * task panel offers; switching keeps every size already given, because a scale
+ * nobody uses any more is still what last quarter's numbers were measured in.
+ */
+function Estimates({
+  workspaceId,
+  projectId,
+  canManage,
+}: {
+  workspaceId: string | undefined;
+  projectId: string;
+  canManage: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const [scale, setScale] = useState<Scale>('fibonacci');
+
+  const estimates = trpc.estimate.list.useQuery(
+    { workspaceId, projectId },
+    { enabled: Boolean(workspaceId) },
+  );
+  const refresh = () => utils.estimate.list.invalidate();
+
+  const create = trpc.estimate.create.useMutation({ onSuccess: refresh });
+  const activate = trpc.estimate.activate.useMutation({ onSuccess: refresh });
+  const error = create.error ?? activate.error;
+  const list = estimates.data?.estimates ?? [];
+
+  return (
+    <Section title="Estimates" description="How work in this project is sized.">
+      {estimates.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : list.length === 0 ? (
+        <p className="text-tertiary text-xs">No estimate scale yet — tasks cannot be sized.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {list.map((estimate) => (
+            <li
+              className={cn(
+                'flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2',
+                estimate.isActive
+                  ? 'border-border-accent bg-accent-subtle'
+                  : 'border-border-subtle',
+              )}
+              key={estimate.id}
+            >
+              <span className="font-medium text-primary text-sm">{estimate.name}</span>
+              <span className="flex flex-wrap gap-1">
+                {estimate.points.map((point) => (
+                  <span
+                    className="rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-secondary"
+                    key={point.id}
+                  >
+                    {point.value}
+                  </span>
+                ))}
+              </span>
+              <span className="ml-auto">
+                {estimate.isActive ? (
+                  <span className="font-medium text-[10px] text-accent-subtle-text uppercase tracking-caps">
+                    Active
+                  </span>
+                ) : canManage ? (
+                  <button
+                    className={textButton}
+                    disabled={activate.isPending || !workspaceId}
+                    onClick={() =>
+                      workspaceId && activate.mutate({ workspaceId, id: estimate.id, active: true })
+                    }
+                    type="button"
+                  >
+                    Use this scale
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {canManage ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <Labelled label="Add a scale">
+            <select
+              className={inputClass}
+              onChange={(event) => setScale(event.target.value as Scale)}
+              value={scale}
+            >
+              {SCALES.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </select>
+          </Labelled>
+          <Button
+            loading={create.isPending}
+            onClick={() =>
+              workspaceId &&
+              create.mutate({
+                workspaceId,
+                projectId,
+                name: SCALES.find((entry) => entry.value === scale)?.label.split(' —')[0] ?? scale,
+                scale,
+                isActive: list.length === 0,
+              })
+            }
+            size="sm"
+            type="button"
+          >
+            Add scale
+          </Button>
+        </div>
+      ) : (
+        <p className="text-tertiary text-xs">Changing how work is sized needs an admin.</p>
+      )}
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+function Labels({ workspaceId }: { workspaceId: string | undefined }) {
+  const utils = trpc.useUtils();
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#36c5f0');
+
+  const labels = trpc.label.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+
+  const refresh = async () => {
+    await Promise.all([utils.label.list.invalidate(), utils.workItem.list.invalidate()]);
+  };
+
+  const create = trpc.label.create.useMutation({
+    onSuccess: async () => {
+      setName('');
+      await refresh();
+    },
+  });
+  const update = trpc.label.update.useMutation({ onSuccess: refresh });
+  const remove = trpc.label.delete.useMutation({ onSuccess: refresh });
+  const error = create.error ?? update.error ?? remove.error;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!workspaceId || !name.trim()) return;
+    // Workspace-wide rather than per project, so a "bug" label means the same
+    // thing on every board and a filter by it works across all of them.
+    create.mutate({ workspaceId, name: name.trim(), color });
+  }
+
+  return (
+    <Section
+      title="Labels"
+      description="Shared across the workspace, so a label means the same thing on every board."
+    >
+      {labels.isPending ? (
+        <Skeleton className="h-16 w-full" />
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {(labels.data?.labels ?? []).map((label) => (
+            <li className="flex items-center gap-2" key={label.id}>
+              <input
+                aria-label={`Colour of ${label.name}`}
+                className="h-7 w-8 cursor-pointer rounded border border-border-subtle bg-surface p-0.5"
+                defaultValue={label.color ?? '#6b7280'}
+                onBlur={(event) =>
+                  workspaceId &&
+                  event.target.value !== label.color &&
+                  update.mutate({ workspaceId, id: label.id, color: event.target.value })
+                }
+                type="color"
+              />
+              <input
+                aria-label={`Name of ${label.name}`}
+                className={cn(inputClass, 'flex-1')}
+                defaultValue={label.name}
+                onBlur={(event) => {
+                  const next = event.target.value.trim();
+                  if (workspaceId && next && next !== label.name) {
+                    update.mutate({ workspaceId, id: label.id, name: next });
+                  }
+                }}
+              />
+              <button
+                className={cn(textButton, 'hover:text-danger')}
+                disabled={remove.isPending}
+                onClick={() => workspaceId && remove.mutate({ workspaceId, id: label.id })}
+                type="button"
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+        <input
+          aria-label="New label colour"
+          className="h-8 w-9 cursor-pointer rounded border border-border-subtle bg-surface p-0.5"
+          onChange={(event) => setColor(event.target.value)}
+          type="color"
+          value={color}
+        />
+        <Labelled label="New label">
+          <input
+            className={inputClass}
+            maxLength={120}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="customer-reported"
+            value={name}
+          />
+        </Labelled>
+        <Button disabled={!name.trim()} loading={create.isPending} size="sm" type="submit">
+          Add label
+        </Button>
+      </form>
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+    </Section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+const inputClass =
+  'rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-primary text-sm outline-none placeholder:text-disabled focus:border-border-accent disabled:opacity-60';
+
+const textButton =
+  'rounded px-1.5 py-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-40';
+
+function Page({ children }: { children: React.ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-10">{children}</div>;
+}
+
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface p-4">
+      <div className="flex flex-col gap-0.5">
+        <h2 className="font-semibold text-primary text-sm">{title}</h2>
+        {description ? <p className="text-tertiary text-xs">{description}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Labelled({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: every caller passes the control as a child, which is what associates it with this label; the rule cannot see through `children`.
+    <label className="flex flex-col gap-1">
+      <span className="text-2xs text-tertiary">{label}</span>
+      {children}
+    </label>
+  );
+}

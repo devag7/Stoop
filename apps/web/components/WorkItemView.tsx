@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/Skeleton';
 import { StateDot } from '@/components/StateDot';
 import { Composer } from '@/components/chat/Composer';
 import { MessageList } from '@/components/chat/MessageList';
+import { Activity } from '@/components/work-item/Activity';
 import { Relations } from '@/components/work-item/Relations';
 import { TimeTracker } from '@/components/work-item/TimeTracker';
 import { WorkItemDetails } from '@/components/work-item/WorkItemDetails';
@@ -107,6 +108,8 @@ export function WorkItemView({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
+
+            <Activity workItemId={workItemId} workspaceId={workspaceId} />
 
             <Relations
               canEdit

@@ -5,6 +5,7 @@ import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
 import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
 import { BookmarkBar } from '@/components/chat/BookmarkBar';
+import { ChannelDetails } from '@/components/chat/ChannelDetails';
 import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
@@ -365,6 +366,16 @@ export function ChannelView({
 
         <div className="flex items-center gap-2">
           <PresenceBar names={memberNames} users={present} />
+          {channel.data ? (
+            <ChannelDetails
+              channelId={channelId}
+              channelName={name}
+              isDirect={isDirect}
+              isMember={isMember}
+              workspaceId={workspaceId}
+              workspaceSlug={workspaceSlug}
+            />
+          ) : null}
           {channel.data && isMember ? <HuddleButton disabled={!ready} huddle={huddle} /> : null}
           {channel.data && !isDirect ? (
             <ChannelMenu
