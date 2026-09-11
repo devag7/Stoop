@@ -538,6 +538,55 @@ export const customFieldRouter = router({
       });
     }),
 
+  values: workspaceProcedure
+    .meta({
+      permission: 'project:read',
+      ai: {
+        expose: true,
+        description:
+          'Read the custom field values set on one work item, project or document, keyed by definitionId. Pair with customField.list for each field’s name, kind and options.',
+        mutation: false,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        entityType: entityType.default('work_item'),
+        entityId: uuid,
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const workspaceId = ctx.workspace.id;
+
+      return ctx.db.transaction(async (tx) => {
+        // The same boundary as a write. Values carry no foreign key, so without
+        // it an id from another workspace reads as "no values" instead of "not
+        // found", and a deleted item keeps answering.
+        const target = await findEntity(tx, workspaceId, input.entityType, input.entityId);
+        if (!target) throw errors.notFound(input.entityType.replace('_', ' '));
+
+        // No join to the definitions: deleting a definition deletes its values
+        // with it, so every row here still has a live definition.
+        const values = await tx
+          .select({
+            definitionId: customFieldValues.definitionId,
+            value: customFieldValues.value,
+            updatedAt: customFieldValues.updatedAt,
+          })
+          .from(customFieldValues)
+          .where(
+            and(
+              eq(customFieldValues.workspaceId, workspaceId),
+              eq(customFieldValues.entityType, input.entityType),
+              eq(customFieldValues.entityId, input.entityId),
+            ),
+          );
+
+        return { values };
+      });
+    }),
+
   setValue: workspaceProcedure
     .meta({
       permission: 'project:update',

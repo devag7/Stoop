@@ -3,6 +3,7 @@
 import { Avatar } from '@/components/Avatar';
 import { PriorityIcon } from '@/components/PriorityIcon';
 import { StateDot } from '@/components/StateDot';
+import { CustomFields } from '@/components/work-item/CustomFields';
 import { trpc } from '@/lib/trpc';
 import { PRIORITY_LABEL, type Priority, type StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
@@ -242,6 +243,8 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
           />
         </Field>
       </div>
+
+      <CustomFields projectId={projectId} workItemId={workItemId} workspaceId={workspaceId} />
 
       {error ? <p className="text-danger text-xs">{error.message}</p> : null}
 

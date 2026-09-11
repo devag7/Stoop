@@ -75,6 +75,7 @@ export function MessageList({
   reactions = [],
   attachments = [],
   workspaceSlug,
+  names,
 }: {
   messages: ChatMessage[];
   /** Work items these messages point at, for the chips. */
@@ -102,6 +103,8 @@ export function MessageList({
   /** `message:delete_any` — moderating, as against deleting your own. */
   canDeleteAny?: boolean;
   reactions?: { messageId: string; emoji: string; userId: string }[];
+  /** userId → name, so a reaction can say who, not only how many. */
+  names?: Map<string, string>;
   attachments?: {
     id: string;
     messageId: string;
@@ -322,6 +325,7 @@ export function MessageList({
                   <Reactions
                     counts={reactionsByMessage.get(message.id)}
                     currentUserId={currentUserId}
+                    names={names}
                     {...(onReact ? { onToggle: (emoji) => onReact(message.id, emoji) } : {})}
                   />
 
@@ -553,10 +557,12 @@ const QUICK_REACTIONS = ['thumbsup', 'eyes', 'tada'] as const;
 function Reactions({
   counts,
   currentUserId,
+  names,
   onToggle,
 }: {
   counts: Map<string, string[]> | undefined;
   currentUserId: string | undefined;
+  names: Map<string, string> | undefined;
   onToggle?: (emoji: string) => void;
 }) {
   if (!counts || counts.size === 0) return null;
@@ -565,6 +571,11 @@ function Reactions({
     <div className="mt-1 flex flex-wrap gap-1">
       {[...counts.entries()].map(([emoji, userIds]) => {
         const mine = currentUserId ? userIds.includes(currentUserId) : false;
+        // Who, not only how many. Three thumbs under a proposal mean something
+        // different when the three are the people who have to build it.
+        const who = userIds.map((id) =>
+          id === currentUserId ? 'You' : (names?.get(id) ?? 'Someone'),
+        );
         return (
           <button
             key={emoji}
@@ -576,7 +587,8 @@ function Reactions({
             // the bare count and a screen reader announces the button as "1".
             aria-label={`${emoji}, ${userIds.length} ${
               userIds.length === 1 ? 'reaction' : 'reactions'
-            }`}
+            }: ${who.join(', ')}`}
+            title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
             className={cn(
               'flex items-center gap-1 rounded-full border px-1.5 py-px text-2xs',
               'transition-colors duration-fast ease-out',
@@ -592,6 +604,12 @@ function Reactions({
       })}
     </div>
   );
+}
+
+/** "Ada", "Ada and Grace", "Ada, Grace and You". */
+function listOf(people: string[]): string {
+  if (people.length <= 1) return people[0] ?? '';
+  return `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`;
 }
 
 /**

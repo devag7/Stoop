@@ -422,6 +422,7 @@ export function ChannelView({
               reactions={messages.data?.reactions ?? []}
               attachments={messages.data?.attachments ?? []}
               workspaceSlug={workspaceSlug}
+              names={memberNames}
               onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
               onOpenThread={setThreadRoot}
               lastReadAt={channel.data?.membership?.lastReadAt ?? null}
@@ -559,6 +560,16 @@ function ThreadMessages({
     { enabled: Boolean(workspaceId) },
   );
 
+  // Reactions in a thread say who, the same as in the channel.
+  const people = trpc.workspace.members.useQuery(
+    { workspaceId },
+    { enabled: Boolean(workspaceId) },
+  );
+  const names = useMemo(
+    () => new Map((people.data?.members ?? []).map((member) => [member.userId, member.name])),
+    [people.data],
+  );
+
   if (replies.isLoading) {
     return <p className="px-3 py-4 text-tertiary text-xs">Loading…</p>;
   }
@@ -571,7 +582,13 @@ function ThreadMessages({
     );
   }
 
-  return <MessageList messages={replies.data.messages} reactions={replies.data.reactions} />;
+  return (
+    <MessageList
+      messages={replies.data.messages}
+      names={names}
+      reactions={replies.data.reactions}
+    />
+  );
 }
 
 /**

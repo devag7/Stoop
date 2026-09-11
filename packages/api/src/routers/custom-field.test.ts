@@ -271,3 +271,32 @@ describe('customField.clearValue', () => {
     ).resolves.toEqual({ definitionId: DEFINITION_ID, entityId: ITEM_ID, cleared: false });
   });
 });
+
+describe('customField.values', () => {
+  it('reads the answers on an entity once it is proven to be in this workspace', async () => {
+    const updatedAt = new Date('2026-01-02');
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ projectId: PROJECT_ID }], // the entity, resolved
+        [{ definitionId: DEFINITION_ID, value: 'high', updatedAt }],
+      ],
+    });
+
+    await expect(caller.values({ entityId: ITEM_ID })).resolves.toEqual({
+      values: [{ definitionId: DEFINITION_ID, value: 'high', updatedAt }],
+    });
+
+    expect(ops[0]?.table).toBe('work_items');
+    expect(ops[1]?.params).toContain(WORKSPACE_ID);
+    expect(ops[1]?.params).toContain(ITEM_ID);
+  });
+
+  it('reports an entity outside the workspace as not found, not as having no values', async () => {
+    const { caller, queriesRun } = makeCaller({ replies: [[]] });
+
+    await expect(caller.values({ entityId: ITEM_ID })).rejects.toMatchObject({
+      cause: { code: 'NOT_FOUND' },
+    });
+    expect(queriesRun()).toBe(1);
+  });
+});
