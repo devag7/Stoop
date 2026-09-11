@@ -42,7 +42,11 @@ export function Activity({
     (event) => {
       const id = (event.payload as { id?: unknown } | undefined)?.id;
       if (id !== undefined && id !== workItemId) return;
-      void utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId });
+      void utils.inbox.activity
+        .cancel({ entityType: 'work_item', entityId: workItemId })
+        .then(() =>
+          utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId }),
+        );
     },
   );
 

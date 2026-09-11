@@ -93,11 +93,14 @@ export function TimeTracker({
     return () => clearInterval(tick);
   }, [active]);
 
+  // Cancel, then invalidate. Invalidating a query whose first fetch is still in
+  // flight does not refetch — React Query joins the pending request, which
+  // left before the write — so an entry logged right after the page opened
+  // was saved and never shown. Cancelling drops that stale request first.
   const refresh = async () => {
-    await Promise.all([
-      utils.time.running.invalidate(),
-      utils.time.list.invalidate({ workspaceId, workItemId }),
-    ]);
+    const listInput = { workspaceId, workItemId };
+    await Promise.all([utils.time.running.cancel(), utils.time.list.cancel(listInput)]);
+    await Promise.all([utils.time.running.invalidate(), utils.time.list.invalidate(listInput)]);
   };
 
   const start = trpc.time.start.useMutation({ onSuccess: refresh });

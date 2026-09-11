@@ -63,6 +63,10 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   );
 
   const refresh = async () => {
+    // The history's first load can still be in flight when a change lands on a
+    // freshly opened task; invalidating then joins that stale request and the
+    // new row never shows. Cancel it first.
+    await utils.inbox.activity.cancel({ entityType: 'work_item', entityId: workItemId });
     await Promise.all([
       utils.workItem.byId.invalidate({ workspaceId, id: workItemId }),
       utils.workItem.list.invalidate(),
