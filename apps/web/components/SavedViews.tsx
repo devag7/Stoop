@@ -43,6 +43,8 @@ export function SavedViews({
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [applied, setApplied] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
   const root = useRef<HTMLDivElement>(null);
 
   const views = trpc.view.list.useQuery(
@@ -60,7 +62,11 @@ export function SavedViews({
   }, [open]);
 
   const refresh = () => {
-    void utils.view.list.invalidate();
+    // Cancel, then invalidate. The menu opens at once, so a view can be saved
+    // while the first list request is still out. Invalidating alone joins that
+    // request — which was sent before the insert and comes back without the
+    // new view — so the view was saved and never appeared.
+    void utils.view.list.cancel().then(() => utils.view.list.invalidate());
   };
 
   const create = trpc.view.create.useMutation({
@@ -68,6 +74,14 @@ export function SavedViews({
       setName('');
       setNaming(false);
       setApplied(view.id);
+      refresh();
+    },
+  });
+  // Only the view's owner can change it; the API says so when somebody else
+  // tries, and that message is shown rather than hiding the controls on a guess.
+  const update = trpc.view.update.useMutation({
+    onSuccess: () => {
+      setRenaming(null);
       refresh();
     },
   });
@@ -80,6 +94,12 @@ export function SavedViews({
 
   const items = views.data?.views ?? [];
   const current = items.find((view) => view.id === applied);
+  const error = create.error ?? update.error ?? remove.error;
+  const currentFilters = {
+    search: filter.search,
+    assigneeIds: filter.assigneeIds,
+    priorities: filter.priorities,
+  };
 
   return (
     <div className="relative" ref={root}>
@@ -102,49 +122,123 @@ export function SavedViews({
       {open ? (
         <div
           className={cn(
-            'absolute top-[calc(100%+4px)] right-0 z-40 w-60 overflow-hidden rounded-lg',
+            'absolute top-[calc(100%+4px)] right-0 z-40 w-72 overflow-hidden rounded-lg',
             'border border-border-subtle bg-surface-raised p-1 shadow-lg',
           )}
         >
-          {items.length === 0 ? (
+          {views.isPending ? (
+            <p className="px-2 py-1.5 text-tertiary text-xs">Loading views…</p>
+          ) : items.length === 0 ? (
             <p className="px-2 py-1.5 text-tertiary text-xs">No saved views yet.</p>
           ) : (
-            items.map((view) => (
-              <div className="group/view flex items-center" key={view.id}>
-                <button
-                  className={cn(
-                    'min-w-0 flex-1 truncate rounded-md px-2 py-1 text-left text-xs',
-                    'transition-colors duration-fast ease-out hover:bg-hover',
-                    view.id === applied ? 'text-primary' : 'text-secondary',
-                  )}
-                  onClick={() => {
-                    setApplied(view.id);
-                    setOpen(false);
-                    onApply({
-                      filter: readFilter(view.filters),
-                      layout: readLayout(view.layout),
-                    });
+            items.map((view) =>
+              renaming === view.id ? (
+                <form
+                  className="flex items-center gap-1 p-1"
+                  key={view.id}
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!workspaceId || !newName.trim()) return;
+                    update.mutate({ workspaceId, id: view.id, name: newName.trim() });
                   }}
-                  type="button"
                 >
-                  {view.name}
-                  {view.isShared ? (
-                    <span className="ml-1.5 text-2xs text-tertiary">shared</span>
-                  ) : null}
-                </button>
-                <button
-                  aria-label={`Delete the ${view.name} view`}
-                  className="rounded px-1.5 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/view:text-tertiary hover:!text-danger"
-                  onClick={() => workspaceId && remove.mutate({ workspaceId, id: view.id })}
-                  type="button"
-                >
-                  ×
-                </button>
-              </div>
-            ))
+                  <input
+                    aria-label={`New name for the ${view.name} view`}
+                    className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none"
+                    maxLength={120}
+                    onChange={(event) => setNewName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') setRenaming(null);
+                    }}
+                    ref={(element) => element?.focus()}
+                    value={newName}
+                  />
+                  <button
+                    className="rounded-md bg-accent px-2 py-1 font-medium text-2xs text-on-accent disabled:opacity-50"
+                    disabled={!newName.trim() || update.isPending}
+                    type="submit"
+                  >
+                    Save
+                  </button>
+                </form>
+              ) : (
+                <div className="group/view flex items-center" key={view.id}>
+                  <button
+                    className={cn(
+                      'min-w-0 flex-1 truncate rounded-md px-2 py-1 text-left text-xs',
+                      'transition-colors duration-fast ease-out hover:bg-hover',
+                      view.id === applied ? 'text-primary' : 'text-secondary',
+                    )}
+                    onClick={() => {
+                      setApplied(view.id);
+                      setOpen(false);
+                      onApply({
+                        filter: readFilter(view.filters),
+                        layout: readLayout(view.layout),
+                      });
+                    }}
+                    type="button"
+                  >
+                    {view.name}
+                    {view.isShared ? (
+                      <span className="ml-1.5 text-2xs text-tertiary">shared</span>
+                    ) : null}
+                  </button>
+                  <button
+                    aria-label={`Rename the ${view.name} view`}
+                    className="rounded px-1 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/view:text-tertiary hover:!text-primary"
+                    onClick={() => {
+                      setRenaming(view.id);
+                      setNewName(view.name);
+                    }}
+                    type="button"
+                  >
+                    Rename
+                  </button>
+                  <button
+                    aria-label={
+                      view.isShared
+                        ? `Stop sharing the ${view.name} view`
+                        : `Share the ${view.name} view`
+                    }
+                    className="rounded px-1 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/view:text-tertiary hover:!text-primary"
+                    disabled={update.isPending}
+                    onClick={() =>
+                      workspaceId &&
+                      update.mutate({ workspaceId, id: view.id, isShared: !view.isShared })
+                    }
+                    type="button"
+                  >
+                    {view.isShared ? 'Unshare' : 'Share'}
+                  </button>
+                  <button
+                    aria-label={`Delete the ${view.name} view`}
+                    className="rounded px-1.5 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/view:text-tertiary hover:!text-danger"
+                    onClick={() => workspaceId && remove.mutate({ workspaceId, id: view.id })}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                </div>
+              ),
+            )
           )}
 
           <div className="my-1 border-border-subtle border-t" />
+
+          {current ? (
+            <button
+              className="w-full rounded-md px-2 py-1 text-left text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-50"
+              disabled={!workspaceId || update.isPending}
+              onClick={() =>
+                workspaceId &&
+                update.mutate({ workspaceId, id: current.id, layout, filters: currentFilters })
+              }
+              type="button"
+            >
+              Update “{current.name}” to this filter
+            </button>
+          ) : null}
 
           {naming ? (
             <form
@@ -157,11 +251,7 @@ export function SavedViews({
                   projectId,
                   name: name.trim(),
                   layout,
-                  filters: {
-                    search: filter.search,
-                    assigneeIds: filter.assigneeIds,
-                    priorities: filter.priorities,
-                  },
+                  filters: currentFilters,
                   // Private by default. A view somebody made for themselves
                   // appearing in everyone's list is a surprise, and the reverse
                   // — sharing on purpose — is one click.
@@ -201,9 +291,7 @@ export function SavedViews({
             </button>
           )}
 
-          {create.error ? (
-            <p className="px-2 py-1 text-danger text-2xs">{create.error.message}</p>
-          ) : null}
+          {error ? <p className="px-2 py-1 text-danger text-2xs">{error.message}</p> : null}
         </div>
       ) : null}
     </div>

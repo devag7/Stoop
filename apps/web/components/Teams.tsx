@@ -52,6 +52,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
     },
   });
   const remove = trpc.team.remove.useMutation({ onSuccess: refresh });
+  const update = trpc.team.update.useMutation({ onSuccess: refresh });
 
   // `workspace:manage_members` mirrored for the interface only — the API is
   // still what decides, and this only avoids offering a refusal.
@@ -104,9 +105,9 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
         </form>
       ) : null}
 
-      {create.error ? (
+      {(create.error ?? update.error) ? (
         <p className="text-danger text-xs" role="alert">
-          {create.error.message}
+          {(create.error ?? update.error)?.message}
         </p>
       ) : null}
 
@@ -152,6 +153,35 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
                   </button>
                 ) : null}
               </div>
+
+              {/*
+                Renamed in place, in the panel that is already open. "Platform"
+                becoming "Infrastructure" should not cost a delete and a new
+                team — every @-mention and assignment points at the old one.
+              */}
+              {open === team.id && canManage ? (
+                <div className="flex items-center gap-2 border-border-subtle border-t px-3.5 py-2">
+                  <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">
+                    Name
+                  </span>
+                  <input
+                    aria-label={`Rename ${team.name}`}
+                    className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent"
+                    defaultValue={team.name}
+                    key={team.name}
+                    maxLength={120}
+                    onBlur={(event) => {
+                      const next = event.target.value.trim();
+                      if (workspaceId && next && next !== team.name) {
+                        update.mutate({ workspaceId, id: team.id, name: next });
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+                    }}
+                  />
+                </div>
+              ) : null}
 
               {open === team.id ? (
                 <TeamMembers

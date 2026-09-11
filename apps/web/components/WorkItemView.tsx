@@ -8,6 +8,7 @@ import { StateDot } from '@/components/StateDot';
 import { Composer } from '@/components/chat/Composer';
 import { MessageList } from '@/components/chat/MessageList';
 import { Activity } from '@/components/work-item/Activity';
+import { Backlinks } from '@/components/work-item/Backlinks';
 import { Relations } from '@/components/work-item/Relations';
 import { TimeTracker } from '@/components/work-item/TimeTracker';
 import { WorkItemDetails } from '@/components/work-item/WorkItemDetails';
@@ -117,6 +118,12 @@ export function WorkItemView({
 
             <Relations
               canEdit
+              workItemId={workItemId}
+              workspaceId={workspaceId}
+              workspaceSlug={workspaceSlug}
+            />
+
+            <Backlinks
               workItemId={workItemId}
               workspaceId={workspaceId}
               workspaceSlug={workspaceSlug}

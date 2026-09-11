@@ -82,6 +82,46 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
     onSuccess: () => utils.aiKey.list.invalidate(),
   });
 
+  const [editing, setEditing] = useState<string | null>(null);
+  const [newLabel, setNewLabel] = useState('');
+  const [newKey, setNewKey] = useState('');
+  const [newCap, setNewCap] = useState('');
+
+  const update = trpc.aiKey.update.useMutation({
+    onSuccess: async () => {
+      // The replacement credential is cleared for the same reason as on create.
+      setNewKey('');
+      setEditing(null);
+      await utils.aiKey.list.invalidate();
+    },
+  });
+
+  function startEditing(entry: { id: string; label: string; monthlyBudgetUsd: unknown }) {
+    if (editing === entry.id) {
+      setEditing(null);
+      setNewKey('');
+      return;
+    }
+    setEditing(entry.id);
+    setNewLabel(entry.label);
+    setNewKey('');
+    setNewCap(entry.monthlyBudgetUsd ? String(entry.monthlyBudgetUsd) : '');
+  }
+
+  function saveEdit(id: string) {
+    if (!workspaceId) return;
+    const cap = Number(newCap);
+    update.mutate({
+      workspaceId,
+      id,
+      ...(newLabel.trim() ? { label: newLabel.trim() } : {}),
+      // Sent only when typed. The stored key cannot be shown to edit, so an
+      // empty box means "keep it", never "replace it with nothing".
+      ...(newKey.trim() ? { key: newKey.trim() } : {}),
+      monthlyBudgetUsd: newCap.trim() && Number.isFinite(cap) && cap > 0 ? cap : null,
+    });
+  }
+
   const selected = PROVIDERS.find((entry) => entry.id === provider);
   const needsKey = provider !== 'ollama';
 
@@ -122,31 +162,88 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
         {keys.data && keys.data.length > 0 ? (
           <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
             {keys.data.map((entry) => (
-              <li className="flex items-center justify-between p-3" key={entry.id}>
-                <div>
-                  <p className="text-primary text-sm">
-                    {entry.provider}
-                    {entry.isDefault ? ' · default' : ''}
-                  </p>
-                  <p className="text-muted text-xs">
-                    {entry.label}
-                    {entry.hint ? ` · ends ${entry.hint}` : ' · no credential'}
-                    {entry.lastUsedAt
-                      ? ` · last used ${entry.lastUsedAt.toLocaleDateString()}`
-                      : ''}
-                    {entry.monthlyBudgetUsd
-                      ? ` · capped at $${entry.monthlyBudgetUsd}/month`
-                      : ' · uncapped'}
-                  </p>
+              <li className="p-3" key={entry.id}>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-primary text-sm">
+                      {entry.provider}
+                      {entry.isDefault ? ' · default' : ''}
+                    </p>
+                    <p className="text-muted text-xs">
+                      {entry.label}
+                      {entry.hint ? ` · ends ${entry.hint}` : ' · no credential'}
+                      {entry.lastUsedAt
+                        ? ` · last used ${entry.lastUsedAt.toLocaleDateString()}`
+                        : ''}
+                      {entry.monthlyBudgetUsd
+                        ? ` · capped at $${entry.monthlyBudgetUsd}/month`
+                        : ' · uncapped'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {entry.isDefault ? null : (
+                      <Button
+                        disabled={!workspaceId || update.isPending}
+                        onClick={() =>
+                          workspaceId &&
+                          update.mutate({ workspaceId, id: entry.id, isDefault: true })
+                        }
+                        type="button"
+                        variant="ghost"
+                      >
+                        Make default
+                      </Button>
+                    )}
+                    <Button onClick={() => startEditing(entry)} type="button" variant="ghost">
+                      {editing === entry.id ? 'Cancel' : 'Edit'}
+                    </Button>
+                    <Button
+                      disabled={!workspaceId || revoke.isPending}
+                      onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Revoke
+                    </Button>
+                  </div>
                 </div>
-                <Button
-                  disabled={!workspaceId || revoke.isPending}
-                  onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
-                  type="button"
-                  variant="ghost"
-                >
-                  Revoke
-                </Button>
+
+                {editing === entry.id ? (
+                  <form
+                    className="mt-3 space-y-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      saveEdit(entry.id);
+                    }}
+                  >
+                    <TextField
+                      label="Label"
+                      onChange={(event) => setNewLabel(event.target.value)}
+                      value={newLabel}
+                    />
+                    <TextField
+                      autoComplete="off"
+                      label="Replace the key"
+                      onChange={(event) => setNewKey(event.target.value)}
+                      placeholder="Leave blank to keep the current one"
+                      type="password"
+                      value={newKey}
+                    />
+                    <TextField
+                      inputMode="decimal"
+                      label="Monthly cap in USD"
+                      onChange={(event) => setNewCap(event.target.value)}
+                      placeholder="Blank for no cap"
+                      value={newCap}
+                    />
+                    {update.error ? (
+                      <p className="text-danger text-sm">{update.error.message}</p>
+                    ) : null}
+                    <Button disabled={!workspaceId || update.isPending} type="submit">
+                      Save changes
+                    </Button>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -155,6 +252,9 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
             None yet. The assistant is unavailable until there is one.
           </p>
         )}
+        {update.error && !editing ? (
+          <p className="mt-2 text-danger text-xs">{update.error.message}</p>
+        ) : null}
       </section>
 
       <form className="space-y-4" onSubmit={submit}>

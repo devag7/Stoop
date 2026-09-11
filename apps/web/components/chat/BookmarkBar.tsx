@@ -31,6 +31,8 @@ export function BookmarkBar({
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
+  /** The bookmark the form is editing, or null when it is adding one. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   const bookmarks = trpc.bookmark.list.useQuery({ workspaceId, channelId }, { enabled });
 
@@ -47,6 +49,18 @@ export function BookmarkBar({
     },
   });
   const remove = trpc.bookmark.remove.useMutation({ onSuccess: refresh });
+  // A link that moved is edited, not removed and re-added — which would also
+  // move it to the end of the bar everyone has learned the order of.
+  const update = trpc.bookmark.update.useMutation({
+    onSuccess: () => {
+      setTitle('');
+      setUrl('');
+      setAdding(false);
+      setEditing(null);
+      refresh();
+    },
+  });
+  const error = add.error ?? update.error;
 
   const items = bookmarks.data?.bookmarks ?? [];
   if (items.length === 0 && !canEdit) return null;
@@ -54,6 +68,10 @@ export function BookmarkBar({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!workspaceId) return;
+    if (editing) {
+      update.mutate({ workspaceId, id: editing, title: title.trim(), url: url.trim() });
+      return;
+    }
     add.mutate({ workspaceId, channelId, title: title.trim(), url: url.trim() });
   }
 
@@ -74,6 +92,21 @@ export function BookmarkBar({
             <span aria-hidden="true">{bookmark.emoji ?? <LinkGlyph />}</span>
             <span className="truncate">{bookmark.title}</span>
           </a>
+          {canEdit ? (
+            <button
+              aria-label={`Edit the ${bookmark.title} bookmark`}
+              className="rounded px-1 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-primary"
+              onClick={() => {
+                setEditing(bookmark.id);
+                setTitle(bookmark.title);
+                setUrl(bookmark.url);
+                setAdding(true);
+              }}
+              type="button"
+            >
+              Edit
+            </button>
+          ) : null}
           {canEdit ? (
             <button
               aria-label={`Remove the ${bookmark.title} bookmark`}
@@ -121,15 +154,16 @@ export function BookmarkBar({
           />
           <button
             className="rounded-md bg-accent px-2 py-1 font-medium text-2xs text-on-accent disabled:opacity-50"
-            disabled={!title.trim() || !url.trim() || add.isPending}
+            disabled={!title.trim() || !url.trim() || add.isPending || update.isPending}
             type="submit"
           >
-            Add
+            {editing ? 'Save' : 'Add'}
           </button>
           <button
             className="rounded-md px-1.5 py-1 text-2xs text-tertiary hover:text-secondary"
             onClick={() => {
               setAdding(false);
+              setEditing(null);
               setUrl('');
               setTitle('');
             }}
@@ -140,7 +174,7 @@ export function BookmarkBar({
         </form>
       ) : null}
 
-      {add.error ? <span className="text-danger text-2xs">{add.error.message}</span> : null}
+      {error ? <span className="text-danger text-2xs">{error.message}</span> : null}
     </div>
   );
 }

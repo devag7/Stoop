@@ -63,7 +63,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const workspaceId = workspace.data?.id;
   const enabled = Boolean(workspaceId);
 
-  const workspaces = trpc.workspace.list.useQuery({}, { enabled });
+  // With the id, not `{}`. The procedure is workspace-scoped, and the active
+  // workspace header is only set by an effect after the first render — so the
+  // empty input was refused on every page load and the switcher never listed
+  // anything.
+  const workspaces = trpc.workspace.list.useQuery({ workspaceId }, { enabled });
   const projects = trpc.project.list.useQuery({ workspaceId }, { enabled });
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled });
