@@ -197,9 +197,7 @@ export function CommandPalette({
                       index === active ? 'bg-selected' : 'hover:bg-hover',
                     )}
                   >
-                    <span className="w-14 shrink-0 font-mono text-2xs text-tertiary uppercase tracking-caps">
-                      {KIND_LABEL[hit.kind]}
-                    </span>
+                    <span className="w-14 shrink-0 label-caps">{KIND_LABEL[hit.kind]}</span>
                     <span className="min-w-0 flex-1 truncate text-primary text-sm">
                       {hit.title}
                     </span>

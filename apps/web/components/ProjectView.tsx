@@ -13,6 +13,7 @@ import { SavedViews } from '@/components/SavedViews';
 import { BoardSkeleton, Skeleton } from '@/components/Skeleton';
 import { TableLayout } from '@/components/TableLayout';
 import { TimelineLayout } from '@/components/TimelineLayout';
+import { NewTaskDialog } from '@/components/work-item/NewTaskDialog';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
 import { isOverdue } from '@/lib/work-items';
@@ -54,6 +55,7 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   const ready = Boolean(workspaceId);
 
   const [filter, setFilter] = useState<BoardFilter>(EMPTY_FILTER);
+  const [creating, setCreating] = useState(false);
 
   /**
    * Filtering narrows the *query*, not the rendered list.
@@ -140,10 +142,24 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   };
   const percent = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
   const memberList: MemberSummary[] = members.data?.members ?? [];
+  // Presence carries ids; without names every face was a coloured initial of a
+  // uuid.
+  const memberNames = new Map(memberList.map((member) => [member.userId, member.name]));
+  // One object for every layout, so each can index it once per fetch rather
+  // than once per render.
+  const facets = useMemo(
+    () => ({
+      assignees: workItems.data?.assignees ?? [],
+      itemLabels: workItems.data?.itemLabels ?? [],
+      commentCounts: workItems.data?.commentCounts ?? [],
+      subItemCounts: workItems.data?.subItemCounts ?? [],
+    }),
+    [workItems.data],
+  );
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex h-[50px] shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-5">
+      <div className="flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-5 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {project.data ? (
             <>
@@ -157,16 +173,16 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <PresenceBar users={present} />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <PresenceBar names={memberNames} users={present} />
           <LayoutSwitcher value={layout} onChange={setLayout} />
           <Link
             aria-label="Project settings"
-            className="flex size-8 items-center justify-center rounded-md text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+            className="flex h-8 items-center gap-1.5 rounded-md border border-border-subtle px-2.5 font-bold text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
             href={`/w/${workspaceSlug}/p/${projectId}/settings`}
             title="Project settings — workflow, labels, cycles"
           >
-            <svg aria-hidden="true" fill="none" height="15" viewBox="0 0 20 20" width="15">
+            <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 20 20" width="14">
               <path
                 d="M10 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm6.1-1.2.9.7-1.4 2.5-1.1-.4a6 6 0 0 1-1.6.9l-.2 1.2H9.3l-.2-1.2a6 6 0 0 1-1.6-.9l-1.1.4L5 12l.9-.7a6 6 0 0 1 0-1.8L5 8.8 6.4 6.3l1.1.4a6 6 0 0 1 1.6-.9l.2-1.2h2.8l.2 1.2a6 6 0 0 1 1.6.9l1.1-.4 1.4 2.5-.9.7a6 6 0 0 1 0 1.8Z"
                 stroke="currentColor"
@@ -174,7 +190,19 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
                 strokeWidth="1.3"
               />
             </svg>
+            Settings
           </Link>
+          <button
+            className="flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 font-bold text-on-accent text-xs transition-colors duration-fast ease-out hover:bg-accent-hover disabled:opacity-50"
+            disabled={!project.data || !workspaceId}
+            onClick={() => setCreating(true)}
+            type="button"
+          >
+            <svg aria-hidden="true" fill="currentColor" height="12" viewBox="0 0 16 16" width="12">
+              <path d="M8 2a1 1 0 0 1 1 1v4h4a1 1 0 1 1 0 2H9v4a1 1 0 1 1-2 0V9H3a1 1 0 0 1 0-2h4V3a1 1 0 0 1 1-1Z" />
+            </svg>
+            New task
+          </button>
         </div>
       </div>
 
@@ -266,12 +294,7 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
                 project={project.data}
                 items={items}
                 listInput={listInput}
-                facets={{
-                  assignees: workItems.data?.assignees ?? [],
-                  itemLabels: workItems.data?.itemLabels ?? [],
-                  commentCounts: workItems.data?.commentCounts ?? [],
-                  subItemCounts: workItems.data?.subItemCounts ?? [],
-                }}
+                facets={facets}
               />
               <LiveCursors
                 topic={workspaceId ? topics.project(workspaceId, projectId) : undefined}
@@ -279,13 +302,29 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
               />
             </div>
           ) : null}
-          {layout === 'list' ? <ListLayout project={project.data} items={items} /> : null}
+          {layout === 'list' ? (
+            <ListLayout
+              facets={facets}
+              items={items}
+              project={project.data}
+              workspaceId={workspaceId}
+            />
+          ) : null}
           {layout === 'table' ? (
-            <TableLayout project={project.data} items={items} members={memberList} />
+            <TableLayout facets={facets} items={items} project={project.data} />
           ) : null}
           {layout === 'calendar' ? <CalendarLayout project={project.data} items={items} /> : null}
           {layout === 'timeline' ? <TimelineLayout project={project.data} items={items} /> : null}
         </>
+      ) : null}
+
+      {creating && project.data ? (
+        <NewTaskDialog
+          members={memberList}
+          onClose={() => setCreating(false)}
+          project={project.data}
+          workspaceId={workspaceId}
+        />
       ) : null}
     </div>
   );

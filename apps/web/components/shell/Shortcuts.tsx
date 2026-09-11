@@ -119,9 +119,7 @@ export function Shortcuts() {
         <div className="max-h-[60vh] overflow-y-auto px-4 py-3">
           {GROUPS.map((group) => (
             <section className="mb-3 last:mb-0" key={group.heading}>
-              <p className="mb-1.5 font-mono text-2xs text-tertiary uppercase tracking-caps">
-                {group.heading}
-              </p>
+              <p className="mb-1.5 label-caps">{group.heading}</p>
               <ul className="flex flex-col gap-1">
                 {group.shortcuts.map((shortcut) => (
                   <li className="flex items-center gap-3" key={shortcut.what}>

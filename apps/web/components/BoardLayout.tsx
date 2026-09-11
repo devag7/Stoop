@@ -2,8 +2,9 @@
 
 import { EmptyState } from '@/components/EmptyState';
 import { StateColumn } from '@/components/StateColumn';
-import { type CardFacets, WorkItemCard } from '@/components/WorkItemCard';
+import { WorkItemCard } from '@/components/WorkItemCard';
 import { QuickCreate } from '@/components/work-item/QuickCreate';
+import { type BoardFacets, type CardFacets, indexFacets } from '@/lib/card-facets';
 import { trpc } from '@/lib/trpc';
 import {
   type ProjectDetail,
@@ -39,12 +40,7 @@ import { useMemo, useRef, useState } from 'react';
 const COLUMN_PREFIX = 'column:';
 
 /** The flat facet lists `workItem.list` returns alongside the items. */
-export interface BoardFacets {
-  assignees: { workItemId: string; userId: string; name: string; image: string | null }[];
-  itemLabels: { workItemId: string; labelId: string; name: string; color: string | null }[];
-  commentCounts: { workItemId: string; count: number }[];
-  subItemCounts: { workItemId: string; count: number }[];
-}
+export type { BoardFacets } from '@/lib/card-facets';
 
 export interface BoardLayoutProps {
   project: ProjectDetail;
@@ -99,32 +95,7 @@ export function BoardLayout({ project, items, facets, listInput }: BoardLayoutPr
    * filtering four flat arrays each is a hundred and twenty passes on every
    * realtime event, and the board re-renders on all of them.
    */
-  const facetsById = useMemo(() => {
-    const map = new Map<string, CardFacets>();
-    const ensure = (id: string) => {
-      const existing = map.get(id);
-      if (existing) return existing;
-      const created: CardFacets = {
-        assignees: [],
-        labels: [],
-        commentCount: 0,
-        subItemCount: 0,
-      };
-      map.set(id, created);
-      return created;
-    };
-
-    for (const row of facets?.assignees ?? []) ensure(row.workItemId).assignees.push(row);
-    for (const row of facets?.itemLabels ?? []) ensure(row.workItemId).labels.push(row);
-    for (const row of facets?.commentCounts ?? []) {
-      ensure(row.workItemId).commentCount = row.count;
-    }
-    for (const row of facets?.subItemCounts ?? []) {
-      ensure(row.workItemId).subItemCount = row.count;
-    }
-
-    return map;
-  }, [facets]);
+  const facetsById = useMemo(() => indexFacets(facets), [facets]);
   const stateById = useMemo(
     () => new Map(project.states.map((state) => [state.id, state])),
     [project.states],
@@ -280,11 +251,6 @@ export function BoardLayout({ project, items, facets, listInput }: BoardLayoutPr
               group={state.group}
               count={columnItems.length}
             >
-              <QuickCreate
-                projectId={project.id}
-                stateId={state.id}
-                workspaceId={listInput.workspaceId}
-              />
               <SortableContext
                 items={columnItems.map((item) => item.id)}
                 strategy={verticalListSortingStrategy}
@@ -308,6 +274,11 @@ export function BoardLayout({ project, items, facets, listInput }: BoardLayoutPr
                   ))
                 )}
               </SortableContext>
+              <QuickCreate
+                projectId={project.id}
+                stateId={state.id}
+                workspaceId={listInput.workspaceId}
+              />
             </StateColumn>
           );
         })}

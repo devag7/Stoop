@@ -217,9 +217,7 @@ export function ChannelMenu({
                 */}
                 {joined ? (
                   <div className="px-2 py-1.5">
-                    <p className="mb-1.5 font-mono text-2xs text-tertiary uppercase tracking-caps">
-                      Notify me about
-                    </p>
+                    <p className="mb-1.5 label-caps">Notify me about</p>
                     <div className="flex gap-1">
                       {NOTIFICATION_LEVELS.map((level) => (
                         <button

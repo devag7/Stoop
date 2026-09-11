@@ -164,5 +164,5 @@ function Kind({
   item: { messageId: string | null; workItemId: string | null; documentId: string | null };
 }) {
   const label = item.messageId ? 'Message' : item.workItemId ? 'Work item' : 'Document';
-  return <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">{label}</span>;
+  return <span className="label-caps">{label}</span>;
 }

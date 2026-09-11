@@ -30,8 +30,6 @@ export interface WorkItemDetailsProps {
   workspaceSlug: string;
   workItemId: string;
   projectId: string;
-  title: string;
-  description: string | null;
   priority: Priority;
   estimatePointId: string | null;
   cycleId: string | null;
@@ -62,20 +60,7 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
     { enabled },
   );
 
-  const refresh = async () => {
-    // The history's first load can still be in flight when a change lands on a
-    // freshly opened task; invalidating then joins that stale request and the
-    // new row never shows. Cancel it first.
-    await utils.inbox.activity.cancel({ entityType: 'work_item', entityId: workItemId });
-    await Promise.all([
-      utils.workItem.byId.invalidate({ workspaceId, id: workItemId }),
-      utils.workItem.list.invalidate(),
-      // Cycle and module changes are not announced on the project topic the
-      // history listens to, so the row they write would otherwise wait for a
-      // reload.
-      utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId }),
-    ]);
-  };
+  const refresh = useRefresh(workspaceId, workItemId);
 
   const update = trpc.workItem.update.useMutation({ onSuccess: refresh });
   const setAssignees = trpc.workItem.setAssignees.useMutation({ onSuccess: refresh });
@@ -125,25 +110,8 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const scale = estimates.data?.estimates[0];
 
   return (
-    <aside className="flex w-full flex-col gap-4 border-border-subtle border-b p-4 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-l">
-      <Field label="Title">
-        <CommitOnBlur
-          ariaLabel="Title"
-          multiline={false}
-          onCommit={(title) => title.trim() && patch({ title: title.trim() })}
-          value={props.title}
-        />
-      </Field>
-
-      <Field label="Description">
-        <CommitOnBlur
-          ariaLabel="Description"
-          multiline
-          onCommit={(description) => patch({ description: description.trim() || null })}
-          placeholder="Add detail — what done looks like, links, context."
-          value={props.description ?? ''}
-        />
-      </Field>
+    <aside className="flex w-full flex-col gap-2.5 border-border-subtle border-b p-5 lg:w-80 lg:shrink-0 lg:border-b-0 lg:border-l">
+      <h2 className="label-caps pb-1">Details</h2>
 
       <Field label="Status">
         <div className="flex items-center gap-2">
@@ -187,48 +155,54 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
 
       {scale ? (
         <Field label="Estimate">
-          <select
-            aria-label="Estimate"
-            className={selectClass}
-            onChange={(event) => patch({ estimatePointId: event.target.value || null })}
-            value={props.estimatePointId ?? ''}
-          >
-            <option value="">Not sized</option>
-            {scale.points.map((point) => (
-              <option key={point.id} value={point.id}>
-                {point.value}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="w-3.5 shrink-0" />
+            <select
+              aria-label="Estimate"
+              className={selectClass}
+              onChange={(event) => patch({ estimatePointId: event.target.value || null })}
+              value={props.estimatePointId ?? ''}
+            >
+              <option value="">Not sized</option>
+              {scale.points.map((point) => (
+                <option key={point.id} value={point.id}>
+                  {point.value}
+                </option>
+              ))}
+            </select>
+          </div>
         </Field>
       ) : null}
 
       <Field label="Cycle">
-        <select
-          aria-label="Cycle"
-          className={selectClass}
-          disabled={!workspaceId || joinCycle.isPending || leaveCycle.isPending}
-          onChange={(event) => {
-            if (!workspaceId) return;
-            const next = event.target.value;
-            if (next) {
-              joinCycle.mutate({ workspaceId, id: next, workItemIds: [workItemId] });
-            } else if (props.cycleId) {
-              leaveCycle.mutate({ workspaceId, id: props.cycleId, workItemIds: [workItemId] });
-            }
-          }}
-          value={props.cycleId ?? ''}
-        >
-          <option value="">No cycle</option>
-          {cycleOptions.map((cycle) => (
-            <option key={cycle.id} value={cycle.id}>
-              {cycle.status === 'active' ? `${cycle.name} · active` : cycle.name}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="w-3.5 shrink-0" />
+          <select
+            aria-label="Cycle"
+            className={selectClass}
+            disabled={!workspaceId || joinCycle.isPending || leaveCycle.isPending}
+            onChange={(event) => {
+              if (!workspaceId) return;
+              const next = event.target.value;
+              if (next) {
+                joinCycle.mutate({ workspaceId, id: next, workItemIds: [workItemId] });
+              } else if (props.cycleId) {
+                leaveCycle.mutate({ workspaceId, id: props.cycleId, workItemIds: [workItemId] });
+              }
+            }}
+            value={props.cycleId ?? ''}
+          >
+            <option value="">No cycle</option>
+            {cycleOptions.map((cycle) => (
+              <option key={cycle.id} value={cycle.id}>
+                {cycle.status === 'active' ? `${cycle.name} · active` : cycle.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </Field>
 
-      <Field label="Modules">
+      <Field label="Modules" stacked>
         <div className="flex flex-wrap gap-1">
           {moduleList.length === 0 ? (
             <span className="text-tertiary text-xs">No modules in this project.</span>
@@ -263,8 +237,8 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
         </div>
       </Field>
 
-      <Field label="Assignees">
-        <ul className="flex flex-col gap-0.5">
+      <Field label="Assignees" stacked>
+        <ul className="-mx-1.5 flex max-h-48 flex-col gap-0.5 overflow-y-auto">
           {members.map((member) => {
             const assigned = props.assigneeIds.includes(member.userId);
             return (
@@ -299,7 +273,7 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
         </ul>
       </Field>
 
-      <Field label="Labels">
+      <Field label="Labels" stacked>
         <div className="flex flex-wrap gap-1">
           {labelList.length === 0 ? (
             <span className="text-tertiary text-xs">No labels in this workspace yet.</span>
@@ -343,8 +317,9 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
         </div>
       </Field>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Start">
+      <Field label="Start">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="w-3.5 shrink-0" />
           <input
             aria-label="Start date"
             className={selectClass}
@@ -352,8 +327,11 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
             type="date"
             value={props.startDate ?? ''}
           />
-        </Field>
-        <Field label="Due">
+        </div>
+      </Field>
+      <Field label="Due">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="w-3.5 shrink-0" />
           <input
             aria-label="Due date"
             className={selectClass}
@@ -361,8 +339,8 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
             type="date"
             value={props.targetDate ?? ''}
           />
-        </Field>
-      </div>
+        </div>
+      </Field>
 
       <CustomFields projectId={projectId} workItemId={workItemId} workspaceId={workspaceId} />
 
@@ -418,13 +396,93 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   );
 }
 
-const selectClass =
-  'min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent';
+export interface TaskSummaryProps {
+  workspaceId: string | undefined;
+  workItemId: string;
+  title: string;
+  description: string | null;
+}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * What the task is, at the head of its page.
+ *
+ * Title and description lived at the top of the side panel, in a 13px field
+ * beside a mono label — so the most-read thing about a task was the smallest
+ * thing on its page. Here they lead, and still save the moment you leave them.
+ */
+export function TaskSummary({ workspaceId, workItemId, title, description }: TaskSummaryProps) {
+  const refresh = useRefresh(workspaceId, workItemId);
+  const update = trpc.workItem.update.useMutation({ onSuccess: refresh });
+
+  const patch = (fields: { title?: string; description?: string | null }) => {
+    if (!workspaceId) return;
+    update.mutate({ ...fields, workspaceId, id: workItemId });
+  };
+
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">{label}</span>
+    <div className="flex flex-col gap-1 border-border-subtle border-b px-2 pt-5 pb-4">
+      <CommitOnBlur
+        ariaLabel="Title"
+        multiline={false}
+        onCommit={(next) => next.trim() && patch({ title: next.trim() })}
+        value={title}
+      />
+      <CommitOnBlur
+        ariaLabel="Description"
+        multiline
+        onCommit={(next) => patch({ description: next.trim() || null })}
+        placeholder="Add a description — what done looks like, links, context."
+        value={description ?? ''}
+      />
+      {update.error ? <p className="px-2 text-danger text-xs">{update.error.message}</p> : null}
+    </div>
+  );
+}
+
+/** Everything a change to a task can show up in, brought up to date. */
+function useRefresh(workspaceId: string | undefined, workItemId: string) {
+  const utils = trpc.useUtils();
+  return async () => {
+    // The history's first load can still be in flight when a change lands on a
+    // freshly opened task; invalidating then joins that stale request and the
+    // new row never shows. Cancel it first.
+    await utils.inbox.activity.cancel({ entityType: 'work_item', entityId: workItemId });
+    await Promise.all([
+      utils.workItem.byId.invalidate({ workspaceId, id: workItemId }),
+      utils.workItem.list.invalidate(),
+      // Cycle and module changes are not announced on the project topic the
+      // history listens to, so the row they write would otherwise wait for a
+      // reload.
+      utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId }),
+    ]);
+  };
+}
+
+// Reads as a value until it is pointed at, then as the control it is — the
+// panel is mostly read, and a column of bordered boxes made it a form.
+const selectClass =
+  'h-8 w-full min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-primary text-sm outline-none transition-colors duration-fast ease-out hover:border-border-subtle hover:bg-hover focus:border-border-accent focus:bg-surface';
+
+function Field({
+  label,
+  children,
+  stacked = false,
+}: {
+  label: string;
+  children: React.ReactNode;
+  /** Lists — people, labels, modules — take the full width under their label. */
+  stacked?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        'grid gap-x-3',
+        stacked
+          ? 'grid-cols-1 gap-y-1.5 pt-1.5'
+          : 'min-h-8 grid-cols-[84px_minmax(0,1fr)] items-center',
+      )}
+    >
+      <span className="font-bold text-secondary text-xs">{label}</span>
       {children}
     </div>
   );
@@ -460,10 +518,12 @@ function CommitOnBlur({
   const common = {
     'aria-label': ariaLabel,
     className: cn(
-      'w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-primary outline-none',
+      'w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-primary outline-none',
       'transition-colors duration-fast ease-out hover:border-border-subtle focus:border-border-accent',
       'placeholder:text-disabled',
-      multiline ? 'min-h-24 resize-y text-sm leading-body' : 'font-semibold text-sm',
+      multiline
+        ? 'min-h-20 resize-y text-[15px] leading-body'
+        : 'font-black text-[22px] leading-tight',
     ),
     onBlur: () => {
       focused.current = false;

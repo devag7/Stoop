@@ -76,7 +76,7 @@ test.describe('tasks', () => {
 
     const title = `Write the launch post ${Date.now().toString(36)}`;
     await fillWhenReady(page.getByLabel('Task title'), title);
-    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('button', { name: 'Create task', exact: true }).click();
 
     // On the board without a reload, and a real link rather than a heading.
     const card = page.getByRole('link', { name: title });

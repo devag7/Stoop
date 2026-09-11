@@ -146,7 +146,7 @@ export function TimeTracker({
   return (
     <section className="flex flex-col gap-2 border-border-subtle border-b px-4 py-2.5">
       <div className="flex items-center gap-3">
-        <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">Time</h2>
+        <h2 className="label-caps">Time</h2>
 
         {onThisItem ? (
           <span className="font-mono text-accent text-sm tabular-nums">{hhmmss(elapsed)}</span>

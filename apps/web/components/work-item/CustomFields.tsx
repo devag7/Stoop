@@ -70,19 +70,32 @@ export function CustomFields({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2.5">
       {definitions.map((field) => (
-        <div className="flex flex-col gap-1.5" key={field.id}>
-          <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">
+        // The same label/value row as the fields above them, so a project's
+        // own fields read as part of the task rather than a second form. Long
+        // text keeps the full width under its label.
+        <div
+          className={
+            field.kind === 'long_text'
+              ? 'grid grid-cols-1 gap-y-1.5 pt-1.5'
+              : 'grid min-h-8 grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3'
+          }
+          key={field.id}
+        >
+          <span className="truncate font-bold text-secondary text-xs" title={field.name}>
             {field.name}
             {field.isRequired ? <span className="text-danger"> *</span> : null}
           </span>
-          <FieldInput
-            field={field}
-            members={members}
-            onChange={(value) => write(field.id, value)}
-            value={current.get(field.id) ?? null}
-          />
+          {/* Offset by the glyph slot the built-in fields have, so values line up. */}
+          <div className={field.kind === 'long_text' ? 'min-w-0' : 'min-w-0 pl-[22px]'}>
+            <FieldInput
+              field={field}
+              members={members}
+              onChange={(value) => write(field.id, value)}
+              value={current.get(field.id) ?? null}
+            />
+          </div>
         </div>
       ))}
       {error ? <p className="text-danger text-xs">{error.message}</p> : null}
@@ -300,5 +313,6 @@ function localInputValue(date: Date): string {
   )}:${pad(date.getMinutes())}`;
 }
 
+// The details panel's control style: a value until pointed at, then a control.
 const inputClass =
-  'min-w-0 w-full rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent';
+  'h-8 min-w-0 w-full rounded-md border border-transparent bg-transparent px-2 text-primary text-sm outline-none transition-colors duration-fast ease-out hover:border-border-subtle hover:bg-hover focus:border-border-accent focus:bg-surface';

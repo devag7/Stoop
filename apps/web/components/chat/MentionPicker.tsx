@@ -57,7 +57,7 @@ export function MentionPicker({
               index === active ? 'bg-selected' : 'hover:bg-hover',
             )}
           >
-            <span className="w-10 shrink-0 font-mono text-2xs text-tertiary uppercase tracking-caps">
+            <span className="w-10 shrink-0 label-caps">
               {candidate.type === 'user' ? 'Who' : candidate.type === 'team' ? 'Team' : 'Task'}
             </span>
             <span className="min-w-0 flex-1 truncate text-primary">{candidate.label}</span>

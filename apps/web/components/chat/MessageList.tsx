@@ -657,7 +657,7 @@ function WorkItemChip({ link, slug }: { link: MessageLink; slug: string | undefi
 
   return (
     <div className="mt-1 flex flex-col gap-0.5">
-      <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">{label}</span>
+      <span className="label-caps">{label}</span>
       {slug ? (
         <a href={`/w/${slug}/i/${link.workItemId}`} className={cn(className, 'hover:bg-hover')}>
           {body}

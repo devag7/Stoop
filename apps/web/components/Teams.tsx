@@ -161,9 +161,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
               */}
               {open === team.id && canManage ? (
                 <div className="flex items-center gap-2 border-border-subtle border-t px-3.5 py-2">
-                  <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">
-                    Name
-                  </span>
+                  <span className="label-caps">Name</span>
                   <input
                     aria-label={`Rename ${team.name}`}
                     className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent"
@@ -267,7 +265,7 @@ function TeamMembers({
 
       {canManage && rest.length > 0 ? (
         <label className="mt-2.5 flex items-center gap-2">
-          <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">Add</span>
+          <span className="label-caps">Add</span>
           <select
             className={cn(
               'min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1',

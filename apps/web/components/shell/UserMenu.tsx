@@ -272,7 +272,7 @@ export function UserMenu({
 function MenuSection({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section className="border-border-subtle border-b px-3 py-2.5">
-      <p className="mb-1.5 font-mono text-2xs text-tertiary uppercase tracking-caps">{label}</p>
+      <p className="mb-1.5 label-caps">{label}</p>
       {children}
     </section>
   );

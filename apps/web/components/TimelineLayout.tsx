@@ -9,9 +9,11 @@ import {
   daysBetween,
   formatDay,
   isCalendarDate,
+  monthName,
+  parts,
   today,
 } from '@/lib/dates';
-import type { ProjectDetail, WorkItemView } from '@/lib/work-items';
+import { type ProjectDetail, STATE_BG, type StateGroup, type WorkItemView } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import { useMemo } from 'react';
 
@@ -22,15 +24,16 @@ import { useMemo } from 'react';
  *
  * A timeline that always shows "the next three months" is empty for a project
  * that finished last quarter and useless for one planned a year out. The range
- * here is the span of the work itself, padded a little, so the view fits what
- * exists rather than making the work fit the view.
+ * here is the span of the work itself, padded a little and snapped to whole
+ * weeks, so the view fits what exists and the axis reads in the weeks people
+ * plan in.
  *
  * ## An item with one date is not an error
  *
  * Plenty of work has a deadline and no start, or a start and no end. Those are
- * drawn as a marker on the day that is known rather than being dropped or given
- * an invented duration — a bar from a start date to "today" would be a claim
- * about the work that nobody made.
+ * drawn as a diamond on the day that is known rather than being dropped or
+ * given an invented duration — a bar from a start date to "today" would be a
+ * claim about the work that nobody made.
  */
 
 export interface TimelineLayoutProps {
@@ -40,40 +43,55 @@ export interface TimelineLayoutProps {
 
 interface Row {
   item: WorkItemView;
+  group: StateGroup;
   from: CalendarDate;
   to: CalendarDate;
-  /** True when only one end is known, and the bar is really a marker. */
-  single: boolean;
+  /** Which end is known, when only one is. */
+  single: 'start' | 'due' | null;
 }
+
+/** Width of the task column, shared by the axis and every row. */
+const LABEL_WIDTH = 'w-64';
 
 export function TimelineLayout({ project, items }: TimelineLayoutProps) {
   const now = today();
 
-  const rows = useMemo<Row[]>(() => {
+  const stateById = useMemo(
+    () => new Map(project.states.map((state) => [state.id, state])),
+    [project.states],
+  );
+
+  const { rows, undated } = useMemo(() => {
     const out: Row[] = [];
+    const missing: WorkItemView[] = [];
 
     for (const item of items) {
       const start = isCalendarDate(item.startDate) ? item.startDate : undefined;
       const target = isCalendarDate(item.targetDate) ? item.targetDate : undefined;
-      if (!start && !target) continue;
+      if (!start && !target) {
+        missing.push(item);
+        continue;
+      }
 
       const from = start ?? (target as CalendarDate);
       const to = target ?? (start as CalendarDate);
-
       // A start after its target is bad data, not a negative-width bar. Drawing
       // it in the order given keeps the row visible so somebody can see the
       // mistake and fix it.
       const ordered = compare(from, to) <= 0 ? { from, to } : { from: to, to: from };
-      out.push({ item, ...ordered, single: !start || !target });
+      out.push({
+        item,
+        group: stateById.get(item.stateId ?? '')?.group ?? 'backlog',
+        ...ordered,
+        single: !target ? 'start' : !start ? 'due' : null,
+      });
     }
 
-    return out.sort((a, b) => compare(a.from, b.from));
-  }, [items]);
-
-  const undated = items.length - rows.length;
+    return { rows: out.sort((a, b) => compare(a.from, b.from)), undated: missing };
+  }, [items, stateById]);
 
   const window = useMemo(() => {
-    if (rows.length === 0) return { start: now, days: 30 };
+    if (rows.length === 0) return { start: mondayOf(now), weeks: 4 };
 
     let earliest = rows[0]?.from as CalendarDate;
     let latest = rows[0]?.to as CalendarDate;
@@ -82,100 +100,181 @@ export function TimelineLayout({ project, items }: TimelineLayoutProps) {
       if (compare(row.to, latest) > 0) latest = row.to;
     }
 
-    // A few days of air on each side, so a bar that starts on the first day is
-    // not flush against the edge and unreadable.
-    const start = addDays(earliest, -3);
-    const days = Math.max(daysBetween(start, latest) + 4, 14);
-    return { start, days };
+    // A couple of days of air before the first bar and room after the last for
+    // its date label, then out to whole weeks.
+    const start = mondayOf(addDays(earliest, -2));
+    const weeks = Math.max(4, Math.ceil((daysBetween(start, latest) + 1 + 4) / 7));
+    return { start, weeks };
   }, [rows, now]);
 
-  const stateById = useMemo(
-    () => new Map(project.states.map((state) => [state.id, state])),
-    [project.states],
+  const days = window.weeks * 7;
+  const weekStarts = Array.from({ length: window.weeks }, (_, index) =>
+    addDays(window.start, index * 7),
   );
-
-  if (rows.length === 0) {
-    return (
-      <section aria-label="Timeline" className="px-4 pb-10">
-        <p className="text-secondary text-sm">
-          Nothing here has a start or target date yet, so there is no timeline to draw.
-        </p>
-      </section>
-    );
-  }
-
-  /** Where a day sits across the window, as a percentage. */
-  const offset = (date: CalendarDate) => (daysBetween(window.start, date) / window.days) * 100;
+  /** Where the start of a day sits across the window, as a percentage. */
+  const offset = (date: CalendarDate) => (daysBetween(window.start, date) / days) * 100;
+  const dayWidth = 100 / days;
+  const todayVisible = compare(now, window.start) >= 0 && daysBetween(window.start, now) < days;
 
   return (
-    <section aria-label="Timeline" className="flex min-w-0 flex-col gap-3 px-4 pb-10">
-      <div className="overflow-x-auto rounded-lg border border-border-subtle bg-surface">
-        <div className="min-w-[48rem]">
-          <ol className="flex flex-col">
-            {rows.map((row) => {
-              const left = offset(row.from);
-              // Inclusive of both ends: a task from Monday to Monday lasts a
-              // day, not nothing.
-              const width = ((daysBetween(row.from, row.to) + 1) / window.days) * 100;
-
-              return (
-                <li
-                  key={row.item.id}
-                  className="flex items-center gap-3 border-border-subtle border-b px-3 py-2 last:border-b-0"
-                >
-                  <span className="flex w-56 shrink-0 items-center gap-1.5">
-                    <StateDot group={stateById.get(row.item.stateId ?? '')?.group ?? 'backlog'} />
-                    <ItemLink
-                      className="truncate text-primary text-sm hover:underline"
-                      id={row.item.id}
-                    >
-                      {row.item.title}
-                    </ItemLink>
-                  </span>
-
-                  <span className="relative h-5 min-w-0 flex-1 rounded bg-subtle">
-                    {/* Today, so a bar can be read as late or not. */}
-                    {compare(now, window.start) >= 0 &&
-                    daysBetween(window.start, now) <= window.days ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-0 bottom-0 w-px bg-accent"
-                        style={{ left: `${offset(now)}%` }}
-                      />
-                    ) : null}
-
-                    <span
-                      title={
-                        row.single
-                          ? formatDay(row.from)
-                          : `${formatDay(row.from)} → ${formatDay(row.to)}`
-                      }
-                      className={cn(
-                        'absolute top-0.5 bottom-0.5 rounded',
-                        row.single ? 'bg-tertiary' : 'bg-accent',
-                      )}
-                      style={{
-                        left: `${left}%`,
-                        // A single-date marker is drawn narrow rather than as a
-                        // one-day bar, so it does not read as a duration
-                        // somebody planned.
-                        width: row.single ? '0.5rem' : `${Math.max(width, 1)}%`,
-                      }}
-                    />
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+    <section aria-label="Timeline" className="flex min-w-0 flex-col gap-4 px-5 pb-10">
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-border-subtle border-dashed bg-surface px-5 py-8 text-center">
+          <p className="font-bold text-primary text-sm">Nothing is scheduled yet</p>
+          <p className="mt-1 text-secondary text-xs">
+            Give a task a start or due date and it appears here on a calendar of weeks.
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="scroll-x rounded-xl border border-border-subtle bg-surface">
+          <div style={{ minWidth: `${16 + window.weeks * 7}rem` }}>
+            <div className="flex border-border-subtle border-b bg-subtle">
+              <div
+                className={cn(
+                  'label-caps shrink-0 border-border-subtle border-r px-4 py-2.5',
+                  LABEL_WIDTH,
+                )}
+              >
+                Task
+              </div>
+              <div className="relative flex flex-1">
+                {weekStarts.map((week) => (
+                  <div
+                    className="flex-1 border-border-subtle border-r px-2 py-2.5 font-bold text-[11px] text-tertiary last:border-r-0"
+                    key={week}
+                  >
+                    {shortDay(week)}
+                  </div>
+                ))}
+              </div>
+            </div>
 
-      {undated > 0 ? (
-        <p className="text-secondary text-sm">
-          {undated} {undated === 1 ? 'item has' : 'items have'} no dates and so cannot be placed on
-          a timeline.
-        </p>
+            <ol>
+              {rows.map((row) => {
+                const left = offset(row.from);
+                // Inclusive of both ends: a task from Monday to Monday lasts a
+                // day, not nothing.
+                const width = (daysBetween(row.from, row.to) + 1) * dayWidth;
+                const range = row.single
+                  ? `${row.single === 'start' ? 'Starts' : 'Due'} ${formatDay(row.from)}`
+                  : `${formatDay(row.from)} to ${formatDay(row.to)}`;
+
+                return (
+                  <li
+                    className="flex min-h-[46px] border-border-subtle border-b transition-colors duration-fast ease-out last:border-b-0 hover:bg-hover"
+                    key={row.item.id}
+                  >
+                    <div
+                      className={cn(
+                        'flex shrink-0 items-center gap-2 border-border-subtle border-r px-4 py-2',
+                        LABEL_WIDTH,
+                      )}
+                    >
+                      <StateDot group={row.group} />
+                      <ItemLink
+                        className="min-w-0 truncate font-bold text-[13px] text-primary hover:underline"
+                        id={row.item.id}
+                      >
+                        {row.item.title}
+                      </ItemLink>
+                    </div>
+
+                    <div className="relative flex-1 overflow-hidden">
+                      <div aria-hidden="true" className="absolute inset-0 flex">
+                        {weekStarts.map((week) => (
+                          <span
+                            className="flex-1 border-border-subtle border-r last:border-r-0"
+                            key={week}
+                          />
+                        ))}
+                      </div>
+
+                      {todayVisible ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-0 bottom-0 w-0.5 bg-danger opacity-60"
+                          style={{ left: `${offset(now) + dayWidth / 2}%` }}
+                        />
+                      ) : null}
+
+                      {row.single ? (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px]',
+                            STATE_BG[row.group],
+                          )}
+                          style={{ left: `${left + dayWidth / 2}%` }}
+                          title={range}
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            'absolute top-1/2 h-6 -translate-y-1/2 rounded-md shadow-xs',
+                            STATE_BG[row.group],
+                            row.group === 'cancelled' && 'opacity-50',
+                          )}
+                          style={{ left: `${left}%`, width: `${width}%`, minWidth: '0.75rem' }}
+                          title={range}
+                        />
+                      )}
+
+                      <span
+                        className="absolute top-1/2 -translate-y-1/2 whitespace-nowrap font-bold text-[11px] text-tertiary"
+                        style={{
+                          left: row.single
+                            ? `calc(${left + dayWidth / 2}% + 12px)`
+                            : `calc(${left + width}% + 8px)`,
+                        }}
+                      >
+                        <span className="sr-only">{range}</span>
+                        <span aria-hidden="true">
+                          {row.single === 'start' ? `from ${shortDay(row.to)}` : shortDay(row.to)}
+                        </span>
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {undated.length > 0 ? (
+        <div className="rounded-xl border border-border-subtle bg-surface p-4">
+          <h2 className="label-caps">Not scheduled · {undated.length}</h2>
+          <p className="mt-1 text-secondary text-xs">
+            These have no dates yet. Open one and set a start or due date to place it above.
+          </p>
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            {undated.map((item) => (
+              <li key={item.id}>
+                <ItemLink
+                  className="flex max-w-72 items-center gap-1.5 rounded-md border border-border-subtle px-2 py-1 text-primary text-xs transition-colors duration-fast ease-out hover:bg-hover"
+                  id={item.id}
+                >
+                  <StateDot group={stateById.get(item.stateId ?? '')?.group ?? 'backlog'} />
+                  <span className="truncate">{item.title}</span>
+                </ItemLink>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </section>
   );
+}
+
+/** The Monday on or before a date — weeks start on Monday on the axis. */
+function mondayOf(date: CalendarDate): CalendarDate {
+  const { year, month, day } = parts(date);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return addDays(date, -((weekday + 6) % 7));
+}
+
+function shortDay(date: CalendarDate): string {
+  const { month, day } = parts(date);
+  return `${monthName(month).slice(0, 3)} ${day}`;
 }

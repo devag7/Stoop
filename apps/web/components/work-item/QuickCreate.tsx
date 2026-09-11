@@ -41,21 +41,21 @@ export function QuickCreate({
   if (!open) {
     return (
       <button
-        className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-tertiary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary"
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle border-dashed px-3 py-2 font-bold text-tertiary text-xs transition-colors duration-fast ease-out hover:border-brand hover:text-primary"
         onClick={() => setOpen(true)}
         type="button"
       >
         <span aria-hidden="true" className="text-sm leading-none">
           +
         </span>
-        New task
+        Add task
       </button>
     );
   }
 
   return (
     <form
-      className="rounded-lg border border-border-accent bg-surface p-2 shadow-xs"
+      className="rounded-xl border border-border-accent bg-surface p-3 shadow-sm"
       onSubmit={submit}
     >
       <input

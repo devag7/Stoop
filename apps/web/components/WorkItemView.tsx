@@ -1,7 +1,7 @@
 'use client';
 
 import { EmptyState } from '@/components/EmptyState';
-import { PriorityIcon } from '@/components/PriorityIcon';
+import { PriorityBadge } from '@/components/PriorityBadge';
 import { useTopic } from '@/components/RealtimeProvider';
 import { Skeleton } from '@/components/Skeleton';
 import { StateDot } from '@/components/StateDot';
@@ -12,12 +12,12 @@ import { Backlinks } from '@/components/work-item/Backlinks';
 import { Relations } from '@/components/work-item/Relations';
 import { TaskFiles } from '@/components/work-item/TaskFiles';
 import { TimeTracker } from '@/components/work-item/TimeTracker';
-import { WorkItemDetails } from '@/components/work-item/WorkItemDetails';
+import { TaskSummary, WorkItemDetails } from '@/components/work-item/WorkItemDetails';
 import { trpc } from '@/lib/trpc';
 import { type StateGroup, identifierFor } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 /**
  * One work item, and the conversation attached to it.
@@ -37,6 +37,7 @@ export function WorkItemView({
   workItemId: string;
 }) {
   const utils = trpc.useUtils();
+  const [copied, setCopied] = useState(false);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
@@ -87,18 +88,47 @@ export function WorkItemView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-border-subtle border-b px-4">
-        <span className="font-mono text-2xs text-tertiary">{identifier}</span>
-        <h1 className="truncate font-medium text-primary text-sm">{item.data.title}</h1>
-        <span className="ml-auto flex items-center gap-3">
-          <PriorityIcon priority={item.data.priority} />
+      <header className="flex min-h-[50px] shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-border-subtle border-b px-5 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {item.data.project ? (
+            <>
+              <Link
+                className="shrink-0 font-bold text-secondary text-sm transition-colors duration-fast ease-out hover:text-primary hover:underline"
+                href={`/w/${workspaceSlug}/p/${item.data.projectId}`}
+              >
+                {item.data.project.name}
+              </Link>
+              <span aria-hidden="true" className="text-tertiary">
+                /
+              </span>
+            </>
+          ) : null}
+          <span className="shrink-0 font-mono text-tertiary text-xs">{identifier}</span>
+          <h1 className="min-w-0 truncate font-black text-[15px] text-primary">
+            {item.data.title}
+          </h1>
+        </div>
+        <div className="flex shrink-0 items-center gap-2.5">
           {item.data.state ? (
-            <span className="flex items-center gap-1.5 text-secondary text-xs">
+            <span className="flex items-center gap-1.5 rounded-full bg-hover px-2.5 py-1 font-bold text-secondary text-xs">
               <StateDot group={item.data.state.group as StateGroup} />
               {item.data.state.name}
             </span>
           ) : null}
-        </span>
+          <PriorityBadge priority={item.data.priority} />
+          <button
+            className="flex h-7 items-center rounded-md border border-border-subtle px-2.5 font-bold text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+            onClick={() => {
+              void navigator.clipboard?.writeText(window.location.href).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              });
+            }}
+            type="button"
+          >
+            {copied ? 'Copied' : 'Copy link'}
+          </button>
+        </div>
       </header>
 
       {/*
@@ -109,13 +139,38 @@ export function WorkItemView({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
-
-            <Activity
-              projectId={item.data.projectId}
+            <TaskSummary
+              description={item.data.description}
+              title={item.data.title}
               workItemId={workItemId}
               workspaceId={workspaceId}
             />
+
+            {origin.length > 0 ? (
+              <section className="border-border-subtle border-b bg-sunken px-4 py-3">
+                <h2 className="label-caps">Came out of</h2>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {origin.map((link) => (
+                    <li key={link.messageId}>
+                      <Conversation link={link} slug={workspaceSlug} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {mentions.length > 0 ? (
+              <section className="border-border-subtle border-b px-4 py-3">
+                <h2 className="label-caps">Mentioned in</h2>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {mentions.map((link) => (
+                    <li key={link.messageId}>
+                      <Conversation link={link} slug={workspaceSlug} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
             <Relations
               canEdit
@@ -132,36 +187,22 @@ export function WorkItemView({
               workspaceSlug={workspaceSlug}
             />
 
-            {origin.length > 0 ? (
-              <section className="border-border-subtle border-b bg-sunken px-4 py-3">
-                <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
-                  Came out of
-                </h2>
-                <ul className="mt-1.5 flex flex-col gap-1.5">
-                  {origin.map((link) => (
-                    <li key={link.messageId}>
-                      <Conversation link={link} slug={workspaceSlug} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
+            <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
 
-            {mentions.length > 0 ? (
-              <section className="border-border-subtle border-b px-4 py-3">
-                <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
-                  Mentioned in
-                </h2>
-                <ul className="mt-1.5 flex flex-col gap-1.5">
-                  {mentions.map((link) => (
-                    <li key={link.messageId}>
-                      <Conversation link={link} slug={workspaceSlug} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
+            <Activity
+              projectId={item.data.projectId}
+              workItemId={workItemId}
+              workspaceId={workspaceId}
+            />
 
+            <div className="flex items-center gap-2 px-4 pt-4">
+              <h2 className="label-caps">Comments</h2>
+              {(thread.data?.messages.length ?? 0) > 0 ? (
+                <span className="rounded-full bg-hover px-1.5 font-bold text-[11px] text-secondary tabular-nums">
+                  {thread.data?.messages.length}
+                </span>
+              ) : null}
+            </div>
             <MessageList messages={thread.data?.messages ?? []} links={thread.data?.links ?? []} />
           </div>
 
@@ -180,7 +221,6 @@ export function WorkItemView({
             assigneeIds={item.data.assigneeIds}
             cycleId={item.data.cycleId}
             moduleIds={item.data.moduleIds}
-            description={item.data.description}
             estimatePointId={item.data.estimatePointId}
             labelIds={item.data.labelIds}
             priority={item.data.priority}
@@ -188,7 +228,6 @@ export function WorkItemView({
             startDate={item.data.startDate}
             stateId={item.data.stateId}
             targetDate={item.data.targetDate}
-            title={item.data.title}
             workItemId={workItemId}
             workspaceId={workspaceId}
             workspaceSlug={workspaceSlug}

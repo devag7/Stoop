@@ -97,7 +97,7 @@ export function TaskFiles({
   return (
     <section className="border-border-subtle border-b px-4 py-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">Files</h2>
+        <h2 className="label-caps">Files</h2>
         <button
           className={cn(
             'text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-secondary',

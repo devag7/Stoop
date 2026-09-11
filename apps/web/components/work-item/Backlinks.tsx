@@ -61,7 +61,7 @@ export function Backlinks({
   return (
     <section className="border-border-subtle border-b px-4 py-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">Documents</h2>
+        <h2 className="label-caps">Documents</h2>
         <button
           aria-expanded={picking}
           className="text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-secondary"

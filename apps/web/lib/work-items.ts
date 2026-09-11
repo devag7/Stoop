@@ -57,6 +57,24 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
   none: 'No priority',
 };
 
+/** Fills in each priority's colour — the dot on a priority badge. */
+export const PRIORITY_DOT: Record<Priority, string> = {
+  urgent: 'bg-priority-urgent',
+  high: 'bg-priority-high',
+  medium: 'bg-priority-medium',
+  low: 'bg-priority-low',
+  none: 'bg-priority-none',
+};
+
+/** Fills in each state group's colour — timeline bars and progress. */
+export const STATE_BG: Record<StateGroup, string> = {
+  backlog: 'bg-state-backlog',
+  unstarted: 'bg-state-unstarted',
+  started: 'bg-state-started',
+  completed: 'bg-state-completed',
+  cancelled: 'bg-state-cancelled',
+};
+
 /** Board column order, and the order the list layout groups in. */
 export const STATE_GROUP_ORDER: StateGroup[] = [
   'backlog',

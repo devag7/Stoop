@@ -234,11 +234,13 @@
   }
 
   /* Uppercase micro-label. Used for table headers and section eyebrows. */
+  /* Small, heavy, upper-case, in the product face — the Figma file's section
+     label. It was the mono face, which read as code wherever it appeared. */
   .label-caps {
-    font-family: var(--sw-font-mono);
+    font-family: var(--sw-font-sans);
     font-size: var(--sw-text-2xs);
-    font-weight: var(--sw-weight-medium);
-    letter-spacing: var(--sw-tracking-caps);
+    font-weight: var(--sw-weight-bold);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--sw-text-tertiary);
   }
