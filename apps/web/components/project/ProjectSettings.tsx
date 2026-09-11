@@ -813,12 +813,14 @@ function Estimates({
   const createPoint = trpc.estimate.createPoint.useMutation({ onSuccess: refresh });
   const updatePoint = trpc.estimate.updatePoint.useMutation({ onSuccess: refresh });
   const deletePoint = trpc.estimate.deletePoint.useMutation({ onSuccess: refresh });
+  const reorderPoint = trpc.estimate.reorderPoint.useMutation({ onSuccess: refresh });
   const [newPoint, setNewPoint] = useState<Record<string, string>>({});
   const error =
     create.error ??
     activate.error ??
     renameScale.error ??
     removeScale.error ??
+    reorderPoint.error ??
     createPoint.error ??
     updatePoint.error ??
     deletePoint.error;
@@ -871,9 +873,29 @@ function Estimates({
                 <span className="font-medium text-primary text-sm">{estimate.name}</span>
               )}
               <span className="flex flex-wrap items-center gap-1">
-                {estimate.points.map((point) =>
+                {estimate.points.map((point, at) =>
                   canManage ? (
-                    <span className="flex items-center rounded bg-subtle" key={point.id}>
+                    <span
+                      className="group/point flex items-center rounded bg-subtle"
+                      key={point.id}
+                    >
+                      {/*
+                        Hidden until the chip is hovered or focused: a scale is
+                        read far more often than it is rearranged, and arrows on
+                        every chip would double its width.
+                      */}
+                      <button
+                        aria-label={`Move ${point.value} earlier in ${estimate.name}`}
+                        className="pl-1 text-2xs text-tertiary opacity-0 transition-opacity duration-fast ease-out hover:text-primary focus:opacity-100 disabled:hidden group-hover/point:opacity-100"
+                        disabled={at === 0 || reorderPoint.isPending}
+                        onClick={() =>
+                          workspaceId &&
+                          reorderPoint.mutate({ workspaceId, id: point.id, index: at - 1 })
+                        }
+                        type="button"
+                      >
+                        ‹
+                      </button>
                       <input
                         aria-label={`Point ${point.value} in ${estimate.name}`}
                         className="w-12 bg-transparent py-0.5 pl-1.5 font-mono text-2xs text-secondary outline-none focus:text-primary"
@@ -889,6 +911,18 @@ function Estimates({
                           if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
                         }}
                       />
+                      <button
+                        aria-label={`Move ${point.value} later in ${estimate.name}`}
+                        className="text-2xs text-tertiary opacity-0 transition-opacity duration-fast ease-out hover:text-primary focus:opacity-100 disabled:hidden group-hover/point:opacity-100"
+                        disabled={at === estimate.points.length - 1 || reorderPoint.isPending}
+                        onClick={() =>
+                          workspaceId &&
+                          reorderPoint.mutate({ workspaceId, id: point.id, index: at + 1 })
+                        }
+                        type="button"
+                      >
+                        ›
+                      </button>
                       <button
                         aria-label={`Remove ${point.value} from ${estimate.name}`}
                         className="px-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-danger disabled:opacity-40"
@@ -1079,7 +1113,8 @@ function Fields({
       await refresh();
     },
   });
-  const error = create.error ?? update.error ?? remove.error;
+  const reorder = trpc.customField.reorder.useMutation({ onSuccess: refresh });
+  const error = create.error ?? update.error ?? remove.error ?? reorder.error;
 
   const listed = kind === 'select' || kind === 'multi_select';
   const optionLabels = options
@@ -1103,6 +1138,15 @@ function Fields({
       options: listed ? optionLabels.map((label) => ({ label })) : [],
     });
   }
+
+  const definitions = fields.data?.definitions ?? [];
+  // Order is kept per scope — this project's own fields, and the ones shared by
+  // every project — so a move is one step within its own group, and the index
+  // sent is a slot among those peers.
+  const placeOf = (field: (typeof definitions)[number]) => {
+    const peers = definitions.filter((entry) => entry.projectId === field.projectId);
+    return { at: peers.findIndex((entry) => entry.id === field.id), count: peers.length };
+  };
 
   const kindLabel = (value: string) =>
     FIELD_KINDS.find((entry) => entry.value === value)?.label ?? value;
@@ -1137,6 +1181,39 @@ function Fields({
                 <span className="text-2xs text-tertiary">
                   {field.projectId ? 'This project' : 'Every project'}
                 </span>
+                {canManage
+                  ? (() => {
+                      const { at, count } = placeOf(field);
+                      return (
+                        <span className="flex items-center">
+                          <button
+                            aria-label={`Move ${field.name} up`}
+                            className={textButton}
+                            disabled={at <= 0 || reorder.isPending}
+                            onClick={() =>
+                              workspaceId &&
+                              reorder.mutate({ workspaceId, id: field.id, index: at - 1 })
+                            }
+                            type="button"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            aria-label={`Move ${field.name} down`}
+                            className={textButton}
+                            disabled={at === -1 || at >= count - 1 || reorder.isPending}
+                            onClick={() =>
+                              workspaceId &&
+                              reorder.mutate({ workspaceId, id: field.id, index: at + 1 })
+                            }
+                            type="button"
+                          >
+                            ↓
+                          </button>
+                        </span>
+                      );
+                    })()
+                  : null}
                 <label className="flex items-center gap-1 text-2xs text-secondary">
                   <input
                     checked={field.isRequired}
