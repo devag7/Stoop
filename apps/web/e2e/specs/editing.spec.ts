@@ -1,4 +1,4 @@
-import { expect, fillWhenReady, test } from '../fixtures';
+import { clickUntil, expect, fillWhenReady, test } from '../fixtures';
 
 /**
  * Changing a thing after making it.
@@ -89,7 +89,12 @@ test.describe('editing after creating', () => {
     ).toBeVisible();
 
     await page.reload();
-    await page.getByRole('button', { name: 'Views', exact: true }).click();
+    // After a reload the menu button is on the page before React has hydrated
+    // it, and a click in that window opens nothing. Click until it says open.
+    const views = page.getByRole('button', { name: 'Views', exact: true });
+    await clickUntil(views, () =>
+      expect(views).toHaveAttribute('aria-expanded', 'true', { timeout: 2_000 }),
+    );
     await expect(
       page.getByRole('button', { name: 'Stop sharing the Launch week view' }),
     ).toBeAttached();

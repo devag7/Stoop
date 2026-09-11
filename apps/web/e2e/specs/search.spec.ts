@@ -1,4 +1,4 @@
-import { expect, test } from '../fixtures';
+import { clickUntil, expect, test } from '../fixtures';
 
 /**
  * Search and the palette.
@@ -19,9 +19,12 @@ test.describe('search', () => {
     await app.sendMessage(workspace.id, channel.id, 'the importer keeps dropping custom fields');
 
     await page.goto(`/w/${slug}`);
-    await page.getByRole('button', { name: /Search/ }).click();
-
     const dialog = page.getByRole('dialog', { name: 'Search' });
+    // The button is server-rendered; a click before hydration opens nothing.
+    await clickUntil(page.getByRole('button', { name: /Search/ }), () =>
+      expect(dialog).toBeVisible({ timeout: 2_000 }),
+    );
+
     await expect(dialog).toBeVisible();
     await dialog.getByRole('textbox', { name: 'Search' }).fill('importer');
 
@@ -60,8 +63,11 @@ test.describe('search', () => {
     `;
 
     await page.goto(`/w/${slug}`);
-    await page.getByRole('button', { name: /Search/ }).click();
     const dialog = page.getByRole('dialog', { name: 'Search' });
+    // The button is server-rendered; a click before hydration opens nothing.
+    await clickUntil(page.getByRole('button', { name: /Search/ }), () =>
+      expect(dialog).toBeVisible({ timeout: 2_000 }),
+    );
     await dialog.getByRole('textbox', { name: 'Search' }).fill('salaries');
 
     await expect(dialog.getByText(/Nothing matches/)).toBeVisible({ timeout: 10_000 });

@@ -154,6 +154,33 @@ export interface App {
  * sign-in form. The command palette had it too, in the form of a keyboard
  * shortcut registered by an effect.
  */
+/**
+ * Click a control that can be on the page before React has hydrated it, until
+ * the click takes effect.
+ *
+ * A server-rendered button is visible and clickable before its handler is
+ * attached. A click in that window does nothing, and the next assertion then
+ * waits out its timeout for a menu or dialog that was never opened — a flake
+ * that only shows on a slow runner. `layouts.spec` and the saved-view test both
+ * lost CI runs to it.
+ *
+ * `settled` must check the immediate effect of the click — `aria-expanded`
+ * flipping, a dialog appearing — with a short timeout, not something slower
+ * that follows it. For a toggle that is what makes a retry safe: the first
+ * click that works ends the loop, so a later click can never close what the
+ * earlier one opened.
+ */
+export async function clickUntil(
+  trigger: import('@playwright/test').Locator,
+  settled: () => Promise<void>,
+  timeout = 20_000,
+): Promise<void> {
+  await expect(async () => {
+    await trigger.click();
+    await settled();
+  }).toPass({ timeout });
+}
+
 export async function fillWhenReady(
   field: import('@playwright/test').Locator,
   value: string,
