@@ -126,6 +126,15 @@ const nextConfig: NextConfig = {
         source: '/api/ai/:path*',
         destination: `${apiOrigin}/api/ai/:path*`,
       },
+      {
+        // Redeeming an invitation as a brand-new account is a Fastify route,
+        // not tRPC, because the person has no session for tRPC's limiter to key
+        // on. The join page posts to it relatively, so without this it 404s in
+        // any split-origin setup — dev and the end-to-end suite — while working
+        // in production, where one process serves both.
+        source: '/api/invitations/:path*',
+        destination: `${apiOrigin}/api/invitations/:path*`,
+      },
     ];
   },
 };

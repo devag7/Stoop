@@ -30,7 +30,9 @@ export function NewMessage({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const people = trpc.workspace.members.useQuery(
     { workspaceId },
@@ -88,7 +90,20 @@ export function NewMessage({
       <button
         aria-label="New message"
         className="flex size-5 items-center justify-center rounded text-on-chrome-faint transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          // Positioned from the button's place on screen rather than inside the
+          // sidebar. The sidebar is a scroll container narrower than this
+          // panel, so an absolutely positioned child overflowed it, scrolled it
+          // sideways and pushed the channel list out of view.
+          const rect = trigger.current?.getBoundingClientRect();
+          if (rect) {
+            const width = 256;
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+            setAnchor({ top: rect.bottom + 4, left });
+          }
+          setOpen((value) => !value);
+        }}
+        ref={trigger}
         title="New message"
         type="button"
       >
@@ -100,9 +115,10 @@ export function NewMessage({
       {open ? (
         <div
           className={cn(
-            'absolute top-[calc(100%+4px)] left-0 z-50 w-64 overflow-hidden rounded-xl',
+            'fixed z-50 w-64 overflow-hidden rounded-xl',
             'border border-border-subtle bg-surface shadow-lg',
           )}
+          style={anchor ? { top: anchor.top, left: anchor.left } : undefined}
         >
           <div className="border-border-subtle border-b p-2">
             <input
