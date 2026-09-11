@@ -6,7 +6,7 @@
  * component would have shown.
  */
 
-export type ModeKey = 'home' | 'chat' | 'work' | 'inbox' | 'agents';
+export type ModeKey = 'home' | 'dms' | 'activity' | 'work' | 'agents';
 
 /**
  * The first path segment after the workspace, matched whole.
@@ -24,15 +24,20 @@ export function sectionOf(pathname: string, base: string): string {
 
 export function modeFor(pathname: string, base: string): ModeKey {
   switch (sectionOf(pathname, base)) {
+    // Channels live under Home, as in Slack. A direct conversation is also a
+    // `/c/` route; the shell knows which channels are direct and lights DMs for
+    // those, because the path alone cannot tell them apart.
     case 'c':
-      return 'chat';
+      return 'home';
+    case 'dms':
+      return 'dms';
     case 'p':
     case 'i':
     case 'goals':
     case 'intake':
       return 'work';
     case 'inbox':
-      return 'inbox';
+      return 'activity';
     case 'settings':
       // Teams is a workspace setting, not an agent one. It lives under
       // `/settings` because that is where the route belongs, and under Home in

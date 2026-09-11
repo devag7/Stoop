@@ -32,6 +32,11 @@
   --color-chrome-hover: var(--sw-bg-chrome-hover);
   --color-chrome-active: var(--sw-bg-chrome-active);
   --color-rail: var(--sw-bg-rail);
+  --color-topbar: var(--sw-bg-topbar);
+  --color-chrome-selected: var(--sw-bg-chrome-selected);
+  --color-badge: var(--sw-badge);
+  --color-brand: var(--sw-brand);
+  --color-presence: var(--sw-presence);
 
   /* Text */
   --color-primary: var(--sw-text-primary);

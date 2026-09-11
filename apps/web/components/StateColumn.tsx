@@ -46,10 +46,8 @@ export function StateColumn({
       */}
       <header className="flex items-center gap-2 px-1.5 pb-2.5">
         <StateDot group={group} />
-        <h2 className="font-sans font-semibold text-[13px] text-primary uppercase tracking-caps">
-          {name}
-        </h2>
-        <span className="rounded-full bg-muted px-2 py-0.5 font-mono font-medium text-2xs text-secondary tabular-nums">
+        <h2 className="font-black text-[14px] text-primary">{name}</h2>
+        <span className="rounded-full bg-hover px-2 py-0.5 font-bold text-secondary text-xs tabular-nums">
           {count}
         </span>
       </header>
@@ -58,7 +56,7 @@ export function StateColumn({
         ref={setNodeRef}
         className={cn(
           'flex min-h-24 flex-1 flex-col gap-2.5 rounded-xl border p-2.5 transition-colors duration-150 ease-out',
-          isOver && !inert ? 'border-border-accent bg-selected' : 'border-transparent bg-sunken',
+          isOver && !inert ? 'border-border-accent bg-hover' : 'border-transparent bg-transparent',
         )}
       >
         {note ? <p className="px-1 pb-1 text-xs text-tertiary">{note}</p> : null}

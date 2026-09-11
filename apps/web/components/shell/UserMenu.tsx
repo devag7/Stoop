@@ -37,7 +37,14 @@ const PAUSES: Array<{ label: string; minutes: number }> = [
   { label: 'Until tomorrow', minutes: 60 * 16 },
 ];
 
-export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
+export function UserMenu({
+  workspaceId,
+  placement = 'below',
+}: {
+  workspaceId: string | undefined;
+  /** `beside` for the bottom of the rail, where the menu opens to the right. */
+  placement?: 'below' | 'beside';
+}) {
   const { data: session } = useSession();
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
@@ -93,14 +100,20 @@ export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
         aria-haspopup="menu"
         aria-label="You"
         className={cn(
-          'flex h-7 items-center gap-1.5 rounded-md pr-1.5 pl-1 transition-colors duration-fast ease-out',
+          'flex items-center gap-1.5 rounded-md transition-colors duration-fast ease-out',
+          placement === 'beside' ? 'p-0.5' : 'h-7 pr-1.5 pl-1',
           open ? 'bg-chrome-active' : 'hover:bg-chrome-hover',
         )}
         onClick={() => setOpen((value) => !value)}
         type="button"
       >
         <span className="relative flex">
-          <Avatar id={session?.user?.id} image={session?.user?.image} name={name} size="sm" />
+          <Avatar
+            id={session?.user?.id}
+            image={session?.user?.image}
+            name={name}
+            size={placement === 'beside' ? 'lg' : 'sm'}
+          />
           {/*
             The dot is the whole point of putting the status here. Somebody with
             notifications paused looks identical to somebody who is ignoring
@@ -108,12 +121,12 @@ export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
           */}
           <span
             className={cn(
-              'absolute right-[-3px] bottom-[-3px] size-2.5 rounded-full border-2 border-chrome',
-              paused ? 'bg-warning' : 'bg-success',
+              'absolute right-[-3px] bottom-[-3px] size-3 rounded-full border-2 border-rail',
+              paused ? 'bg-warning' : 'bg-presence',
             )}
           />
         </span>
-        {me?.statusEmoji ? (
+        {me?.statusEmoji && placement === 'below' ? (
           <span aria-hidden="true" className="text-[13px] leading-none">
             {me.statusEmoji}
           </span>
@@ -123,7 +136,10 @@ export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
       {open ? (
         <div
           className={cn(
-            'absolute top-[calc(100%+6px)] right-0 z-50 w-[286px] overflow-hidden rounded-xl',
+            'absolute z-50 w-[286px] overflow-hidden rounded-xl',
+            placement === 'beside'
+              ? 'bottom-0 left-[calc(100%+10px)]'
+              : 'top-[calc(100%+6px)] right-0',
             'border border-border-subtle bg-surface shadow-lg',
           )}
         >

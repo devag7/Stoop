@@ -117,9 +117,8 @@
   --sw-priority-none: oklch(0.634 0.017 250);
 
   /* -- Typography ----------------------------------------------------------- */
-  --sw-font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    sans-serif;
-  --sw-font-display: "Archivo", var(--sw-font-sans);
+  --sw-font-sans: "Lato", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --sw-font-display: "Lato", var(--sw-font-sans);
   --sw-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Type scale — 1.125 minor second below body, 1.2 above. Tight enough for a
@@ -211,18 +210,18 @@
 
 :root {
   /* Surfaces, from furthest back to nearest front */
-  --sw-bg-canvas: var(--sw-neutral-50);
-  --sw-bg-surface: var(--sw-neutral-0);
-  --sw-bg-surface-raised: var(--sw-neutral-0);
-  --sw-bg-sunken: var(--sw-neutral-100);
-  --sw-bg-overlay: oklch(0.176 0.018 256 / 0.45);
+  --sw-bg-canvas: #f8f8f8;
+  --sw-bg-surface: #ffffff;
+  --sw-bg-surface-raised: #ffffff;
+  --sw-bg-sunken: #f8f8f8;
+  --sw-bg-overlay: rgb(29 28 29 / 0.45);
 
-  --sw-bg-subtle: var(--sw-neutral-100);
-  --sw-bg-muted: var(--sw-neutral-200);
-  --sw-bg-hover: var(--sw-neutral-100);
-  --sw-bg-active: var(--sw-neutral-200);
-  --sw-bg-selected: var(--sw-accent-50);
-  --sw-bg-disabled: var(--sw-neutral-100);
+  --sw-bg-subtle: #f8f8f8;
+  --sw-bg-muted: #efefef;
+  --sw-bg-hover: #f6f6f6;
+  --sw-bg-active: #ebebeb;
+  --sw-bg-selected: #e8f5fa;
+  --sw-bg-disabled: #f2f2f2;
 
   /* Chrome — the persistent navigation frame.
      Dark in both themes, deliberately: the frame is furniture, it stays
@@ -234,43 +233,43 @@
      chroma, which is what makes a dark sidebar read as designed rather than
      as an absence of colour — and it is the difference between "dark theme"
      and "this product has a look". */
-  --sw-bg-chrome: oklch(0.243 0.048 268);
-  --sw-bg-chrome-raised: oklch(0.298 0.052 267);
-  --sw-bg-chrome-hover: oklch(1 0 0 / 0.09);
-  --sw-bg-chrome-active: oklch(1 0 0 / 0.15);
+  --sw-bg-chrome: #3f0e40;
+  --sw-bg-chrome-raised: #4a154b;
+  --sw-bg-chrome-hover: rgb(255 255 255 / 0.08);
+  --sw-bg-chrome-active: rgb(255 255 255 / 0.15);
   /* The outer rail, one step darker than the rest of the frame.
      Two navigation tiers painted the same colour read as one tier with a
      gutter — the separation has to be in the surface, not in the spacing,
      because the spacing is already carrying the row rhythm. */
-  --sw-bg-rail: oklch(0.196 0.044 269);
+  --sw-bg-rail: #3f0e40;
 
   /* Text */
-  --sw-text-primary: var(--sw-neutral-1000);
-  --sw-text-secondary: var(--sw-neutral-700);
-  --sw-text-tertiary: var(--sw-neutral-500);
-  --sw-text-disabled: var(--sw-neutral-400);
-  --sw-text-inverse: var(--sw-neutral-0);
-  --sw-text-link: var(--sw-accent-700);
-  --sw-text-on-accent: var(--sw-neutral-0);
+  --sw-text-primary: #1d1c1d;
+  --sw-text-secondary: #616061;
+  --sw-text-tertiary: #868686;
+  --sw-text-disabled: #b7b7b7;
+  --sw-text-inverse: #ffffff;
+  --sw-text-link: #1264a3;
+  --sw-text-on-accent: #ffffff;
 
   /* Foregrounds for the chrome surface */
-  --sw-text-on-chrome: var(--sw-neutral-50);
-  --sw-text-on-chrome-muted: var(--sw-neutral-400);
-  --sw-text-on-chrome-faint: var(--sw-neutral-500);
-  --sw-border-on-chrome: oklch(1 0 0 / 0.08);
+  --sw-text-on-chrome: #ffffff;
+  --sw-text-on-chrome-muted: #bcabbc;
+  --sw-text-on-chrome-faint: #a48fa4;
+  --sw-border-on-chrome: rgb(255 255 255 / 0.12);
 
   /* Borders */
-  --sw-border-subtle: var(--sw-neutral-200);
-  --sw-border-default: var(--sw-neutral-300);
-  --sw-border-strong: var(--sw-neutral-400);
-  --sw-border-accent: var(--sw-accent-600);
+  --sw-border-subtle: #e2e2e2;
+  --sw-border-default: #dddddd;
+  --sw-border-strong: #bbbbbb;
+  --sw-border-accent: #1264a3;
 
   /* Accent */
-  --sw-accent: var(--sw-accent-600);
-  --sw-accent-hover: var(--sw-accent-700);
-  --sw-accent-active: var(--sw-accent-800);
-  --sw-accent-subtle: var(--sw-accent-50);
-  --sw-accent-subtle-text: var(--sw-accent-800);
+  --sw-accent: #007a5a;
+  --sw-accent-hover: #148567;
+  --sw-accent-active: #006a4e;
+  --sw-accent-subtle: #e6f4ef;
+  --sw-accent-subtle-text: #00553f;
 
   /* Status — a surface, a foreground, and a border for each */
   --sw-success-bg: var(--sw-success-100);
@@ -282,13 +281,13 @@
   --sw-danger-bg: var(--sw-danger-100);
   --sw-danger-fg: var(--sw-danger-600);
   --sw-danger-border: var(--sw-danger-400);
-  --sw-info-bg: var(--sw-info-100);
-  --sw-info-fg: var(--sw-info-600);
-  --sw-info-border: var(--sw-info-400);
+  --sw-info-bg: #e8f5fa;
+  --sw-info-fg: #1264a3;
+  --sw-info-border: #1d9bd1;
 
   /* Focus. One ring everywhere — an inconsistent focus state is an
      accessibility failure, not a style choice. */
-  --sw-focus-ring: var(--sw-accent-500);
+  --sw-focus-ring: #1264a3;
   --sw-focus-ring-offset: var(--sw-bg-surface);
 
   /* Elevation. Layered rather than single-blur, so cards read as lifted
@@ -299,6 +298,14 @@
   --sw-shadow-lg: 0 4px 8px oklch(0.176 0.018 256 / 0.05), 0 12px 32px oklch(0.176 0.018 256 / 0.1);
   --sw-shadow-xl: 0 8px 16px oklch(0.176 0.018 256 / 0.06), 0 24px 64px
     oklch(0.176 0.018 256 / 0.14);
+
+  /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
+     sidebar row, unread badges, the brand purple and the online dot. */
+  --sw-bg-topbar: #3f0e40;
+  --sw-bg-chrome-selected: #1164a3;
+  --sw-badge: #cd2553;
+  --sw-brand: #611f69;
+  --sw-presence: #007a5a;
 }
 
 /* ========================================================================== */
@@ -322,51 +329,51 @@
        lightness, the hairline, the shadow — was pointing the wrong way.
        Light mode already had it right (white on a deep frame); these values
        are that same arrangement, moved down the ramp rather than inverted. */
-    --sw-bg-canvas: oklch(0.128 0.026 266);
-    --sw-bg-surface: oklch(0.196 0.014 262);
-    --sw-bg-surface-raised: oklch(0.232 0.014 262);
-    --sw-bg-sunken: oklch(0.166 0.014 262);
-    --sw-bg-overlay: oklch(0.075 0.012 260 / 0.72);
+    --sw-bg-canvas: #121016;
+    --sw-bg-surface: #1a1d21;
+    --sw-bg-surface-raised: #222529;
+    --sw-bg-sunken: #19171d;
+    --sw-bg-overlay: rgb(0 0 0 / 0.6);
 
-    --sw-bg-subtle: oklch(0.232 0.014 262);
-    --sw-bg-muted: oklch(0.262 0.015 262);
-    --sw-bg-hover: oklch(0.238 0.015 262);
-    --sw-bg-active: oklch(0.268 0.016 262);
-    --sw-bg-selected: var(--sw-accent-950);
-    --sw-bg-disabled: oklch(0.222 0.012 262);
+    --sw-bg-subtle: #222529;
+    --sw-bg-muted: #2c2f33;
+    --sw-bg-hover: #25282c;
+    --sw-bg-active: #2e3135;
+    --sw-bg-selected: #1b2b36;
+    --sw-bg-disabled: #222529;
 
-    --sw-bg-chrome: oklch(0.158 0.034 268);
-    --sw-bg-chrome-raised: oklch(0.208 0.04 267);
-    --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
-    --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
-    --sw-bg-rail: oklch(0.124 0.028 269);
+    --sw-bg-chrome: #1a1d21;
+    --sw-bg-chrome-raised: #222529;
+    --sw-bg-chrome-hover: rgb(255 255 255 / 0.06);
+    --sw-bg-chrome-active: rgb(255 255 255 / 0.1);
+    --sw-bg-rail: #19171d;
 
-    --sw-text-primary: var(--sw-neutral-100);
-    --sw-text-secondary: var(--sw-neutral-400);
-    --sw-text-tertiary: var(--sw-neutral-500);
-    --sw-text-disabled: var(--sw-neutral-700);
-    --sw-text-inverse: var(--sw-neutral-1000);
-    --sw-text-link: var(--sw-accent-400);
-    --sw-text-on-accent: var(--sw-neutral-1000);
+    --sw-text-primary: #d1d2d3;
+    --sw-text-secondary: #ababad;
+    --sw-text-tertiary: #8b8d90;
+    --sw-text-disabled: #5e6166;
+    --sw-text-inverse: #1d1c1d;
+    --sw-text-link: #1d9bd1;
+    --sw-text-on-accent: #ffffff;
 
     /* Foregrounds for the chrome surface */
-    --sw-text-on-chrome: var(--sw-neutral-100);
-    --sw-text-on-chrome-muted: var(--sw-neutral-400);
-    --sw-text-on-chrome-faint: var(--sw-neutral-600);
-    --sw-border-on-chrome: oklch(1 0 0 / 0.07);
+    --sw-text-on-chrome: #ffffff;
+    --sw-text-on-chrome-muted: #a0a0a0;
+    --sw-text-on-chrome-faint: #8b8b8b;
+    --sw-border-on-chrome: rgb(255 255 255 / 0.1);
 
     /* Borders move up with the surface they sit on. A hairline defined
        against the old near-black surface is invisible against this one. */
-    --sw-border-subtle: oklch(0.262 0.015 262);
-    --sw-border-default: oklch(0.302 0.016 262);
-    --sw-border-strong: oklch(0.362 0.017 262);
-    --sw-border-accent: var(--sw-accent-500);
+    --sw-border-subtle: #2e3135;
+    --sw-border-default: #383b40;
+    --sw-border-strong: #4a4d52;
+    --sw-border-accent: #1d9bd1;
 
-    --sw-accent: var(--sw-accent-400);
-    --sw-accent-hover: var(--sw-accent-300);
-    --sw-accent-active: var(--sw-accent-200);
-    --sw-accent-subtle: var(--sw-accent-950);
-    --sw-accent-subtle-text: var(--sw-accent-300);
+    --sw-accent: #007a5a;
+    --sw-accent-hover: #148567;
+    --sw-accent-active: #006a4e;
+    --sw-accent-subtle: #0d2a22;
+    --sw-accent-subtle-text: #2bac76;
 
     --sw-success-bg: var(--sw-success-900);
     --sw-success-fg: var(--sw-success-400);
@@ -377,11 +384,11 @@
     --sw-danger-bg: var(--sw-danger-900);
     --sw-danger-fg: var(--sw-danger-400);
     --sw-danger-border: var(--sw-danger-600);
-    --sw-info-bg: var(--sw-info-900);
-    --sw-info-fg: var(--sw-info-400);
-    --sw-info-border: var(--sw-info-600);
+    --sw-info-bg: #1b2b36;
+    --sw-info-fg: #1d9bd1;
+    --sw-info-border: #1264a3;
 
-    --sw-focus-ring: var(--sw-accent-400);
+    --sw-focus-ring: #1d9bd1;
     --sw-focus-ring-offset: var(--sw-bg-surface);
 
     /* Shadows carry almost no weight on a dark ground — separation comes from
@@ -396,6 +403,14 @@
     --sw-state-unstarted: oklch(0.7 0.09 265);
     --sw-state-started: oklch(0.76 0.14 75);
     --sw-state-completed: oklch(0.7 0.13 155);
+
+    /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
+       sidebar row, unread badges, the brand purple and the online dot. */
+    --sw-bg-topbar: #121016;
+    --sw-bg-chrome-selected: #1164a3;
+    --sw-badge: #e01e5a;
+    --sw-brand: #a78bfa;
+    --sw-presence: #2bac76;
   }
 }
 
@@ -404,49 +419,49 @@
      an in-app toggle that has to beat `prefers-color-scheme` in both
      directions; the alternative is a colour whose only definition lives inside
      a media query, invisible in the un-stamped state. */
-  --sw-bg-canvas: oklch(0.128 0.026 266);
-  --sw-bg-surface: oklch(0.196 0.014 262);
-  --sw-bg-surface-raised: oklch(0.232 0.014 262);
-  --sw-bg-sunken: oklch(0.166 0.014 262);
-  --sw-bg-overlay: oklch(0.075 0.012 260 / 0.72);
+  --sw-bg-canvas: #121016;
+  --sw-bg-surface: #1a1d21;
+  --sw-bg-surface-raised: #222529;
+  --sw-bg-sunken: #19171d;
+  --sw-bg-overlay: rgb(0 0 0 / 0.6);
 
-  --sw-bg-subtle: oklch(0.232 0.014 262);
-  --sw-bg-muted: oklch(0.262 0.015 262);
-  --sw-bg-hover: oklch(0.238 0.015 262);
-  --sw-bg-active: oklch(0.268 0.016 262);
-  --sw-bg-selected: var(--sw-accent-950);
-  --sw-bg-disabled: oklch(0.222 0.012 262);
+  --sw-bg-subtle: #222529;
+  --sw-bg-muted: #2c2f33;
+  --sw-bg-hover: #25282c;
+  --sw-bg-active: #2e3135;
+  --sw-bg-selected: #1b2b36;
+  --sw-bg-disabled: #222529;
 
-  --sw-bg-chrome: oklch(0.158 0.034 268);
-  --sw-bg-chrome-raised: oklch(0.208 0.04 267);
-  --sw-bg-chrome-hover: oklch(1 0 0 / 0.07);
-  --sw-bg-chrome-active: oklch(1 0 0 / 0.13);
-  --sw-bg-rail: oklch(0.124 0.028 269);
+  --sw-bg-chrome: #1a1d21;
+  --sw-bg-chrome-raised: #222529;
+  --sw-bg-chrome-hover: rgb(255 255 255 / 0.06);
+  --sw-bg-chrome-active: rgb(255 255 255 / 0.1);
+  --sw-bg-rail: #19171d;
 
-  --sw-text-primary: var(--sw-neutral-100);
-  --sw-text-secondary: var(--sw-neutral-400);
-  --sw-text-tertiary: var(--sw-neutral-500);
-  --sw-text-disabled: var(--sw-neutral-700);
-  --sw-text-inverse: var(--sw-neutral-1000);
-  --sw-text-link: var(--sw-accent-400);
-  --sw-text-on-accent: var(--sw-neutral-1000);
+  --sw-text-primary: #d1d2d3;
+  --sw-text-secondary: #ababad;
+  --sw-text-tertiary: #8b8d90;
+  --sw-text-disabled: #5e6166;
+  --sw-text-inverse: #1d1c1d;
+  --sw-text-link: #1d9bd1;
+  --sw-text-on-accent: #ffffff;
 
   /* Foregrounds for the chrome surface */
-  --sw-text-on-chrome: var(--sw-neutral-100);
-  --sw-text-on-chrome-muted: var(--sw-neutral-400);
-  --sw-text-on-chrome-faint: var(--sw-neutral-600);
-  --sw-border-on-chrome: oklch(1 0 0 / 0.07);
+  --sw-text-on-chrome: #ffffff;
+  --sw-text-on-chrome-muted: #a0a0a0;
+  --sw-text-on-chrome-faint: #8b8b8b;
+  --sw-border-on-chrome: rgb(255 255 255 / 0.1);
 
-  --sw-border-subtle: oklch(0.262 0.015 262);
-  --sw-border-default: oklch(0.302 0.016 262);
-  --sw-border-strong: oklch(0.362 0.017 262);
-  --sw-border-accent: var(--sw-accent-500);
+  --sw-border-subtle: #2e3135;
+  --sw-border-default: #383b40;
+  --sw-border-strong: #4a4d52;
+  --sw-border-accent: #1d9bd1;
 
-  --sw-accent: var(--sw-accent-400);
-  --sw-accent-hover: var(--sw-accent-300);
-  --sw-accent-active: var(--sw-accent-200);
-  --sw-accent-subtle: var(--sw-accent-950);
-  --sw-accent-subtle-text: var(--sw-accent-300);
+  --sw-accent: #007a5a;
+  --sw-accent-hover: #148567;
+  --sw-accent-active: #006a4e;
+  --sw-accent-subtle: #0d2a22;
+  --sw-accent-subtle-text: #2bac76;
 
   --sw-success-bg: var(--sw-success-900);
   --sw-success-fg: var(--sw-success-400);
@@ -457,11 +472,11 @@
   --sw-danger-bg: var(--sw-danger-900);
   --sw-danger-fg: var(--sw-danger-400);
   --sw-danger-border: var(--sw-danger-600);
-  --sw-info-bg: var(--sw-info-900);
-  --sw-info-fg: var(--sw-info-400);
-  --sw-info-border: var(--sw-info-600);
+  --sw-info-bg: #1b2b36;
+  --sw-info-fg: #1d9bd1;
+  --sw-info-border: #1264a3;
 
-  --sw-focus-ring: var(--sw-accent-400);
+  --sw-focus-ring: #1d9bd1;
   --sw-focus-ring-offset: var(--sw-bg-surface);
 
   --sw-shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
@@ -473,4 +488,12 @@
   --sw-state-unstarted: oklch(0.7 0.09 265);
   --sw-state-started: oklch(0.76 0.14 75);
   --sw-state-completed: oklch(0.7 0.13 155);
+
+  /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
+     sidebar row, unread badges, the brand purple and the online dot. */
+  --sw-bg-topbar: #121016;
+  --sw-bg-chrome-selected: #1164a3;
+  --sw-badge: #e01e5a;
+  --sw-brand: #a78bfa;
+  --sw-presence: #2bac76;
 }

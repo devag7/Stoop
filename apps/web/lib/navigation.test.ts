@@ -9,8 +9,8 @@ describe('which rail item lights up', () => {
     // The bug this exists for: `startsWith(`${base}/i`)` matched `/inbox` too,
     // and the work branch was tested first — so the Inbox item could never be
     // current, on any path, ever.
-    expect(modeFor(`${BASE}/inbox`, BASE)).toBe('inbox');
-    expect(modeFor(`${BASE}/inbox?view=unread`, BASE)).toBe('inbox');
+    expect(modeFor(`${BASE}/inbox`, BASE)).toBe('activity');
+    expect(modeFor(`${BASE}/inbox?view=unread`, BASE)).toBe('activity');
   });
 
   it('still puts a work item under work', () => {
@@ -22,9 +22,10 @@ describe('which rail item lights up', () => {
     expect(modeFor(`${BASE}/i/abc`, BASE)).toBe('work');
   });
 
-  it('keeps chat, projects and goals where they belong', () => {
-    expect(modeFor(`${BASE}/c`, BASE)).toBe('chat');
-    expect(modeFor(`${BASE}/c/abc`, BASE)).toBe('chat');
+  it('keeps channels under home, DMs and projects where they belong', () => {
+    expect(modeFor(`${BASE}/c`, BASE)).toBe('home');
+    expect(modeFor(`${BASE}/c/abc`, BASE)).toBe('home');
+    expect(modeFor(`${BASE}/dms`, BASE)).toBe('dms');
     expect(modeFor(`${BASE}/p/abc`, BASE)).toBe('work');
     expect(modeFor(`${BASE}/goals`, BASE)).toBe('work');
   });

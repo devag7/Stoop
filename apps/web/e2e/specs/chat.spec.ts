@@ -109,13 +109,12 @@ test.describe('chat', () => {
     await app.createChannel(workspace.id, 'Engineering');
 
     // Both tiers, in the order a person uses them: the rail picks the section,
-    // the column picks the thing. Landing on Home and finding a channel in the
-    // sidebar is what the single-tier shell did, and the reason it read as a
-    // flat list — a channel was a sibling of "Documents".
-    await page.goto(`/w/${slug}`);
+    // the column picks the thing. Channels live under Home, as they do in
+    // Slack — so the rail's Home, then the channel in its sidebar.
+    await page.goto(`/w/${slug}/d`);
     await page
       .getByRole('navigation', { name: 'Sections' })
-      .getByRole('link', { name: 'Chat' })
+      .getByRole('link', { name: 'Home' })
       .click();
 
     const sidebar = page.getByRole('complementary');

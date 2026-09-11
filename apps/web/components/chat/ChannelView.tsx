@@ -1,5 +1,6 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
 import { EmptyState } from '@/components/EmptyState';
 import { PresenceBar } from '@/components/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
@@ -356,14 +357,12 @@ export function ChannelView({
         beside it: on the same line it competes with the name for the same
         glance, and it is the thing you read second.
       */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-4">
+      <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-5">
         <div className="flex min-w-0 items-baseline gap-1.5">
           <span aria-hidden="true" className="font-mono text-[15px] text-tertiary">
             {isDirect ? '@' : '#'}
           </span>
-          <h1 className="truncate font-display font-semibold text-[15px] text-primary tracking-tight">
-            {name}
-          </h1>
+          <h1 className="truncate font-black text-[15px] text-primary">{name}</h1>
           {channel.data?.topic ? (
             <span className="hidden min-w-0 truncate border-border-subtle border-l pl-2 text-tertiary text-xs sm:block">
               {channel.data.topic}
@@ -420,6 +419,38 @@ export function ChannelView({
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {/*
+            The channel's intro, as in the Figma file. Only when everything the
+            conversation holds has loaded: fewer messages came back than a page,
+            so "the very beginning" is true. An empty channel keeps the message
+            list's own first-message prompt instead, so the page does not say it
+            twice. Not a heading — the header already names the channel.
+          */}
+          {!messages.isLoading &&
+          channel.data &&
+          (messages.data?.messages.length ?? 0) > 0 &&
+          (messages.data?.messages.length ?? 0) < 50 ? (
+            <div className="border-border-subtle border-b px-5 pt-6 pb-4">
+              {isDirect ? (
+                <Avatar
+                  className="mb-3 rounded-xl"
+                  id={channel.data.participants?.[0]?.userId}
+                  name={name}
+                  size="lg"
+                />
+              ) : (
+                <span className="mb-3 flex size-12 items-center justify-center rounded-xl bg-brand font-black text-white text-xl">
+                  #
+                </span>
+              )}
+              <p className="font-black text-primary text-xl">{isDirect ? name : `#${name}`}</p>
+              <p className="mt-1 text-secondary text-sm">
+                {isDirect
+                  ? `This is the beginning of your direct message history with ${name}.`
+                  : (channel.data.topic ?? `This is the very beginning of the #${name} channel.`)}
+              </p>
+            </div>
+          ) : null}
           {messages.isLoading ? (
             <ChannelSkeleton />
           ) : (

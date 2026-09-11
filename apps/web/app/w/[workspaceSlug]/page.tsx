@@ -1,11 +1,13 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
 import { CreateProjectForm } from '@/components/CreateProjectForm';
 import { EmptyState } from '@/components/EmptyState';
 import { PriorityIcon } from '@/components/PriorityIcon';
 import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
+import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';
 import { identifierFor } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
@@ -53,6 +55,10 @@ export default function WorkspacePage() {
   );
 
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled: ready });
+  // The same input the shell already asked for, so this reads the cache rather
+  // than making a second request.
+  const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled: ready });
+  const recent = trpc.inbox.list.useQuery({ workspaceId, limit: 4 }, { enabled: ready });
   const dueSaved = trpc.saved.list.useQuery({ workspaceId, dueOnly: true }, { enabled: ready });
 
   if (sessionLoading || workspace.isLoading) {
@@ -87,28 +93,54 @@ export default function WorkspacePage() {
   // already loaded rather than from a second query per row.
   const keyByProject = new Map(items.map((project) => [project.id, project.key]));
   const assigned = mine.data?.items ?? [];
+  const catchUp = (channels.data?.channels ?? [])
+    .filter((channel) => channel.hasUnread && !channel.isMuted)
+    .slice(0, 6);
   const overdue = assigned.filter(
     (item) => item.targetDate && new Date(item.targetDate) < startOfToday(),
   ).length;
 
   return (
     <Shell>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
           {/*
-            The workspace is the heading and the greeting is the label above it.
-            The other way round, somebody who has just created "Acme" arrives on
-            a page titled with their own first name and nothing on screen says
-            which workspace they are in — the one question a person with two of
-            them has on every visit.
+            The workspace stays on screen above the greeting: somebody with two
+            workspaces asks "which one am I in" on every visit, and a page that
+            only says their own name does not answer it.
           */}
-          <p className="label-caps">
-            {greeting()}
-            {session?.user?.name ? `, ${session.user.name.split(' ')[0]}` : ''}
-          </p>
-          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-            {workspace.data?.name}
+          <h1 className="flex flex-col gap-1">
+            <span className="font-bold text-[13px] text-tertiary">{workspace.data?.name}</span>
+            <span className="font-black text-2xl text-primary">
+              {greeting()}
+              {session?.user?.name ? `, ${session.user.name.split(' ')[0]}` : ''}
+            </span>
           </h1>
+          <p className="text-[15px] text-secondary">
+            You have{' '}
+            <Link className="font-bold text-primary hover:underline" href={`/w/${slug}/inbox`}>
+              {unread.data?.unread ?? 0} unread
+            </Link>{' '}
+            {(unread.data?.unread ?? 0) === 1 ? 'notification' : 'notifications'},{' '}
+            <span className="font-bold text-primary">{assigned.length}</span>{' '}
+            {assigned.length === 1 ? 'task' : 'tasks'} assigned
+            {overdue > 0 ? (
+              <>
+                {' '}
+                (<span className="font-bold text-danger">{overdue} overdue</span>)
+              </>
+            ) : null}
+            {(dueSaved.data?.items.length ?? 0) > 0 ? (
+              <>
+                {' '}
+                and{' '}
+                <Link className="font-bold text-primary hover:underline" href={`/w/${slug}/saved`}>
+                  {dueSaved.data?.items.length} reminders due
+                </Link>
+              </>
+            ) : null}
+            .
+          </p>
         </div>
         {!creating && items.length > 0 ? (
           <Button size="sm" onClick={() => setCreating(true)}>
@@ -118,28 +150,98 @@ export default function WorkspacePage() {
       </header>
 
       {/*
-        Four numbers, and only four. A dashboard that answers eight questions
-        answers none of them at a glance, and every extra tile is another query
-        on the first paint of the app.
+        Catch up: the conversations with something new, as cards. Channels show
+        their mention count; a direct message shows as unread, because
+        everything in one is addressed to you.
       */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Assigned to you" value={assigned.length} href={`/w/${slug}/p`} />
-        <Stat label="Overdue" value={overdue} tone={overdue > 0 ? 'danger' : undefined} />
-        <Stat
-          label="Unread"
-          value={unread.data?.unread ?? 0}
-          href={`/w/${slug}/inbox`}
-          tone={(unread.data?.unread ?? 0) > 0 ? 'accent' : undefined}
-        />
-        <Stat
-          label="Reminders due"
-          value={dueSaved.data?.items.length ?? 0}
-          href={`/w/${slug}/saved`}
-        />
-      </div>
+      <section className="flex flex-col gap-3">
+        <h2 className={sectionHeading}>Catch up</h2>
+        {catchUp.length === 0 ? (
+          <p className="text-[15px] text-secondary">
+            You&rsquo;re all caught up — nothing unread in your channels or direct messages.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {catchUp.map((channel) => {
+              const directOne = channel.type === 'dm' || channel.type === 'group_dm';
+              const title = directOne
+                ? (channel.name ?? channel.participants.map((person) => person.name).join(', '))
+                : `#${channel.name ?? 'channel'}`;
+              return (
+                <li key={channel.id}>
+                  <Link
+                    className="flex items-center gap-3 rounded-xl border border-border-subtle p-4 transition-all duration-fast ease-out hover:border-border-strong hover:shadow-sm"
+                    href={`/w/${slug}/c/${channel.id}`}
+                  >
+                    {directOne ? (
+                      <Avatar id={channel.participants[0]?.userId} name={title} size="lg" />
+                    ) : (
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand font-black text-lg text-white">
+                        #
+                      </span>
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-black text-[15px] text-primary">{title}</span>
+                      <span className="truncate text-tertiary text-xs">
+                        {directOne ? 'Direct message' : (channel.topic ?? 'New messages')}
+                      </span>
+                    </span>
+                    {channel.unreadMentions > 0 ? (
+                      <span className="flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full bg-badge px-1.5 font-bold text-white text-xs">
+                        {channel.unreadMentions}
+                      </span>
+                    ) : (
+                      <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-badge" />
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between">
+          <h2 className={sectionHeading}>Recent activity</h2>
+          <Link className="text-link text-xs hover:underline" href={`/w/${slug}/inbox`}>
+            See all
+          </Link>
+        </div>
+        {recent.isPending ? (
+          <Skeleton className="h-24 w-full" />
+        ) : (recent.data?.notifications ?? []).length === 0 ? (
+          <p className="text-[15px] text-secondary">Nothing new has happened around you yet.</p>
+        ) : (
+          <ul className="overflow-hidden rounded-xl border border-border-subtle">
+            {(recent.data?.notifications ?? []).map((note) => (
+              <li className="border-border-subtle border-b last:border-b-0" key={note.id}>
+                <Link
+                  className="flex items-center gap-3 px-4 py-3 transition-colors duration-fast ease-out hover:bg-hover"
+                  href={note.url ? `/w/${slug}${note.url}` : `/w/${slug}/inbox`}
+                >
+                  <Avatar
+                    id={note.actorId}
+                    image={note.actorImage}
+                    name={note.actorName ?? 'SprintWire'}
+                    size="md"
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[15px]">
+                    <span className="font-bold text-primary">{note.actorName ?? 'SprintWire'}</span>{' '}
+                    <span className="text-secondary">{note.body ?? note.title}</span>
+                  </span>
+                  <span className="shrink-0 text-[11px] text-tertiary">
+                    {relativeTime(new Date(note.createdAt))}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="label-caps">Your work</h2>
+        <h2 className={sectionHeading}>Your work</h2>
         {mine.isPending ? (
           <Skeleton className="h-28 w-full" />
         ) : assigned.length === 0 ? (
@@ -201,7 +303,7 @@ export default function WorkspacePage() {
       ) : null}
 
       <section className="flex flex-col gap-2">
-        <h2 className="label-caps">Projects</h2>
+        <h2 className={sectionHeading}>Projects</h2>
         {projects.isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : items.length === 0 && !creating ? (
@@ -244,51 +346,8 @@ export default function WorkspacePage() {
   );
 }
 
-/**
- * One number, big enough to read without stopping.
- *
- * A zero is rendered rather than hidden: "overdue: 0" is information, and a
- * tile that disappears when it is empty makes the row jump about as the
- * numbers change.
- */
-function Stat({
-  label,
-  value,
-  href,
-  tone,
-}: {
-  label: string;
-  value: number;
-  href?: string;
-  tone?: 'accent' | 'danger';
-}) {
-  const body = (
-    <>
-      <span
-        className={cn(
-          'font-display font-semibold text-[22px] tabular-nums leading-none',
-          tone === 'danger' ? 'text-danger' : tone === 'accent' ? 'text-accent' : 'text-primary',
-        )}
-      >
-        {value}
-      </span>
-      <span className="text-2xs text-tertiary">{label}</span>
-    </>
-  );
-
-  const className = cn(
-    'flex h-full flex-col gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 py-3',
-    href && 'transition-colors duration-fast ease-out hover:border-border-default hover:bg-hover',
-  );
-
-  return href ? (
-    <Link className={className} href={href}>
-      {body}
-    </Link>
-  ) : (
-    <div className={className}>{body}</div>
-  );
-}
+/** The design's section heading: small, heavy, upper-case, muted. */
+const sectionHeading = 'font-black text-[13px] text-secondary uppercase tracking-wider';
 
 function greeting(now: Date = new Date()): string {
   const hour = now.getHours();

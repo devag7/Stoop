@@ -15,7 +15,9 @@ import { TableLayout } from '@/components/TableLayout';
 import { TimelineLayout } from '@/components/TimelineLayout';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { MemberSummary, WorkItemListInput, WorkItemView } from '@/lib/work-items';
+import { isOverdue } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
+import { cn } from '@sprintwire/ui';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -121,17 +123,31 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
   );
 
   const items: WorkItemView[] = workItems.data?.items ?? [];
+
+  // The strip under the header, as in the Figma file: how much there is, how
+  // much is moving, how much is done, and what is late. Counted over what the
+  // board is showing, so a filter narrows the numbers with it.
+  const groupOfState = new Map(
+    (project.data?.states ?? []).map((state) => [state.id, state.group]),
+  );
+  const groupOf = (item: WorkItemView) =>
+    item.stateId ? groupOfState.get(item.stateId) : undefined;
+  const stats = {
+    total: items.length,
+    inProgress: items.filter((item) => groupOf(item) === 'started').length,
+    completed: items.filter((item) => groupOf(item) === 'completed').length,
+    overdue: items.filter((item) => isOverdue(item.targetDate, groupOf(item))).length,
+  };
+  const percent = stats.total ? Math.round((stats.completed / stats.total) * 100) : 0;
   const memberList: MemberSummary[] = members.data?.members ?? [];
 
   return (
     <div className="flex min-w-0 flex-col">
-      <div className="flex h-12 shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-4">
+      <div className="flex h-[50px] shrink-0 flex-wrap items-center justify-between gap-3 border-border-subtle border-b px-5">
         <div className="flex min-w-0 items-center gap-2">
           {project.data ? (
             <>
-              <h1 className="truncate font-display font-semibold text-[15px] text-primary tracking-tight">
-                {project.data.name}
-              </h1>
+              <h1 className="truncate font-black text-[15px] text-primary">{project.data.name}</h1>
               <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-tertiary">
                 {project.data.key}
               </span>
@@ -161,6 +177,36 @@ export function ProjectView({ workspaceSlug, projectId }: ProjectViewProps) {
           </Link>
         </div>
       </div>
+
+      {project.data && workItems.data ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-6 border-border-subtle border-b bg-subtle px-5 py-3">
+          {[
+            { label: 'Total', value: stats.total, tone: 'text-primary' },
+            { label: 'In progress', value: stats.inProgress, tone: 'text-link' },
+            { label: 'Completed', value: stats.completed, tone: 'text-success' },
+            {
+              label: 'Overdue',
+              value: stats.overdue,
+              tone: stats.overdue > 0 ? 'text-danger' : 'text-primary',
+            },
+          ].map((stat) => (
+            <div className="flex items-center gap-2" key={stat.label}>
+              <span className={cn('font-black text-xl tabular-nums', stat.tone)}>{stat.value}</span>
+              <span className="font-bold text-secondary text-xs">{stat.label}</span>
+            </div>
+          ))}
+          <div className="ml-auto flex min-w-[160px] items-center gap-2">
+            <div
+              aria-label={`${percent}% complete`}
+              className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
+              role="img"
+            >
+              <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+            </div>
+            <span className="font-bold text-secondary text-xs tabular-nums">{percent}%</span>
+          </div>
+        </div>
+      ) : null}
 
       <BoardFilters
         members={memberList}

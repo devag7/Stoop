@@ -1,21 +1,23 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
 import { NotificationToaster } from '@/components/NotificationToaster';
+import { ThemeSwitch } from '@/components/ThemeToggle';
 import { NewMessage } from '@/components/chat/NewMessage';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import {
+  ActivityGlyph,
   AgentsGlyph,
-  ChatGlyph,
+  DmsGlyph,
   HomeGlyph,
-  InboxGlyph,
   type Mode,
-  type ModeKey,
   ModeRail,
   WorkGlyph,
 } from '@/components/shell/ModeRail';
 import { Shortcuts } from '@/components/shell/Shortcuts';
 import {
   NavCount,
+  NavDivider,
   NavGroup,
   NavItem,
   NavMeta,
@@ -26,38 +28,31 @@ import {
 import { TopBar } from '@/components/shell/TopBar';
 import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
-import { modeFor } from '@/lib/navigation';
+import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 
 /**
- * The application shell.
+ * The application shell, laid out as the Figma file lays out Slack.
  *
- * Every workspace route renders inside this. Three structural decisions, all of
- * which replaced something that read as a demo:
+ * A top bar holding search, a 68px rail of sections — Home, DMs, Activity,
+ * Work and Agents, with the workspace mark above and your own avatar below —
+ * and a 260px sidebar on the same Aubergine colour listing what is inside the
+ * section you are in. The working surface sits flush against both, white in
+ * the light theme, exactly where Slack puts it.
  *
- * 1. **Two navigation tiers.** A 78px rail of sections, and a 256px column
- *    listing what is inside the selected one. The old shell had a single flat
- *    list where a channel, a project and "Assistant" were siblings, so nothing
- *    in it read as a place you could be.
- * 2. **A full-width bar above both tiers**, holding search. Search crosses
- *    items, messages and documents; living inside the channel list implied it
- *    searched channels.
- * 3. **The working surface is an inset card** on the chrome, not a panel flush
- *    against a border. The 8px gutter is what makes the frame read as furniture
- *    and the content as the thing you are working on — no decorative shadow
- *    required.
- *
- * It owns the workspace, project and channel queries rather than letting the
- * tiers each fetch them, so switching page does not refetch the nav.
+ * It owns the workspace, project and channel queries rather than letting each
+ * tier fetch them, so moving between pages does not refetch the navigation.
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
   const pathname = usePathname() ?? '';
+  const searchParams = useSearchParams();
   // The inbox's three views are query parameters rather than routes, because
   // they are one list filtered three ways, not three pages.
-  const inboxView = useSearchParams()?.get('view') ?? 'all';
+  const inboxView = searchParams?.get('view') ?? 'all';
+  const inboxTab = searchParams?.get('tab') ?? null;
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
@@ -74,7 +69,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled });
 
   const base = `/w/${slug}`;
-  const mode = modeFor(pathname, base);
 
   const activeProjectId = /^\/w\/[^/]+\/p\/([^/]+)/.exec(pathname)?.[1];
   const activeChannelId = /^\/w\/[^/]+\/c\/([^/]+)/.exec(pathname)?.[1];
@@ -91,39 +85,76 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const unstarred = named.filter((channel) => !channel.isStarred);
   const allProjects = projects.data?.projects ?? [];
 
+  // The path cannot tell a direct conversation from a channel — both are
+  // `/c/<id>` — but the channel list can, and DMs is where one belongs.
+  const onDirect = activeChannelId
+    ? direct.some((channel) => channel.id === activeChannelId)
+    : false;
+  const mode: ModeKey = onDirect ? 'dms' : modeFor(pathname, base);
+
   /**
-   * One channel row, for every list that shows one.
+   * One conversation row, for every list that shows one.
    *
-   * A closure rather than a component so the starred, unstarred and direct
-   * lists cannot drift: unread was wired into one of three lists in the first
-   * draft of this, and the other two looked fine and were wrong.
+   * A closure rather than a component so the starred, channel and direct lists
+   * cannot drift: unread was wired into one of three lists in the first draft
+   * of this, and the other two looked fine and were wrong.
    *
    * A muted channel keeps its mention badge and loses its bold. That is the
    * distinction muting is for — "stop shouting at me" is not "hide it".
    */
-  const channelRow = (channel: (typeof allChannels)[number]) => (
-    <NavItem
-      key={channel.id}
-      href={`${base}/c/${channel.id}`}
-      label={isDirect(channel.type) ? nameOfDirect(channel) : (channel.name ?? 'channel')}
-      icon={<span className="text-[15px] leading-none">{isDirect(channel.type) ? '@' : '#'}</span>}
-      active={channel.id === activeChannelId}
-      unread={channel.hasUnread && !channel.isMuted && channel.id !== activeChannelId}
-      trailing={<NavCount value={channel.unreadMentions} active={channel.id === activeChannelId} />}
-    />
-  );
+  const conversationRow = (channel: (typeof allChannels)[number]) => {
+    const directOne = isDirect(channel.type);
+    const label = directOne ? nameOfDirect(channel) : (channel.name ?? 'channel');
+    const active = channel.id === activeChannelId;
+    return (
+      <NavItem
+        key={channel.id}
+        href={`${base}/c/${channel.id}`}
+        label={label}
+        icon={
+          directOne ? (
+            <Avatar id={channel.participants[0]?.userId} name={label} size="xs" />
+          ) : (
+            <span className="font-normal text-[15px] leading-none">#</span>
+          )
+        }
+        active={active}
+        unread={channel.hasUnread && !channel.isMuted && !active}
+        trailing={<NavCount value={channel.unreadMentions} active={active} />}
+      />
+    );
+  };
+
+  const unreadDirect = direct.filter(
+    (channel) => channel.hasUnread && !channel.isMuted && channel.id !== activeChannelId,
+  ).length;
 
   const modes: Mode[] = [
-    { key: 'home', label: 'Home', href: base, icon: <HomeGlyph /> },
     {
-      key: 'chat',
-      label: 'Chat',
-      href: `${base}/c`,
-      icon: <ChatGlyph />,
-      // Mentions only, summed across every channel — the same thing the rows
-      // below count. A badge for "unread messages" would sit permanently at
-      // some number nobody can clear, which teaches people to ignore badges.
-      badge: allChannels.reduce((total, channel) => total + channel.unreadMentions, 0),
+      key: 'home',
+      label: 'Home',
+      href: base,
+      icon: <HomeGlyph />,
+      // Mentions only, summed across channels — the same thing the rows count.
+      // A badge for "unread messages" would sit permanently at some number
+      // nobody can clear, which teaches people to ignore badges.
+      badge: named.reduce((total, channel) => total + channel.unreadMentions, 0),
+    },
+    {
+      key: 'dms',
+      label: 'DMs',
+      href: `${base}/dms`,
+      icon: <DmsGlyph />,
+      // Conversations with something new. Unlike a channel, everything in a
+      // direct message is addressed to you.
+      badge: unreadDirect,
+    },
+    {
+      key: 'activity',
+      label: 'Activity',
+      href: `${base}/inbox`,
+      icon: <ActivityGlyph />,
+      badge: unread.data?.unread ?? 0,
     },
     {
       key: 'work',
@@ -138,33 +169,45 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           : base,
       icon: <WorkGlyph />,
     },
-    {
-      key: 'inbox',
-      label: 'Inbox',
-      href: `${base}/inbox`,
-      icon: <InboxGlyph />,
-      badge: unread.data?.unread ?? 0,
-    },
     { key: 'agents', label: 'Agents', href: `${base}/assistant`, icon: <AgentsGlyph /> },
   ];
 
+  const workspaceName = workspace.data?.name ?? '';
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-chrome">
+    <div className="flex h-dvh flex-col overflow-hidden bg-topbar">
       <TopBar
         onSearch={() => setPaletteOpen(true)}
-        searchHint={`Search ${workspace.data?.name ?? 'this workspace'} — items, messages, documents`}
-        right={<UserMenu workspaceId={workspace.data?.id} />}
+        searchHint={`Search ${workspaceName || 'this workspace'}`}
       />
 
       <div className="flex min-h-0 flex-1">
-        <ModeRail modes={modes} active={mode} />
+        <ModeRail
+          modes={modes}
+          active={mode}
+          header={
+            <Link
+              aria-label={`${workspaceName || 'Workspace'} overview`}
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white font-black text-[13px] text-chrome transition-all duration-fast ease-out hover:rounded-xl"
+              href={base}
+            >
+              {initialsOf(workspaceName)}
+            </Link>
+          }
+          footer={
+            <>
+              <ThemeSwitch />
+              <UserMenu placement="beside" workspaceId={workspaceId} />
+            </>
+          }
+        />
 
         <SubNav
           label={`${SECTION_LABEL[mode]} navigation`}
           header={
             <SubNavHeader
-              title={workspace.data?.name ?? ' '}
-              section={SECTION_LABEL[mode]}
+              title={workspaceName || ' '}
+              {...(mode === 'home' ? {} : { section: SECTION_LABEL[mode] })}
               action={
                 <WorkspaceSwitcher
                   compact
@@ -178,53 +221,53 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           }
         >
           {mode === 'home' ? (
-            <NavGroup>
-              <NavItem href={base} label="Overview" active={pathname === base} />
-              <NavItem
-                href={`${base}/d`}
-                label="Documents"
-                active={pathname.startsWith(`${base}/d`)}
-              />
-              <NavItem
-                href={`${base}/saved`}
-                label="Saved"
-                active={pathname.startsWith(`${base}/saved`)}
-              />
-              <NavItem
-                href={`${base}/settings/people`}
-                label="People"
-                active={pathname.startsWith(`${base}/settings/people`)}
-              />
-              <NavItem
-                href={`${base}/settings/teams`}
-                label="Teams"
-                active={pathname.startsWith(`${base}/settings/teams`)}
-              />
-              <NavItem
-                href={`${base}/settings/workspace`}
-                label="Settings"
-                active={pathname.startsWith(`${base}/settings/workspace`)}
-              />
-            </NavGroup>
-          ) : null}
-
-          {mode === 'chat' ? (
             <>
+              <NavGroup>
+                <NavItem
+                  href={`${base}/inbox?tab=threads`}
+                  label="Threads"
+                  icon={<ThreadsIcon />}
+                />
+                <NavItem
+                  href={`${base}/inbox?tab=mentions`}
+                  label="Mentions & reactions"
+                  icon={<MentionIcon />}
+                />
+                <NavItem
+                  href={`${base}/saved`}
+                  label="Saved"
+                  icon={<SavedIcon />}
+                  active={pathname.startsWith(`${base}/saved`)}
+                />
+                <NavItem
+                  href={`${base}/d`}
+                  label="Documents"
+                  icon={<DocumentIcon />}
+                  active={pathname.startsWith(`${base}/d`)}
+                />
+              </NavGroup>
+
+              <NavDivider />
+
               {starred.length > 0 ? (
-                <>
-                  <NavSection label="Starred" />
-                  <NavGroup>{starred.map(channelRow)}</NavGroup>
-                </>
+                <NavSection label="Starred" storageKey="starred">
+                  <NavGroup>{starred.map(conversationRow)}</NavGroup>
+                </NavSection>
               ) : null}
 
-              <NavSection label="Channels" />
-              {channels.isLoading ? (
-                <NavPlaceholder rows={3} />
-              ) : named.length > 0 ? (
-                <NavGroup>{unstarred.map(channelRow)}</NavGroup>
-              ) : (
-                <NavItem href={`${base}/c`} label="No channels yet" />
-              )}
+              <NavSection
+                label="Channels"
+                storageKey="channels"
+                action={<SectionLink href={`${base}/c`} label="Browse channels" />}
+              >
+                {channels.isLoading ? (
+                  <NavPlaceholder rows={3} />
+                ) : named.length > 0 ? (
+                  <NavGroup>{unstarred.map(conversationRow)}</NavGroup>
+                ) : (
+                  <NavItem href={`${base}/c`} label="No channels yet" />
+                )}
+              </NavSection>
 
               {/*
                 Always shown, even empty. The + is the only way to start a
@@ -233,14 +276,85 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
               */}
               <NavSection
                 label="Direct messages"
+                storageKey="direct"
                 action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
-              />
-              {direct.length > 0 ? (
-                <NavGroup>{direct.map(channelRow)}</NavGroup>
-              ) : (
-                <p className="px-2 py-1 text-[12px] text-on-chrome-faint">No conversations yet.</p>
-              )}
+              >
+                {direct.length > 0 ? (
+                  <NavGroup>{direct.map(conversationRow)}</NavGroup>
+                ) : (
+                  <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
+                    No conversations yet.
+                  </p>
+                )}
+              </NavSection>
+
+              <NavDivider />
+
+              <NavGroup>
+                <NavItem href={base} label="Overview" active={pathname === base} />
+                <NavItem
+                  href={`${base}/settings/people`}
+                  label="People"
+                  active={pathname.startsWith(`${base}/settings/people`)}
+                />
+                <NavItem
+                  href={`${base}/settings/teams`}
+                  label="Teams"
+                  active={pathname.startsWith(`${base}/settings/teams`)}
+                />
+                <NavItem
+                  href={`${base}/settings/workspace`}
+                  label="Settings"
+                  active={pathname.startsWith(`${base}/settings/workspace`)}
+                />
+              </NavGroup>
             </>
+          ) : null}
+
+          {mode === 'dms' ? (
+            <NavSection
+              label="Direct messages"
+              action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
+            >
+              {direct.length > 0 ? (
+                <NavGroup>{direct.map(conversationRow)}</NavGroup>
+              ) : (
+                <p className="px-3 py-1 text-[13px] text-on-chrome-faint">No conversations yet.</p>
+              )}
+            </NavSection>
+          ) : null}
+
+          {mode === 'activity' ? (
+            <NavGroup>
+              <NavItem
+                href={`${base}/inbox`}
+                label="All"
+                active={inboxView === 'all' && !inboxTab}
+                trailing={
+                  <NavCount value={unread.data?.unread ?? 0} active={inboxView === 'all'} />
+                }
+              />
+              <NavItem
+                href={`${base}/inbox?view=unread`}
+                label="Unread"
+                active={inboxView === 'unread'}
+              />
+              <NavItem
+                href={`${base}/inbox?tab=mentions`}
+                label="Mentions"
+                active={inboxTab === 'mentions'}
+              />
+              <NavItem
+                href={`${base}/inbox?tab=threads`}
+                label="Threads"
+                active={inboxTab === 'threads'}
+              />
+              <NavItem
+                href={`${base}/inbox?view=archived`}
+                label="Archived"
+                active={inboxView === 'archived'}
+              />
+            </NavGroup>
           ) : null}
 
           {mode === 'work' ? (
@@ -258,53 +372,33 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 />
               </NavGroup>
 
-              <NavSection label="Projects" />
-              {projects.isLoading ? (
-                <NavPlaceholder rows={4} />
-              ) : allProjects.length > 0 ? (
-                <NavGroup>
-                  {allProjects.map((project) => (
-                    <NavItem
-                      key={project.id}
-                      href={`${base}/p/${project.id}`}
-                      label={project.name}
-                      icon={<ProjectGlyph name={project.key ?? project.name} />}
-                      active={project.id === activeProjectId}
-                      trailing={
-                        project.key ? <NavMeta>{project.key.toUpperCase()}</NavMeta> : undefined
-                      }
-                    />
-                  ))}
-                </NavGroup>
-              ) : (
-                <p className="px-2 py-1 text-[12px] text-on-chrome-faint">
-                  No projects yet — make one from the overview.
-                </p>
-              )}
-            </>
-          ) : null}
+              <NavDivider />
 
-          {mode === 'inbox' ? (
-            <NavGroup>
-              <NavItem
-                href={`${base}/inbox`}
-                label="All"
-                active={inboxView === 'all'}
-                trailing={
-                  <NavCount value={unread.data?.unread ?? 0} active={inboxView === 'all'} />
-                }
-              />
-              <NavItem
-                href={`${base}/inbox?view=unread`}
-                label="Unread"
-                active={inboxView === 'unread'}
-              />
-              <NavItem
-                href={`${base}/inbox?view=archived`}
-                label="Archived"
-                active={inboxView === 'archived'}
-              />
-            </NavGroup>
+              <NavSection label="Projects" storageKey="projects">
+                {projects.isLoading ? (
+                  <NavPlaceholder rows={4} />
+                ) : allProjects.length > 0 ? (
+                  <NavGroup>
+                    {allProjects.map((project) => (
+                      <NavItem
+                        key={project.id}
+                        href={`${base}/p/${project.id}`}
+                        label={project.name}
+                        icon={<ProjectGlyph name={project.key ?? project.name} />}
+                        active={project.id === activeProjectId}
+                        trailing={
+                          project.key ? <NavMeta>{project.key.toUpperCase()}</NavMeta> : undefined
+                        }
+                      />
+                    ))}
+                  </NavGroup>
+                ) : (
+                  <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
+                    No projects yet — make one from the overview.
+                  </p>
+                )}
+              </NavSection>
+            </>
           ) : null}
 
           {mode === 'agents' ? (
@@ -333,23 +427,9 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           ) : null}
         </SubNav>
 
-        {/*
-          The content plane, resting on the frame rather than cut into it.
-          Three cues have to agree or it reads as a hole: the surface is lighter
-          than the chrome behind it, a hairline separates the two, and a shadow
-          puts the card in front. Getting one of the three backwards is what a
-          flat app looks like.
-        */}
-        <div className="min-w-0 flex-1 pt-0 pr-2 pb-2 pl-0">
-          <main
-            className={cn(
-              'flex h-full min-h-0 flex-col overflow-hidden rounded-xl bg-surface',
-              'shadow-lg ring-1 ring-border-subtle',
-            )}
-          >
-            <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
-          </main>
-        </div>
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
+        </main>
       </div>
 
       <NotificationToaster workspaceId={workspaceId} workspaceSlug={slug} />
@@ -367,19 +447,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
 const SECTION_LABEL: Record<ModeKey, string> = {
   home: 'Home',
-  chat: 'Chat',
+  dms: 'Direct messages',
+  activity: 'Activity',
   work: 'Work',
-  inbox: 'Inbox',
   agents: 'Agents',
 };
-
-/**
- * Which section a URL belongs to.
- *
- * Item routes (`/i/:id`) resolve to Work even though they are not under a
- * project: an item opened from a message still belongs to the work section, and
- * having the rail jump to Home while you read one was disorienting.
- */
 
 function isDirect(type: string): boolean {
   return type === 'dm' || type === 'group_dm';
@@ -404,15 +476,41 @@ function nameOfDirect(channel: {
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
+/** "Acme Product" → "AP", for the workspace mark at the top of the rail. */
+function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'SW';
+  return words
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 function NavPlaceholder({ rows }: { rows: number }) {
   return (
     <div className="flex flex-col gap-px" aria-hidden="true">
       {Array.from({ length: rows }, (_, index) => `nav-placeholder-${index}`).map((key) => (
-        <div key={key} className="flex h-7 items-center px-2">
+        <div key={key} className="flex h-7 items-center px-3">
           <span className="h-3 w-full max-w-32 animate-pulse rounded-sm bg-chrome-active" />
         </div>
       ))}
     </div>
+  );
+}
+
+/** A small + beside a section heading. */
+function SectionLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      aria-label={label}
+      className="flex h-5 w-5 items-center justify-center rounded text-on-chrome-faint transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
+      href={href}
+      title={label}
+    >
+      <svg aria-hidden="true" className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 16 16">
+        <path d="M8 2a1 1 0 011 1v4h4a1 1 0 110 2H9v4a1 1 0 11-2 0V9H3a1 1 0 110-2h4V3a1 1 0 011-1z" />
+      </svg>
+    </Link>
   );
 }
 
@@ -424,5 +522,41 @@ function NavPlaceholder({ rows }: { rows: number }) {
  * work item identifier.
  */
 function ProjectGlyph({ name }: { name: string }) {
-  return <span className="font-mono text-2xs uppercase tracking-caps">{name.slice(0, 1)}</span>;
+  return (
+    <span className="flex h-4 w-4 items-center justify-center rounded-sm bg-white/15 font-mono text-[10px] uppercase">
+      {name.slice(0, 1)}
+    </span>
+  );
+}
+
+function ThreadsIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v6a2 2 0 01-2 2H8l-4 3v-3a2 2 0 01-2-2V5z" />
+    </svg>
+  );
+}
+
+function MentionIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M9 2a1 1 0 012 0v.586A6.002 6.002 0 0116 8v3l1.5 2H2.5L4 11V8a6.002 6.002 0 015-5.414V2z" />
+    </svg>
+  );
+}
+
+function SavedIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M5 3a2 2 0 00-2 2v12l7-3.5 7 3.5V5a2 2 0 00-2-2H5z" />
+    </svg>
+  );
+}
+
+function DocumentIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M5 2a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7.414A2 2 0 0016.414 6L13 2.586A2 2 0 0011.586 2H5zm2 8a1 1 0 100 2h6a1 1 0 100-2H7zm0 3a1 1 0 100 2h4a1 1 0 100-2H7z" />
+    </svg>
+  );
 }

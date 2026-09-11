@@ -9,7 +9,7 @@ import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
 import { cn } from '@sprintwire/ui';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 /**
@@ -66,7 +66,14 @@ export function Inbox({
 }) {
   const utils = trpc.useUtils();
   const { data: session } = useSession();
+  // The sidebar's Threads and Mentions links arrive with `?tab=`.
+  const requestedTab = useSearchParams()?.get('tab') ?? null;
   const [tab, setTab] = useState<Tab>('all');
+
+  useEffect(() => {
+    const known = TABS.find((entry) => entry.id === requestedTab);
+    setTab(known ? known.id : 'all');
+  }, [requestedTab]);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;

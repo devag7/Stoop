@@ -36,7 +36,7 @@ function readStoredTheme(): ThemeChoice {
   return 'system';
 }
 
-function applyTheme(choice: ThemeChoice) {
+export function applyTheme(choice: ThemeChoice) {
   const root = document.documentElement;
   if (choice === 'system') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', choice);
@@ -140,5 +140,51 @@ function ThemeIcon({ choice }: { choice: ThemeChoice }) {
       <rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5" />
       <path d="M5.5 13.75h5" />
     </svg>
+  );
+}
+
+/**
+ * One click between light and dark, for the rail — the Slack arrangement.
+ *
+ * "Match system" stays in the user menu's three-way control. Here, the current
+ * look is whatever is on screen: an explicit choice, or the OS setting when
+ * there is none.
+ */
+export function ThemeSwitch() {
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    const stored = readStoredTheme();
+    setDark(
+      stored === 'dark' ||
+        (stored === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches),
+    );
+  }, []);
+
+  return (
+    <button
+      aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+      className="flex h-9 w-9 items-center justify-center rounded-lg text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-white/10 hover:text-on-chrome"
+      onClick={() => {
+        const next = dark ? 'light' : 'dark';
+        applyTheme(next);
+        setDark(!dark);
+      }}
+      type="button"
+    >
+      {dark ? (
+        <svg aria-hidden="true" className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+          <path
+            clipRule="evenodd"
+            d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z"
+            fillRule="evenodd"
+          />
+        </svg>
+      ) : (
+        <svg aria-hidden="true" className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+        </svg>
+      )}
+    </button>
   );
 }

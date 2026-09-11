@@ -16,7 +16,8 @@ import type { ReactNode } from 'react';
  * Icon over label, not icon alone: a bare icon rail is a memory test, and this
  * one has two glyphs (chat, agents) that no icon distinguishes reliably.
  */
-export type ModeKey = 'home' | 'chat' | 'work' | 'inbox' | 'agents';
+export type { ModeKey } from '@/lib/navigation';
+import type { ModeKey } from '@/lib/navigation';
 
 export interface Mode {
   key: ModeKey;
@@ -30,24 +31,27 @@ export interface Mode {
 export function ModeRail({
   modes,
   active,
+  header,
   footer,
 }: {
   modes: Mode[];
   active: ModeKey;
+  /** The workspace mark at the top of the rail. */
+  header?: ReactNode;
+  /** The theme switch and the person's own avatar, at the bottom. */
   footer?: ReactNode;
 }) {
   return (
     <nav
       aria-label="Sections"
-      className="flex w-[76px] shrink-0 flex-col bg-rail px-2 pt-0.5 pb-2.5"
+      className="flex w-[68px] shrink-0 flex-col items-center gap-1 bg-rail py-3"
     >
-      <div className="flex flex-col gap-0.5">
-        {modes.map((mode) => (
-          <ModeButton key={mode.key} mode={mode} active={mode.key === active} />
-        ))}
-      </div>
+      {header ? <div className="mb-3 flex justify-center">{header}</div> : null}
+      {modes.map((mode) => (
+        <ModeButton key={mode.key} mode={mode} active={mode.key === active} />
+      ))}
       <div className="flex-1" />
-      {footer ? <div className="flex justify-center">{footer}</div> : null}
+      {footer ? <div className="flex flex-col items-center gap-2">{footer}</div> : null}
     </nav>
   );
 }
@@ -58,24 +62,22 @@ function ModeButton({ mode, active }: { mode: Mode; active: boolean }) {
       href={mode.href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex flex-col items-center gap-[3px] rounded-lg px-0 pt-[7px] pb-1.5',
+        'relative flex w-12 flex-col items-center gap-1 rounded-lg py-1.5',
         'transition-colors duration-fast ease-out',
         active
           ? 'bg-chrome-active text-on-chrome'
           : 'text-on-chrome-muted hover:bg-chrome-hover hover:text-on-chrome',
       )}
     >
-      <span className="flex h-[21px] w-[21px] items-center justify-center">{mode.icon}</span>
-      <span className={cn('text-[10.5px] leading-none', active ? 'font-semibold' : 'font-medium')}>
-        {mode.label}
-      </span>
+      <span className="flex h-9 w-9 items-center justify-center rounded-lg">{mode.icon}</span>
+      <span className="font-bold text-[11px] leading-none">{mode.label}</span>
       {mode.badge ? (
         <span
           aria-label={`${mode.badge} unread`}
           className={cn(
-            'absolute top-0.5 right-2.5 flex h-[18px] min-w-[18px] items-center justify-center',
-            'rounded-full border-2 border-chrome bg-accent px-1',
-            'font-semibold text-[10px] text-on-accent leading-none',
+            'absolute top-0 right-1 flex h-[18px] min-w-[18px] items-center justify-center',
+            'rounded-full border-2 border-rail bg-badge px-1',
+            'font-bold text-[10px] text-white leading-none',
           )}
         >
           {mode.badge > 99 ? '99+' : mode.badge}
@@ -135,3 +137,16 @@ export const InboxGlyph = () =>
 
 export const AgentsGlyph = () =>
   glyph(<path d="M10 3.2 11.6 7.5 15.9 9.1 11.6 10.7 10 15 8.4 10.7 4.1 9.1 8.4 7.5 10 3.2Z" />);
+
+export const DmsGlyph = () =>
+  glyph(
+    <>
+      <path d="M3.4 5.4a1.6 1.6 0 0 1 1.6-1.6h6.4a1.6 1.6 0 0 1 1.6 1.6v3.6a1.6 1.6 0 0 1-1.6 1.6H8l-2.6 2.2v-2.2H5a1.6 1.6 0 0 1-1.6-1.6V5.4Z" />
+      <path d="M13 7.4h2a1.6 1.6 0 0 1 1.6 1.6v3.6a1.6 1.6 0 0 1-1.6 1.6h-.4v2.2L12 14.2H9.6a1.6 1.6 0 0 1-1.5-1" />
+    </>,
+  );
+
+export const ActivityGlyph = () =>
+  glyph(
+    <path d="M10 3.4a4.4 4.4 0 0 0-4.4 4.4v2.6l-1.3 2.1h11.4l-1.3-2.1V7.8A4.4 4.4 0 0 0 10 3.4ZM8.2 14.8a1.9 1.9 0 0 0 3.6 0" />,
+  );

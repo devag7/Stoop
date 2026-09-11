@@ -65,10 +65,7 @@ export function LayoutSwitcher({ value, onChange, className }: LayoutSwitcherPro
     // announce the legend when focus enters the group, so the buttons are heard
     // as "Layout — Board" instead of a bare "Board".
     <fieldset
-      className={cn(
-        'inline-flex items-center gap-0.5 rounded-lg border border-border-subtle bg-surface p-0.5',
-        className,
-      )}
+      className={cn('inline-flex items-center gap-0.5 rounded-lg bg-hover p-0.5', className)}
     >
       <legend className="sr-only">Layout</legend>
       {LAYOUTS.map((option) => {
@@ -80,10 +77,8 @@ export function LayoutSwitcher({ value, onChange, className }: LayoutSwitcherPro
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-150 ease-out',
-              active
-                ? 'bg-selected text-accent-subtle-text'
-                : 'text-secondary hover:bg-hover hover:text-primary',
+              'flex h-7 items-center gap-1.5 rounded-md px-3 font-bold text-xs transition-colors duration-150 ease-out',
+              active ? 'bg-surface text-primary shadow-xs' : 'text-secondary hover:text-primary',
             )}
           >
             <LayoutIcon kind={option.value} />

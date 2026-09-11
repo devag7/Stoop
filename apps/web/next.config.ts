@@ -27,6 +27,9 @@ const storageOrigin = (() => {
 })();
 
 const nextConfig: NextConfig = {
+  // The development badge sat on top of the avatar at the foot of the rail.
+  devIndicators: { position: 'top-right' },
+
   reactStrictMode: true,
 
   /**

@@ -59,13 +59,13 @@ export function WorkItemCard({
       ref={ref}
       style={style}
       className={cn(
-        'group/card relative rounded-lg border border-border-subtle bg-surface p-3',
+        'group/card relative rounded-xl border border-border-subtle bg-surface p-3.5',
         // The elevation language, and the only place it is defined for a card:
         // a resting shadow so the card sits above the column rather than being
         // drawn on it, a lift on hover, and a settle on press. A 1px translate
         // is enough — anything larger reads as a toy.
         'shadow-xs transition-[box-shadow,border-color,transform] duration-fast ease-out',
-        'hover:-translate-y-px hover:border-border-default hover:shadow-sm',
+        'hover:-translate-y-px hover:border-brand hover:shadow-sm',
         'active:translate-y-0 active:shadow-xs',
         // While dragging the card is a ghost in its old place; the overlay is
         // the thing under the cursor, so this one must not also lift.
@@ -84,7 +84,7 @@ export function WorkItemCard({
         {handle}
       </div>
 
-      <h3 className="mt-1.5 font-sans text-[13.5px] font-semibold leading-[1.35] text-primary">
+      <h3 className="mt-1.5 font-bold text-[14px] text-primary leading-snug">
         <ItemLink id={item.id} stretched>
           {item.title}
         </ItemLink>
@@ -95,7 +95,7 @@ export function WorkItemCard({
           {facets.labels.slice(0, 3).map((label) => (
             <li
               key={label.labelId}
-              className="flex items-center gap-1 rounded-full bg-subtle px-1.5 py-px text-2xs text-secondary"
+              className="flex items-center gap-1 rounded bg-subtle px-1.5 py-0.5 font-bold text-[11px] text-secondary"
             >
               {/*
                 The dot carries the colour, not the text. A label's colour is
@@ -181,7 +181,7 @@ export function WorkItemCard({
  */
 function Avatar({ name, image }: { name: string; image: string | null }) {
   const className =
-    '-ml-1.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-surface first:ml-0';
+    '-ml-1.5 flex size-[22px] shrink-0 items-center justify-center rounded-full border-2 border-surface first:ml-0';
 
   if (image) {
     return <img src={image} alt={name} title={name} className={cn(className, 'object-cover')} />;

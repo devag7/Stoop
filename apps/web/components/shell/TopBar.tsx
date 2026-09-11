@@ -47,8 +47,8 @@ export function TopBar({
   }, [onSearch]);
 
   return (
-    <header className="flex h-[46px] shrink-0 items-center gap-3 bg-chrome px-3">
-      <div className="flex w-[250px] shrink-0 items-center gap-0.5">
+    <header className="flex h-11 shrink-0 select-none items-center gap-2 bg-topbar px-3">
+      <div className="flex w-[160px] shrink-0 items-center gap-1">
         <BarButton label="Back" onClick={() => router.back()}>
           <path d="M12 5.2 7.2 10l4.8 4.8" />
         </BarButton>
@@ -63,9 +63,9 @@ export function TopBar({
           onClick={onSearch}
           disabled={!onSearch}
           className={cn(
-            'flex h-[30px] w-full max-w-[540px] items-center gap-2.5 rounded-md px-2.5',
-            'bg-chrome-hover text-left transition-colors duration-fast ease-out',
-            onSearch ? 'hover:bg-chrome-active' : 'cursor-not-allowed opacity-60',
+            'flex h-7 w-full max-w-[720px] items-center gap-2 rounded-md px-3',
+            'bg-chrome-active text-left transition-colors duration-fast ease-out',
+            onSearch ? 'hover:bg-white/20' : 'cursor-not-allowed opacity-60',
           )}
         >
           <svg
@@ -82,7 +82,7 @@ export function TopBar({
             <circle cx="8.9" cy="8.9" r="5.3" />
             <path d="m12.9 12.9 3.4 3.4" />
           </svg>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-on-chrome-muted">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-on-chrome/80">
             {searchHint}
           </span>
           <kbd className="hidden shrink-0 font-mono text-[10.5px] text-on-chrome-faint sm:block">
@@ -91,7 +91,7 @@ export function TopBar({
         </button>
       </div>
 
-      <div className="flex w-[250px] shrink-0 items-center justify-end gap-1.5">{right}</div>
+      <div className="flex w-[160px] shrink-0 items-center justify-end gap-1.5">{right}</div>
     </header>
   );
 }
@@ -111,8 +111,8 @@ function BarButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex h-7 w-7 items-center justify-center rounded-md text-on-chrome-faint',
-        'transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome-muted',
+        'flex h-7 w-7 items-center justify-center rounded-md text-on-chrome/70',
+        'transition-colors duration-fast ease-out hover:bg-white/10 hover:text-on-chrome',
       )}
     >
       <svg

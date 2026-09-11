@@ -221,7 +221,7 @@ export function Composer({
   }
 
   return (
-    <div className="relative shrink-0 border-border-subtle border-t bg-surface px-4 py-3">
+    <div className="relative shrink-0 bg-surface px-5 pt-1 pb-5">
       {picking ? (
         <MentionPicker
           candidates={mentionCandidates}
@@ -254,8 +254,8 @@ export function Composer({
 
       <div
         className={cn(
-          'flex items-end gap-2 rounded-lg border border-border-default bg-canvas px-2.5 py-2',
-          'transition-colors duration-fast ease-out focus-within:border-border-accent',
+          'flex flex-col overflow-hidden rounded-lg border border-border-strong bg-surface',
+          'transition-colors duration-fast ease-out focus-within:border-secondary',
           disabled && 'opacity-60',
         )}
       >
@@ -278,53 +278,60 @@ export function Composer({
           placeholder={disabled ? 'Join the channel to post' : `Message #${channelName}`}
           aria-label={`Message ${channelName}`}
           className={cn(
-            'max-h-40 min-h-6 flex-1 resize-none bg-transparent text-primary text-sm',
+            'max-h-40 min-h-6 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-[15px] text-primary',
             'placeholder:text-tertiary focus:outline-none',
           )}
         />
 
-        <label
-          className={cn(
-            'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md',
-            'text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary',
-            disabled && 'pointer-events-none opacity-40',
-          )}
-        >
-          <span className="sr-only">Attach a file</span>
-          <input
-            type="file"
-            multiple
-            className="sr-only"
-            disabled={disabled}
-            onChange={(event) => {
-              // Read out *before* the input is cleared. The state updater is a
-              // closure that runs during a later render, and reading
-              // `event.target.files` inside it would read the input after the
-              // line below has emptied it — the chip never appears and the file
-              // is silently dropped.
-              const chosen = Array.from(event.target.files ?? []);
-              // Cleared so picking the same file twice in a row still fires a
-              // change event.
-              event.target.value = '';
-              setFiles((current) => [...current, ...chosen]);
-            }}
-          />
-          <ClipIcon />
-        </label>
+        {/* The toolbar under the text, as in Slack: attach on the left, send on the right. */}
+        <div className="flex items-center gap-1 px-2 pb-2">
+          <label
+            className={cn(
+              'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md',
+              'text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary',
+              disabled && 'pointer-events-none opacity-40',
+            )}
+          >
+            <span className="sr-only">Attach a file</span>
+            <input
+              type="file"
+              multiple
+              className="sr-only"
+              disabled={disabled}
+              onChange={(event) => {
+                // Read out *before* the input is cleared. The state updater is a
+                // closure that runs during a later render, and reading
+                // `event.target.files` inside it would read the input after the
+                // line below has emptied it — the chip never appears and the file
+                // is silently dropped.
+                const chosen = Array.from(event.target.files ?? []);
+                // Cleared so picking the same file twice in a row still fires a
+                // change event.
+                event.target.value = '';
+                setFiles((current) => [...current, ...chosen]);
+              }}
+            />
+            <ClipIcon />
+          </label>
 
-        <button
-          type="button"
-          onClick={() => void send()}
-          disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
-          aria-label="Send message"
-          className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-md',
-            'bg-accent text-on-accent transition-opacity duration-fast ease-out',
-            'disabled:cursor-not-allowed disabled:opacity-40',
-          )}
-        >
-          <SendIcon />
-        </button>
+          <span className="flex-1" />
+
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
+            aria-label="Send message"
+            className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-md',
+              'bg-accent text-on-accent transition-colors duration-fast ease-out',
+              // Green only when there is something to send; otherwise a quiet
+              // outline of the button, the way Slack's send arrow sits greyed out.
+              'disabled:cursor-not-allowed disabled:bg-transparent disabled:text-tertiary',
+            )}
+          >
+            <SendIcon />
+          </button>
+        </div>
       </div>
     </div>
   );
