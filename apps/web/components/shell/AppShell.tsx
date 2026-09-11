@@ -1,5 +1,6 @@
 'use client';
 
+import { NewMessage } from '@/components/chat/NewMessage';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import {
   AgentsGlyph,
@@ -183,6 +184,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 active={pathname.startsWith(`${base}/saved`)}
               />
               <NavItem
+                href={`${base}/settings/people`}
+                label="People"
+                active={pathname.startsWith(`${base}/settings/people`)}
+              />
+              <NavItem
                 href={`${base}/settings/teams`}
                 label="Teams"
                 active={pathname.startsWith(`${base}/settings/teams`)}
@@ -208,12 +214,20 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 <NavItem href={`${base}/c`} label="No channels yet" />
               )}
 
+              {/*
+                Always shown, even empty. The + is the only way to start a
+                conversation with a person, so hiding the section until one
+                exists hid the one control that could create it.
+              */}
+              <NavSection
+                label="Direct messages"
+                action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
+              />
               {direct.length > 0 ? (
-                <>
-                  <NavSection label="Direct messages" />
-                  <NavGroup>{direct.map(channelRow)}</NavGroup>
-                </>
-              ) : null}
+                <NavGroup>{direct.map(channelRow)}</NavGroup>
+              ) : (
+                <p className="px-2 py-1 text-[12px] text-on-chrome-faint">No conversations yet.</p>
+              )}
             </>
           ) : null}
 

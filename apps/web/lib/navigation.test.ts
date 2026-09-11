@@ -33,6 +33,7 @@ describe('which rail item lights up', () => {
     expect(modeFor(`${BASE}/settings/ai`, BASE)).toBe('agents');
     expect(modeFor(`${BASE}/assistant`, BASE)).toBe('agents');
     expect(modeFor(`${BASE}/settings/teams`, BASE)).toBe('home');
+    expect(modeFor(`${BASE}/settings/people`, BASE)).toBe('home');
   });
 
   it('falls back to home for the overview and anything unknown', () => {

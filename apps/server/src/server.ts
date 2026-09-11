@@ -2,12 +2,17 @@ import { appRouter, createCallerFactory } from '@sprintwire/api';
 import type { Context, RateLimiter, StorageSigner } from '@sprintwire/api';
 import {
   AuthAttemptLimiter,
+  type RedeemAuthContext,
+  type RedeemInvitationInput,
   betterAuthSessionResolver,
   createAuth,
+  readClientIp,
+  redeemInvitation,
   resolveActor,
 } from '@sprintwire/auth';
 import type { Database } from '@sprintwire/db';
 import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@sprintwire/realtime';
+import { AppError } from '@sprintwire/shared';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -334,6 +339,50 @@ export async function buildServer({
       workspace: { id: membership.id, slug: membership.slug, name: membership.name },
       tools: agent.toolsFor(membership.role),
     });
+  });
+
+  /**
+   * Redeem an invitation as a brand-new account.
+   *
+   * Outside `/api/auth/*` because better-auth's sign-up refuses when
+   * SIGNUP_ENABLED is off, and outside tRPC because tRPC's limiter keys on a
+   * signed-in user and this caller has no account yet. So it takes the same
+   * per-IP budget as sign-in instead: the token is 256 bits and cannot be
+   * guessed, but an endpoint that creates accounts should not be free to hammer.
+   * See `redeemInvitation` for why the invitation counts as verification.
+   */
+  app.post('/api/invitations/redeem', async (request, reply) => {
+    const ip = readClientIp(toWebRequest(request.raw).headers) ?? request.ip ?? 'unknown';
+    const verdict = limiter.check(`invitation_redeem:${ip}`);
+    if (!verdict.allowed) {
+      reply.header('retry-after', String(verdict.retryAfter));
+      return reply.status(429).send({ error: 'Too many attempts. Wait a minute and try again.' });
+    }
+
+    try {
+      const result = await redeemInvitation(
+        db,
+        (await auth.$context) as unknown as RedeemAuthContext,
+        request.body as RedeemInvitationInput,
+      );
+      return reply.status(201).send(result);
+    } catch (error) {
+      if (error instanceof AppError) {
+        const status =
+          error.code === 'NOT_FOUND'
+            ? 404
+            : error.code === 'FORBIDDEN'
+              ? 403
+              : error.code === 'CONFLICT'
+                ? 409
+                : error.code === 'VALIDATION_FAILED'
+                  ? 400
+                  : 500;
+        return reply.status(status).send({ error: error.message });
+      }
+      request.log.error({ err: error }, 'invitation redeem failed');
+      return reply.status(500).send({ error: 'That invitation could not be used.' });
+    }
   });
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,

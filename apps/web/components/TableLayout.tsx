@@ -3,6 +3,7 @@
 import { EmptyState } from '@/components/EmptyState';
 import { PriorityIcon } from '@/components/PriorityIcon';
 import { StateDot } from '@/components/StateDot';
+import { ItemLink } from '@/components/work-item/ItemLink';
 import {
   type MemberSummary,
   PRIORITY_LABEL,
@@ -76,7 +77,12 @@ export function TableLayout({ project, items, members }: TableLayoutProps) {
                       <span className="shrink-0 font-mono text-2xs tracking-wide text-tertiary">
                         {identifierFor(project.key, item.sequence)}
                       </span>
-                      <span className="min-w-0 truncate text-sm text-primary">{item.title}</span>
+                      <ItemLink
+                        className="min-w-0 truncate text-sm text-primary hover:underline"
+                        id={item.id}
+                      >
+                        {item.title}
+                      </ItemLink>
                     </div>
                   </Td>
 

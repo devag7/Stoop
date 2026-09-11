@@ -1,0 +1,367 @@
+'use client';
+
+import { Avatar } from '@/components/Avatar';
+import { PriorityIcon } from '@/components/PriorityIcon';
+import { StateDot } from '@/components/StateDot';
+import { trpc } from '@/lib/trpc';
+import { PRIORITY_LABEL, type Priority, type StateGroup } from '@/lib/work-items';
+import { cn } from '@sprintwire/ui';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+
+/**
+ * Everything about a task that a person changes, in one column beside it.
+ *
+ * Every control saves on its own, immediately — there is no Save button. A
+ * task edited in several places at once by several people is the normal case
+ * for a tracker, and a form that holds edits until submit is a form that
+ * silently overwrites whatever a colleague changed in the meantime.
+ *
+ * Text fields commit on blur rather than per keystroke, for the same reason the
+ * goal targets do: a write per character is a write per character, and each
+ * one would announce itself to every open board.
+ */
+
+const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low', 'none'];
+
+export interface WorkItemDetailsProps {
+  workspaceId: string | undefined;
+  workspaceSlug: string;
+  workItemId: string;
+  projectId: string;
+  title: string;
+  description: string | null;
+  priority: Priority;
+  stateId: string | null;
+  assigneeIds: string[];
+  labelIds: string[];
+  startDate: string | null;
+  targetDate: string | null;
+  archived: boolean;
+}
+
+export function WorkItemDetails(props: WorkItemDetailsProps) {
+  const { workspaceId, workItemId, projectId } = props;
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const enabled = Boolean(workspaceId);
+
+  const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled });
+  const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled });
+  const labels = trpc.label.list.useQuery({ workspaceId }, { enabled });
+
+  const refresh = async () => {
+    await Promise.all([
+      utils.workItem.byId.invalidate({ workspaceId, id: workItemId }),
+      utils.workItem.list.invalidate(),
+    ]);
+  };
+
+  const update = trpc.workItem.update.useMutation({ onSuccess: refresh });
+  const setAssignees = trpc.workItem.setAssignees.useMutation({ onSuccess: refresh });
+  const setLabels = trpc.workItem.setLabels.useMutation({ onSuccess: refresh });
+  const archive = trpc.workItem.archive.useMutation({ onSuccess: refresh });
+  const remove = trpc.workItem.delete.useMutation({
+    onSuccess: async () => {
+      await utils.workItem.list.invalidate();
+      router.push(`/w/${props.workspaceSlug}/p/${projectId}`);
+    },
+  });
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const error =
+    update.error ?? setAssignees.error ?? setLabels.error ?? archive.error ?? remove.error;
+
+  const patch = (fields: Omit<Parameters<typeof update.mutate>[0], 'id' | 'workspaceId'>) => {
+    if (!workspaceId) return;
+    update.mutate({ ...fields, workspaceId, id: workItemId });
+  };
+
+  const states = project.data?.states ?? [];
+  const members = people.data?.members ?? [];
+  const labelList = labels.data?.labels ?? [];
+
+  return (
+    <aside className="flex w-full flex-col gap-4 border-border-subtle border-b p-4 lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-l">
+      <Field label="Title">
+        <CommitOnBlur
+          ariaLabel="Title"
+          multiline={false}
+          onCommit={(title) => title.trim() && patch({ title: title.trim() })}
+          value={props.title}
+        />
+      </Field>
+
+      <Field label="Description">
+        <CommitOnBlur
+          ariaLabel="Description"
+          multiline
+          onCommit={(description) => patch({ description: description.trim() || null })}
+          placeholder="Add detail — what done looks like, links, context."
+          value={props.description ?? ''}
+        />
+      </Field>
+
+      <Field label="Status">
+        <div className="flex items-center gap-2">
+          {(() => {
+            const current = states.find((state) => state.id === props.stateId);
+            return current ? <StateDot group={current.group as StateGroup} /> : null;
+          })()}
+          <select
+            aria-label="Status"
+            className={selectClass}
+            onChange={(event) => patch({ stateId: event.target.value || null })}
+            value={props.stateId ?? ''}
+          >
+            <option value="">No status</option>
+            {states.map((state) => (
+              <option key={state.id} value={state.id}>
+                {state.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Field>
+
+      <Field label="Priority">
+        <div className="flex items-center gap-2">
+          <PriorityIcon priority={props.priority} />
+          <select
+            aria-label="Priority"
+            className={selectClass}
+            onChange={(event) => patch({ priority: event.target.value as Priority })}
+            value={props.priority}
+          >
+            {PRIORITIES.map((priority) => (
+              <option key={priority} value={priority}>
+                {PRIORITY_LABEL[priority]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Field>
+
+      <Field label="Assignees">
+        <ul className="flex flex-col gap-0.5">
+          {members.map((member) => {
+            const assigned = props.assigneeIds.includes(member.userId);
+            return (
+              <li key={member.userId}>
+                <button
+                  aria-pressed={assigned}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs',
+                    'transition-colors duration-fast ease-out hover:bg-hover',
+                    assigned ? 'text-primary' : 'text-secondary',
+                  )}
+                  disabled={!workspaceId || setAssignees.isPending}
+                  onClick={() =>
+                    workspaceId &&
+                    setAssignees.mutate({
+                      workspaceId,
+                      id: workItemId,
+                      userIds: assigned
+                        ? props.assigneeIds.filter((id) => id !== member.userId)
+                        : [...props.assigneeIds, member.userId],
+                    })
+                  }
+                  type="button"
+                >
+                  <Avatar id={member.userId} image={member.image} name={member.name} size="xs" />
+                  <span className="min-w-0 flex-1 truncate">{member.name}</span>
+                  {assigned ? <span className="text-accent">✓</span> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Field>
+
+      <Field label="Labels">
+        <div className="flex flex-wrap gap-1">
+          {labelList.length === 0 ? (
+            <span className="text-tertiary text-xs">No labels in this workspace yet.</span>
+          ) : (
+            labelList.map((label) => {
+              const applied = props.labelIds.includes(label.id);
+              return (
+                <button
+                  aria-pressed={applied}
+                  className={cn(
+                    'flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs',
+                    'transition-colors duration-fast ease-out',
+                    applied
+                      ? 'border-border-accent bg-accent-subtle text-accent-subtle-text'
+                      : 'border-border-subtle text-secondary hover:text-primary',
+                  )}
+                  disabled={!workspaceId || setLabels.isPending}
+                  key={label.id}
+                  onClick={() =>
+                    workspaceId &&
+                    setLabels.mutate({
+                      workspaceId,
+                      id: workItemId,
+                      labelIds: applied
+                        ? props.labelIds.filter((id) => id !== label.id)
+                        : [...props.labelIds, label.id],
+                    })
+                  }
+                  type="button"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: label.color ?? 'currentColor' }}
+                  />
+                  {label.name}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </Field>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Start">
+          <input
+            aria-label="Start date"
+            className={selectClass}
+            onChange={(event) => patch({ startDate: event.target.value || null })}
+            type="date"
+            value={props.startDate ?? ''}
+          />
+        </Field>
+        <Field label="Due">
+          <input
+            aria-label="Due date"
+            className={selectClass}
+            onChange={(event) => patch({ targetDate: event.target.value || null })}
+            type="date"
+            value={props.targetDate ?? ''}
+          />
+        </Field>
+      </div>
+
+      {error ? <p className="text-danger text-xs">{error.message}</p> : null}
+
+      <div className="flex flex-col gap-1.5 border-border-subtle border-t pt-3">
+        <button
+          className="rounded-md border border-border-subtle px-2.5 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:text-primary disabled:opacity-50"
+          disabled={!workspaceId || archive.isPending}
+          onClick={() =>
+            workspaceId &&
+            archive.mutate({ workspaceId, id: workItemId, archived: !props.archived })
+          }
+          type="button"
+        >
+          {props.archived ? 'Restore from archive' : 'Archive — keeps history, leaves the board'}
+        </button>
+
+        {/*
+          Two steps, on the control itself. Delete is the one action here that
+          cannot be taken back, and archive right above it is almost always what
+          was meant — so the second click is where that gets reconsidered.
+        */}
+        {confirmDelete ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              className="flex-1 rounded-md bg-danger px-2.5 py-1.5 font-medium text-on-accent text-xs disabled:opacity-50"
+              disabled={!workspaceId || remove.isPending}
+              onClick={() => workspaceId && remove.mutate({ workspaceId, id: workItemId })}
+              type="button"
+            >
+              Delete for good
+            </button>
+            <button
+              className="rounded-md px-2 py-1.5 text-tertiary text-xs hover:text-secondary"
+              onClick={() => setConfirmDelete(false)}
+              type="button"
+            >
+              Keep
+            </button>
+          </div>
+        ) : (
+          <button
+            className="rounded-md px-2.5 py-1.5 text-left text-tertiary text-xs transition-colors duration-fast ease-out hover:text-danger"
+            onClick={() => setConfirmDelete(true)}
+            type="button"
+          >
+            Delete…
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+const selectClass =
+  'min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent';
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-mono text-2xs text-tertiary uppercase tracking-caps">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A text field that writes when you leave it.
+ *
+ * Follows the server when the value changes underneath it — a colleague renaming
+ * the task — but never while it has focus, which would yank text out from under
+ * somebody mid-sentence.
+ */
+function CommitOnBlur({
+  value,
+  onCommit,
+  multiline,
+  ariaLabel,
+  placeholder,
+}: {
+  value: string;
+  onCommit: (next: string) => void;
+  multiline: boolean;
+  ariaLabel: string;
+  placeholder?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+
+  const common = {
+    'aria-label': ariaLabel,
+    className: cn(
+      'w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 text-primary outline-none',
+      'transition-colors duration-fast ease-out hover:border-border-subtle focus:border-border-accent',
+      'placeholder:text-disabled',
+      multiline ? 'min-h-24 resize-y text-sm leading-body' : 'font-semibold text-sm',
+    ),
+    onBlur: () => {
+      focused.current = false;
+      if (draft !== value) onCommit(draft);
+    },
+    onFocus: () => {
+      focused.current = true;
+    },
+    placeholder,
+    value: draft,
+  };
+
+  return multiline ? (
+    <textarea {...common} onChange={(event) => setDraft(event.target.value)} />
+  ) : (
+    <input
+      {...common}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}

@@ -2,6 +2,7 @@
 
 import { PriorityIcon } from '@/components/PriorityIcon';
 import { StateDot } from '@/components/StateDot';
+import { ItemLink } from '@/components/work-item/ItemLink';
 import { type StateGroup, type WorkItemView, formatDate, isOverdue } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import type { CSSProperties, ReactNode, Ref } from 'react';
@@ -58,7 +59,7 @@ export function WorkItemCard({
       ref={ref}
       style={style}
       className={cn(
-        'group/card rounded-lg border border-border-subtle bg-surface p-3',
+        'group/card relative rounded-lg border border-border-subtle bg-surface p-3',
         // The elevation language, and the only place it is defined for a card:
         // a resting shadow so the card sits above the column rather than being
         // drawn on it, a lift on hover, and a settle on press. A 1px translate
@@ -72,14 +73,21 @@ export function WorkItemCard({
         className,
       )}
     >
-      <div className="flex items-center gap-2">
+      {/*
+        Above the card-wide link, so the drag handle in here still receives its
+        own pointer events. Everything else on the card is inert text, which is
+        why the rest of it can simply belong to the link.
+      */}
+      <div className="relative z-10 flex items-center gap-2">
         <span className="font-mono text-2xs tracking-wide text-tertiary">{identifier}</span>
         <PriorityIcon priority={item.priority} className="ml-auto" />
         {handle}
       </div>
 
       <h3 className="mt-1.5 font-sans text-[13.5px] font-semibold leading-[1.35] text-primary">
-        {item.title}
+        <ItemLink id={item.id} stretched>
+          {item.title}
+        </ItemLink>
       </h3>
 
       {facets && facets.labels.length > 0 ? (

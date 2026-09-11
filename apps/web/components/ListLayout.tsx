@@ -3,6 +3,7 @@
 import { EmptyState } from '@/components/EmptyState';
 import { PriorityIcon } from '@/components/PriorityIcon';
 import { StateDot } from '@/components/StateDot';
+import { ItemLink } from '@/components/work-item/ItemLink';
 import {
   type ProjectDetail,
   type StateGroup,
@@ -111,7 +112,12 @@ function ListRow({ item, group, identifier }: ListRowProps) {
       <span className="w-20 shrink-0 font-mono text-2xs tracking-wide text-tertiary">
         {identifier}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm text-primary">{item.title}</span>
+      <ItemLink
+        className="min-w-0 flex-1 truncate text-sm text-primary hover:underline"
+        id={item.id}
+      >
+        {item.title}
+      </ItemLink>
       {target ? (
         <span className={cn('shrink-0 text-xs', overdue ? 'text-danger' : 'text-tertiary')}>
           {target}

@@ -14,6 +14,7 @@ import { estimateRouter } from './estimate.js';
 import { goalRouter } from './goal.js';
 import { inboxRouter } from './inbox.js';
 import { intakeRouter } from './intake.js';
+import { invitationRouter } from './invitation.js';
 import { labelRouter } from './label.js';
 import { messageRouter } from './message.js';
 import { moduleRouter } from './module.js';
@@ -40,6 +41,7 @@ import { workspaceRouter } from './workspace.js';
  */
 export const appRouter = router({
   workspace: workspaceRouter,
+  invitation: invitationRouter,
   project: projectRouter,
   state: stateRouter,
   label: labelRouter,
@@ -82,6 +84,7 @@ export { viewRouter } from './view.js';
 export { teamRouter } from './team.js';
 export { timeRouter } from './time.js';
 export { intakeRouter } from './intake.js';
+export { invitationRouter } from './invitation.js';
 export { goalRouter } from './goal.js';
 export { apiTokenRouter } from './api-token.js';
 export { automationRouter } from './automation.js';

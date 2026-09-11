@@ -91,3 +91,10 @@ export {
   readRequestInfo,
   resolveActor,
 } from './session.js';
+
+export {
+  type RedeemAuthContext,
+  type RedeemInvitationInput,
+  redeemInvitation,
+  redeemInvitationSchema,
+} from './redeem.js';

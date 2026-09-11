@@ -9,6 +9,7 @@ import { Composer } from '@/components/chat/Composer';
 import { MessageList } from '@/components/chat/MessageList';
 import { Relations } from '@/components/work-item/Relations';
 import { TimeTracker } from '@/components/work-item/TimeTracker';
+import { WorkItemDetails } from '@/components/work-item/WorkItemDetails';
 import { trpc } from '@/lib/trpc';
 import { type StateGroup, identifierFor } from '@/lib/work-items';
 import { topics } from '@sprintwire/realtime';
@@ -97,55 +98,83 @@ export function WorkItemView({
         </span>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
+      {/*
+        The conversation on the left, the fields on the right — the arrangement
+        every tracker people already know uses, and for the same reason: the
+        thread is what is read and the fields are what is changed.
+      */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
 
-        <Relations
-          canEdit
-          workItemId={workItemId}
-          workspaceId={workspaceId}
-          workspaceSlug={workspaceSlug}
-        />
+            <Relations
+              canEdit
+              workItemId={workItemId}
+              workspaceId={workspaceId}
+              workspaceSlug={workspaceSlug}
+            />
 
-        {origin.length > 0 ? (
-          <section className="border-border-subtle border-b bg-sunken px-4 py-3">
-            <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
-              Came out of
-            </h2>
-            <ul className="mt-1.5 flex flex-col gap-1.5">
-              {origin.map((link) => (
-                <li key={link.messageId}>
-                  <Conversation link={link} slug={workspaceSlug} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+            {origin.length > 0 ? (
+              <section className="border-border-subtle border-b bg-sunken px-4 py-3">
+                <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
+                  Came out of
+                </h2>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {origin.map((link) => (
+                    <li key={link.messageId}>
+                      <Conversation link={link} slug={workspaceSlug} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
-        {mentions.length > 0 ? (
-          <section className="border-border-subtle border-b px-4 py-3">
-            <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
-              Mentioned in
-            </h2>
-            <ul className="mt-1.5 flex flex-col gap-1.5">
-              {mentions.map((link) => (
-                <li key={link.messageId}>
-                  <Conversation link={link} slug={workspaceSlug} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+            {mentions.length > 0 ? (
+              <section className="border-border-subtle border-b px-4 py-3">
+                <h2 className="font-mono text-2xs text-tertiary uppercase tracking-caps">
+                  Mentioned in
+                </h2>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {mentions.map((link) => (
+                    <li key={link.messageId}>
+                      <Conversation link={link} slug={workspaceSlug} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
 
-        <MessageList messages={thread.data?.messages ?? []} links={thread.data?.links ?? []} />
+            <MessageList messages={thread.data?.messages ?? []} links={thread.data?.links ?? []} />
+          </div>
+
+          <Composer
+            channelName={identifier}
+            draftKey={`work-item:${workItemId}`}
+            onSend={async (body) => {
+              await send.mutateAsync({ workspaceId, workItemId, body });
+            }}
+          />
+        </div>
+
+        <div className="min-h-0 overflow-y-auto">
+          <WorkItemDetails
+            archived={Boolean(item.data.archivedAt)}
+            assigneeIds={item.data.assigneeIds}
+            description={item.data.description}
+            labelIds={item.data.labelIds}
+            priority={item.data.priority}
+            projectId={item.data.projectId}
+            startDate={item.data.startDate}
+            stateId={item.data.stateId}
+            targetDate={item.data.targetDate}
+            title={item.data.title}
+            workItemId={workItemId}
+            workspaceId={workspaceId}
+            workspaceSlug={workspaceSlug}
+          />
+        </div>
       </div>
-
-      <Composer
-        channelName={identifier}
-        onSend={async (body) => {
-          await send.mutateAsync({ workspaceId, workItemId, body });
-        }}
-      />
     </div>
   );
 }

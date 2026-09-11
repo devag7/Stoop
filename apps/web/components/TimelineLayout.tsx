@@ -1,6 +1,7 @@
 'use client';
 
 import { StateDot } from '@/components/StateDot';
+import { ItemLink } from '@/components/work-item/ItemLink';
 import {
   type CalendarDate,
   addDays,
@@ -124,7 +125,12 @@ export function TimelineLayout({ project, items }: TimelineLayoutProps) {
                 >
                   <span className="flex w-56 shrink-0 items-center gap-1.5">
                     <StateDot group={stateById.get(row.item.stateId ?? '')?.group ?? 'backlog'} />
-                    <span className="truncate text-primary text-sm">{row.item.title}</span>
+                    <ItemLink
+                      className="truncate text-primary text-sm hover:underline"
+                      id={row.item.id}
+                    >
+                      {row.item.title}
+                    </ItemLink>
                   </span>
 
                   <span className="relative h-5 min-w-0 flex-1 rounded bg-subtle">

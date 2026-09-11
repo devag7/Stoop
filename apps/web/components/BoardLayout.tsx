@@ -3,6 +3,7 @@
 import { EmptyState } from '@/components/EmptyState';
 import { StateColumn } from '@/components/StateColumn';
 import { type CardFacets, WorkItemCard } from '@/components/WorkItemCard';
+import { QuickCreate } from '@/components/work-item/QuickCreate';
 import { trpc } from '@/lib/trpc';
 import {
   type ProjectDetail,
@@ -279,6 +280,11 @@ export function BoardLayout({ project, items, facets, listInput }: BoardLayoutPr
               group={state.group}
               count={columnItems.length}
             >
+              <QuickCreate
+                projectId={project.id}
+                stateId={state.id}
+                workspaceId={listInput.workspaceId}
+              />
               <SortableContext
                 items={columnItems.map((item) => item.id)}
                 strategy={verticalListSortingStrategy}

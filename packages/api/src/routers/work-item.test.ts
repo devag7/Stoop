@@ -211,9 +211,36 @@ describe('workItem.create', () => {
       identifier: 'ENG-42',
     });
 
+    // The claim is the first thing that happens, and it is a write: nothing
+    // reads the counter before the UPDATE that increments it.
     expect(ops[0]?.kind).toBe('update');
     expect(ops[0]?.table).toBe('projects');
-    expect(ops[0]?.set?.workItemSequence).toBe('"projects"."work_item_sequence" + 1');
+
+    const claim = String(ops[0]?.set?.workItemSequence);
+    expect(claim).toContain('"projects"."work_item_sequence"');
+    expect(claim).toMatch(/\+ 1\s*$/);
+  });
+
+  it('corrects a counter that has fallen behind the numbers already in use', async () => {
+    // A restore, an import, or re-running the seed against a used database left
+    // the counter below the highest sequence — and every create after that
+    // claimed a taken number and failed on the unique index until somebody ran
+    // SQL. The claim now takes the real maximum into account.
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ sequence: 20, key: 'ENG' }],
+        [{ id: STATE_TODO }],
+        [],
+        [{ id: ITEM_ID, sequence: 20 }],
+      ],
+    });
+
+    await caller.create({ projectId: PROJECT_ID, title: 'After a restore' });
+
+    const claim = String(ops[0]?.set?.workItemSequence);
+    expect(claim).toContain('greatest(');
+    expect(claim).toContain('max(');
+    expect(claim).toContain('"work_items"."sequence"');
   });
 
   it('stores the claimed sequence on the item, so the identifier and the row agree', async () => {

@@ -39,6 +39,7 @@
 import { createHash, randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
+import { sql } from 'drizzle-orm';
 import { type Database, closeDb, createDb } from './client.js';
 import {
   accounts,
@@ -139,6 +140,14 @@ export async function verifySeedPassword(hash: string, password: string): Promis
 const ORG_ID = stableId('organization:acme');
 const WORKSPACE_ID = stableId('workspace:acme');
 const USER_ID = stableId('user:owner');
+/**
+ * A second person, so the parts of the product that need two — a DM, a huddle,
+ * an assignment to somebody else, an invitation accepted — can be tried on a
+ * fresh install without creating an account by hand and verifying its email in
+ * the database.
+ */
+const SECOND_USER_ID = stableId('user:ada');
+export const SECOND_USER_EMAIL = 'ada@sprintwire.local';
 const PROJECT_ID = stableId('project:eng');
 const ESTIMATE_ID = stableId('estimate:fibonacci');
 const CYCLE_ID = stableId('cycle:sprint-1');
@@ -450,6 +459,35 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
     });
 
   await db
+    .insert(users)
+    .values({
+      id: SECOND_USER_ID,
+      name: 'Ada Lovelace',
+      email: SECOND_USER_EMAIL,
+      emailVerified: true,
+      displayName: 'Ada',
+      timezone: 'UTC',
+    })
+    .onConflictDoUpdate({
+      target: users.id,
+      set: { name: 'Ada Lovelace', email: SECOND_USER_EMAIL, emailVerified: true },
+    });
+
+  await db
+    .insert(accounts)
+    .values({
+      id: stableId('account:ada-credential'),
+      userId: SECOND_USER_ID,
+      issuer: 'local:credential',
+      accountId: SECOND_USER_ID,
+      providerId: 'credential',
+      // The same development password as the owner. Two passwords to remember
+      // for two fake people on a local install is friction with no benefit.
+      password: passwordHash,
+    })
+    .onConflictDoUpdate({ target: accounts.id, set: { password: passwordHash } });
+
+  await db
     .insert(organizations)
     .values({ id: ORG_ID, name: 'Acme', slug: 'acme', ownerId: USER_ID })
     .onConflictDoUpdate({ target: organizations.id, set: { name: 'Acme', ownerId: USER_ID } });
@@ -483,6 +521,21 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
       })
       .onConflictDoUpdate({ target: members.id, set: { role: 'owner' } });
 
+    // A member, not an admin, so role-gated screens can be seen from both sides.
+    await tx
+      .insert(members)
+      .values({
+        id: stableId('member:ada'),
+        workspaceId: WORKSPACE_ID,
+        userId: SECOND_USER_ID,
+        role: 'member',
+        jobTitle: 'Product engineer',
+      })
+      .onConflictDoUpdate({
+        target: members.id,
+        set: { role: 'member', deactivatedAt: null },
+      });
+
     await tx
       .insert(projects)
       .values({
@@ -501,7 +554,16 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
       })
       .onConflictDoUpdate({
         target: projects.id,
-        set: { name: 'Engineering', status: 'in_progress', workItemSequence: ITEMS.length },
+        set: {
+          name: 'Engineering',
+          status: 'in_progress',
+          // Never backwards. This used to write `ITEMS.length` on every run, so
+          // re-seeding a database somebody had since filed a task in dragged the
+          // counter below the highest sequence in use — and every create after
+          // that claimed a number already taken and failed on the
+          // (project_id, sequence) unique index.
+          workItemSequence: sql`greatest(${projects.workItemSequence}, excluded.work_item_sequence)`,
+        },
       });
 
     const stateIds = new Map<StateKey, string>();
@@ -756,6 +818,7 @@ async function main(): Promise<void> {
     console.log('');
     console.log(`    sign in as   ${result.email}`);
     console.log(`    password     ${result.password}`);
+    console.log(`    second user  ${SECOND_USER_EMAIL} (same password)`);
     console.log('');
     console.log(`    workspace    ${result.workspaceSlug}`);
     console.log(`    project      ${result.projectKey} (Engineering)`);

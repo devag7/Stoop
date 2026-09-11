@@ -1,6 +1,7 @@
 'use client';
 
 import { StateDot } from '@/components/StateDot';
+import { ItemLink } from '@/components/work-item/ItemLink';
 import {
   type CalendarDate,
   formatDay,
@@ -138,7 +139,12 @@ export function CalendarLayout({ project, items }: CalendarLayoutProps) {
                     className="flex items-center gap-1 rounded bg-subtle px-1 py-0.5"
                   >
                     <StateDot group={stateById.get(item.stateId ?? '')?.group ?? 'backlog'} />
-                    <span className="truncate text-2xs text-primary">{item.title}</span>
+                    <ItemLink
+                      className="truncate text-2xs text-primary hover:underline"
+                      id={item.id}
+                    >
+                      {item.title}
+                    </ItemLink>
                   </li>
                 ))}
                 {due.length > 3 ? (

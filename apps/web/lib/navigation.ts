@@ -39,7 +39,10 @@ export function modeFor(pathname: string, base: string): ModeKey {
       // the rail because that is where a person looks for it — the two do not
       // have to agree, and making them agree would mean either a worse address
       // or a worse menu.
-      return pathname.startsWith(`${base}/settings/teams`) ? 'home' : 'agents';
+      return pathname.startsWith(`${base}/settings/teams`) ||
+        pathname.startsWith(`${base}/settings/people`)
+        ? 'home'
+        : 'agents';
     case 'assistant':
       return 'agents';
     default:

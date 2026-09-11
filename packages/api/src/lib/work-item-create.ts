@@ -60,9 +60,25 @@ export async function insertWorkItem(
 
   // Claim the sequence atomically. A read-then-write here would let two
   // concurrent creates collide on the (project, sequence) unique index.
+  //
+  // `greatest(counter, highest in use) + 1` rather than `counter + 1`. The
+  // counter is a cache of the highest sequence, and caches drift: a restore, an
+  // import, a manual fix, or re-running the seed against a database somebody had
+  // used all left it behind the data — after which every create claimed a number
+  // already taken, failed on the unique index, and kept failing until somebody
+  // ran SQL. Reading the real maximum makes the claim correct itself. It is one
+  // index lookup on (project_id, sequence), and the row lock the UPDATE takes
+  // still serializes concurrent creates on the same project.
   const claimed = await tx
     .update(projects)
-    .set({ workItemSequence: sql`${projects.workItemSequence} + 1` })
+    .set({
+      workItemSequence: sql`greatest(
+        ${projects.workItemSequence},
+        (select coalesce(max(${workItems.sequence}), 0)
+           from ${workItems}
+          where ${workItems.projectId} = ${projects.id})
+      ) + 1`,
+    })
     .where(
       and(
         eq(projects.id, input.projectId),

@@ -64,6 +64,19 @@ const t = initTRPC
         };
       }
 
+      // Anything else is a failure we did not anticipate — a driver error, a
+      // constraint violation, a bug. Its message is for the log, not the
+      // caller: a Postgres failure's message is the full query *and its
+      // parameters*, and tRPC only strips the stack in production, not the
+      // message. It is already logged in full on the server with the request
+      // it belongs to, so the client gets a sentence and the code.
+      if (error.code === 'INTERNAL_SERVER_ERROR') {
+        return {
+          ...shape,
+          message: 'Something went wrong on our side. It has been logged.',
+        };
+      }
+
       return shape;
     },
   });
