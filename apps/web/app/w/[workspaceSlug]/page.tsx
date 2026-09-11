@@ -95,9 +95,19 @@ export default function WorkspacePage() {
     <Shell>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <p className="label-caps">{greeting()}</p>
+          {/*
+            The workspace is the heading and the greeting is the label above it.
+            The other way round, somebody who has just created "Acme" arrives on
+            a page titled with their own first name and nothing on screen says
+            which workspace they are in — the one question a person with two of
+            them has on every visit.
+          */}
+          <p className="label-caps">
+            {greeting()}
+            {session?.user?.name ? `, ${session.user.name.split(' ')[0]}` : ''}
+          </p>
           <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-            {session?.user?.name?.split(' ')[0] ?? workspace.data?.name}
+            {workspace.data?.name}
           </h1>
         </div>
         {!creating && items.length > 0 ? (

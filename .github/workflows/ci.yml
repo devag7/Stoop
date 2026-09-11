@@ -100,6 +100,7 @@ jobs:
             --set publicUrl=https://sprintwire.example.com \
             --set storage.endpoint=http://minio:9000 \
             --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
+            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/sprintwire \
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
@@ -116,6 +117,7 @@ jobs:
             --set publicUrl=https://sprintwire.example.com \
             --set storage.endpoint=http://minio:9000 \
             --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
+            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/sprintwire \
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
@@ -125,6 +127,7 @@ jobs:
             --set 'app.iceServers[0].username=sprintwire' \
             --set 'app.iceServers[0].credential=change-me' \
             --set ingress.enabled=true \
+            --set ingress.host=sprintwire.example.com \
             > /tmp/rendered-turn.yaml
           python3 -c "import sys, yaml; list(yaml.safe_load_all(open('/tmp/rendered-turn.yaml')))"
           grep -q 'turn.example.com' /tmp/rendered-turn.yaml
