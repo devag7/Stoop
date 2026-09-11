@@ -35,8 +35,31 @@ const KEY_SAVED = { timeout: 30_000 };
  * depend on a timeout being long enough.
  */
 async function addProviderKey(page: import('@playwright/test').Page, secret: string) {
-  await fillWhenReady(page.getByLabel('API key'), secret);
-  await page.getByRole('button', { name: 'Add key' }).click();
+  const field = page.getByLabel('API key');
+  const submit = page.getByRole('button', { name: 'Add key' });
+
+  /**
+   * Wait on the button, not the field.
+   *
+   * `fillWhenReady` asserts the field's value, and before hydration that
+   * assertion reads the DOM — which holds typed text whether or not React's
+   * `onChange` ran. If React then hydrates and reconciles the controlled input
+   * back to its empty state, the value is gone, `Add key` is disabled again
+   * (`needsKey && !key.trim()`), and the click lands on nothing: no request, no
+   * error, and the poll below reads "waiting" for thirty seconds. That is the
+   * shape this spec kept flaking in on CI.
+   *
+   * The button cannot pass early. The server renders it disabled — there is no
+   * key and no workspace id yet — and only React, having run `onChange` with the
+   * workspace loaded, enables it. So enabled means hydrated, and the fill is
+   * retried until it is rather than trusted once.
+   */
+  await expect(async () => {
+    await fillWhenReady(field, secret);
+    await expect(submit).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: KEY_SAVED.timeout });
+
+  await submit.click();
 }
 
 async function expectKeySaved(page: import('@playwright/test').Page, hint: string) {
@@ -220,13 +243,19 @@ test.describe('assistant', () => {
 
     await page.goto(`/w/${slug}/settings/ai`);
 
-    // Hydration, for the reason `addProviderKey` explains: before React
-    // attaches its handlers the button is visible, enabled and inert, and the
-    // click does nothing at all. The name field is controlled, so a value that
-    // survives being typed is proof the handlers are live.
-    await fillWhenReady(page.getByLabel('What is it for'), 'Claude Desktop');
+    // Hydration, for the reason `addProviderKey` explains — and gated the same
+    // way, on the button rather than the field. A value that "survives" being
+    // typed proves nothing before hydration, because until React attaches it
+    // the DOM keeps whatever was typed. `Create token` is rendered disabled
+    // without a workspace id, which only the hydrated client ever has, so
+    // enabled means the handlers are live.
+    const createToken = page.getByRole('button', { name: 'Create token' });
+    await expect(async () => {
+      await fillWhenReady(page.getByLabel('What is it for'), 'Claude Desktop');
+      await expect(createToken).toBeEnabled({ timeout: 2_000 });
+    }).toPass({ timeout: KEY_SAVED.timeout });
 
-    await page.getByRole('button', { name: 'Create token' }).click();
+    await createToken.click();
 
     await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible(KEY_SAVED);
     // The config block is filled in, so nobody has to assemble it by hand.

@@ -178,7 +178,11 @@ export async function buildServer({
      * longest today is a tenth of it, and a batch approaching this is one
      * nobody is watching the size of.
      */
-    maxParamLength: 1000,
+    // Under `routerOptions`, not at the top level. Fastify 5 still accepts the
+    // top-level spelling but emits FSTDEP022 on every boot for it, and removes
+    // it in 6 — so the fix for a batch that silently 414'd would itself have
+    // stopped working on the next major.
+    routerOptions: { maxParamLength: 1000 },
     // Request-log volume is controlled by LOG_LEVEL rather than Fastify's
     // `disableRequestLogging`, which is deprecated in 5 and gone in 6. Set
     // LOG_LEVEL=warn in production to keep only errors; the access log belongs
