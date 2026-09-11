@@ -359,9 +359,19 @@ export function ChannelView({
       */}
       <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-5">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span aria-hidden="true" className="font-mono text-[15px] text-tertiary">
-            {isDirect ? '@' : '#'}
-          </span>
+          {/* A person's face for a direct message, as in the Figma file; a # for a channel. */}
+          {isDirect ? (
+            <Avatar
+              className="self-center rounded-md"
+              id={channel.data?.participants?.[0]?.userId}
+              name={name}
+              size="xs"
+            />
+          ) : (
+            <span aria-hidden="true" className="text-[15px] text-tertiary">
+              #
+            </span>
+          )}
           <h1 className="truncate font-black text-[15px] text-primary">{name}</h1>
           {channel.data?.topic ? (
             <span className="hidden min-w-0 truncate border-border-subtle border-l pl-2 text-tertiary text-xs sm:block">
