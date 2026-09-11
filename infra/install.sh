@@ -389,7 +389,7 @@ write_env() {
 
 SPRINTWIRE_IMAGE=ghcr.io/${REPO}
 SPRINTWIRE_VERSION=latest
-MINIO_IMAGE=minio/minio:latest
+MINIO_IMAGE=quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
 
 # --- networking -------------------------------------------------------------
 # 127.0.0.1 means "this machine only". See README.md to expose it properly.
