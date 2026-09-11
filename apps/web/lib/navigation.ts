@@ -40,7 +40,8 @@ export function modeFor(pathname: string, base: string): ModeKey {
       // have to agree, and making them agree would mean either a worse address
       // or a worse menu.
       return pathname.startsWith(`${base}/settings/teams`) ||
-        pathname.startsWith(`${base}/settings/people`)
+        pathname.startsWith(`${base}/settings/people`) ||
+        pathname.startsWith(`${base}/settings/workspace`)
         ? 'home'
         : 'agents';
     case 'assistant':

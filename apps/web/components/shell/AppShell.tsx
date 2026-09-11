@@ -193,6 +193,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 label="Teams"
                 active={pathname.startsWith(`${base}/settings/teams`)}
               />
+              <NavItem
+                href={`${base}/settings/workspace`}
+                label="Settings"
+                active={pathname.startsWith(`${base}/settings/workspace`)}
+              />
             </NavGroup>
           ) : null}
 
