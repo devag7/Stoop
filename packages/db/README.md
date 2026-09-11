@@ -136,7 +136,9 @@ pnpm --filter @sprintwire/db build
 pnpm --filter @sprintwire/db seed
 ```
 
-Creates one verified account, an organization, a workspace, a project with the
+Creates two verified accounts — the workspace owner and a member, Ada Lovelace
+(`ada@sprintwire.local`, same password), so there is somebody to message, call and
+assign work to — an organization, a workspace, a project with the
 default five-state workflow, labels, a Fibonacci estimate scale, 18 work items
 across those states and priorities (with sub-items and relations), and one active
 cycle — enough that opening the app shows a working board. Credentials are

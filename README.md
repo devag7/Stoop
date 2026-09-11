@@ -114,10 +114,13 @@ Every dependency is permissively licensed. CI fails on copyleft.
 ```bash
 pnpm install
 pnpm db:migrate
+pnpm --filter @sprintwire/db seed
 pnpm dev
 ```
 
 Node 22+, pnpm 10+, Docker. `pnpm test` for unit tests, `pnpm test:e2e` for the end-to-end suite, which brings up its own stack.
+
+The seed gives a working board and two people to try it with: `dev@sprintwire.local` (the workspace owner) and `ada@sprintwire.local` (a member), both with the password `sprintwire-dev`. Sign in as each in two browsers to try direct messages, calls and invitations between them. These are development accounts only — the seed refuses to run in production.
 
 ## Contributing
 
