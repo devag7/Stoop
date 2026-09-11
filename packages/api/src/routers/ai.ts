@@ -17,7 +17,7 @@ import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';
-import { markKeyUsed, openProviderKey } from '../lib/ai-keys.js';
+import { findEmbeddingModel, markKeyUsed, openProviderKey } from '../lib/ai-keys.js';
 import { APPROVAL_TTL_MS, fingerprintArgs } from '../lib/approvals.js';
 import {
   DEFAULT_EMBEDDING_MODEL,
@@ -27,6 +27,7 @@ import {
 } from '../lib/embeddings.js';
 import { costOf, pricesFrom } from '../lib/spend.js';
 import { router, workspaceProcedure } from '../trpc.js';
+import { type SearchHit, semanticHits } from './search.js';
 
 /**
  * Confirm-before-write, as procedures (PROJECT.md §7 rule 3).
@@ -434,23 +435,7 @@ export const aiRouter = router({
         limit: z.number().int().min(1).max(100).default(25),
       }),
     )
-    .query(async ({ ctx, input }) => {
-      const table = EMBEDDABLE[input.kind];
-
-      const rows = await ctx.db
-        .select({ id: table.id, a: table.primary, b: table.secondary })
-        .from(table.table)
-        .where(
-          and(
-            eq(table.workspaceId, ctx.workspace.id),
-            isNull(table.deletedAt),
-            isNull(table.embedding),
-          ),
-        )
-        .limit(input.limit);
-
-      return rows.map((row) => ({ id: row.id, text: embeddableText([row.a, row.b]) }));
-    }),
+    .query(({ ctx, input }) => pendingRows(ctx, input)),
 
   /**
    * Write vectors back against the rows they came from.
@@ -475,61 +460,7 @@ export const aiRouter = router({
           .max(100),
       }),
     )
-    .mutation(async ({ ctx, input }) => {
-      const table = EMBEDDABLE[input.kind];
-
-      // Which model produced them. Comparing vectors from two models silently
-      // ranks nonsense, so a re-index after a model change has to be
-      // detectable, and this is where it is detected from.
-      const aiContext = JSON.stringify({
-        embeddingModel: input.model,
-        generatedAt: new Date().toISOString(),
-      });
-
-      /**
-       * One statement for the whole batch.
-       *
-       * This was a `for` loop of up to a hundred single-row updates, each its
-       * own round trip, all inside the procedure's transaction — so a re-index
-       * held a transaction open for a hundred round trips and the indexer's
-       * throughput was network latency times batch size. Against a managed
-       * Postgres that is most of a second per batch, spent waiting.
-       *
-       * Drizzle has no multi-row update builder, hence the raw statement. The
-       * column names are written out rather than derived because `embedding`
-       * and `ai_context` come from the shared mixin in `schema/_shared.ts` —
-       * every embeddable table has exactly these two.
-       */
-      const values = sql.join(
-        input.entries.map(
-          (entry) =>
-            sql`(${entry.id}::uuid, ${JSON.stringify(entry.embedding)}::vector, ${aiContext}::jsonb)`,
-        ),
-        sql`, `,
-      );
-
-      const written = await ctx.db.execute<{ id: string }>(sql`
-        update ${table.table} as target
-           set embedding = source.embedding,
-               ai_context = source.ai_context
-          from (values ${values}) as source(id, embedding, ai_context)
-         where target.id = source.id
-           and target.workspace_id = ${ctx.workspace.id}
-           and target.deleted_at is null
-        returning target.id
-      `);
-
-      /**
-       * What was actually written, not what was asked for.
-       *
-       * This returned `input.entries.length` regardless — so an indexer handed
-       * ids from another workspace was told it had indexed them, in the one
-       * procedure whose own docstring says such a call must write nothing. A
-       * caller that retries until the count matches would have looped forever
-       * on a silent success.
-       */
-      return { indexed: written.length, requested: input.entries.length };
-    }),
+    .mutation(({ ctx, input }) => writeEmbeddings(ctx, input)),
 
   /**
    * The audit row for one assistant turn (§7 rule 5).
@@ -543,6 +474,117 @@ export const aiRouter = router({
    * the approvals beside it answer "what caused this write, and who allowed
    * it?" together.
    */
+  /**
+   * Index one batch of one kind, end to end, on the server.
+   *
+   * `pendingEmbeddings` → `embed` → `storeEmbeddings` from a browser would hand
+   * the page a choice of key and a thousand vectors to carry back. Here the
+   * server picks the key that can embed, and the page only ever sees counts.
+   *
+   * Started by a person, one batch per call. Nothing indexes in the background:
+   * every vector is a provider call billed to the workspace, so spending starts
+   * when somebody asks for it and stops when they close the page.
+   */
+  indexBatch: workspaceProcedure
+    .meta({ permission: 'ai:use', rateLimit: 'ai' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        kind: embeddableKind,
+        limit: z.number().int().min(1).max(100).default(25),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const choice = await findEmbeddingModel(ctx);
+      if (!choice) {
+        throw errors.conflict(
+          'No key in this workspace can make embeddings. Add an OpenAI, OpenRouter or Azure OpenAI key in Settings → AI, or set an embedding model on an Ollama key.',
+          { reason: 'no_embedding_key' },
+        );
+      }
+
+      const rows = await pendingRows(ctx, input);
+      // A row with nothing to say has nothing to embed, and a provider refuses
+      // an empty string. It stays unindexed rather than failing the batch.
+      const usable = rows.filter((row) => row.text.length > 0);
+      if (usable.length === 0) return { indexed: 0, skipped: rows.length, more: false };
+
+      const credential = await openProviderKey(ctx, choice.provider);
+      const result = await client(ctx, credential.provider, credential).embed({
+        model: choice.model,
+        input: usable.map((row) => row.text),
+      });
+      assertEmbeddingWidth(result.vectors, choice.model);
+      await markKeyUsed(ctx, credential.id);
+
+      const entries = usable.flatMap((row, index) => {
+        const embedding = result.vectors[index];
+        return embedding ? [{ id: row.id, embedding }] : [];
+      });
+      const written = await writeEmbeddings(ctx, {
+        kind: input.kind,
+        model: choice.model,
+        entries,
+      });
+
+      return {
+        indexed: written.indexed,
+        skipped: rows.length - usable.length,
+        // A full batch that wrote something may have company. One that wrote
+        // nothing would come back identical next time, so it ends the run.
+        more: rows.length === input.limit && written.indexed > 0,
+      };
+    }),
+
+  /**
+   * Search by meaning, from the question a person typed.
+   *
+   * Says why it cannot, rather than failing: the palette offers this to every
+   * member, and most of them cannot see which keys the workspace has.
+   */
+  searchByMeaning: workspaceProcedure
+    .meta({ permission: 'ai:use', rateLimit: 'ai' })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        q: z.string().trim().min(1).max(500),
+        limit: z.number().int().min(1).max(50).default(20),
+      }),
+    )
+    .mutation(
+      async ({
+        ctx,
+        input,
+      }): Promise<{
+        available: boolean;
+        reason: 'no_gateway' | 'no_embedding_key' | null;
+        hits: SearchHit[];
+      }> => {
+        if (!ctx.ai) return { available: false, reason: 'no_gateway', hits: [] };
+
+        const choice = await findEmbeddingModel(ctx);
+        if (!choice) return { available: false, reason: 'no_embedding_key', hits: [] };
+
+        const credential = await openProviderKey(ctx, choice.provider);
+        const result = await client(ctx, credential.provider, credential).embed({
+          model: choice.model,
+          input: [input.q],
+        });
+        assertEmbeddingWidth(result.vectors, choice.model);
+        await markKeyUsed(ctx, credential.id);
+
+        const embedding = result.vectors[0];
+        if (!embedding) throw errors.internal(new Error('the provider returned no vector'));
+
+        const hits = await semanticHits(ctx, {
+          embedding,
+          limit: input.limit,
+          maxDistance: 0.65,
+        });
+        return { available: true, reason: null, hits };
+      },
+    ),
+
   recordRun: workspaceProcedure
     .meta({ permission: 'ai:use' })
     .input(
@@ -679,4 +721,96 @@ async function costFor(
     { inputTokens: input.inputTokens ?? 0, outputTokens: input.outputTokens ?? 0 },
     prices,
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Embedding batches                                                          */
+/* -------------------------------------------------------------------------- */
+
+type EmbeddableKind = keyof typeof EMBEDDABLE;
+
+/** Rows of one kind that have no vector yet, with the text to embed them from. */
+async function pendingRows(
+  ctx: WorkspaceContext,
+  input: { kind: EmbeddableKind; limit: number },
+): Promise<Array<{ id: string; text: string }>> {
+  const table = EMBEDDABLE[input.kind];
+
+  const rows = await ctx.db
+    .select({ id: table.id, a: table.primary, b: table.secondary })
+    .from(table.table)
+    .where(
+      and(
+        eq(table.workspaceId, ctx.workspace.id),
+        isNull(table.deletedAt),
+        isNull(table.embedding),
+      ),
+    )
+    .limit(input.limit);
+
+  return rows.map((row) => ({ id: row.id, text: embeddableText([row.a, row.b]) }));
+}
+
+/** Write vectors back against the rows they came from, in one statement. */
+async function writeEmbeddings(
+  ctx: WorkspaceContext,
+  input: {
+    kind: EmbeddableKind;
+    model: string;
+    entries: Array<{ id: string; embedding: number[] }>;
+  },
+): Promise<{ indexed: number; requested: number }> {
+  const table = EMBEDDABLE[input.kind];
+
+  // Which model produced them. Comparing vectors from two models silently
+  // ranks nonsense, so a re-index after a model change has to be
+  // detectable, and this is where it is detected from.
+  const aiContext = JSON.stringify({
+    embeddingModel: input.model,
+    generatedAt: new Date().toISOString(),
+  });
+
+  /**
+   * One statement for the whole batch.
+   *
+   * This was a `for` loop of up to a hundred single-row updates, each its
+   * own round trip, all inside the procedure's transaction — so a re-index
+   * held a transaction open for a hundred round trips and the indexer's
+   * throughput was network latency times batch size. Against a managed
+   * Postgres that is most of a second per batch, spent waiting.
+   *
+   * Drizzle has no multi-row update builder, hence the raw statement. The
+   * column names are written out rather than derived because `embedding`
+   * and `ai_context` come from the shared mixin in `schema/_shared.ts` —
+   * every embeddable table has exactly these two.
+   */
+  const values = sql.join(
+    input.entries.map(
+      (entry) =>
+        sql`(${entry.id}::uuid, ${JSON.stringify(entry.embedding)}::vector, ${aiContext}::jsonb)`,
+    ),
+    sql`, `,
+  );
+
+  const written = await ctx.db.execute<{ id: string }>(sql`
+    update ${table.table} as target
+       set embedding = source.embedding,
+           ai_context = source.ai_context
+      from (values ${values}) as source(id, embedding, ai_context)
+     where target.id = source.id
+       and target.workspace_id = ${ctx.workspace.id}
+       and target.deleted_at is null
+    returning target.id
+  `);
+
+  /**
+   * What was actually written, not what was asked for.
+   *
+   * This returned `input.entries.length` regardless — so an indexer handed
+   * ids from another workspace was told it had indexed them, in the one
+   * procedure whose own docstring says such a call must write nothing. A
+   * caller that retries until the count matches would have looped forever
+   * on a silent success.
+   */
+  return { indexed: written.length, requested: input.entries.length };
 }

@@ -319,9 +319,17 @@ export const workItemRouter = router({
 
       if (!before) throw errors.notFound('work item');
 
+      // A vector of the old wording keeps matching the old wording. Cleared
+      // only when the text really changed — a save-on-blur resends it unchanged,
+      // and re-embedding that would spend a provider call on nothing.
+      const textChanged =
+        (input.title !== undefined && input.title !== before.title) ||
+        (input.description !== undefined && input.description !== before.description);
+
       const updated = await ctx.db
         .update(workItems)
         .set({
+          ...(textChanged ? { embedding: null } : {}),
           title: input.title,
           description: input.description,
           stateId: input.stateId,

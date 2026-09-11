@@ -61,12 +61,24 @@ export function CommandPalette({
     { enabled: open && Boolean(workspaceId) && debounced.length > 0 },
   );
 
-  const hits: Hit[] = useMemo(() => results.data?.hits ?? [], [results.data]);
+  // Search by meaning is asked for, not typed into: every question is a call to
+  // the workspace's embedding provider, so it runs on Shift+Enter or the button
+  // and never per keystroke. Its answer stands until the query changes.
+  const meaning = trpc.ai.searchByMeaning.useMutation();
+  const [meaningFor, setMeaningFor] = useState<string | null>(null);
+  const askedMeaning = meaningFor !== null && meaningFor === debounced;
+  const showingMeaning = askedMeaning && meaning.data?.available === true;
+
+  const hits: Hit[] = useMemo(
+    () => (showingMeaning ? (meaning.data?.hits ?? []) : (results.data?.hits ?? [])),
+    [showingMeaning, meaning.data, results.data],
+  );
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setActive(0);
+      setMeaningFor(null);
       field.current?.focus();
     }
   }, [open]);
@@ -76,6 +88,15 @@ export function CommandPalette({
   }, []);
 
   if (!open) return null;
+
+  function searchByMeaning() {
+    const question = query.trim();
+    if (!workspaceId || !question || meaning.isPending) return;
+    setDebounced(question);
+    setMeaningFor(question);
+    setActive(0);
+    meaning.mutate({ workspaceId, q: question });
+  }
 
   function go(hit: Hit | undefined) {
     if (!hit) return;
@@ -109,7 +130,10 @@ export function CommandPalette({
           <input
             ref={field}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setMeaningFor(null);
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Escape') return onClose();
               if (event.key === 'ArrowDown') {
@@ -119,6 +143,11 @@ export function CommandPalette({
               if (event.key === 'ArrowUp') {
                 event.preventDefault();
                 setActive((index) => Math.max(index - 1, 0));
+              }
+              if (event.key === 'Enter' && event.shiftKey) {
+                event.preventDefault();
+                searchByMeaning();
+                return;
               }
               if (event.key === 'Enter') {
                 event.preventDefault();
@@ -136,11 +165,23 @@ export function CommandPalette({
             <p className="px-3 py-6 text-center text-tertiary text-xs">
               Type to search across everything in this workspace.
             </p>
-          ) : results.isLoading ? (
+          ) : askedMeaning && meaning.isPending ? (
+            <p className="px-3 py-6 text-center text-tertiary text-xs">Searching by meaning…</p>
+          ) : askedMeaning && meaning.error ? (
+            <p className="px-3 py-6 text-center text-danger text-xs">{meaning.error.message}</p>
+          ) : askedMeaning && meaning.data && !meaning.data.available ? (
+            <p className="px-3 py-6 text-center text-tertiary text-xs">
+              {meaning.data.reason === 'no_embedding_key'
+                ? 'Search by meaning needs a key that can make embeddings. An admin can add one in Settings → AI.'
+                : 'Search by meaning is not set up on this server.'}
+            </p>
+          ) : !showingMeaning && results.isLoading ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">Searching…</p>
           ) : hits.length === 0 ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">
-              Nothing matches “{debounced}”.
+              {showingMeaning
+                ? 'Nothing close in meaning. If nothing has been indexed yet, an admin can do it in Settings → AI.'
+                : `Nothing matches “${debounced}”.`}
             </p>
           ) : (
             <ul>
@@ -182,6 +223,16 @@ export function CommandPalette({
           <span>
             <kbd className="font-mono">esc</kbd> to close
           </span>
+          <span className="flex-1" />
+          <button
+            className="rounded px-1.5 py-0.5 text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-40"
+            disabled={!workspaceId || !query.trim() || meaning.isPending}
+            onClick={searchByMeaning}
+            type="button"
+          >
+            {showingMeaning ? 'Showing results by meaning' : 'Search by meaning'}{' '}
+            <kbd className="font-mono">⇧↵</kbd>
+          </button>
         </div>
       </dialog>
     </div>

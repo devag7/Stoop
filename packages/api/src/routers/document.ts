@@ -242,7 +242,7 @@ export const documentRouter = router({
       const [updated] = await ctx.db
         .update(documents)
         .set({
-          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.title !== undefined ? { title: input.title, embedding: null } : {}),
           ...(input.icon !== undefined ? { icon: input.icon } : {}),
           ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
           ...(input.archived !== undefined
@@ -403,6 +403,9 @@ export const documentRouter = router({
           // read the same version and both write it back.
           ydocVersion: sql`${documents.ydocVersion} + 1`,
           plaintext: input.plaintext,
+          // Collaboration saves every few seconds, mostly with the same text.
+          // Only a real change makes the stored vector stale.
+          embedding: sql`case when ${documents.plaintext} is distinct from ${input.plaintext} then null else ${documents.embedding} end`,
           lastEditedById: ctx.actor.userId,
           lastEditedAt: new Date(),
           updatedAt: new Date(),

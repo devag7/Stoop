@@ -397,3 +397,146 @@ describe('indexing for semantic search', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
+
+describe('indexing and searching by meaning, on the server', () => {
+  const OPENAI_KEY = {
+    id: uuid(68),
+    provider: 'openai',
+    ciphertext: Buffer.from('sk-openai'),
+    iv: Buffer.from('iv'),
+    authTag: Buffer.from('tag'),
+    keyVersion: 1,
+    config: null,
+    monthlyBudgetUsd: null,
+  };
+
+  const openingSealer: SecretSealer = {
+    seal(): SealedSecret {
+      throw new Error('sealing is not part of this procedure');
+    },
+    open(sealed: SealedSecret): string {
+      return sealed.ciphertext.toString('utf8');
+    },
+  };
+
+  function callerWith(
+    replies: readonly (readonly Record<string, unknown>[])[],
+    options: { gateway?: boolean } = {},
+  ) {
+    const embeds: Array<{ provider: string; model: string; input: string[] }> = [];
+    const ai = {
+      client(provider: string) {
+        return {
+          async complete(): Promise<never> {
+            throw new Error('not used here');
+          },
+          async embed(request: { model: string; input: string[] }) {
+            embeds.push({ provider, ...request });
+            return {
+              vectors: request.input.map(() => Array(1536).fill(0.1)),
+              usage: { inputTokens: 1, outputTokens: 0 },
+            };
+          },
+        };
+      },
+    };
+    const fake = createFakeDb({ role: 'member', replies });
+    const base = fakeContext(fake.db, { secrets: openingSealer });
+    const ctx = (options.gateway === false ? base : { ...base, ai }) as Parameters<
+      ReturnType<typeof createCallerFactory<typeof aiRouter>>
+    >[0];
+    return { ...fake, embeds, caller: createCallerFactory(aiRouter)(ctx) };
+  }
+
+  it('indexes with the key that can embed, skipping rows with nothing to say', async () => {
+    const { caller, embeds, ops } = callerWith([
+      // The default key is Anthropic, which makes no embeddings; OpenAI can.
+      [
+        { provider: 'anthropic', config: null },
+        { provider: 'openai', config: null },
+      ],
+      [
+        { id: uuid(65), a: 'Fix the importer', b: null },
+        { id: uuid(66), a: '', b: null },
+      ],
+      [OPENAI_KEY],
+      [], // the key marked used
+      [{ id: uuid(65) }], // the vectors written
+    ]);
+
+    const result = await caller.indexBatch({ kind: 'work_item' });
+
+    expect(result).toEqual({ indexed: 1, skipped: 1, more: false });
+    expect(embeds).toEqual([
+      { provider: 'openai', model: 'text-embedding-3-small', input: ['Fix the importer'] },
+    ]);
+    expect(ops.at(-1)?.where).toContain('text-embedding-3-small');
+  });
+
+  it('refuses to index when no key can make embeddings, before reading any rows', async () => {
+    const { caller, queriesRun, embeds } = callerWith([[{ provider: 'anthropic', config: null }]]);
+
+    await expect(caller.indexBatch({ kind: 'work_item' })).rejects.toMatchObject({
+      cause: { code: 'CONFLICT' },
+    });
+    expect(queriesRun()).toBe(1);
+    expect(embeds).toHaveLength(0);
+  });
+
+  it('uses the embedding model an Ollama key names', async () => {
+    const { caller, embeds } = callerWith([
+      [{ provider: 'ollama', config: { embeddingModel: 'mxbai-embed-large' } }],
+      [{ id: uuid(65), a: 'Fix the importer', b: null }],
+      [{ ...OPENAI_KEY, provider: 'ollama', config: { embeddingModel: 'mxbai-embed-large' } }],
+      [],
+      [{ id: uuid(65) }],
+    ]);
+
+    await caller.indexBatch({ kind: 'work_item' });
+
+    expect(embeds[0]).toMatchObject({ provider: 'ollama', model: 'mxbai-embed-large' });
+  });
+
+  it('says search by meaning is unavailable without a gateway, touching nothing', async () => {
+    const { caller, queriesRun } = callerWith([], { gateway: false });
+
+    await expect(caller.searchByMeaning({ q: 'billing is broken' })).resolves.toEqual({
+      available: false,
+      reason: 'no_gateway',
+      hits: [],
+    });
+    expect(queriesRun()).toBe(0);
+  });
+
+  it('says why it cannot search by meaning, instead of failing, when no key can embed', async () => {
+    const { caller, embeds } = callerWith([[{ provider: 'anthropic', config: null }]]);
+
+    await expect(caller.searchByMeaning({ q: 'billing is broken' })).resolves.toEqual({
+      available: false,
+      reason: 'no_embedding_key',
+      hits: [],
+    });
+    expect(embeds).toHaveLength(0);
+  });
+
+  it('embeds the question and searches every kind with it', async () => {
+    const { caller, embeds } = callerWith([
+      [{ provider: 'openai', config: null }],
+      [OPENAI_KEY],
+      [], // the key marked used
+      [], // work items
+      [], // documents
+      [], // projects
+      [], // messages
+    ]);
+
+    await expect(caller.searchByMeaning({ q: 'billing is broken' })).resolves.toEqual({
+      available: true,
+      reason: null,
+      hits: [],
+    });
+    expect(embeds).toEqual([
+      { provider: 'openai', model: 'text-embedding-3-small', input: ['billing is broken'] },
+    ]);
+  });
+});

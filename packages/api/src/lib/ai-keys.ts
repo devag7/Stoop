@@ -12,6 +12,7 @@ import { type AiProvider, aiKeys, and, desc, eq, isNull } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 
 import type { WorkspaceContext } from '../context.js';
+import { DEFAULT_EMBEDDING_MODEL } from './embeddings.js';
 import { assertWithinBudget } from './spend.js';
 
 export interface ResolvedProviderKey {
@@ -107,4 +108,37 @@ export async function openProviderKey(
     config: row.config ?? null,
     monthlyBudgetUsd: row.monthlyBudgetUsd,
   };
+}
+
+/**
+ * The provider and model this workspace would embed with, if any key can.
+ *
+ * Only some providers make vectors this index can hold — OpenAI and the
+ * services that speak its API do by default; Ollama does once a key names an
+ * embedding model; Anthropic makes none. The default key wins when it can,
+ * then the newest, so a workspace whose default is Anthropic still indexes
+ * with its OpenAI key rather than failing.
+ *
+ * Reads provider and config only. Nothing is decrypted until a caller has
+ * decided to spend, through `openProviderKey`, which also checks the budget.
+ */
+export async function findEmbeddingModel(
+  ctx: WorkspaceContext,
+): Promise<{ provider: AiProvider; model: string } | null> {
+  const rows = await ctx.db
+    .select({ provider: aiKeys.provider, config: aiKeys.config })
+    .from(aiKeys)
+    .where(and(eq(aiKeys.workspaceId, ctx.workspace.id), isNull(aiKeys.revokedAt)))
+    .orderBy(desc(aiKeys.isDefault), desc(aiKeys.createdAt));
+
+  for (const row of rows) {
+    const configured = row.config?.embeddingModel;
+    const model =
+      typeof configured === 'string' && configured.trim()
+        ? configured.trim()
+        : (DEFAULT_EMBEDDING_MODEL[row.provider] ?? null);
+    if (model) return { provider: row.provider, model };
+  }
+
+  return null;
 }

@@ -330,6 +330,11 @@ export const projectRouter = router({
       const updated = await ctx.db
         .update(projects)
         .set({
+          // Stale once the text it was made from changes; the next index run
+          // picks the project up again.
+          ...(input.name !== undefined || input.description !== undefined
+            ? { embedding: null }
+            : {}),
           name: input.name,
           description: input.description,
           icon: input.icon,

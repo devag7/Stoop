@@ -16,6 +16,7 @@ import {
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
+import type { WorkspaceContext } from '../context.js';
 import { visibleTo } from '../lib/channel-access.js';
 import { EMBEDDING_DIMENSIONS } from '../lib/embeddings.js';
 import { router, workspaceProcedure } from '../trpc.js';
@@ -339,158 +340,7 @@ export const searchRouter = router({
         maxDistance: z.number().min(0).max(2).default(0.65),
       }),
     )
-    .query(async ({ ctx, input }) => {
-      const vector = toVectorLiteral(input.embedding);
-      const wanted = new Set(input.kinds ?? ['work_item', 'document', 'project', 'message']);
-      const slug = ctx.workspace.slug;
-      const per = input.limit;
-      const hits: SearchHit[] = [];
-
-      /** `<=>` is pgvector's cosine distance: 0 identical, 2 opposite. */
-      const distance = (column: SQL | SQLWrapper) => sql<number>`${column} <=> ${vector}::vector`;
-
-      if (wanted.has('work_item')) {
-        const rows = await ctx.db
-          .select({
-            id: workItems.id,
-            title: workItems.title,
-            sequence: workItems.sequence,
-            projectKey: projects.key,
-            stateName: states.name,
-            distance: distance(workItems.embedding),
-          })
-          .from(workItems)
-          .innerJoin(projects, eq(projects.id, workItems.projectId))
-          .leftJoin(states, eq(states.id, workItems.stateId))
-          .where(
-            and(
-              eq(workItems.workspaceId, ctx.workspace.id),
-              isNull(workItems.deletedAt),
-              isNotNull(workItems.embedding),
-              sql`${workItems.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-            ),
-          )
-          .orderBy(distance(workItems.embedding))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'work_item',
-            id: row.id,
-            title: row.title,
-            detail: [`${row.projectKey}-${row.sequence}`, row.stateName]
-              .filter(Boolean)
-              .join(' · '),
-            href: `/w/${slug}/i/${row.id}`,
-            rank: similarityOf(row.distance),
-          });
-        }
-      }
-
-      if (wanted.has('document')) {
-        const rows = await ctx.db
-          .select({
-            id: documents.id,
-            title: documents.title,
-            distance: distance(documents.embedding),
-          })
-          .from(documents)
-          .where(
-            and(
-              eq(documents.workspaceId, ctx.workspace.id),
-              isNull(documents.deletedAt),
-              isNotNull(documents.embedding),
-              sql`${documents.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-            ),
-          )
-          .orderBy(distance(documents.embedding))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'document',
-            id: row.id,
-            title: row.title,
-            detail: null,
-            href: `/w/${slug}/d/${row.id}`,
-            rank: similarityOf(row.distance),
-          });
-        }
-      }
-
-      if (wanted.has('project')) {
-        const rows = await ctx.db
-          .select({
-            id: projects.id,
-            name: projects.name,
-            key: projects.key,
-            distance: distance(projects.embedding),
-          })
-          .from(projects)
-          .where(
-            and(
-              eq(projects.workspaceId, ctx.workspace.id),
-              isNull(projects.deletedAt),
-              isNotNull(projects.embedding),
-              sql`${projects.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-            ),
-          )
-          .orderBy(distance(projects.embedding))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'project',
-            id: row.id,
-            title: row.name,
-            detail: row.key,
-            href: `/w/${slug}/p/${row.id}`,
-            rank: similarityOf(row.distance),
-          });
-        }
-      }
-
-      if (wanted.has('message')) {
-        // Joined to `channels` so the visibility predicate has a table to apply
-        // to. Without the join there is nothing to filter on, and every private
-        // message in the workspace is one *paraphrase* away.
-        const rows = await ctx.db
-          .select({
-            id: messages.id,
-            body: messages.body,
-            channelId: messages.channelId,
-            channelName: channels.name,
-            distance: distance(messages.embedding),
-          })
-          .from(messages)
-          .innerJoin(channels, eq(channels.id, messages.channelId))
-          .where(
-            and(
-              eq(messages.workspaceId, ctx.workspace.id),
-              isNull(messages.deletedAt),
-              isNull(channels.deletedAt),
-              visibleTo(ctx.actor.userId),
-              isNotNull(messages.embedding),
-              sql`${messages.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-            ),
-          )
-          .orderBy(distance(messages.embedding))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'message',
-            id: row.id,
-            title: row.body.slice(0, 140),
-            detail: row.channelName ? `#${row.channelName}` : null,
-            href: `/w/${slug}/c/${row.channelId}`,
-            rank: similarityOf(row.distance),
-          });
-        }
-      }
-
-      return hits.sort((a, b) => b.rank - a.rank).slice(0, input.limit);
-    }),
+    .query(({ ctx, input }) => semanticHits(ctx, input)),
 });
 
 /**
@@ -502,4 +352,171 @@ export const searchRouter = router({
  */
 function similarityOf(distance: number): number {
   return 1 - Number(distance);
+}
+
+/**
+ * Rows near an embedding, across every kind the caller can see.
+ *
+ * Shared by `search.semantic`, which is handed a vector, and
+ * `ai.searchByMeaning`, which makes one from a question first — so the
+ * visibility rules (private channels, deleted rows, this workspace only) live
+ * in exactly one place.
+ */
+export async function semanticHits(
+  ctx: WorkspaceContext,
+  input: {
+    embedding: number[];
+    kinds?: ReadonlyArray<'work_item' | 'document' | 'project' | 'message'> | undefined;
+    limit: number;
+    maxDistance: number;
+  },
+): Promise<SearchHit[]> {
+  const vector = toVectorLiteral(input.embedding);
+  const wanted = new Set(input.kinds ?? ['work_item', 'document', 'project', 'message']);
+  const slug = ctx.workspace.slug;
+  const per = input.limit;
+  const hits: SearchHit[] = [];
+
+  /** `<=>` is pgvector's cosine distance: 0 identical, 2 opposite. */
+  const distance = (column: SQL | SQLWrapper) => sql<number>`${column} <=> ${vector}::vector`;
+
+  if (wanted.has('work_item')) {
+    const rows = await ctx.db
+      .select({
+        id: workItems.id,
+        title: workItems.title,
+        sequence: workItems.sequence,
+        projectKey: projects.key,
+        stateName: states.name,
+        distance: distance(workItems.embedding),
+      })
+      .from(workItems)
+      .innerJoin(projects, eq(projects.id, workItems.projectId))
+      .leftJoin(states, eq(states.id, workItems.stateId))
+      .where(
+        and(
+          eq(workItems.workspaceId, ctx.workspace.id),
+          isNull(workItems.deletedAt),
+          isNotNull(workItems.embedding),
+          sql`${workItems.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+        ),
+      )
+      .orderBy(distance(workItems.embedding))
+      .limit(per);
+
+    for (const row of rows) {
+      hits.push({
+        kind: 'work_item',
+        id: row.id,
+        title: row.title,
+        detail: [`${row.projectKey}-${row.sequence}`, row.stateName].filter(Boolean).join(' · '),
+        href: `/w/${slug}/i/${row.id}`,
+        rank: similarityOf(row.distance),
+      });
+    }
+  }
+
+  if (wanted.has('document')) {
+    const rows = await ctx.db
+      .select({
+        id: documents.id,
+        title: documents.title,
+        distance: distance(documents.embedding),
+      })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.workspaceId, ctx.workspace.id),
+          isNull(documents.deletedAt),
+          isNotNull(documents.embedding),
+          sql`${documents.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+        ),
+      )
+      .orderBy(distance(documents.embedding))
+      .limit(per);
+
+    for (const row of rows) {
+      hits.push({
+        kind: 'document',
+        id: row.id,
+        title: row.title,
+        detail: null,
+        href: `/w/${slug}/d/${row.id}`,
+        rank: similarityOf(row.distance),
+      });
+    }
+  }
+
+  if (wanted.has('project')) {
+    const rows = await ctx.db
+      .select({
+        id: projects.id,
+        name: projects.name,
+        key: projects.key,
+        distance: distance(projects.embedding),
+      })
+      .from(projects)
+      .where(
+        and(
+          eq(projects.workspaceId, ctx.workspace.id),
+          isNull(projects.deletedAt),
+          isNotNull(projects.embedding),
+          sql`${projects.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+        ),
+      )
+      .orderBy(distance(projects.embedding))
+      .limit(per);
+
+    for (const row of rows) {
+      hits.push({
+        kind: 'project',
+        id: row.id,
+        title: row.name,
+        detail: row.key,
+        href: `/w/${slug}/p/${row.id}`,
+        rank: similarityOf(row.distance),
+      });
+    }
+  }
+
+  if (wanted.has('message')) {
+    // Joined to `channels` so the visibility predicate has a table to apply
+    // to. Without the join there is nothing to filter on, and every private
+    // message in the workspace is one *paraphrase* away.
+    const rows = await ctx.db
+      .select({
+        id: messages.id,
+        body: messages.body,
+        channelId: messages.channelId,
+        channelName: channels.name,
+        distance: distance(messages.embedding),
+      })
+      .from(messages)
+      .innerJoin(channels, eq(channels.id, messages.channelId))
+      .where(
+        and(
+          eq(messages.workspaceId, ctx.workspace.id),
+          isNull(messages.deletedAt),
+          isNull(channels.deletedAt),
+          visibleTo(ctx.actor.userId),
+          isNotNull(messages.embedding),
+          sql`${messages.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
+        ),
+      )
+      .orderBy(distance(messages.embedding))
+      .limit(per);
+
+    for (const row of rows) {
+      hits.push({
+        kind: 'message',
+        id: row.id,
+        title: row.body.slice(0, 140),
+        detail: row.channelName ? `#${row.channelName}` : null,
+        href: `/w/${slug}/c/${row.channelId}`,
+        rank: similarityOf(row.distance),
+      });
+    }
+  }
+
+  return hits.sort((a, b) => b.rank - a.rank).slice(0, input.limit);
 }

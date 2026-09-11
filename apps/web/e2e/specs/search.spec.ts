@@ -106,4 +106,41 @@ test.describe('search', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/p\//);
   });
+  test('search by meaning says what it needs rather than failing', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    await app.createProject(workspace.id, 'Design System');
+
+    await page.goto(`/w/${slug}`);
+    // Same hydration gate as above: the sidebar's project link is fetched by
+    // the client, so seeing it means the shortcut handler is attached.
+    await expect(page.getByRole('link', { name: 'Design System' }).first()).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('billing is broken');
+    await page.keyboard.press('Shift+Enter');
+
+    // A new workspace has no key that can make embeddings. Whether this server
+    // has an AI gateway at all decides which of the two it says; either way it
+    // says so, instead of an empty list or an error.
+    await expect(
+      dialog.getByText(
+        /Search by meaning (needs a key that can make embeddings|is not set up on this server)/,
+      ),
+    ).toBeVisible({ timeout: 10_000 });
+
+    // And indexing refuses for the same reason, before sending anything.
+    await page.goto(`/w/${slug}/settings/ai`);
+    const index = page.getByRole('button', { name: 'Index for search' });
+    await expect(index).toBeEnabled();
+    await index.click();
+    await expect(page.getByText(/No key in this workspace can make embeddings/)).toBeVisible();
+  });
 });

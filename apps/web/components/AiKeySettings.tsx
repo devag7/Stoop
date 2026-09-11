@@ -1,5 +1,6 @@
 'use client';
 
+import { SearchIndex } from '@/components/SearchIndex';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
@@ -41,6 +42,7 @@ export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
   return (
     <div className="mx-auto max-w-2xl space-y-12 p-6">
       <ProviderKeys workspaceSlug={workspaceSlug} />
+      <SearchIndex workspaceSlug={workspaceSlug} />
       <ApiTokens workspaceSlug={workspaceSlug} />
     </div>
   );

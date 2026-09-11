@@ -504,6 +504,8 @@ export const messageRouter = router({
         .set({
           body: input.body,
           ...(input.bodyRich ? { bodyRich: input.bodyRich } : {}),
+          // An edited message is found by what it says now.
+          embedding: null,
           editedAt: new Date(),
         })
         .where(eq(messages.id, input.id))
