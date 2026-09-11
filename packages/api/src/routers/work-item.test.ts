@@ -29,6 +29,22 @@ const STATE_TODO = uuid(20);
 const STATE_DOING = uuid(21);
 const OTHER_ITEM_ID = uuid(13);
 
+/** The row `update` reads before writing, so the history can say what changed from. */
+function priorRow(overrides: Record<string, unknown> = {}) {
+  return {
+    title: 'Title',
+    description: null,
+    stateId: STATE_TODO,
+    priority: 'none',
+    cycleId: null,
+    parentId: null,
+    estimatePointId: null,
+    startDate: null,
+    targetDate: null,
+    ...overrides,
+  };
+}
+
 function makeCaller(options: Parameters<typeof createFakeDb>[0] = {}) {
   const fake = createFakeDb(options);
   const bus = createInMemoryBus();
@@ -203,6 +219,7 @@ describe('workItem.create', () => {
         [{ id: STATE_TODO }],
         [],
         [{ id: ITEM_ID, sequence: 42 }],
+        [],
       ],
     });
 
@@ -232,6 +249,7 @@ describe('workItem.create', () => {
         [{ id: STATE_TODO }],
         [],
         [{ id: ITEM_ID, sequence: 20 }],
+        [],
       ],
     });
 
@@ -250,6 +268,7 @@ describe('workItem.create', () => {
         [{ id: STATE_TODO }],
         [{ sortOrder: 3072 }],
         [{ id: ITEM_ID, sequence: 7 }],
+        [],
       ],
     });
 
@@ -272,6 +291,7 @@ describe('workItem.create', () => {
         [{ id: STATE_TODO }],
         [],
         [{ id: ITEM_ID, sequence: 1 }],
+        [],
       ],
     });
 
@@ -280,6 +300,29 @@ describe('workItem.create', () => {
     expect(ops[1]?.table).toBe('states');
     expect(ops[1]?.where).toContain('"states"."is_default" = ');
     expect(ops[3]?.values[0]?.stateId).toBe(STATE_TODO);
+  });
+
+  it('records the creation in the item history, inside the same transaction', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ sequence: 3, key: 'ENG' }],
+        [{ id: STATE_TODO }],
+        [],
+        [{ id: ITEM_ID, sequence: 3 }],
+        [],
+      ],
+    });
+
+    await caller.create({ projectId: PROJECT_ID, title: 'Ship it' });
+
+    expect(ops[4]?.kind).toBe('insert');
+    expect(ops[4]?.table).toBe('activity_log');
+    expect(ops[4]?.values[0]).toMatchObject({
+      entityType: 'work_item',
+      entityId: ITEM_ID,
+      projectId: PROJECT_ID,
+      action: 'work_item.created',
+    });
   });
 
   it('reports a project outside the workspace as not found, before inserting anything', async () => {
@@ -312,12 +355,55 @@ describe('workItem.update', () => {
   it('allows a different parent', async () => {
     // `projectId` is selected because the update announces itself on the
     // board's topic, and the fake refuses a fixture missing a selected column.
-    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }]] });
+    const { caller, ops } = makeCaller({
+      replies: [[priorRow()], [{ id: ITEM_ID, projectId: PROJECT_ID }], []],
+    });
 
     await expect(caller.update({ id: ITEM_ID, parentId: NEIGHBOUR_A })).resolves.toEqual({
       id: ITEM_ID,
     });
-    expect(ops[0]?.set?.parentId).toBe(NEIGHBOUR_A);
+    expect(ops[1]?.set?.parentId).toBe(NEIGHBOUR_A);
+  });
+
+  it('records what each changed field was before, and skips fields sent unchanged', async () => {
+    // A details panel saves on blur, so a title that was focused and left alone
+    // arrives with its current value. That is not a change and must not bury
+    // the real ones in the history.
+    const { caller, ops } = makeCaller({
+      replies: [
+        [priorRow({ title: 'Ship it', priority: 'low' })],
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [],
+      ],
+    });
+
+    await caller.update({ id: ITEM_ID, title: 'Ship it', priority: 'high' });
+
+    const history = ops.filter((op) => op.table === 'activity_log');
+    expect(history).toHaveLength(1);
+    expect(history[0]?.values[0]).toMatchObject({
+      action: 'work_item.updated',
+      field: 'priority',
+      oldValue: 'low',
+      newValue: 'high',
+    });
+  });
+
+  it('says a description changed without copying the text into the history', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [priorRow({ description: 'old words' })],
+        [{ id: ITEM_ID, projectId: PROJECT_ID }],
+        [],
+      ],
+    });
+
+    await caller.update({ id: ITEM_ID, description: 'new words' });
+
+    const row = ops.find((op) => op.table === 'activity_log')?.values[0];
+    expect(row).toMatchObject({ field: 'description' });
+    expect(row).not.toHaveProperty('oldValue');
+    expect(row).not.toHaveProperty('newValue');
   });
 
   it('will not touch an item in another workspace', async () => {
@@ -346,12 +432,16 @@ describe('workItem.delete', () => {
   });
 
   it('soft-deletes, so comments and history survive the row leaving the board', async () => {
-    const { caller, ops } = makeCaller({ replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }]] });
+    const { caller, ops } = makeCaller({
+      replies: [[{ id: ITEM_ID, projectId: PROJECT_ID }], []],
+    });
 
     await expect(caller.delete({ id: ITEM_ID })).resolves.toEqual({ id: ITEM_ID });
 
     expect(ops[0]?.kind).toBe('update');
     expect(ops[0]?.set?.deletedAt).toBeInstanceOf(Date);
+    expect(ops[1]?.table).toBe('activity_log');
+    expect(ops[1]?.values[0]).toMatchObject({ action: 'work_item.deleted' });
   });
 
   it('is idempotent-safe: an already-deleted item is not deleted twice', async () => {

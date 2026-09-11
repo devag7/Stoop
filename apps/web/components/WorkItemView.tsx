@@ -109,7 +109,11 @@ export function WorkItemView({
           <div className="min-h-0 flex-1 overflow-y-auto">
             <TimeTracker workItemId={workItemId} workspaceId={workspaceId} />
 
-            <Activity workItemId={workItemId} workspaceId={workspaceId} />
+            <Activity
+              projectId={item.data.projectId}
+              workItemId={workItemId}
+              workspaceId={workspaceId}
+            />
 
             <Relations
               canEdit

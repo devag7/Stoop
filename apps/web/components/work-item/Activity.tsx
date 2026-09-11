@@ -1,16 +1,17 @@
 'use client';
 
 import { Avatar } from '@/components/Avatar';
+import { useTopic } from '@/components/RealtimeProvider';
 import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';
+import { topics } from '@sprintwire/realtime';
 import { useMemo, useState } from 'react';
 
 /**
  * What happened to this task, and who did it.
  *
- * Every write already records a row in `activity_log` — one per field, so
- * "moved to In progress" and "assigned to Ada" read as two things — and nothing
- * displayed them. Without this the only way to answer "who changed the due date"
+ * Every write to a task records a row in `activity_log` — one per field, so
+ * "moved to In progress" and "assigned to Ada" read as two things. Without this the only way to answer "who changed the due date"
  * was to ask in chat.
  *
  * Collapsed to the latest few by default. The conversation is what people come
@@ -22,23 +23,43 @@ const SHOWN_BY_DEFAULT = 5;
 
 export function Activity({
   workspaceId,
+  projectId,
   workItemId,
 }: {
   workspaceId: string | undefined;
+  projectId: string | undefined;
   workItemId: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const enabled = Boolean(workspaceId);
+  const utils = trpc.useUtils();
+
+  // Every write to a task is announced on its project, including the ones made
+  // from this page. Without listening, the row a change just wrote only appeared
+  // after a reload — the feed looked broken right after you used it.
+  useTopic(
+    workspaceId && projectId ? topics.project(workspaceId, projectId) : undefined,
+    (event) => {
+      const id = (event.payload as { id?: unknown } | undefined)?.id;
+      if (id !== undefined && id !== workItemId) return;
+      void utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId });
+    },
+  );
 
   const activity = trpc.inbox.activity.useQuery(
     { workspaceId, entityType: 'work_item', entityId: workItemId, limit: 100 },
     { enabled },
   );
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled });
+  const labelList = trpc.label.list.useQuery({ workspaceId }, { enabled });
 
   const names = useMemo(
     () => new Map((people.data?.members ?? []).map((member) => [member.userId, member])),
     [people.data],
+  );
+  const labelNames = useMemo(
+    () => new Map((labelList.data?.labels ?? []).map((label) => [label.id, label.name])),
+    [labelList.data],
   );
 
   const rows = activity.data?.activity ?? [];
@@ -82,7 +103,11 @@ export function Activity({
               />
               <p className="min-w-0 flex-1 text-secondary leading-snug">
                 <span className="font-medium text-primary">{who}</span>{' '}
-                {sentence(row.action, row.field, row.oldValue, row.newValue)}
+                {sentence(row.action, row.field, row.oldValue, row.newValue, (id, kind) =>
+                  kind === 'assignees'
+                    ? (names.get(id)?.name ?? 'someone')
+                    : (labelNames.get(id) ?? 'a removed label'),
+                )}
                 <span className="text-tertiary"> · {relativeTime(new Date(row.createdAt))}</span>
               </p>
             </li>
@@ -93,13 +118,40 @@ export function Activity({
   );
 }
 
-/** "changed priority from low to high", "created this", "archived this". */
-function sentence(action: string, field: string | null, from: unknown, to: unknown): string {
-  if (!field) return `${humanise(action)} this`;
+/**
+ * "changed priority from low to high", "created this", "assigned Ada, Grace".
+ *
+ * Assignees and labels are stored as id lists, which read as "2 items" if shown
+ * raw. They are resolved to names instead and described as what was added and
+ * removed — the part of a set change anybody actually wants to know.
+ */
+function sentence(
+  action: string,
+  field: string | null,
+  from: unknown,
+  to: unknown,
+  nameOf: (id: string, kind: 'assignees' | 'labels') => string,
+): string {
+  if (!field) return `${verb(action)} this`;
+
+  if (field === 'assignees' || field === 'labels') {
+    const before = new Set(ids(from));
+    const after = new Set(ids(to));
+    const added = [...after].filter((id) => !before.has(id)).map((id) => nameOf(id, field));
+    const removed = [...before].filter((id) => !after.has(id)).map((id) => nameOf(id, field));
+    const [gave, took] =
+      field === 'assignees' ? ['assigned', 'unassigned'] : ['labelled it', 'removed'];
+
+    const parts = [
+      added.length ? `${gave} ${added.join(', ')}` : '',
+      removed.length ? `${took} ${removed.join(', ')}` : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' and ') : `changed ${field}`;
+  }
 
   const before = display(from);
   const after = display(to);
-  const what = humanise(field);
+  const what = humanise(field.replace(/Id$/, ''));
 
   if (before && after) return `changed ${what} from ${before} to ${after}`;
   if (after) return `set ${what} to ${after}`;
@@ -120,6 +172,17 @@ function display(value: unknown): string | null {
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) return value.length === 0 ? 'nothing' : `${value.length} items`;
   return 'a new value';
+}
+
+/** `work_item.archived` → "archived". The entity prefix is implied by the page. */
+function verb(action: string): string {
+  return humanise(action.split('.').pop() ?? action);
+}
+
+function ids(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
 }
 
 function humanise(value: string): string {

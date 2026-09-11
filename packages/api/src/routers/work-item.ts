@@ -243,6 +243,12 @@ export const workItemRouter = router({
     .mutation(async ({ ctx, input }) => {
       return ctx.db.transaction(async (tx) => {
         const created = await insertWorkItem(ctx, tx, input);
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: created.id,
+          projectId: input.projectId,
+          action: 'work_item.created',
+        });
         announce(ctx, input.projectId, 'workItem.created', {
           id: created.id,
           projectId: input.projectId,
@@ -282,6 +288,33 @@ export const workItemRouter = router({
         throw errors.conflict('A work item cannot be its own parent.');
       }
 
+      // Read first, so the history can say what a field changed *from*. A log
+      // that only records the new value cannot answer "what was the due date
+      // before somebody moved it", which is the question it exists for.
+      const [before] = await ctx.db
+        .select({
+          title: workItems.title,
+          description: workItems.description,
+          stateId: workItems.stateId,
+          priority: workItems.priority,
+          cycleId: workItems.cycleId,
+          parentId: workItems.parentId,
+          estimatePointId: workItems.estimatePointId,
+          startDate: workItems.startDate,
+          targetDate: workItems.targetDate,
+        })
+        .from(workItems)
+        .where(
+          and(
+            eq(workItems.id, input.id),
+            eq(workItems.workspaceId, ctx.workspace.id),
+            isNull(workItems.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!before) throw errors.notFound('work item');
+
       const updated = await ctx.db
         .update(workItems)
         .set({
@@ -307,6 +340,38 @@ export const workItemRouter = router({
         .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!updated[0]) throw errors.notFound('work item');
+
+      // One row per field that actually changed. A panel that saves a field on
+      // blur sends it even when nothing was edited, and recording those would
+      // bury the real changes under "changed title from X to X".
+      const tracked = [
+        'title',
+        'description',
+        'stateId',
+        'priority',
+        'cycleId',
+        'parentId',
+        'estimatePointId',
+        'startDate',
+        'targetDate',
+      ] as const;
+
+      for (const field of tracked) {
+        const next = input[field];
+        if (next === undefined || next === before[field]) continue;
+
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: input.id,
+          projectId: updated[0].projectId,
+          action: 'work_item.updated',
+          field,
+          // A description can be a hundred thousand characters. The history
+          // says it changed; the item itself holds the text.
+          ...(field === 'description' ? {} : { oldValue: before[field], newValue: next }),
+        });
+      }
+
       announce(ctx, updated[0].projectId, 'workItem.updated', { id: updated[0].id });
       return { id: updated[0].id };
     }),
@@ -461,6 +526,12 @@ export const workItemRouter = router({
         .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!updated[0]) throw errors.notFound('work item');
+      await recordActivity(ctx, {
+        entityType: 'work_item',
+        entityId: updated[0].id,
+        projectId: updated[0].projectId,
+        action: input.archived ? 'work_item.archived' : 'work_item.restored',
+      });
       announce(ctx, updated[0].projectId, 'workItem.archived', {
         id: updated[0].id,
         archived: input.archived,
@@ -494,6 +565,14 @@ export const workItemRouter = router({
         .returning({ id: workItems.id, projectId: workItems.projectId });
 
       if (!deleted[0]) throw errors.notFound('work item');
+      // Soft delete, so the row — and this history — survives for anybody
+      // following a link to it later.
+      await recordActivity(ctx, {
+        entityType: 'work_item',
+        entityId: deleted[0].id,
+        projectId: deleted[0].projectId,
+        action: 'work_item.deleted',
+      });
       announce(ctx, deleted[0].projectId, 'workItem.deleted', { id: deleted[0].id });
       return { id: deleted[0].id };
     }),
@@ -529,12 +608,31 @@ export const workItemRouter = router({
           .limit(1);
         if (!found[0]) throw errors.notFound('work item');
 
+        const previous = await tx
+          .select({ userId: workItemAssignees.userId })
+          .from(workItemAssignees)
+          .where(eq(workItemAssignees.workItemId, input.id));
+        const before = previous.map((row) => row.userId).sort();
+        const after = [...new Set(input.userIds)].sort();
+
         await tx.delete(workItemAssignees).where(eq(workItemAssignees.workItemId, input.id));
 
         if (input.userIds.length) {
           await tx
             .insert(workItemAssignees)
             .values(input.userIds.map((id) => ({ workspaceId, workItemId: input.id, userId: id })));
+        }
+
+        if (before.join(',') !== after.join(',')) {
+          await recordActivity(ctx, {
+            entityType: 'work_item',
+            entityId: input.id,
+            projectId: found[0].projectId,
+            action: 'work_item.assigned',
+            field: 'assignees',
+            oldValue: before,
+            newValue: after,
+          });
         }
 
         announce(ctx, found[0].projectId, 'workItem.assigned', {
@@ -562,7 +660,7 @@ export const workItemRouter = router({
 
       return ctx.db.transaction(async (tx) => {
         const found = await tx
-          .select({ id: workItems.id })
+          .select({ id: workItems.id, projectId: workItems.projectId })
           .from(workItems)
           .where(
             and(
@@ -574,6 +672,13 @@ export const workItemRouter = router({
           .limit(1);
         if (!found[0]) throw errors.notFound('work item');
 
+        const previous = await tx
+          .select({ labelId: workItemLabels.labelId })
+          .from(workItemLabels)
+          .where(eq(workItemLabels.workItemId, input.id));
+        const before = previous.map((row) => row.labelId).sort();
+        const after = [...new Set(input.labelIds)].sort();
+
         await tx.delete(workItemLabels).where(eq(workItemLabels.workItemId, input.id));
 
         if (input.labelIds.length) {
@@ -583,6 +688,23 @@ export const workItemRouter = router({
               input.labelIds.map((id) => ({ workspaceId, workItemId: input.id, labelId: id })),
             );
         }
+
+        if (before.join(',') !== after.join(',')) {
+          await recordActivity(ctx, {
+            entityType: 'work_item',
+            entityId: input.id,
+            projectId: found[0].projectId,
+            action: 'work_item.labelled',
+            field: 'labels',
+            oldValue: before,
+            newValue: after,
+          });
+        }
+
+        // Announced like every other change to an item. It was the one write
+        // here that published nothing, so a label added in one tab never
+        // reached a board open in another.
+        announce(ctx, found[0].projectId, 'workItem.updated', { id: input.id });
 
         return { id: input.id, labelIds: input.labelIds };
       });
