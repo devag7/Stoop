@@ -1,41 +1,60 @@
 'use client';
 
+import { Avatar } from '@/components/Avatar';
 import { EmptyState } from '@/components/EmptyState';
 import { useTopic } from '@/components/RealtimeProvider';
 import { Skeleton } from '@/components/Skeleton';
-import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
+import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
 import { cn } from '@sprintwire/ui';
-import Link from 'next/link';
-import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 /**
- * One list for everything that wants attention.
+ * Activity: everything that wants your attention, in one list.
  *
- * Mentions, assignments and review requests read from one table in one order,
- * which is what makes this a unified inbox rather than three panels sharing a
- * page. The merge happened when the notification was written; nothing here
- * reconciles sources at render time.
+ * Mentions, direct messages, replies, reactions and assignments read from one
+ * table in one order — the merge happened when each notification was written,
+ * so nothing here reconciles sources at render time. The tabs narrow that one
+ * list by kind; the sidebar's All / Unread / Archived choose which rows load.
  *
- * Arrivals come over the socket on the caller's own stream. The event says only
- * that something arrived — the contents are fetched through the procedure, where
- * membership is checked again. A payload rich enough to render would be a
- * payload that had to be trusted.
+ * Arrivals come over the socket on the caller's own stream. The event only says
+ * something arrived; the rows are read back through the procedure, where the
+ * caller's access is checked again.
  */
 
-/**
- * Which slice of the inbox to show. These three are exactly what
- * `inbox.list` already accepts — no view here implies a filter the procedure
- * cannot actually apply.
- */
 export type InboxView = 'all' | 'unread' | 'archived';
 
 const VIEW_TITLE: Record<InboxView, string> = {
-  all: 'Inbox',
+  all: 'Activity',
   unread: 'Unread',
   archived: 'Archived',
+};
+
+type Tab = 'all' | 'mentions' | 'messages' | 'threads' | 'reactions' | 'assigned';
+
+const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
+  { id: 'all', label: 'All', types: null },
+  { id: 'mentions', label: 'Mentions', types: ['mention'] },
+  { id: 'messages', label: 'DMs', types: ['direct_message'] },
+  { id: 'threads', label: 'Threads', types: ['comment'] },
+  { id: 'reactions', label: 'Reactions', types: ['reaction'] },
+  { id: 'assigned', label: 'Assigned', types: ['assignment', 'review_request', 'due_soon'] },
+];
+
+/** The small badge on the avatar, and the word beside the name. */
+const KIND: Record<string, { label: string; glyph: string; tone: string }> = {
+  mention: { label: 'Mention', glyph: '@', tone: 'bg-danger' },
+  direct_message: { label: 'Direct message', glyph: '✉', tone: 'bg-link' },
+  comment: { label: 'Reply', glyph: '↩', tone: 'bg-link' },
+  reaction: { label: 'Reaction', glyph: '☺', tone: 'bg-warning' },
+  assignment: { label: 'Assigned to you', glyph: '✓', tone: 'bg-success' },
+  review_request: { label: 'Review request', glyph: '✓', tone: 'bg-success' },
+  due_soon: { label: 'Due soon', glyph: '!', tone: 'bg-warning' },
+  state_change: { label: 'Status changed', glyph: '•', tone: 'bg-tertiary' },
+  invitation: { label: 'Invitation', glyph: '+', tone: 'bg-success' },
 };
 
 export function Inbox({
@@ -47,6 +66,7 @@ export function Inbox({
 }) {
   const utils = trpc.useUtils();
   const { data: session } = useSession();
+  const [tab, setTab] = useState<Tab>('all');
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
@@ -61,14 +81,15 @@ export function Inbox({
       workspaceId,
       unreadOnly: view === 'unread',
       includeArchived: view === 'archived',
+      limit: 100,
     },
     { enabled: ready },
   );
 
   const userId = session?.user?.id;
   useTopic(workspaceId && userId ? topics.user(workspaceId, userId) : undefined, () => {
-    void utils.inbox.list.invalidate();
-    void utils.inbox.unreadCount.invalidate();
+    void utils.inbox.list.cancel().then(() => utils.inbox.list.invalidate());
+    void utils.inbox.unreadCount.cancel().then(() => utils.inbox.unreadCount.invalidate());
   });
 
   const markAllRead = trpc.inbox.markAllRead.useMutation({
@@ -89,55 +110,86 @@ export function Inbox({
 
   const items = inbox.data?.notifications ?? [];
   const unread = items.filter((item) => item.readAt === null).length;
+  const selected = TABS.find((entry) => entry.id === tab) ?? TABS[0];
+  const shown = selected?.types
+    ? items.filter((item) => selected.types?.includes(item.type))
+    : items;
 
   return (
-    <Shell>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <p className="label-caps">Workspace</p>
-          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-            {VIEW_TITLE[view]}
-            {unread > 0 ? (
-              <span className="ml-2 rounded-full bg-accent px-2 py-0.5 align-middle font-mono text-on-accent text-xs">
-                {unread}
-              </span>
-            ) : null}
-          </h1>
-        </div>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-5">
+        <h1 className="flex items-center gap-2 font-black text-[15px] text-primary">
+          {VIEW_TITLE[view]}
+          {unread > 0 ? (
+            <span className="rounded-full bg-danger px-1.5 py-px font-bold text-[11px] text-white">
+              {unread}
+            </span>
+          ) : null}
+        </h1>
         {unread > 0 && workspaceId ? (
-          <Button
-            size="sm"
+          <button
+            className="rounded-md px-2.5 py-1.5 text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-50"
             disabled={markAllRead.isPending}
             onClick={() => markAllRead.mutate({ workspaceId })}
+            type="button"
           >
-            Mark all read
-          </Button>
+            Mark all as read
+          </button>
         ) : null}
       </header>
 
-      {items.length === 0 ? (
-        <EmptyState
-          title={view === 'all' ? 'Nothing needs you' : `Nothing ${view}`}
-          description="Mentions, assignments and review requests arrive here. An empty inbox is the normal state, not an error."
-        />
-      ) : (
-        <ul aria-label="Notifications" className="flex flex-col gap-1">
-          {items.map((item) => (
-            <li key={item.id}>
-              <NotificationRow
-                workspaceId={workspaceId ?? ''}
-                notification={item}
-                workspaceSlug={workspaceSlug}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Shell>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Shell>
+          <div aria-label="Kinds of activity" className="flex flex-wrap gap-1" role="tablist">
+            {TABS.map((entry) => (
+              <button
+                aria-selected={tab === entry.id}
+                className={cn(
+                  'rounded-full px-3 py-1 font-bold text-[13px] transition-colors duration-fast ease-out',
+                  tab === entry.id
+                    ? 'bg-accent text-on-accent'
+                    : 'text-secondary hover:bg-hover hover:text-primary',
+                )}
+                key={entry.id}
+                onClick={() => setTab(entry.id)}
+                role="tab"
+                type="button"
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+
+          {shown.length === 0 ? (
+            <EmptyState
+              title={
+                tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`
+              }
+              description="Mentions, direct messages, replies, reactions and assignments arrive here as they happen."
+            />
+          ) : (
+            <ul
+              aria-label="Notifications"
+              className="flex flex-col overflow-hidden rounded-xl border border-border-subtle"
+            >
+              {shown.map((item) => (
+                <li className="border-border-subtle border-b last:border-b-0" key={item.id}>
+                  <ActivityRow
+                    notification={item}
+                    workspaceId={workspaceId ?? ''}
+                    workspaceSlug={workspaceSlug}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Shell>
+      </div>
+    </div>
   );
 }
 
-interface NotificationRowProps {
+interface ActivityRowProps {
   workspaceId: string;
   workspaceSlug: string;
   notification: {
@@ -146,12 +198,16 @@ interface NotificationRowProps {
     title: string;
     body: string | null;
     url: string | null;
+    actorId: string | null;
+    actorName: string | null;
+    actorImage: string | null;
     readAt: Date | null;
     createdAt: Date;
   };
 }
 
-function NotificationRow({ workspaceId, workspaceSlug, notification }: NotificationRowProps) {
+function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowProps) {
+  const router = useRouter();
   const utils = trpc.useUtils();
   const markRead = trpc.inbox.markRead.useMutation({
     onSettled: () => {
@@ -161,67 +217,87 @@ function NotificationRow({ workspaceId, workspaceSlug, notification }: Notificat
   });
 
   const unread = notification.readAt === null;
+  const kind = KIND[notification.type] ?? {
+    label: notification.type.replace('_', ' '),
+    glyph: '•',
+    tone: 'bg-tertiary',
+  };
+  const actor = notification.actorName ?? 'SprintWire';
 
-  const body = (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="flex items-center gap-2">
-        <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-2xs text-tertiary">
-          {notification.type.replace('_', ' ')}
-        </span>
-        <span className="truncate font-medium text-primary">{notification.title}</span>
-      </span>
-      {notification.body ? (
-        <span className="truncate text-secondary text-sm">{notification.body}</span>
-      ) : null}
-    </span>
-  );
+  function open() {
+    if (unread && workspaceId) markRead.mutate({ workspaceId, id: notification.id });
+    if (notification.url) router.push(`/w/${workspaceSlug}${notification.url}`);
+  }
 
   return (
     <div
       className={cn(
-        'flex items-start gap-3 rounded-lg border border-border-subtle px-4 py-3',
-        unread ? 'bg-surface' : 'bg-subtle',
+        'group flex items-start gap-3 px-4 py-3 transition-colors duration-fast ease-out hover:bg-hover',
+        unread && 'bg-selected',
       )}
     >
-      {/*
-        An unread marker that is not only colour. Someone who cannot distinguish
-        the two backgrounds still needs to know which of these they have seen.
-      */}
-      <span
-        aria-hidden={!unread}
-        aria-label={unread ? 'Unread' : undefined}
-        className={cn(
-          'mt-1.5 size-2 shrink-0 rounded-full',
-          unread ? 'bg-accent' : 'bg-transparent',
-        )}
-      />
+      <button
+        className="flex min-w-0 flex-1 items-start gap-3 text-left"
+        onClick={open}
+        type="button"
+      >
+        <span className="relative shrink-0">
+          <Avatar
+            id={notification.actorId}
+            image={notification.actorImage}
+            name={actor}
+            size="lg"
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              'absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full',
+              'border-2 border-surface font-bold text-[9px] text-white leading-none',
+              kind.tone,
+            )}
+          >
+            {kind.glyph}
+          </span>
+        </span>
+
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-black text-[15px] text-primary">{actor}</span>
+            <span className="shrink-0 text-tertiary text-xs">{kind.label}</span>
+            <span className="ml-auto shrink-0 text-[11px] text-tertiary">
+              {relativeTime(new Date(notification.createdAt))}
+            </span>
+          </span>
+          <span className="truncate text-secondary text-sm">{notification.title}</span>
+          {notification.body ? (
+            <span className="line-clamp-2 text-[15px] text-primary leading-snug">
+              {notification.body}
+            </span>
+          ) : null}
+        </span>
+      </button>
 
       {/*
-        Linked when the notification knows where it points, and plain text when
-        it does not. A link that goes nowhere is worse than no link: it teaches
-        people the inbox is not worth clicking.
+        An unread marker that is not only colour, and a way to clear one without
+        opening it.
       */}
-      {notification.url ? (
-        <Link href={`/w/${workspaceSlug}${notification.url}`} className="flex min-w-0 flex-1">
-          {body}
-        </Link>
-      ) : (
-        body
-      )}
-
       {unread ? (
         <button
+          aria-label="Mark as read"
+          className="mt-2 flex size-4 shrink-0 items-center justify-center"
+          onClick={() => workspaceId && markRead.mutate({ workspaceId, id: notification.id })}
+          title="Mark as read"
           type="button"
-          onClick={() => markRead.mutate({ workspaceId, id: notification.id })}
-          className="shrink-0 text-link text-sm hover:underline"
         >
-          Mark read
+          <span className="size-2 rounded-full bg-link" />
         </button>
-      ) : null}
+      ) : (
+        <span aria-hidden="true" className="mt-2 size-4 shrink-0" />
+      )}
     </div>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12">{children}</div>;
+  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-5">{children}</div>;
 }

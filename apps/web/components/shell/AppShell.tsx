@@ -1,5 +1,6 @@
 'use client';
 
+import { NotificationToaster } from '@/components/NotificationToaster';
 import { NewMessage } from '@/components/chat/NewMessage';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import {
@@ -350,6 +351,8 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           </main>
         </div>
       </div>
+
+      <NotificationToaster workspaceId={workspaceId} workspaceSlug={slug} />
 
       <Shortcuts />
 

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."notification_type" ADD VALUE 'direct_message' BEFORE 'assignment';

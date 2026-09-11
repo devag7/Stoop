@@ -1,4 +1,14 @@
-import { type SQL, activityLog, and, count, desc, eq, isNull, notifications } from '@sprintwire/db';
+import {
+  type SQL,
+  activityLog,
+  and,
+  count,
+  desc,
+  eq,
+  isNull,
+  notifications,
+  users,
+} from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { router, workspaceProcedure } from '../trpc.js';
@@ -68,10 +78,15 @@ export const inboxRouter = router({
           metadata: notifications.metadata,
           actorId: notifications.actorId,
           actorType: notifications.actorType,
+          // Who did it, so a row can say "Ada reacted" with a face rather than
+          // a bare "Reacted to your message".
+          actorName: users.name,
+          actorImage: users.image,
           readAt: notifications.readAt,
           createdAt: notifications.createdAt,
         })
         .from(notifications)
+        .leftJoin(users, eq(users.id, notifications.actorId))
         .where(and(...where))
         .orderBy(desc(notifications.createdAt))
         .limit(input.limit);

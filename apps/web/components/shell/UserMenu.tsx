@@ -1,6 +1,7 @@
 'use client';
 
 import { Avatar } from '@/components/Avatar';
+import { DesktopNotificationsToggle } from '@/components/NotificationToaster';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
@@ -239,6 +240,7 @@ export function UserMenu({ workspaceId }: { workspaceId: string | undefined }) {
                 </p>
               </>
             )}
+            <DesktopNotificationsToggle />
           </MenuSection>
 
           <div className="flex items-center justify-between border-border-subtle border-t px-3 py-2">

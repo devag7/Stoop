@@ -18,7 +18,7 @@ import { topics } from '@sprintwire/realtime';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import type { WorkspaceContext } from '../context.js';
-import { recordActivity } from '../lib/activity.js';
+import { notify, recordActivity } from '../lib/activity.js';
 import { positionForIndex, rebalance } from '../lib/ordering.js';
 import { insertWorkItem } from '../lib/work-item-create.js';
 import { router, workspaceProcedure } from '../trpc.js';
@@ -608,7 +608,7 @@ export const workItemRouter = router({
         const found = await tx
           // The project comes back too, because the board that has to hear
           // about this subscribes by project.
-          .select({ id: workItems.id, projectId: workItems.projectId })
+          .select({ id: workItems.id, projectId: workItems.projectId, title: workItems.title })
           .from(workItems)
           .where(
             and(
@@ -645,6 +645,26 @@ export const workItemRouter = router({
             oldValue: before,
             newValue: after,
           });
+        }
+
+        // Only the people newly on it, and never yourself. Somebody already
+        // assigned who is kept on does not need telling again, and assigning
+        // yourself is not news.
+        const newlyAssigned = after.filter(
+          (userId) => !before.includes(userId) && userId !== ctx.actor.userId,
+        );
+        if (newlyAssigned.length > 0) {
+          await notify(
+            ctx,
+            newlyAssigned.map((userId) => ({
+              userId,
+              type: 'assignment' as const,
+              entityType: 'work_item' as const,
+              entityId: input.id,
+              title: `Assigned to you: ${found[0]?.title ?? 'a task'}`,
+              url: `/i/${input.id}`,
+            })),
+          );
         }
 
         announce(ctx, found[0].projectId, 'workItem.assigned', {

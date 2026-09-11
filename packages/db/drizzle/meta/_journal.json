@@ -78,6 +78,13 @@
       "when": 1789056597905,
       "tag": "0010_status_saved_bookmarks",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1789155740144,
+      "tag": "0011_notification_direct_message",
+      "breakpoints": true
     }
   ]
 }

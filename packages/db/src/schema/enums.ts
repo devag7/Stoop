@@ -264,6 +264,10 @@ export const actorTypeEnum = pgEnum('actor_type', ['user', 'agent', 'system', 'i
 
 export const notificationTypeEnum = pgEnum('notification_type', [
   'mention',
+  // A message in a direct conversation. Its own type rather than `mention`,
+  // because the inbox filters them separately and "you were mentioned" is not
+  // what somebody writing to you directly did.
+  'direct_message',
   'assignment',
   'state_change',
   'comment',

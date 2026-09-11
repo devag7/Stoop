@@ -17,6 +17,7 @@ import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
 import { cn } from '@sprintwire/ui';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -199,6 +200,12 @@ export function ChannelView({
   // a dialog hides the conversation it belongs to, which is the context the
   // reply is being written against.
   const [threadRoot, setThreadRoot] = useState<string | null>(null);
+  // A notification about a reply links here with `?thread=`, so the reply is
+  // what opens rather than the top of the channel.
+  const requestedThread = useSearchParams()?.get('thread') ?? null;
+  useEffect(() => {
+    if (requestedThread) setThreadRoot(requestedThread);
+  }, [requestedThread]);
 
   // What `@` offers. People come from the workspace; tasks come from the same
   // search the palette uses, so a mention finds an item by any word in it

@@ -671,6 +671,7 @@ describe('the unification', () => {
         [{ id: THREAD_ID }], // created now
         [messageRow({ channelId: null })],
         [], // thread counters
+        [], // assignees, for the comment notification
       ],
     });
 
@@ -731,5 +732,122 @@ describe('pinning', () => {
 
     const read = harness.ops.find((op) => op.kind === 'select' && op.table === 'messages');
     expect(read?.orderBy.join(' ')).toContain('pinned_at');
+  });
+});
+
+describe('who hears about a message', () => {
+  const notification = (harness: {
+    ops: Array<{ table: string; values: Record<string, unknown>[] }>;
+  }) => harness.ops.find((op) => op.table === 'notifications')?.values ?? [];
+
+  it('tells the other person in a direct message, and not the author', async () => {
+    const harness = makeCaller({
+      replies: [
+        [channelRow({ type: 'dm', name: null })],
+        [{ id: THREAD_ID }],
+        [{ id: MEMBER_ROW }],
+        [messageRow()],
+        [], // thread counters
+        [], // channel counters
+        [{ userId: OTHER_USER }, { userId: USER_ID }], // who is in the conversation
+        [], // notification insert
+        [], // do-not-disturb state
+      ],
+    });
+
+    await harness.caller.send({ channelId: CHANNEL_ID, body: 'got a minute?' });
+
+    const rows = notification(harness);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId: OTHER_USER,
+      type: 'direct_message',
+      url: `/c/${CHANNEL_ID}`,
+    });
+  });
+
+  it('says nothing extra for an ordinary channel message', async () => {
+    const harness = makeCaller({
+      replies: [[channelRow()], [{ id: THREAD_ID }], [{ id: MEMBER_ROW }], [messageRow()], [], []],
+    });
+
+    await harness.caller.send({ channelId: CHANNEL_ID, body: 'morning' });
+
+    expect(harness.ops.some((op) => op.table === 'notifications')).toBe(false);
+  });
+
+  it('tells the author of a thread when somebody replies, linking to the thread', async () => {
+    const harness = makeCaller({
+      replies: [
+        [messageRef({ authorId: OTHER_USER })], // the root, visible
+        [channelRow()], // its channel, visible
+        [{ id: THREAD_ID }], // the reply thread already exists
+        [{ id: MEMBER_ROW }], // membership
+        [messageRow()],
+        [], // thread counters
+        [], // channel counters
+        [], // the root's reply count
+        [{ userId: OTHER_USER }, { userId: USER_ID }], // who is in the thread
+        [], // nobody in it silenced the channel
+        [], // notification insert
+        [], // do-not-disturb state
+      ],
+    });
+
+    await harness.caller.send({ replyToMessageId: MESSAGE_ID, body: 'on it' });
+
+    const rows = notification(harness);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId: OTHER_USER,
+      type: 'comment',
+      url: `/c/${CHANNEL_ID}?thread=${MESSAGE_ID}`,
+    });
+  });
+
+  it('tells the people assigned to a task when it gets a comment', async () => {
+    const harness = makeCaller({
+      replies: [
+        [{ id: WORK_ITEM_ID, projectId: PROJECT_ID, title: 'x', sequence: 1, stateId: null }],
+        [{ id: THREAD_ID }], // the item's thread
+        [messageRow({ channelId: null })],
+        [], // thread counters
+        [{ userId: OTHER_USER }], // assignees
+        [], // notification insert
+        [], // do-not-disturb state
+      ],
+    });
+
+    await harness.caller.send({ workItemId: WORK_ITEM_ID, body: 'this is ready' });
+
+    expect(notification(harness)[0]).toMatchObject({
+      userId: OTHER_USER,
+      type: 'comment',
+      entityType: 'work_item',
+      url: `/i/${WORK_ITEM_ID}`,
+    });
+  });
+
+  it('tells the author when somebody else reacts, and nobody when you react to yourself', async () => {
+    const someoneElse = makeCaller({
+      replies: [
+        [messageRef({ authorId: OTHER_USER })],
+        [channelRow()],
+        [], // no such reaction yet
+        [], // the reaction insert
+        [], // notification insert
+        [], // do-not-disturb state
+      ],
+    });
+    await someoneElse.caller.react({ id: MESSAGE_ID, emoji: 'tada' });
+    expect(notification(someoneElse)[0]).toMatchObject({
+      userId: OTHER_USER,
+      type: 'reaction',
+      metadata: { emoji: 'tada' },
+    });
+
+    const yourself = makeCaller({ replies: [[messageRef()], [channelRow()], [], []] });
+    await yourself.caller.react({ id: MESSAGE_ID, emoji: 'tada' });
+    expect(yourself.ops.some((op) => op.table === 'notifications')).toBe(false);
   });
 });
