@@ -10,6 +10,7 @@ import { MessageList } from '@/components/chat/MessageList';
 import { Activity } from '@/components/work-item/Activity';
 import { Backlinks } from '@/components/work-item/Backlinks';
 import { Relations } from '@/components/work-item/Relations';
+import { TaskFiles } from '@/components/work-item/TaskFiles';
 import { TimeTracker } from '@/components/work-item/TimeTracker';
 import { WorkItemDetails } from '@/components/work-item/WorkItemDetails';
 import { trpc } from '@/lib/trpc';
@@ -123,6 +124,8 @@ export function WorkItemView({
               workspaceSlug={workspaceSlug}
             />
 
+            <TaskFiles workItemId={workItemId} workspaceId={workspaceId} />
+
             <Backlinks
               workItemId={workItemId}
               workspaceId={workspaceId}
@@ -175,6 +178,8 @@ export function WorkItemView({
           <WorkItemDetails
             archived={Boolean(item.data.archivedAt)}
             assigneeIds={item.data.assigneeIds}
+            cycleId={item.data.cycleId}
+            moduleIds={item.data.moduleIds}
             description={item.data.description}
             estimatePointId={item.data.estimatePointId}
             labelIds={item.data.labelIds}

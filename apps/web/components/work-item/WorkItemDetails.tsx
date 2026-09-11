@@ -34,6 +34,8 @@ export interface WorkItemDetailsProps {
   description: string | null;
   priority: Priority;
   estimatePointId: string | null;
+  cycleId: string | null;
+  moduleIds: string[];
   stateId: string | null;
   assigneeIds: string[];
   labelIds: string[];
@@ -51,6 +53,8 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const project = trpc.project.byId.useQuery({ workspaceId, id: projectId }, { enabled });
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled });
   const labels = trpc.label.list.useQuery({ workspaceId }, { enabled });
+  const cycles = trpc.cycle.list.useQuery({ workspaceId, projectId }, { enabled });
+  const modules = trpc.module.list.useQuery({ workspaceId, projectId }, { enabled });
   // The active scale only. Sizing against a scale the project stopped using
   // would give velocity two units that cannot be added up.
   const estimates = trpc.estimate.list.useQuery(
@@ -62,6 +66,10 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
     await Promise.all([
       utils.workItem.byId.invalidate({ workspaceId, id: workItemId }),
       utils.workItem.list.invalidate(),
+      // Cycle and module changes are not announced on the project topic the
+      // history listens to, so the row they write would otherwise wait for a
+      // reload.
+      utils.inbox.activity.invalidate({ entityType: 'work_item', entityId: workItemId }),
     ]);
   };
 
@@ -69,6 +77,13 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const setAssignees = trpc.workItem.setAssignees.useMutation({ onSuccess: refresh });
   const setLabels = trpc.workItem.setLabels.useMutation({ onSuccess: refresh });
   const archive = trpc.workItem.archive.useMutation({ onSuccess: refresh });
+  // Through the cycle and module procedures rather than a field patch: they
+  // check the cycle or module belongs to this task's project, which a raw
+  // `cycleId` write does not.
+  const joinCycle = trpc.cycle.addWorkItems.useMutation({ onSuccess: refresh });
+  const leaveCycle = trpc.cycle.removeWorkItems.useMutation({ onSuccess: refresh });
+  const joinModule = trpc.module.addWorkItems.useMutation({ onSuccess: refresh });
+  const leaveModule = trpc.module.removeWorkItems.useMutation({ onSuccess: refresh });
   const remove = trpc.workItem.delete.useMutation({
     onSuccess: async () => {
       await utils.workItem.list.invalidate();
@@ -78,7 +93,15 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const error =
-    update.error ?? setAssignees.error ?? setLabels.error ?? archive.error ?? remove.error;
+    joinCycle.error ??
+    leaveCycle.error ??
+    joinModule.error ??
+    leaveModule.error ??
+    update.error ??
+    setAssignees.error ??
+    setLabels.error ??
+    archive.error ??
+    remove.error;
 
   const patch = (fields: Omit<Parameters<typeof update.mutate>[0], 'id' | 'workspaceId'>) => {
     if (!workspaceId) return;
@@ -88,6 +111,13 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
   const states = project.data?.states ?? [];
   const members = people.data?.members ?? [];
   const labelList = labels.data?.labels ?? [];
+  // Finished and cancelled cycles are not somewhere new work goes — but the one
+  // this task is already in stays listed, or the select would show it blank.
+  const cycleOptions = (cycles.data?.cycles ?? []).filter(
+    (cycle) =>
+      (cycle.status !== 'completed' && cycle.status !== 'cancelled') || cycle.id === props.cycleId,
+  );
+  const moduleList = modules.data?.modules ?? [];
   const scale = estimates.data?.estimates[0];
 
   return (
@@ -168,6 +198,66 @@ export function WorkItemDetails(props: WorkItemDetailsProps) {
           </select>
         </Field>
       ) : null}
+
+      <Field label="Cycle">
+        <select
+          aria-label="Cycle"
+          className={selectClass}
+          disabled={!workspaceId || joinCycle.isPending || leaveCycle.isPending}
+          onChange={(event) => {
+            if (!workspaceId) return;
+            const next = event.target.value;
+            if (next) {
+              joinCycle.mutate({ workspaceId, id: next, workItemIds: [workItemId] });
+            } else if (props.cycleId) {
+              leaveCycle.mutate({ workspaceId, id: props.cycleId, workItemIds: [workItemId] });
+            }
+          }}
+          value={props.cycleId ?? ''}
+        >
+          <option value="">No cycle</option>
+          {cycleOptions.map((cycle) => (
+            <option key={cycle.id} value={cycle.id}>
+              {cycle.status === 'active' ? `${cycle.name} · active` : cycle.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="Modules">
+        <div className="flex flex-wrap gap-1">
+          {moduleList.length === 0 ? (
+            <span className="text-tertiary text-xs">No modules in this project.</span>
+          ) : (
+            moduleList.map((entry) => {
+              const inside = props.moduleIds.includes(entry.id);
+              return (
+                <button
+                  aria-pressed={inside}
+                  className={cn(
+                    'rounded-full border px-2 py-0.5 text-2xs',
+                    'transition-colors duration-fast ease-out',
+                    inside
+                      ? 'border-border-accent bg-accent-subtle text-accent-subtle-text'
+                      : 'border-border-subtle text-secondary hover:text-primary',
+                  )}
+                  disabled={!workspaceId || joinModule.isPending || leaveModule.isPending}
+                  key={entry.id}
+                  onClick={() => {
+                    if (!workspaceId) return;
+                    const input = { workspaceId, id: entry.id, workItemIds: [workItemId] };
+                    if (inside) leaveModule.mutate(input);
+                    else joinModule.mutate(input);
+                  }}
+                  type="button"
+                >
+                  {entry.name}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </Field>
 
       <Field label="Assignees">
         <ul className="flex flex-col gap-0.5">

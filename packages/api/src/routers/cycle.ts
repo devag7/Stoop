@@ -13,6 +13,7 @@ import {
 } from '@sprintwire/db';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
+import { recordActivity } from '../lib/activity.js';
 import { append } from '../lib/ordering.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
@@ -339,7 +340,7 @@ export const cycleRouter = router({
 
       return ctx.db.transaction(async (tx) => {
         const found = await tx
-          .select({ id: cycles.id, projectId: cycles.projectId })
+          .select({ id: cycles.id, projectId: cycles.projectId, name: cycles.name })
           .from(cycles)
           .where(
             and(
@@ -352,6 +353,40 @@ export const cycleRouter = router({
 
         const cycle = found[0];
         if (!cycle) throw errors.notFound('cycle');
+
+        // Where each item was, so its history can say what it moved from — and
+        // so an item already in this cycle records nothing.
+        const before = await tx
+          .select({ id: workItems.id, cycleId: workItems.cycleId })
+          .from(workItems)
+          .where(
+            and(
+              inArray(workItems.id, input.workItemIds),
+              eq(workItems.workspaceId, workspaceId),
+              eq(workItems.projectId, cycle.projectId),
+              isNull(workItems.deletedAt),
+            ),
+          );
+
+        const previous = new Map(before.map((row) => [row.id, row.cycleId]));
+        const priorIds = [
+          ...new Set(
+            before
+              .map((row) => row.cycleId)
+              .filter((id): id is string => id !== null && id !== cycle.id),
+          ),
+        ];
+
+        // Names rather than ids: a cycle can be deleted later, and "moved from
+        // Sprint 13" still has to read as something once it is.
+        const priorNames = new Map<string, string>();
+        if (priorIds.length > 0) {
+          const rows = await tx
+            .select({ id: cycles.id, name: cycles.name })
+            .from(cycles)
+            .where(and(inArray(cycles.id, priorIds), eq(cycles.workspaceId, workspaceId)));
+          for (const row of rows) priorNames.set(row.id, row.name);
+        }
 
         const moved = await tx
           .update(workItems)
@@ -367,6 +402,21 @@ export const cycleRouter = router({
             ),
           )
           .returning({ id: workItems.id });
+
+        for (const item of moved) {
+          const from = previous.get(item.id) ?? null;
+          if (from === cycle.id) continue;
+
+          await recordActivity(ctx, {
+            entityType: 'work_item',
+            entityId: item.id,
+            projectId: cycle.projectId,
+            action: 'work_item.cycle_changed',
+            field: 'cycle',
+            oldValue: from ? (priorNames.get(from) ?? null) : null,
+            newValue: cycle.name,
+          });
+        }
 
         const addedIds = new Set(moved.map((w) => w.id));
         return {
@@ -393,7 +443,7 @@ export const cycleRouter = router({
       const workspaceId = ctx.workspace.id;
 
       const found = await ctx.db
-        .select({ id: cycles.id })
+        .select({ id: cycles.id, name: cycles.name, projectId: cycles.projectId })
         .from(cycles)
         .where(
           and(
@@ -404,7 +454,8 @@ export const cycleRouter = router({
         )
         .limit(1);
 
-      if (!found[0]) throw errors.notFound('cycle');
+      const cycle = found[0];
+      if (!cycle) throw errors.notFound('cycle');
 
       const released = await ctx.db
         .update(workItems)
@@ -418,6 +469,18 @@ export const cycleRouter = router({
           ),
         )
         .returning({ id: workItems.id });
+
+      for (const item of released) {
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: item.id,
+          projectId: cycle.projectId,
+          action: 'work_item.cycle_changed',
+          field: 'cycle',
+          oldValue: cycle.name,
+          newValue: null,
+        });
+      }
 
       return { cycleId: input.id, removed: released.map((w) => w.id) };
     }),

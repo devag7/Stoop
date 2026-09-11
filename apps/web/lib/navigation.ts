@@ -41,7 +41,8 @@ export function modeFor(pathname: string, base: string): ModeKey {
       // or a worse menu.
       return pathname.startsWith(`${base}/settings/teams`) ||
         pathname.startsWith(`${base}/settings/people`) ||
-        pathname.startsWith(`${base}/settings/workspace`)
+        pathname.startsWith(`${base}/settings/workspace`) ||
+        pathname.startsWith(`${base}/settings/new-workspace`)
         ? 'home'
         : 'agents';
     case 'assistant':

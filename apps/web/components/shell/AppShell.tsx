@@ -169,6 +169,8 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   compact
                   current={workspace.data}
                   workspaces={workspaces.data?.workspaces ?? []}
+                  canCreate={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
+                  createHref={`${base}/settings/new-workspace`}
                 />
               }
             />

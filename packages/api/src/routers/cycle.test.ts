@@ -75,10 +75,16 @@ describe('cycle.addWorkItems', () => {
   it('only moves items that belong to the cycle’s own project', async () => {
     const { caller, ops } = makeCaller({
       replies: [
-        [{ id: CYCLE_ID, projectId: PROJECT_ID }],
+        [{ id: CYCLE_ID, projectId: PROJECT_ID, name: 'Sprint 14' }],
+        [
+          { id: ITEM_A, cycleId: null },
+          { id: ITEM_B, cycleId: null },
+        ], // where they were
         // The update matched two of the three ids; the third is in another
         // project, so the predicate excluded it.
         [{ id: ITEM_A }, { id: ITEM_B }],
+        [], // history, one row per moved item
+        [],
       ],
     });
 
@@ -94,14 +100,14 @@ describe('cycle.addWorkItems', () => {
     });
 
     // The project predicate is what makes that a skip rather than a move.
-    expect(ops[1]?.params).toContain(PROJECT_ID);
-    expect(ops[1]?.where).toMatch(/"work_items"\."project_id" = \$\d/);
-    expect(ops[1]?.where).toContain('"work_items"."deleted_at" is null');
+    expect(ops[2]?.params).toContain(PROJECT_ID);
+    expect(ops[2]?.where).toMatch(/"work_items"\."project_id" = \$\d/);
+    expect(ops[2]?.where).toContain('"work_items"."deleted_at" is null');
   });
 
   it('reports every id as skipped when none of them qualify', async () => {
     const { caller } = makeCaller({
-      replies: [[{ id: CYCLE_ID, projectId: PROJECT_ID }], []],
+      replies: [[{ id: CYCLE_ID, projectId: PROJECT_ID, name: 'Sprint 14' }], [], []],
     });
 
     await expect(
@@ -113,13 +119,18 @@ describe('cycle.addWorkItems', () => {
     // An item is in at most one cycle. Modelling that as a column is what makes
     // double-booking impossible instead of merely discouraged.
     const { caller, ops } = makeCaller({
-      replies: [[{ id: CYCLE_ID, projectId: PROJECT_ID }], [{ id: ITEM_A }]],
+      replies: [
+        [{ id: CYCLE_ID, projectId: PROJECT_ID, name: 'Sprint 14' }],
+        [{ id: ITEM_A, cycleId: null }],
+        [{ id: ITEM_A }],
+        [],
+      ],
     });
 
     await caller.addWorkItems({ id: CYCLE_ID, workItemIds: [ITEM_A] });
 
-    expect(ops[1]?.kind).toBe('update');
-    expect(ops[1]?.set?.cycleId).toBe(CYCLE_ID);
+    expect(ops[2]?.kind).toBe('update');
+    expect(ops[2]?.set?.cycleId).toBe(CYCLE_ID);
   });
 
   it('reports a cycle outside the workspace as not found before writing', async () => {
@@ -137,7 +148,7 @@ describe('cycle.removeWorkItems', () => {
     // Without the `cycle_id = :id` predicate, passing an id from another sprint
     // would silently pull it out of that sprint instead.
     const { caller, ops } = makeCaller({
-      replies: [[{ id: CYCLE_ID }], [{ id: ITEM_A }]],
+      replies: [[{ id: CYCLE_ID, name: 'Sprint 14', projectId: PROJECT_ID }], [{ id: ITEM_A }], []],
     });
 
     const result = await caller.removeWorkItems({
@@ -196,5 +207,59 @@ describe('cycle.update', () => {
 
     await caller.update({ id: CYCLE_ID, name: 'Sprint 2' });
     expect(ops[0]?.set?.completedAt).toBeUndefined();
+  });
+});
+
+describe('cycle membership in a task’s history', () => {
+  const EARLIER_CYCLE = uuid(54);
+
+  it('records where an item moved from and to, by name', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: CYCLE_ID, projectId: PROJECT_ID, name: 'Sprint 14' }],
+        [{ id: ITEM_A, cycleId: EARLIER_CYCLE }],
+        [{ id: EARLIER_CYCLE, name: 'Sprint 13' }],
+        [{ id: ITEM_A }],
+        [],
+      ],
+    });
+
+    await caller.addWorkItems({ id: CYCLE_ID, workItemIds: [ITEM_A] });
+
+    const history = ops.filter((op) => op.table === 'activity_log');
+    expect(history).toHaveLength(1);
+    expect(history[0]?.values[0]).toMatchObject({
+      entityId: ITEM_A,
+      projectId: PROJECT_ID,
+      action: 'work_item.cycle_changed',
+      field: 'cycle',
+      oldValue: 'Sprint 13',
+      newValue: 'Sprint 14',
+    });
+  });
+
+  it('records nothing for an item that was already in the cycle', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: CYCLE_ID, projectId: PROJECT_ID, name: 'Sprint 14' }],
+        [{ id: ITEM_A, cycleId: CYCLE_ID }],
+        [{ id: ITEM_A }],
+      ],
+    });
+
+    await caller.addWorkItems({ id: CYCLE_ID, workItemIds: [ITEM_A] });
+
+    expect(ops.some((op) => op.table === 'activity_log')).toBe(false);
+  });
+
+  it('records the cycle an item left', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [[{ id: CYCLE_ID, name: 'Sprint 14', projectId: PROJECT_ID }], [{ id: ITEM_A }], []],
+    });
+
+    await caller.removeWorkItems({ id: CYCLE_ID, workItemIds: [ITEM_A] });
+
+    const row = ops.find((op) => op.table === 'activity_log')?.values[0];
+    expect(row).toMatchObject({ field: 'cycle', oldValue: 'Sprint 14', newValue: null });
   });
 });

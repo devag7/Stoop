@@ -171,6 +171,14 @@ function sentence(
     return parts.length ? parts.join(' and ') : `changed ${field}`;
   }
 
+  // Modules are recorded one at a time, by name, so each row is one join or
+  // one leave rather than a before-and-after set.
+  if (field === 'modules') {
+    if (typeof to === 'string') return `added it to ${to}`;
+    if (typeof from === 'string') return `removed it from ${from}`;
+    return 'changed modules';
+  }
+
   const what = FIELD_NAMES[field] ?? humanise(field.replace(/Id$/, ''));
 
   // An id this page cannot name — a cycle, a parent — is left out rather than

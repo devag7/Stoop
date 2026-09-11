@@ -7,6 +7,7 @@ import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 
 /**
@@ -98,6 +99,7 @@ export function ProjectSettings({
         workspaceId={workspaceId}
         workspaceSlug={workspaceSlug}
         archived={Boolean(project.data.archivedAt)}
+        canDelete={canManage}
       />
 
       <Workflow
@@ -131,6 +133,7 @@ function General(props: {
   startDate: string | null;
   targetDate: string | null;
   archived: boolean;
+  canDelete: boolean;
 }) {
   const utils = trpc.useUtils();
   const [name, setName] = useState(props.name);
@@ -218,6 +221,15 @@ function General(props: {
         </Button>
       </div>
       {archive.error ? <p className="text-danger text-xs">{archive.error.message}</p> : null}
+
+      {props.canDelete ? (
+        <DeleteProject
+          name={props.name}
+          projectId={props.projectId}
+          workspaceId={props.workspaceId}
+          workspaceSlug={props.workspaceSlug}
+        />
+      ) : null}
     </Section>
   );
 }
@@ -469,7 +481,14 @@ function Cycles({
     },
   });
   const update = trpc.cycle.update.useMutation({ onSuccess: refresh });
-  const error = create.error ?? update.error;
+  // Tasks in a deleted cycle are released back to no cycle, not deleted, so
+  // the board has to be told as well as the list.
+  const remove = trpc.cycle.delete.useMutation({
+    onSuccess: async () => {
+      await Promise.all([refresh(), utils.workItem.list.invalidate()]);
+    },
+  });
+  const error = create.error ?? update.error ?? remove.error;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -556,6 +575,14 @@ function Cycles({
                   </option>
                 ))}
               </select>
+              {canManage ? (
+                <DeleteButton
+                  confirmLabel="Delete — its tasks stay"
+                  label={`Delete ${cycle.name}`}
+                  onConfirm={() => workspaceId && remove.mutate({ workspaceId, id: cycle.id })}
+                  pending={remove.isPending}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -641,7 +668,8 @@ function Modules({
     },
   });
   const update = trpc.module.update.useMutation({ onSuccess: refresh });
-  const error = create.error ?? update.error;
+  const remove = trpc.module.delete.useMutation({ onSuccess: refresh });
+  const error = create.error ?? update.error ?? remove.error;
   const list = modules.data?.modules ?? [];
 
   function submit(event: FormEvent) {
@@ -707,6 +735,14 @@ function Modules({
                   </option>
                 ))}
               </select>
+              {canManage ? (
+                <DeleteButton
+                  confirmLabel="Delete — its tasks stay"
+                  label={`Delete ${module.name}`}
+                  onConfirm={() => workspaceId && remove.mutate({ workspaceId, id: module.id })}
+                  pending={remove.isPending}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -769,6 +805,8 @@ function Estimates({
 
   const create = trpc.estimate.create.useMutation({ onSuccess: refresh });
   const activate = trpc.estimate.activate.useMutation({ onSuccess: refresh });
+  const renameScale = trpc.estimate.update.useMutation({ onSuccess: refresh });
+  const removeScale = trpc.estimate.delete.useMutation({ onSuccess: refresh });
   // Editing a point in place rather than delete-then-add: every task already
   // sized with it keeps its estimate, and the API refuses to delete a point
   // that is still in use rather than silently clearing those sizes.
@@ -777,7 +815,13 @@ function Estimates({
   const deletePoint = trpc.estimate.deletePoint.useMutation({ onSuccess: refresh });
   const [newPoint, setNewPoint] = useState<Record<string, string>>({});
   const error =
-    create.error ?? activate.error ?? createPoint.error ?? updatePoint.error ?? deletePoint.error;
+    create.error ??
+    activate.error ??
+    renameScale.error ??
+    removeScale.error ??
+    createPoint.error ??
+    updatePoint.error ??
+    deletePoint.error;
 
   function addPoint(estimateId: string) {
     const value = (newPoint[estimateId] ?? '').trim();
@@ -807,7 +851,25 @@ function Estimates({
               )}
               key={estimate.id}
             >
-              <span className="font-medium text-primary text-sm">{estimate.name}</span>
+              {canManage ? (
+                <input
+                  aria-label={`Name of ${estimate.name}`}
+                  className="w-32 rounded bg-transparent px-1 font-medium text-primary text-sm outline-none focus:bg-surface"
+                  defaultValue={estimate.name}
+                  maxLength={120}
+                  onBlur={(event) => {
+                    const next = event.target.value.trim();
+                    if (workspaceId && next && next !== estimate.name) {
+                      renameScale.mutate({ workspaceId, id: estimate.id, name: next });
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+                  }}
+                />
+              ) : (
+                <span className="font-medium text-primary text-sm">{estimate.name}</span>
+              )}
               <span className="flex flex-wrap items-center gap-1">
                 {estimate.points.map((point) =>
                   canManage ? (
@@ -886,6 +948,16 @@ function Estimates({
                   </button>
                 ) : null}
               </span>
+              {canManage ? (
+                <DeleteButton
+                  confirmLabel="Delete scale"
+                  label={`Delete ${estimate.name}`}
+                  onConfirm={() =>
+                    workspaceId && removeScale.mutate({ workspaceId, id: estimate.id })
+                  }
+                  pending={removeScale.isPending}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -1320,6 +1392,136 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * Delete, then a second click on the same spot to mean it.
+ *
+ * The confirmation says what survives, because the question people have at
+ * that moment is "do I lose the tasks", and the answer for a cycle or a module
+ * is no.
+ */
+function DeleteButton({
+  label,
+  confirmLabel,
+  pending,
+  onConfirm,
+}: {
+  label: string;
+  confirmLabel: string;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
+  const [armed, setArmed] = useState(false);
+
+  return armed ? (
+    <span className="flex items-center gap-1">
+      <button
+        className="rounded-md bg-danger px-2 py-1 font-medium text-2xs text-on-accent disabled:opacity-50"
+        disabled={pending}
+        onClick={onConfirm}
+        type="button"
+      >
+        {confirmLabel}
+      </button>
+      <button className={textButton} onClick={() => setArmed(false)} type="button">
+        Keep
+      </button>
+    </span>
+  ) : (
+    <button
+      aria-label={label}
+      className={cn(textButton, 'hover:text-danger')}
+      onClick={() => setArmed(true)}
+      type="button"
+    >
+      Delete
+    </button>
+  );
+}
+
+/**
+ * Deleting a project, behind its name.
+ *
+ * Typed rather than a second click: archive sits right above it and is almost
+ * always what was meant, and this takes every task in the project off every
+ * board at once.
+ */
+function DeleteProject({
+  workspaceId,
+  workspaceSlug,
+  projectId,
+  name,
+}: {
+  workspaceId: string | undefined;
+  workspaceSlug: string;
+  projectId: string;
+  name: string;
+}) {
+  const router = useRouter();
+  const utils = trpc.useUtils();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+
+  const remove = trpc.project.delete.useMutation({
+    onSuccess: async () => {
+      await utils.project.list.invalidate();
+      router.push(`/w/${workspaceSlug}`);
+    },
+  });
+
+  if (!open) {
+    return (
+      <div className="flex items-center justify-between gap-3 border-border-subtle border-t pt-3">
+        <p className="text-tertiary text-xs">
+          Deleting removes the project and its tasks from every board.
+        </p>
+        <button
+          className={cn(textButton, 'hover:text-danger')}
+          onClick={() => setOpen(true)}
+          type="button"
+        >
+          Delete project…
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-border-subtle border-t pt-3">
+      <p className="text-secondary text-xs">
+        Type <span className="font-mono text-primary">{name}</span> to delete this project. To keep
+        everything and just hide it, archive it instead.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          aria-label="Project name, to confirm deleting it"
+          className={cn(inputClass, 'min-w-48 flex-1')}
+          onChange={(event) => setTyped(event.target.value)}
+          value={typed}
+        />
+        <button
+          className="rounded-md bg-danger px-2.5 py-1.5 font-medium text-on-accent text-xs disabled:opacity-50"
+          disabled={!workspaceId || typed.trim() !== name || remove.isPending}
+          onClick={() => workspaceId && remove.mutate({ workspaceId, id: projectId })}
+          type="button"
+        >
+          Delete project
+        </button>
+        <button
+          className={textButton}
+          onClick={() => {
+            setOpen(false);
+            setTyped('');
+          }}
+          type="button"
+        >
+          Cancel
+        </button>
+      </div>
+      {remove.error ? <p className="text-danger text-xs">{remove.error.message}</p> : null}
+    </div>
   );
 }
 

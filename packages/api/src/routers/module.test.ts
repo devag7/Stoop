@@ -27,7 +27,7 @@ describe('module.addWorkItems', () => {
   it('resolves the ids against the module’s project before writing anything', async () => {
     const { caller, ops } = makeCaller({
       replies: [
-        [{ id: MODULE_ID, projectId: PROJECT_ID }],
+        [{ id: MODULE_ID, projectId: PROJECT_ID, name: 'Billing' }],
         [{ id: ITEM_A }, { id: ITEM_B }], // the eligible ids
         [], // the insert
       ],
@@ -54,7 +54,7 @@ describe('module.addWorkItems', () => {
 
   it('writes one membership row per eligible item and no more', async () => {
     const { caller, ops } = makeCaller({
-      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID }], [{ id: ITEM_A }], []],
+      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID, name: 'Billing' }], [{ id: ITEM_A }], []],
     });
 
     await caller.addWorkItems({ id: MODULE_ID, workItemIds: [ITEM_A, FOREIGN_ITEM] });
@@ -69,7 +69,7 @@ describe('module.addWorkItems', () => {
     // The caller asked for a state ("these items are in this module"), not for
     // a transition, so re-adding is success.
     const { caller, ops } = makeCaller({
-      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID }], [{ id: ITEM_A }], []],
+      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID, name: 'Billing' }], [{ id: ITEM_A }], []],
     });
 
     await caller.addWorkItems({ id: MODULE_ID, workItemIds: [ITEM_A] });
@@ -79,7 +79,7 @@ describe('module.addWorkItems', () => {
 
   it('issues no insert at all when nothing qualifies', async () => {
     const { caller, queriesRun } = makeCaller({
-      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID }], []],
+      replies: [[{ id: MODULE_ID, projectId: PROJECT_ID, name: 'Billing' }], []],
     });
 
     await expect(
@@ -102,7 +102,11 @@ describe('module.addWorkItems', () => {
 describe('module.removeWorkItems', () => {
   it('removes membership only from this module, in this workspace', async () => {
     const { caller, ops } = makeCaller({
-      replies: [[{ id: MODULE_ID }], [{ workItemId: ITEM_A }]],
+      replies: [
+        [{ id: MODULE_ID, name: 'Billing', projectId: PROJECT_ID }],
+        [{ workItemId: ITEM_A }],
+        [],
+      ],
     });
 
     const result = await caller.removeWorkItems({
@@ -169,5 +173,44 @@ describe('module.create', () => {
       }),
     ).rejects.toMatchObject({ cause: { code: 'CONFLICT' } });
     expect(queriesRun()).toBe(0);
+  });
+});
+
+describe('module membership in a task’s history', () => {
+  it('records only the items the insert actually added', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: MODULE_ID, projectId: PROJECT_ID, name: 'Billing' }],
+        [{ id: ITEM_A }, { id: ITEM_B }],
+        [{ workItemId: ITEM_A }], // ITEM_B was already in the module
+        [],
+      ],
+    });
+
+    await caller.addWorkItems({ id: MODULE_ID, workItemIds: [ITEM_A, ITEM_B] });
+
+    const history = ops.filter((op) => op.table === 'activity_log');
+    expect(history).toHaveLength(1);
+    expect(history[0]?.values[0]).toMatchObject({
+      entityId: ITEM_A,
+      action: 'work_item.module_added',
+      field: 'modules',
+      newValue: 'Billing',
+    });
+  });
+
+  it('records the module an item left, by name', async () => {
+    const { caller, ops } = makeCaller({
+      replies: [
+        [{ id: MODULE_ID, name: 'Billing', projectId: PROJECT_ID }],
+        [{ workItemId: ITEM_A }],
+        [],
+      ],
+    });
+
+    await caller.removeWorkItems({ id: MODULE_ID, workItemIds: [ITEM_A] });
+
+    const row = ops.find((op) => op.table === 'activity_log')?.values[0];
+    expect(row).toMatchObject({ action: 'work_item.module_removed', oldValue: 'Billing' });
   });
 });

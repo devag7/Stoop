@@ -22,6 +22,8 @@ export function WorkspaceSwitcher({
   current,
   workspaces,
   compact = false,
+  canCreate = false,
+  createHref,
 }: {
   current: { name: string; slug: string } | undefined;
   workspaces: SwitchableWorkspace[];
@@ -31,6 +33,9 @@ export function WorkspaceSwitcher({
    * twice, 4px apart.
    */
   compact?: boolean;
+  /** Admins and owners can start another workspace alongside this one. */
+  canCreate?: boolean;
+  createHref?: string;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -108,6 +113,16 @@ export function WorkspaceSwitcher({
           ) : null}
 
           <div className={cn('p-1', others.length > 0 && 'border-t border-border-subtle')}>
+            {canCreate && createHref ? (
+              <Link
+                role="menuitem"
+                href={createHref}
+                onClick={() => setOpen(false)}
+                className="flex h-7 items-center rounded-md px-2 text-secondary text-sm transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+              >
+                New workspace…
+              </Link>
+            ) : null}
             <Link
               role="menuitem"
               href="/w"

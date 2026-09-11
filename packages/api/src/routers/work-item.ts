@@ -201,6 +201,9 @@ export const workItemRouter = router({
           labels: { columns: { labelId: true } },
           state: { columns: { id: true, name: true, group: true, color: true } },
           project: { columns: { id: true, name: true, key: true } },
+          // An item can sit in several modules, so the panel needs the whole set
+          // to show which chips are on.
+          modules: { columns: { moduleId: true } },
         },
       });
 
@@ -210,6 +213,7 @@ export const workItemRouter = router({
         ...item,
         assigneeIds: item.assignees.map((a) => a.userId),
         labelIds: item.labels.map((l) => l.labelId),
+        moduleIds: item.modules.map((m) => m.moduleId),
       };
     }),
 

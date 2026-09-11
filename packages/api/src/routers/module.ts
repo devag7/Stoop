@@ -14,6 +14,7 @@ import {
 } from '@sprintwire/db';
 import { LIMITS, errors } from '@sprintwire/shared';
 import { z } from 'zod';
+import { recordActivity } from '../lib/activity.js';
 import { append } from '../lib/ordering.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
@@ -341,7 +342,7 @@ export const moduleRouter = router({
 
       return ctx.db.transaction(async (tx) => {
         const found = await tx
-          .select({ id: modules.id, projectId: modules.projectId })
+          .select({ id: modules.id, projectId: modules.projectId, name: modules.name })
           .from(modules)
           .where(
             and(
@@ -370,8 +371,9 @@ export const moduleRouter = router({
             ),
           );
 
+        let inserted: { workItemId: string }[] = [];
         if (eligible.length > 0) {
-          await tx
+          inserted = await tx
             .insert(workItemModules)
             .values(
               eligible.map((item) => ({
@@ -382,7 +384,21 @@ export const moduleRouter = router({
             )
             // Adding an item that is already in the module is a no-op, not an
             // error — the caller asked for a state, not for a transition.
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ workItemId: workItemModules.workItemId });
+        }
+
+        // Only the rows this insert created. An item that was already in the
+        // module was not added to it just now, and saying so would be false.
+        for (const row of inserted) {
+          await recordActivity(ctx, {
+            entityType: 'work_item',
+            entityId: row.workItemId,
+            projectId: mod.projectId,
+            action: 'work_item.module_added',
+            field: 'modules',
+            newValue: mod.name,
+          });
         }
 
         const addedIds = new Set(eligible.map((w) => w.id));
@@ -410,7 +426,7 @@ export const moduleRouter = router({
       const workspaceId = ctx.workspace.id;
 
       const found = await ctx.db
-        .select({ id: modules.id })
+        .select({ id: modules.id, name: modules.name, projectId: modules.projectId })
         .from(modules)
         .where(
           and(
@@ -421,7 +437,8 @@ export const moduleRouter = router({
         )
         .limit(1);
 
-      if (!found[0]) throw errors.notFound('module');
+      const mod = found[0];
+      if (!mod) throw errors.notFound('module');
 
       const removed = await ctx.db
         .delete(workItemModules)
@@ -433,6 +450,17 @@ export const moduleRouter = router({
           ),
         )
         .returning({ workItemId: workItemModules.workItemId });
+
+      for (const row of removed) {
+        await recordActivity(ctx, {
+          entityType: 'work_item',
+          entityId: row.workItemId,
+          projectId: mod.projectId,
+          action: 'work_item.module_removed',
+          field: 'modules',
+          oldValue: mod.name,
+        });
+      }
 
       return { moduleId: input.id, removed: removed.map((r) => r.workItemId) };
     }),
