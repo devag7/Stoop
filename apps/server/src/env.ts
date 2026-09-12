@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 /**
@@ -175,8 +178,47 @@ export type Env = z.infer<typeof schema>;
 
 let cached: Env | undefined;
 
+/**
+ * Fill in anything missing from a `.env` at the repository root.
+ *
+ * Nothing else here loads one, so `pnpm dev` on a fresh checkout started the API
+ * with no DATABASE_URL, no signing secret and no storage credentials — while the
+ * values sat in `.env` a few lines away, unread. The error named the variables
+ * and the file, which made it look like the file was wrong rather than ignored.
+ *
+ * `loadEnvFile` never overwrites a variable that is already set, and that is
+ * what makes this safe in a container. The dev compose file bind-mounts the
+ * whole repository, host `.env` included, but its own settings — a `postgres`
+ * hostname rather than 127.0.0.1 — are already in the environment before this
+ * runs, so they win. In production there is no `.env` to find at all.
+ */
+function fillFromEnvFile(): void {
+  const load = (process as NodeJS.Process & { loadEnvFile?: (path: string) => void }).loadEnvFile;
+  // Node 20.12 and newer. Older runtimes simply keep the previous behaviour.
+  if (typeof load !== 'function') return;
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  // `src/env.ts` and `dist/env.js` are both two directories below apps/server.
+  const candidates = [resolve(here, '../../..', '.env'), resolve(process.cwd(), '.env')];
+
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    try {
+      load(candidate);
+    } catch {
+      // Unreadable or malformed. The schema below still reports precisely what
+      // is missing, which is a better message than anything raised here.
+    }
+    return;
+  }
+}
+
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (cached) return cached;
+
+  // Only when reading the real environment: a caller that passes its own object
+  // is a test, and a test must not pick up whatever is in the developer's file.
+  if (source === process.env) fillFromEnvFile();
 
   const parsed = schema.safeParse(source);
 

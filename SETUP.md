@@ -259,16 +259,14 @@ between them. The seed refuses to run in production.
 **Step 7 — start it**
 
 ```bash
-pnpm dev:local
+pnpm dev
 ```
 
 Two things start: the **API on port 3000** and the **web app on port 3001**.
 Open **http://localhost:3001**.
 
-Use `dev:local`, not `dev`. The server reads its settings from real environment
-variables and nothing in this repo loads `.env` for you, so plain `pnpm dev`
-starts the API with no database URL and it stops with "the environment is not
-valid". `dev:local` loads `.env` first and then runs exactly the same thing.
+The API reads the `.env` you just wrote. Anything already set in your shell wins
+over the file, so exporting a variable for one run still works.
 
 **Other useful commands**
 
@@ -539,8 +537,9 @@ stop whatever else is on those ports.
 
 **"SprintWire cannot start — the environment is not valid"**
 
-You ran `pnpm dev` instead of `pnpm dev:local`, so `.env` was never loaded. See
-Step 7.
+It lists the variables it wanted. Either `.env` is missing from the project root
+(Step 4), or it is there but does not have those lines in it. The message names
+every one, so compare that list against your file.
 
 **Files will not upload**
 
