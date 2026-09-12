@@ -14,7 +14,9 @@
     "BETTER_AUTH_URL",
     "ENCRYPTION_MASTER_KEY",
     "APP_URL",
-    "PORT"
+    "PORT",
+    "SPRINTWIRE_API_ORIGIN",
+    "NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN"
   ],
   "tasks": {
     "build": {

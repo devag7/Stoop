@@ -1,4 +1,42 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
+
+/**
+ * Fill in anything missing from the repository's `.env`.
+ *
+ * Next reads `.env` from its own project directory, and the one people fill in
+ * lives at the root of the monorepo — so `SPRINTWIRE_API_ORIGIN` was undefined
+ * here, `rewrites()` returned nothing, and every `/api/auth` call was answered
+ * by Next with a 404. Signing up looked broken while the API next door was
+ * fine.
+ *
+ * `loadEnvFile` never overwrites a variable that is already set, so a value
+ * exported for one run still wins, and a production image with no `.env` is
+ * unaffected.
+ */
+function loadRootEnv(): void {
+  const load = (process as NodeJS.Process & { loadEnvFile?: (path: string) => void }).loadEnvFile;
+  // Node 20.12 and newer.
+  if (typeof load !== 'function') return;
+
+  // `next dev` runs with the web app as its working directory; the repository
+  // root is two levels up.
+  for (const candidate of [
+    resolve(process.cwd(), '.env'),
+    resolve(process.cwd(), '../..', '.env'),
+  ]) {
+    if (!existsSync(candidate)) continue;
+    try {
+      load(candidate);
+    } catch {
+      // Unreadable or malformed. Falling through leaves the previous behaviour.
+    }
+    return;
+  }
+}
+
+loadRootEnv();
 
 /**
  * In development the tRPC API is a separate Fastify process (apps/server, port
