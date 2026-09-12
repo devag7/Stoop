@@ -2,7 +2,7 @@
 
 import { Skeleton } from '@/components/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * The workspace's own name, description and clock.
@@ -30,6 +30,9 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
   const [description, setDescription] = useState('');
   const [timezone, setTimezone] = useState('UTC');
   const [saved, setSaved] = useState(false);
+  const logoPicker = useRef<HTMLInputElement>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoFailure, setLogoFailure] = useState<string | null>(null);
 
   useEffect(() => {
     if (!workspace.data) return;
@@ -47,12 +50,44 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
       : ['UTC', 'Europe/London', 'America/New_York', 'Asia/Kolkata', 'Asia/Tokyo'];
   }, []);
 
+  const imageUpload = trpc.attachment.imageUpload.useMutation();
+
   const update = trpc.workspace.update.useMutation({
     onSuccess: async () => {
       setSaved(true);
       await Promise.all([utils.workspace.bySlug.invalidate(), utils.workspace.list.invalidate()]);
     },
   });
+
+  async function uploadLogo(chosen: FileList | null) {
+    const file = chosen?.[0];
+    if (!file || !workspaceId) return;
+    setLogoFailure(null);
+    setUploadingLogo(true);
+
+    try {
+      const target = await imageUpload.mutateAsync({
+        workspaceId,
+        kind: 'workspace_logo',
+        mimeType: file.type || 'image/png',
+        sizeBytes: file.size,
+      });
+
+      const response = await fetch(target.url, {
+        method: 'PUT',
+        body: file,
+        headers: { 'content-type': file.type || 'image/png' },
+      });
+      if (!response.ok) throw new Error(`The logo did not upload (${response.status}).`);
+
+      await update.mutateAsync({ workspaceId, logoUrl: target.path });
+    } catch (error) {
+      setLogoFailure(error instanceof Error ? error.message : 'That logo could not be saved.');
+    } finally {
+      setUploadingLogo(false);
+      if (logoPicker.current) logoPicker.current.value = '';
+    }
+  }
 
   if (workspace.isPending) {
     return (
@@ -77,6 +112,59 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
           Workspace settings
         </h1>
       </header>
+
+      <section className="flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface p-4">
+        <h2 className="label-caps">Logo</h2>
+        <div className="flex items-center gap-4">
+          <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand font-black text-white text-lg">
+            {workspace.data?.logoUrl ? (
+              <img alt="" className="h-full w-full object-cover" src={workspace.data.logoUrl} />
+            ) : (
+              (workspace.data?.name ?? '?').slice(0, 1).toUpperCase()
+            )}
+          </span>
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <button
+                className="h-8 rounded-md border border-border-default px-2.5 font-bold text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-50"
+                disabled={!canManage || uploadingLogo}
+                onClick={() => logoPicker.current?.click()}
+                type="button"
+              >
+                {uploadingLogo
+                  ? 'Uploading…'
+                  : workspace.data?.logoUrl
+                    ? 'Change logo'
+                    : 'Upload a logo'}
+              </button>
+              {workspace.data?.logoUrl && canManage ? (
+                <button
+                  className="h-8 rounded-md px-2 text-tertiary text-xs transition-colors duration-fast ease-out hover:text-danger"
+                  disabled={update.isPending}
+                  onClick={() => workspaceId && update.mutate({ workspaceId, logoUrl: null })}
+                  type="button"
+                >
+                  Remove
+                </button>
+              ) : null}
+            </div>
+            <p className="text-2xs text-tertiary">
+              Shown on the rail beside every screen. A square image works best, up to 5MB.
+            </p>
+          </div>
+
+          <input
+            accept="image/*"
+            aria-label="A logo for this workspace"
+            className="hidden"
+            onChange={(event) => void uploadLogo(event.target.files)}
+            ref={logoPicker}
+            type="file"
+          />
+        </div>
+        {logoFailure ? <p className="text-danger text-xs">{logoFailure}</p> : null}
+      </section>
 
       <form
         className="flex flex-col gap-4 rounded-lg border border-border-subtle bg-surface p-4"

@@ -26,6 +26,7 @@ import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
 import { teamRouter } from './team.js';
 import { timeRouter } from './time.js';
+import { userRouter } from './user.js';
 import { viewRouter } from './view.js';
 import { workItemRouter } from './work-item.js';
 import { workspaceRouter } from './workspace.js';
@@ -41,6 +42,7 @@ import { workspaceRouter } from './workspace.js';
  */
 export const appRouter = router({
   workspace: workspaceRouter,
+  user: userRouter,
   invitation: invitationRouter,
   project: projectRouter,
   state: stateRouter,

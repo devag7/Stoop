@@ -3,9 +3,11 @@
 import { Avatar } from '@/components/Avatar';
 import { DesktopNotificationsToggle } from '@/components/NotificationToaster';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { useSession } from '@/lib/auth-client';
+import { signOut, useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -39,13 +41,18 @@ const PAUSES: Array<{ label: string; minutes: number }> = [
 
 export function UserMenu({
   workspaceId,
+  workspaceSlug,
   placement = 'below',
 }: {
   workspaceId: string | undefined;
+  /** Where "Your profile" points. Absent outside a workspace. */
+  workspaceSlug?: string;
   /** `beside` for the bottom of the rail, where the menu opens to the right. */
   placement?: 'below' | 'beside';
 }) {
   const { data: session } = useSession();
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState('');
@@ -262,6 +269,41 @@ export function UserMenu({
           <div className="flex items-center justify-between border-border-subtle border-t px-3 py-2">
             <span className="text-2xs text-tertiary">Appearance</span>
             <ThemeToggle />
+          </div>
+
+          {/*
+            Your account, and the way out. Both were missing entirely: there was
+            no way to change your own name or picture, and no way to sign out of
+            the product at all short of clearing cookies.
+          */}
+          <div className="flex flex-col gap-0.5 border-border-subtle border-t p-1.5">
+            {workspaceSlug ? (
+              <Link
+                className="rounded-md px-2 py-1.5 text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                href={`/w/${workspaceSlug}/settings/profile`}
+                onClick={() => setOpen(false)}
+              >
+                Your profile
+              </Link>
+            ) : null}
+            <button
+              className="rounded-md px-2 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-danger disabled:opacity-60"
+              disabled={leaving}
+              onClick={async () => {
+                setLeaving(true);
+                try {
+                  await signOut();
+                } finally {
+                  // Replaced rather than pushed: the back button must not walk
+                  // into a workspace this browser no longer has a session for.
+                  router.replace('/sign-in');
+                  router.refresh();
+                }
+              }}
+              type="button"
+            >
+              {leaving ? 'Signing out…' : 'Sign out'}
+            </button>
           </div>
         </div>
       ) : null}

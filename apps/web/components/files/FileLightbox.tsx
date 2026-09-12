@@ -1,6 +1,14 @@
 'use client';
 
-import { type FileKind, TEXT_PREVIEW_LIMIT, fileKind, formatBytes } from '@/lib/files';
+import {
+  type FileKind,
+  TEXT_PREVIEW_LIMIT,
+  delimiterFor,
+  fileKind,
+  formatBytes,
+  textShape,
+} from '@/lib/files';
+import { RichText } from '@/lib/rich-text';
 import { cn } from '@sprintwire/ui';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -242,11 +250,23 @@ function TextBody({ file, url }: { file: PreviewFile; url: string }) {
     );
   }
 
+  const shape = textShape(file.fileName, file.mimeType);
+
   return (
     <div className="flex h-full w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-surface shadow-xl">
-      <pre className="min-h-0 flex-1 overflow-auto p-4 font-mono text-primary text-xs leading-relaxed">
-        {text ?? 'Loading…'}
-      </pre>
+      <div className="min-h-0 flex-1 overflow-auto p-4">
+        {text === null ? (
+          <p className="text-secondary text-sm">Loading…</p>
+        ) : shape === 'csv' ? (
+          <Table delimiter={delimiterFor(file.fileName)} text={text} />
+        ) : shape === 'json' ? (
+          <pre className="font-mono text-primary text-xs leading-relaxed">{prettyJson(text)}</pre>
+        ) : shape === 'markdown' ? (
+          <RichText body={text} className="text-[15px] text-primary leading-relaxed" />
+        ) : (
+          <pre className="font-mono text-primary text-xs leading-relaxed">{text}</pre>
+        )}
+      </div>
       {truncated ? (
         <p className="border-border-subtle border-t bg-subtle px-4 py-2 text-tertiary text-xs">
           Showing the first {Math.round(TEXT_PREVIEW_LIMIT / 1000)} KB. Download the file for the
@@ -271,4 +291,90 @@ function Arrow({ direction, onClick }: { direction: 'previous' | 'next'; onClick
       {direction === 'next' ? '›' : '‹'}
     </button>
   );
+}
+
+/**
+ * A delimited file as the table it is.
+ *
+ * Deliberately naive about quoting — enough to read a column, not enough to be
+ * a CSV parser. A field containing the delimiter inside quotes is the one case
+ * it handles, because an exported spreadsheet is full of them.
+ */
+function Table({ text, delimiter }: { text: string; delimiter: string }) {
+  const rows = text
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0)
+    .slice(0, 500)
+    .map((line) => splitRow(line, delimiter));
+
+  const [header, ...body] = rows;
+  if (!header) return <p className="text-secondary text-sm">This file is empty.</p>;
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs">
+        <thead className="bg-subtle">
+          <tr>
+            {header.map((cell, at) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a cell in a delimited file has no id, and repeated values are normal in a spreadsheet. The table is rebuilt from the file's text and never reorders.
+              <th className="label-caps whitespace-nowrap px-2.5 py-2" key={`h${at}`}>
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border-subtle">
+          {body.map((row, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a cell in a delimited file has no id, and repeated values are normal in a spreadsheet. The table is rebuilt from the file's text and never reorders.
+            <tr key={`r${at}`}>
+              {row.map((cell, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a cell in a delimited file has no id, and repeated values are normal in a spreadsheet. The table is rebuilt from the file's text and never reorders.
+                <td className="whitespace-nowrap px-2.5 py-1.5 text-primary" key={`c${index}`}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function splitRow(line: string, delimiter: string): string[] {
+  const out: string[] = [];
+  let current = '';
+  let quoted = false;
+
+  for (let at = 0; at < line.length; at++) {
+    const character = line[at];
+    if (character === '"') {
+      // A doubled quote inside a quoted field is one literal quote.
+      if (quoted && line[at + 1] === '"') {
+        current += '"';
+        at++;
+        continue;
+      }
+      quoted = !quoted;
+      continue;
+    }
+    if (character === delimiter && !quoted) {
+      out.push(current);
+      current = '';
+      continue;
+    }
+    current += character;
+  }
+
+  out.push(current);
+  return out;
+}
+
+/** Indented JSON, or the original text when it is not JSON after all. */
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
 }

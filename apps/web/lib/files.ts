@@ -104,6 +104,31 @@ export function canPreview(kind: FileKind): boolean {
  */
 export const TEXT_PREVIEW_LIMIT = 200_000;
 
+/**
+ * Which of the text shapes this is.
+ *
+ * All three are `text/*` to a browser and all three read badly as raw
+ * characters: a spreadsheet exported as CSV is columns, an API response is
+ * nested, and a README is prose with structure. The viewer draws each the way
+ * it is meant to be read.
+ */
+export function textShape(
+  fileName: string,
+  mimeType: string,
+): 'csv' | 'json' | 'markdown' | 'plain' {
+  const extension = extensionOf(fileName);
+  const type = mimeType.toLowerCase();
+  if (extension === 'csv' || extension === 'tsv' || type === 'text/csv') return 'csv';
+  if (extension === 'json' || extension === 'jsonl' || type.includes('json')) return 'json';
+  if (extension === 'md' || extension === 'markdown' || type === 'text/markdown') return 'markdown';
+  return 'plain';
+}
+
+/** The separator a delimited file uses, from its name. */
+export function delimiterFor(fileName: string): string {
+  return extensionOf(fileName) === 'tsv' ? '\t' : ',';
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;

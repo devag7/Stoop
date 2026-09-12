@@ -129,6 +129,18 @@ const nextConfig: NextConfig = {
         source: '/api/ai/:path*',
         destination: `${apiOrigin}/api/ai/:path*`,
       },
+      /**
+       * Avatars and workspace logos. The database stores `/api/media/<key>`
+       * rather than a signed URL — a signature expires and the column would
+       * fill with broken pictures — and the route that mints one lives on the
+       * API process. Without this rule every picture 404s in development and
+       * in the end-to-end suite while working in the single-process production
+       * image, which is the worst possible place to discover it.
+       */
+      {
+        source: '/api/media/:path*',
+        destination: `${apiOrigin}/api/media/:path*`,
+      },
       {
         // Redeeming an invitation as a brand-new account is a Fastify route,
         // not tRPC, because the person has no session for tRPC's limiter to key

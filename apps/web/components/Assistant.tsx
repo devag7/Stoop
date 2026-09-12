@@ -58,6 +58,14 @@ interface Exchange {
   error?: string;
 }
 
+/** The questions worth pressing rather than typing, on an empty screen. */
+const STARTERS = [
+  'What is at risk in the current cycle?',
+  'Summarise what moved this week.',
+  'Which tasks have no owner?',
+  'What was decided in the last week of #engineering?',
+] as const;
+
 const RISK_TONE: Record<string, string> = {
   low: 'text-muted',
   medium: 'text-warning',
@@ -144,8 +152,8 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
 
   if (!key) {
     return (
-      <div className="p-6 text-sm text-muted">
-        <p className="mb-2 font-medium text-primary">The assistant needs a provider key.</p>
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-6 py-10 text-secondary text-sm">
+        <p className="font-black text-lg text-primary">The assistant needs a provider key.</p>
         <p>
           Add one in{' '}
           <Link className="underline" href={`/w/${workspaceSlug}/settings/ai`}>
@@ -160,14 +168,55 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <div className="flex h-full flex-col">
+      <header className="flex min-h-[50px] shrink-0 items-center gap-3 border-border-subtle border-b px-5 py-2">
+        <h1 className="font-black text-[15px] text-primary">Assistant</h1>
+        <span className="rounded-full bg-hover px-2 py-0.5 font-bold text-[11px] text-secondary">
+          {key.provider}
+        </span>
+        <span className="flex-1" />
+        {exchanges.length > 0 ? (
+          <button
+            className="h-7 rounded-md border border-border-subtle px-2.5 font-bold text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+            onClick={() => setExchanges([])}
+            type="button"
+          >
+            Clear
+          </button>
+        ) : null}
+      </header>
+
       <div className="flex-1 space-y-6 overflow-y-auto p-6">
         {exchanges.length === 0 ? (
-          <div className="text-sm text-muted">
-            <p className="mb-2 font-medium text-primary">Ask about this workspace.</p>
-            <p>
-              It answers from what it can find here, and it cites what it used. Anything that would
-              change something waits for you to approve it first.
-            </p>
+          <div className="mx-auto flex max-w-xl flex-col gap-4">
+            <div>
+              <p className="font-black text-lg text-primary">Ask about this workspace.</p>
+              <p className="mt-1 text-secondary text-sm">
+                It answers from what it can find here, and it cites what it used. Anything that
+                would change something waits for you to approve it first.
+              </p>
+            </div>
+
+            {/*
+              Something to press. An empty box with a blinking caret is the
+              hardest possible start, and these are the questions the tool is
+              actually good at.
+            */}
+            <ul className="flex flex-col gap-1.5">
+              {STARTERS.map((starter) => (
+                <li key={starter}>
+                  <button
+                    className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-left text-primary text-sm transition-colors duration-fast ease-out hover:border-brand hover:bg-hover"
+                    onClick={() => {
+                      setQuestion(starter);
+                      inputRef.current?.focus();
+                    }}
+                    type="button"
+                  >
+                    {starter}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 

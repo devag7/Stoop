@@ -30,6 +30,7 @@ import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
+import { cn } from '@sprintwire/ui';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
@@ -188,16 +189,24 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           header={
             <Link
               aria-label={`${workspaceName || 'Workspace'} overview`}
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-white font-black text-[13px] text-chrome transition-all duration-fast ease-out hover:rounded-xl"
+              className={cn(
+                'flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg',
+                'font-black text-[13px] text-chrome transition-all duration-fast ease-out hover:rounded-xl',
+                workspace.data?.logoUrl ? 'bg-transparent' : 'bg-white',
+              )}
               href={base}
             >
-              {initialsOf(workspaceName)}
+              {workspace.data?.logoUrl ? (
+                <img alt="" className="h-full w-full object-cover" src={workspace.data.logoUrl} />
+              ) : (
+                initialsOf(workspaceName)
+              )}
             </Link>
           }
           footer={
             <>
               <ThemeSwitch />
-              <UserMenu placement="beside" workspaceId={workspaceId} />
+              <UserMenu placement="beside" workspaceId={workspaceId} workspaceSlug={slug} />
             </>
           }
         />

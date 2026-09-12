@@ -385,6 +385,45 @@ export async function buildServer({
     }
   });
 
+  /**
+   * A stored picture, by the path the database holds.
+   *
+   * Avatars and workspace logos live in the same bucket as every other upload,
+   * which means every read of one needs a signature — and a signature expires.
+   * So the column stores this path and never a URL, and this route mints a
+   * fresh signature per request and redirects to it. A picture that still
+   * renders a fortnight later is the whole point.
+   *
+   * Signed in is the whole rule. These are the least sensitive objects in the
+   * system — a face and a logo, shown beside every message their owner has
+   * written — and the key is an unguessable uuid under a workspace prefix. What
+   * this does refuse is the open internet: no session, no picture.
+   */
+  app.get('/api/media/*', async (request, reply) => {
+    if (!storage) {
+      return reply.status(503).send({ error: 'This deployment has no object storage.' });
+    }
+
+    const resolved = await resolveActor(toWebRequest(request.raw), { db, cookieSession, limiter });
+    if (!resolved.session || !resolved.actor) {
+      return reply.status(401).send({ error: 'Sign in to continue.' });
+    }
+
+    const key = (request.params as Record<string, string>)['*'] ?? '';
+    // The key came back from a client. Traversal is meaningless to S3, but a
+    // key that walks out of its prefix is not something to sign on request.
+    if (!key || key.includes('..')) {
+      return reply.status(400).send({ error: 'That is not a file.' });
+    }
+
+    try {
+      return reply.redirect(await storage.presignGet(key), 302);
+    } catch (error) {
+      request.log.error({ err: error }, 'could not sign a media URL');
+      return reply.status(502).send({ error: 'That picture could not be fetched.' });
+    }
+  });
+
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
   // verification, password reset.
   app.route({

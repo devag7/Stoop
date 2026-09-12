@@ -2,6 +2,7 @@
 
 import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
 import { formatBytes } from '@/lib/files';
+import { type MarkName, applyMark } from '@/lib/rich-text';
 import { cn } from '@sprintwire/ui';
 import {
   type ClipboardEvent,
@@ -168,6 +169,25 @@ export function Composer({
     }
   }
 
+  /**
+   * Wrap the selection in a mark.
+   *
+   * The caret is restored afterwards, in an effect-free `requestAnimationFrame`
+   * rather than synchronously: React has not written the new value to the
+   * textarea yet when this returns, and setting `selectionStart` before it does
+   * puts the caret in the old text.
+   */
+  function mark(name: MarkName) {
+    const field_ = field.current;
+    if (!field_ || disabled) return;
+    const edit = applyMark(value, field_.selectionStart ?? 0, field_.selectionEnd ?? 0, name);
+    setValue(edit.value);
+    requestAnimationFrame(() => {
+      field_.focus();
+      field_.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    });
+  }
+
   function attach(chosen: File[]) {
     if (chosen.length === 0 || disabled) return;
     setFiles((current) => [...current, ...chosen]);
@@ -226,6 +246,15 @@ export function Composer({
       if (event.key === 'Escape') {
         event.preventDefault();
         setMentionAt(null);
+        return;
+      }
+    }
+
+    if (event.metaKey || event.ctrlKey) {
+      const shortcut = SHORTCUTS[event.key.toLowerCase()];
+      if (shortcut) {
+        event.preventDefault();
+        mark(shortcut);
         return;
       }
     }
@@ -344,8 +373,34 @@ export function Composer({
           )}
         />
 
-        {/* The toolbar under the text, as in Slack: attach on the left, send on the right. */}
+        {/* The toolbar under the text, as in Slack: formatting and attach on the
+            left, send on the right. */}
         <div className="flex items-center gap-1 px-2 pb-2">
+          <div className="flex items-center gap-0.5 pr-1">
+            {FORMATS.map((format) => (
+              <button
+                aria-label={format.label}
+                className={cn(
+                  'flex size-7 shrink-0 items-center justify-center rounded-md text-tertiary',
+                  'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
+                  disabled && 'pointer-events-none opacity-40',
+                )}
+                key={format.mark}
+                onClick={() => mark(format.mark)}
+                // Without this the button takes focus on mousedown, the
+                // textarea's selection collapses to its start, and pressing
+                // Bold with a word selected wraps nothing — it inserts `**` at
+                // the beginning of the message instead.
+                onMouseDown={(event) => event.preventDefault()}
+                title={format.title}
+                type="button"
+              >
+                {format.glyph}
+              </button>
+            ))}
+          </div>
+          <span aria-hidden="true" className="mr-0.5 h-4 w-px bg-border-subtle" />
+
           <label
             className={cn(
               'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md',
@@ -397,6 +452,55 @@ export function Composer({
     </div>
   );
 }
+
+/** What the toolbar offers, in the order a hand reaches for it. */
+const FORMATS: Array<{ mark: MarkName; label: string; title: string; glyph: React.ReactNode }> = [
+  {
+    mark: 'bold',
+    label: 'Bold',
+    title: 'Bold  ⌘B',
+    glyph: <span className="font-black text-xs">B</span>,
+  },
+  {
+    mark: 'italic',
+    label: 'Italic',
+    title: 'Italic  ⌘I',
+    glyph: <span className="font-serif text-xs italic">I</span>,
+  },
+  {
+    mark: 'strike',
+    label: 'Strikethrough',
+    title: 'Strikethrough',
+    glyph: <span className="text-xs line-through">S</span>,
+  },
+  {
+    mark: 'code',
+    label: 'Code',
+    title: 'Code',
+    glyph: <span className="font-mono text-[11px]">{'<>'}</span>,
+  },
+  {
+    mark: 'codeBlock',
+    label: 'Code block',
+    title: 'Code block',
+    glyph: <span className="font-mono text-[11px]">{'{ }'}</span>,
+  },
+  {
+    mark: 'quote',
+    label: 'Quote',
+    title: 'Quote',
+    glyph: <span className="font-black text-xs">&rdquo;</span>,
+  },
+  {
+    mark: 'bullet',
+    label: 'Bulleted list',
+    title: 'Bulleted list',
+    glyph: <span className="text-xs">&bull;</span>,
+  },
+];
+
+/** The two marks that have a keystroke everywhere else on the machine. */
+const SHORTCUTS: Record<string, MarkName> = { b: 'bold', i: 'italic' };
 
 function ClipIcon() {
   return (

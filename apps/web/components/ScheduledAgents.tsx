@@ -52,6 +52,9 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
   const [cronExpression, setCronExpression] = useState(PRESETS[0]?.value ?? '0 9 * * 1-5');
   const [timezone, setTimezone] = useState('UTC');
   const [channelId, setChannelId] = useState('');
+  // Deleting an agent throws away its schedule and its history, and the button
+  // sat one click away from doing it.
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
   const refresh = () => {
     void utils.agent.list.invalidate();
@@ -91,10 +94,11 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
   );
 
   return (
-    <div className="mx-auto max-w-2xl space-y-10 p-6">
-      <header>
-        <h1 className="font-semibold text-lg text-primary">Scheduled agents</h1>
-        <p className="mt-1 text-muted text-sm">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-8">
+      <header className="flex flex-col gap-1">
+        <p className="label-caps">Automation</p>
+        <h1 className="font-black text-2xl text-primary">Scheduled agents</h1>
+        <p className="text-secondary text-sm">
           An agent runs your prompt on a schedule, with your permissions, narrowed because it acts
           as an agent. Anything it wants to change waits for you to approve it — an unattended run
           has nobody to ask, so it proposes and reports instead of writing.
@@ -102,30 +106,43 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
       </header>
 
       <section>
-        <h2 className="mb-3 font-medium text-primary text-sm">Agents in this workspace</h2>
+        <h2 className="mb-2.5 label-caps">Agents in this workspace</h2>
         {agents.isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : agents.data && agents.data.length > 0 ? (
-          <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+          <ul className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface">
             {agents.data.map((agent) => (
               <li className="flex flex-wrap items-start justify-between gap-3 p-3" key={agent.id}>
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 text-primary text-sm">
-                    <span className="font-medium">{agent.name}</span>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-2 shrink-0 rounded-full',
+                        agent.isEnabled ? 'bg-success' : 'bg-tertiary',
+                      )}
+                    />
+                    <span className="font-bold">{agent.name}</span>
                     {agent.isEnabled ? null : (
-                      <span className="rounded-sm bg-muted px-1.5 py-0.5 text-tertiary text-2xs">
-                        paused
+                      <span className="rounded bg-hover px-1.5 py-0.5 font-bold text-[11px] text-secondary">
+                        Paused
                       </span>
                     )}
                   </p>
-                  <p className="mt-0.5 font-mono text-muted text-xs">
-                    {agent.cronExpression} · {agent.timezone}
+                  {/*
+                    The schedule in words. `0 9 * * 1-5` is precise and unreadable,
+                    and the preset that made it is right there to say it plainly.
+                  */}
+                  <p className="mt-1 text-secondary text-xs">
+                    {describeSchedule(agent.cronExpression)} · {agent.timezone}
                   </p>
-                  <p className="mt-0.5 text-muted text-xs">
+                  <p className="mt-0.5 text-tertiary text-xs">
                     {agent.lastRunAt
-                      ? `last run ${agent.lastRunAt.toLocaleString()} · ${agent.lastRunStatus ?? 'unknown'}`
-                      : 'has not run yet'}
-                    {agent.runCount > 0 ? ` · ${agent.runCount} runs` : ''}
+                      ? `Last run ${agent.lastRunAt.toLocaleString()} · ${agent.lastRunStatus ?? 'unknown'}`
+                      : 'Has not run yet'}
+                    {agent.runCount > 0
+                      ? ` · ${agent.runCount} ${agent.runCount === 1 ? 'run' : 'runs'}`
+                      : ''}
                   </p>
                   {agent.lastRunError ? (
                     <p className="mt-1 text-danger text-xs">{agent.lastRunError}</p>
@@ -154,15 +171,41 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
                   >
                     {agent.isEnabled ? 'Pause' : 'Resume'}
                   </Button>
-                  <Button
-                    disabled={!workspaceId || remove.isPending}
-                    onClick={() => workspaceId && remove.mutate({ workspaceId, id: agent.id })}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Delete
-                  </Button>
+                  {confirmDelete === agent.id ? (
+                    <>
+                      <Button
+                        disabled={!workspaceId || remove.isPending}
+                        onClick={() => {
+                          if (!workspaceId) return;
+                          remove.mutate({ workspaceId, id: agent.id });
+                          setConfirmDelete(null);
+                        }}
+                        size="sm"
+                        type="button"
+                        variant="danger"
+                      >
+                        Delete for good
+                      </Button>
+                      <Button
+                        onClick={() => setConfirmDelete(null)}
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Keep
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      disabled={!workspaceId || remove.isPending}
+                      onClick={() => setConfirmDelete(agent.id)}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Delete…
+                    </Button>
+                  )}
                 </div>
               </li>
             ))}
@@ -175,8 +218,11 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
         )}
       </section>
 
-      <form className="space-y-4" onSubmit={submit}>
-        <h2 className="font-medium text-primary text-sm">Add an agent</h2>
+      <form
+        className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-surface p-5"
+        onSubmit={submit}
+      >
+        <h2 className="label-caps">Add an agent</h2>
 
         <TextField
           label="Name"
@@ -259,4 +305,9 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
       </form>
     </div>
   );
+}
+
+/** A cron expression in words, when it is one of the ones this screen offers. */
+function describeSchedule(cronExpression: string): string {
+  return PRESETS.find((preset) => preset.value === cronExpression)?.label ?? cronExpression;
 }

@@ -46,12 +46,12 @@ test.describe('chat and tasks are one graph', () => {
     ];
 
     for (const [index, line] of lines.entries()) {
-      await page.getByText(line, { exact: true }).hover();
-      await page
-        .getByText(line, { exact: true })
-        .locator('xpath=..')
-        .getByRole('button', { name: 'Turn into task' })
-        .click();
+      // The message row, rather than the text's parent element: a body is
+      // rendered through the formatter now, so the text sits deeper than it
+      // used to, while the hover actions stay on the row.
+      const row = page.locator('[class*="group/message"]').filter({ hasText: line });
+      await row.hover();
+      await row.getByRole('button', { name: 'Turn into task' }).click();
       await page.getByRole('button', { name: /Design System/ }).click();
       // Waiting on the count rather than on "one is visible": the second
       // iteration would otherwise pass instantly against the first chip and
@@ -73,12 +73,11 @@ test.describe('chat and tasks are one graph', () => {
     await app.sendMessage(workspace.id, channel.id, 'The importer drops custom fields');
 
     await page.goto(`/w/${slug}/c/${channel.id}`);
-    await page.getByText('The importer drops custom fields', { exact: true }).hover();
-    await page
-      .getByText('The importer drops custom fields', { exact: true })
-      .locator('xpath=..')
-      .getByRole('button', { name: 'Turn into task' })
-      .click();
+    const row = page
+      .locator('[class*="group/message"]')
+      .filter({ hasText: 'The importer drops custom fields' });
+    await row.hover();
+    await row.getByRole('button', { name: 'Turn into task' }).click();
     await page.getByRole('button', { name: /Design System/ }).click();
 
     // Follow the chip to the item.

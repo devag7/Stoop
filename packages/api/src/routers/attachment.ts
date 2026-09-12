@@ -200,6 +200,71 @@ export const attachmentRouter = router({
    * one signature each. Bounded at fifty, which is more files than fit on a
    * screen and few enough that a signature per id stays cheap.
    */
+  /**
+   * A picture that stands for somebody, or for a workspace.
+   *
+   * Separate from `createUpload` because an avatar hangs off no entity: there
+   * is no message or task to check, and the two rules that matter are different
+   * ones — it must be an image, and a workspace logo is an admin's to change
+   * while a personal picture is not.
+   *
+   * The row stores the path this server serves (`/api/media/…`), never a signed
+   * URL. A signed URL expires, and a column full of expired links is a column
+   * of broken pictures a fortnight later.
+   */
+  imageUpload: workspaceProcedure
+    .meta({
+      permission: 'workspace:read',
+      ai: {
+        expose: false,
+        description: 'Begin an avatar or workspace logo upload.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        kind: z.enum(['avatar', 'workspace_logo']),
+        mimeType: z
+          .string()
+          .trim()
+          .max(255)
+          .refine((value) => value.startsWith('image/'), 'a picture must be an image'),
+        sizeBytes: z
+          .number()
+          .int()
+          .positive()
+          .max(5 * 1024 * 1024, 'a picture is limited to 5MB'),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const storage = requireStorage(ctx);
+
+      // Changing the workspace's logo is changing the workspace. Checked here
+      // rather than at the choke point because the answer depends on which kind
+      // of picture this is.
+      if (input.kind === 'workspace_logo') {
+        const mayUpdate =
+          ctx.actor.kind === 'agent'
+            ? agentCan(ctx.role, 'workspace:update')
+            : can(ctx.role, 'workspace:update');
+        if (!mayUpdate) throw errors.forbidden('change this workspace\u2019s logo');
+      }
+
+      const key =
+        input.kind === 'avatar'
+          ? `${ctx.workspace.id}/avatars/${ctx.actor.userId}/${crypto.randomUUID()}`
+          : `${ctx.workspace.id}/logo/${crypto.randomUUID()}`;
+
+      return {
+        key,
+        url: await storage.presignPut(key, input.mimeType),
+        /** Put this in `users.image` or `workspaces.logoUrl`. */
+        path: `/api/media/${key}`,
+      };
+    }),
+
   signed: workspaceProcedure
     .meta({
       permission: 'channel:read',

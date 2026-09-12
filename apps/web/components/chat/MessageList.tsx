@@ -6,6 +6,7 @@ import { StateDot } from '@/components/StateDot';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { FileAttachments } from '@/components/files/FileAttachments';
 import { glyphFor } from '@/lib/emoji';
+import { RichText } from '@/lib/rich-text';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -328,12 +329,12 @@ export function MessageList({
                         </div>
                       </form>
                     ) : (
-                      <p className="whitespace-pre-wrap break-words text-[15px] text-primary leading-relaxed">
-                        {message.body}
+                      <div className="text-[15px] text-primary leading-relaxed">
+                        <RichText body={message.body} />
                         {message.editedAt ? (
                           <span className="ml-1.5 text-[11px] text-tertiary">(edited)</span>
                         ) : null}
-                      </p>
+                      </div>
                     )}
 
                     {(linksByMessage.get(message.id) ?? []).map((link) => (
