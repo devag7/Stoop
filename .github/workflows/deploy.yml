@@ -1,0 +1,95 @@
+# Pull the new image on the server, after a green build.
+#
+# Optional. Until the three secrets below exist this workflow ends immediately
+# with a note, so adding the file changes nothing about an existing setup.
+#
+#   DEPLOY_HOST         the server's address, e.g. 203.0.113.10
+#   DEPLOY_SSH_KEY      the private key that logs in as the deploy user
+#   DEPLOY_KNOWN_HOSTS  output of: ssh-keyscan -H <DEPLOY_HOST>
+#
+# The last one is not optional in spirit: without a known_hosts entry the first
+# connection has nothing to check the server's identity against, and a deploy
+# that trusts whatever answers is a deploy that can be answered by anybody.
+#
+# Deliberately no third-party actions. This runs ssh, and the supply chain for
+# "run ssh" should be ssh.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Never deploy a build that failed. `workflow_dispatch` has no upstream
+    # conclusion, so it is allowed through.
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check the deploy secrets are present
+        id: gate
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "No deploy target configured — set DEPLOY_HOST, DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS to enable this." >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pull and restart on the server
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          USER_NAME: ${{ vars.DEPLOY_USER || 'ubuntu' }}
+          DIRECTORY: ${{ vars.DEPLOY_DIR || '~/sprintwire' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+
+          # `compose up -d` only restarts what actually changed, so an unchanged
+          # database container keeps its connections.
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER_NAME@$HOST" \
+            "set -eu; cd $DIRECTORY; docker compose pull; docker compose up -d; docker image prune -f"
+
+      - name: Wait for the server to report healthy
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ vars.DEPLOY_USER || 'ubuntu' }}
+        run: |
+          set -euo pipefail
+          # Asked from the server itself: the app binds to localhost behind the
+          # proxy, and a check from here would be testing DNS and Caddy instead.
+          for attempt in $(seq 1 30); do
+            if ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$USER_NAME@$HOST" \
+                 'curl -fsS localhost:3000/api/health | grep -q "\"status\":\"ok\""'; then
+              echo "healthy after ${attempt} attempt(s)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The server did not report healthy. It may be mid-restart, or the release may be bad." >&2
+          exit 1
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
