@@ -35,7 +35,11 @@ test.describe('a task page', () => {
       buffer: Buffer.from('a stack trace'),
     });
 
-    await expect(page.getByRole('link', { name: /payouts\.txt/ })).toBeVisible({
+    // A file card, not a bare link: the name opens the viewer, which is what
+    // the same component does for a file posted in a channel. Anchored, because
+    // the card's own action menu is called "Actions for payouts.txt" and an
+    // unanchored pattern matches both.
+    await expect(page.getByRole('button', { name: /^payouts\.txt/ })).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText('13 B')).toBeVisible();

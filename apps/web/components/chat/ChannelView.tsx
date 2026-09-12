@@ -11,7 +11,8 @@ import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
-import { HuddleButton, HuddlePanel } from '@/components/huddle/HuddlePanel';
+import { HuddleDock } from '@/components/huddle/HuddleDock';
+import { HuddleButton } from '@/components/huddle/HuddlePanel';
 import { useHuddle } from '@/components/huddle/useHuddle';
 import { Button } from '@/components/ui/Button';
 import { useSession } from '@/lib/auth-client';
@@ -149,6 +150,34 @@ export function ChannelView({
 
   const createUpload = trpc.attachment.createUpload.useMutation();
   const confirmUpload = trpc.attachment.confirm.useMutation();
+
+  /**
+   * Links for the files this page is showing.
+   *
+   * The timeline read deliberately returns no URLs — signing every file on
+   * every poll would be a signature per file for links most people never click.
+   * But a picture nobody can see is a file name, so the ids actually on screen
+   * are signed in one call, and the map is handed to the list.
+   */
+  const fileIds = useMemo(
+    () => (messages.data?.attachments ?? []).map((file) => file.id).slice(0, 50),
+    [messages.data],
+  );
+  const signed = trpc.attachment.signed.useQuery(
+    { workspaceId, ids: fileIds },
+    { enabled: ready && fileIds.length > 0, retry: false },
+  );
+  const fileUrls = useMemo(
+    () => new Map((signed.data?.urls ?? []).map((row) => [row.id, row.url])),
+    [signed.data],
+  );
+
+  const refreshFiles = async () => {
+    await utils.message.list.invalidate(listInput);
+    await utils.attachment.signed.invalidate();
+  };
+  const renameFile = trpc.attachment.rename.useMutation({ onSuccess: refreshFiles });
+  const removeFile = trpc.attachment.remove.useMutation({ onSuccess: refreshFiles });
 
   /**
    * Files go up after the message exists, because an attachment hangs off a
@@ -419,12 +448,20 @@ export function ChannelView({
       <BookmarkBar canEdit={isMember} channelId={channelId} workspaceId={workspaceId} />
 
       {/*
-        Under the header and above the timeline. A huddle belongs to the
-        conversation it is in, and putting it anywhere else — a corner, a
-        floating window — makes it a second place to look.
+        A window over the corner rather than a strip in the flow. The strip was
+        reasoned from "a huddle belongs to its conversation", which is true of
+        where the call lives and wrong about its controls: it pushed the whole
+        timeline down whenever somebody joined, and a shared screen inside a row
+        of the conversation is one nobody can read.
       */}
       {isMember ? (
-        <HuddlePanel huddle={huddle} meId={session?.user?.id} names={memberNames} ready={ready} />
+        <HuddleDock
+          channelName={name}
+          huddle={huddle}
+          meId={session?.user?.id}
+          names={memberNames}
+          ready={ready}
+        />
       ) : null}
 
       <div className="flex min-h-0 flex-1">
@@ -469,6 +506,11 @@ export function ChannelView({
               links={messages.data?.links ?? []}
               reactions={messages.data?.reactions ?? []}
               attachments={messages.data?.attachments ?? []}
+              fileUrls={fileUrls}
+              onRemoveFile={(id) => workspaceId && removeFile.mutate({ workspaceId, id })}
+              onRenameFile={(id, fileName) =>
+                workspaceId && renameFile.mutate({ workspaceId, id, fileName })
+              }
               workspaceSlug={workspaceSlug}
               names={memberNames}
               onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
@@ -618,6 +660,20 @@ function ThreadMessages({
     [people.data],
   );
 
+  // The same on-demand signing the channel does, for the replies' own files.
+  const fileIds = useMemo(
+    () => (replies.data?.attachments ?? []).map((file) => file.id).slice(0, 50),
+    [replies.data],
+  );
+  const signed = trpc.attachment.signed.useQuery(
+    { workspaceId, ids: fileIds },
+    { enabled: Boolean(workspaceId) && fileIds.length > 0, retry: false },
+  );
+  const fileUrls = useMemo(
+    () => new Map((signed.data?.urls ?? []).map((row) => [row.id, row.url])),
+    [signed.data],
+  );
+
   if (replies.isLoading) {
     return <p className="px-3 py-4 text-tertiary text-xs">Loading…</p>;
   }
@@ -632,6 +688,8 @@ function ThreadMessages({
 
   return (
     <MessageList
+      attachments={replies.data.attachments}
+      fileUrls={fileUrls}
       messages={replies.data.messages}
       names={names}
       reactions={replies.data.reactions}

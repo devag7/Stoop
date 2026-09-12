@@ -1403,6 +1403,9 @@ async function attachmentsForMessages(ctx: WorkspaceContext, messageIds: string[
       fileName: attachments.fileName,
       mimeType: attachments.mimeType,
       sizeBytes: attachments.sizeBytes,
+      // Who posted it, so the interface can offer rename and remove to the one
+      // person entitled to them rather than to everybody.
+      uploadedById: attachments.uploadedById,
     })
     .from(attachments)
     .where(

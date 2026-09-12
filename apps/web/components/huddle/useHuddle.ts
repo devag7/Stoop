@@ -35,6 +35,15 @@ export interface HuddleState {
   toggleShare: () => Promise<void>;
   /** This tab's own outbound stream, for a local level meter. */
   localStream: MediaStream | null;
+  /**
+   * What this tab is sharing, if anything.
+   *
+   * Exposed so the person sharing sees their own screen. Without it the one
+   * participant who cannot tell what everybody else is looking at is the one
+   * who picked the window — which is how a call spends a minute on the wrong
+   * one.
+   */
+  localScreen: MediaStream | null;
 }
 
 export function useHuddle(workspaceId: string | undefined, channelId: string): HuddleState {
@@ -48,6 +57,7 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [localScreen, setLocalScreen] = useState<MediaStream | null>(null);
 
   const meshRef = useRef<Mesh | null>(null);
   const micRef = useRef<MediaStream | null>(null);
@@ -113,6 +123,7 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
     setMuted(false);
     setPeers([]);
     setLocalStream(null);
+    setLocalScreen(null);
   }, []);
 
   const leave = useCallback(() => {
@@ -190,6 +201,12 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
       for (const track of screenRef.current?.getTracks() ?? []) track.stop();
       screenRef.current = null;
       setSharing(false);
+      setLocalScreen(null);
+      // The outbound stream still carries the screen's video sender, and a
+      // stopped track sends nothing — so every peer kept the last frame on
+      // screen until the call ended. Putting the microphone-only stream back
+      // replaces that sender with silence of the right shape.
+      await meshRef.current.replaceOutbound(new MediaStream(micRef.current.getAudioTracks()));
       if (client && workspaceId)
         client.huddle('update', workspaceId, channelId, { sharing: false });
       return;
@@ -206,6 +223,14 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
       video?.addEventListener('ended', () => {
         screenRef.current = null;
         setSharing(false);
+        setLocalScreen(null);
+        // Same restoration as the explicit stop above: the browser's own
+        // button ends the track, and the sender it was on has to go back to
+        // carrying the microphone.
+        const microphone = micRef.current;
+        if (microphone) {
+          void meshRef.current?.replaceOutbound(new MediaStream(microphone.getAudioTracks()));
+        }
         if (client && workspaceId) {
           client.huddle('update', workspaceId, channelId, { sharing: false });
         }
@@ -217,11 +242,13 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
       ]);
       await meshRef.current.replaceOutbound(combined);
       setSharing(true);
+      setLocalScreen(screen);
       if (client && workspaceId) client.huddle('update', workspaceId, channelId, { sharing: true });
     } catch {
       // The picker was dismissed. Not an error worth showing — the person
       // changed their mind, which is the picker working.
       setSharing(false);
+      setLocalScreen(null);
     }
   }, [sharing, client, workspaceId, channelId]);
 
@@ -241,6 +268,7 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
     toggleMute,
     toggleShare,
     localStream,
+    localScreen,
   };
 }
 

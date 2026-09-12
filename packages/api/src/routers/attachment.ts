@@ -1,5 +1,5 @@
-import { and, attachments, desc, eq, isNull, messages, workItems } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, attachments, desc, eq, inArray, isNull, messages, workItems } from '@sprintwire/db';
+import { agentCan, can, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';
@@ -33,6 +33,21 @@ const uuid = z.string().uuid();
 
 /** What an attachment may hang off. Both are checked before signing anything. */
 const entity = z.enum(['message', 'work_item']);
+
+type AttachableEntity = z.infer<typeof entity>;
+
+/**
+ * The stored kind, narrowed to the two this router knows how to authorise.
+ *
+ * The column's enum is wider — attachments can hang off documents, goals and
+ * forms — and `assertCanAttach` has a rule for two of them. A row of any other
+ * kind is not this router's to serve, and saying "not found" is the honest
+ * answer rather than inventing an access rule for it.
+ */
+function attachable(kind: string): AttachableEntity {
+  if (kind !== 'message' && kind !== 'work_item') throw errors.notFound('file');
+  return kind;
+}
 
 export const attachmentRouter = router({
   createUpload: workspaceProcedure
@@ -145,6 +160,7 @@ export const attachmentRouter = router({
           sizeBytes: attachments.sizeBytes,
           storageKey: attachments.storageKey,
           createdAt: attachments.createdAt,
+          uploadedById: attachments.uploadedById,
         })
         .from(attachments)
         .where(
@@ -168,12 +184,174 @@ export const attachmentRouter = router({
             mimeType: row.mimeType,
             sizeBytes: row.sizeBytes,
             createdAt: row.createdAt,
+            uploadedById: row.uploadedById,
             url: await storage.presignGet(row.storageKey),
           })),
         ),
       };
     }),
+
+  /**
+   * Signed URLs for files already on screen.
+   *
+   * A timeline read returns file metadata and no URLs — see the note on
+   * `attachmentsForMessages`. But a picture nobody can see is a file name, so
+   * the client asks for the handful of ids a page is actually showing and gets
+   * one signature each. Bounded at fifty, which is more files than fit on a
+   * screen and few enough that a signature per id stays cheap.
+   */
+  signed: workspaceProcedure
+    .meta({
+      permission: 'channel:read',
+      ai: {
+        expose: false,
+        description: 'Signed URLs for known files.',
+        mutation: false,
+        risk: 'low',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), ids: z.array(uuid).min(1).max(50) }))
+    .query(async ({ ctx, input }) => {
+      const storage = requireStorage(ctx);
+
+      const rows = await ctx.db
+        .select({
+          id: attachments.id,
+          entityType: attachments.entityType,
+          entityId: attachments.entityId,
+          storageKey: attachments.storageKey,
+        })
+        .from(attachments)
+        .where(
+          and(
+            eq(attachments.workspaceId, ctx.workspace.id),
+            inArray(attachments.id, input.ids),
+            isNull(attachments.deletedAt),
+          ),
+        );
+
+      // Access is decided per owning entity, not per file, and each distinct
+      // owner is checked once — fifty files on one message must not be fifty
+      // channel lookups.
+      const owners = new Map(rows.map((row) => [`${row.entityType}:${row.entityId}`, row]));
+      for (const row of owners.values()) {
+        await assertCanAttach(ctx, attachable(row.entityType), row.entityId);
+      }
+
+      return {
+        urls: await Promise.all(
+          rows.map(async (row) => ({ id: row.id, url: await storage.presignGet(row.storageKey) })),
+        ),
+      };
+    }),
+
+  rename: workspaceProcedure
+    .meta({
+      permission: 'channel:post',
+      ai: {
+        expose: false,
+        description: 'Rename a file you uploaded.',
+        mutation: true,
+        risk: 'low',
+      },
+    })
+    .input(
+      z.object({
+        workspaceId: uuid.optional(),
+        id: uuid,
+        fileName: z.string().trim().min(1).max(255),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const file = await readAttachment(ctx, input.id);
+
+      // Deliberately not a permission an admin can hold, for the same reason
+      // editing someone else's message is not one: a renamed file still reads
+      // as the thing they posted, and afterwards nothing on screen says who
+      // changed the label.
+      if (file.uploadedById !== ctx.actor.userId) {
+        throw errors.forbidden('rename someone else\u2019s file');
+      }
+
+      const [updated] = await ctx.db
+        .update(attachments)
+        .set({ fileName: input.fileName })
+        .where(eq(attachments.id, input.id))
+        .returning({ id: attachments.id, fileName: attachments.fileName });
+
+      if (!updated) throw errors.internal('attachment update returned no row');
+      return updated;
+    }),
+
+  remove: workspaceProcedure
+    .meta({
+      permission: 'channel:post',
+      ai: {
+        expose: false,
+        description: 'Remove a file from the thing it is attached to.',
+        mutation: true,
+        risk: 'destructive',
+      },
+    })
+    .input(z.object({ workspaceId: uuid.optional(), id: uuid }))
+    .mutation(async ({ ctx, input }) => {
+      const file = await readAttachment(ctx, input.id);
+
+      // Removing someone else's file is moderation, and it is the same
+      // moderation as removing their message — so it is the same permission,
+      // split by actor kind the way the message router splits it.
+      const mayRemoveAny =
+        ctx.actor.kind === 'agent'
+          ? agentCan(ctx.role, 'message:delete_any')
+          : can(ctx.role, 'message:delete_any');
+
+      if (file.uploadedById !== ctx.actor.userId && !mayRemoveAny) {
+        throw errors.forbidden('remove someone else\u2019s file');
+      }
+
+      // Soft, like every other delete here. The object stays in the bucket for
+      // a sweep to collect: a row that points at bytes which are already gone
+      // is the one state this pair cannot recover from.
+      await ctx.db
+        .update(attachments)
+        .set({ deletedAt: new Date() })
+        .where(eq(attachments.id, input.id));
+
+      return { id: input.id, deleted: true };
+    }),
 });
+
+/**
+ * One file, if the caller may see the thing it hangs off.
+ *
+ * The visibility question is delegated to the owning entity for the same
+ * reason `assertCanAttach` delegates it: a file is exactly as private as the
+ * message or task it is attached to, and a second opinion here is how the two
+ * drift apart.
+ */
+async function readAttachment(ctx: WorkspaceContext, id: string) {
+  const [file] = await ctx.db
+    .select({
+      id: attachments.id,
+      entityType: attachments.entityType,
+      entityId: attachments.entityId,
+      fileName: attachments.fileName,
+      uploadedById: attachments.uploadedById,
+    })
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.workspaceId, ctx.workspace.id),
+        eq(attachments.id, id),
+        isNull(attachments.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!file) throw errors.notFound('file');
+  await assertCanAttach(ctx, attachable(file.entityType), file.entityId);
+  return file;
+}
 
 function requireStorage(ctx: WorkspaceContext) {
   if (!ctx.storage) {

@@ -4,6 +4,7 @@ import { Avatar } from '@/components/Avatar';
 
 import { StateDot } from '@/components/StateDot';
 import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { FileAttachments } from '@/components/files/FileAttachments';
 import { glyphFor } from '@/lib/emoji';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
@@ -74,6 +75,9 @@ export function MessageList({
   canDeleteAny = false,
   reactions = [],
   attachments = [],
+  fileUrls,
+  onRenameFile,
+  onRemoveFile,
   workspaceSlug,
   names,
 }: {
@@ -111,7 +115,13 @@ export function MessageList({
     fileName: string;
     mimeType: string;
     sizeBytes: number;
+    uploadedById?: string | null;
   }[];
+  /** id → signed URL, so a picture can be shown where it was posted. */
+  fileUrls?: Map<string, string>;
+  /** Offered on the reader's own files. Absent in a read-only timeline. */
+  onRenameFile?: (id: string, fileName: string) => void;
+  onRemoveFile?: (id: string) => void;
   workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
@@ -330,7 +340,13 @@ export function MessageList({
                       <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
                     ))}
 
-                    <Files files={filesByMessage.get(message.id)} />
+                    <FileAttachments
+                      currentUserId={currentUserId}
+                      files={filesByMessage.get(message.id)}
+                      {...(fileUrls ? { urls: fileUrls } : {})}
+                      {...(onRenameFile ? { onRename: onRenameFile } : {})}
+                      {...(onRemoveFile ? { onRemove: onRemoveFile } : {})}
+                    />
 
                     <Reactions
                       counts={reactionsByMessage.get(message.id)}
@@ -509,46 +525,6 @@ function UnreadDivider() {
       <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
     </div>
   );
-}
-
-/**
- * Files on a message.
- *
- * Names and sizes, not signed links. Signing every attachment on every read
- * would be a signature per file per poll for links most people never click;
- * the URL is fetched when one is opened.
- */
-function Files({
-  files,
-}: {
-  files: { id: string; fileName: string; sizeBytes: number }[] | undefined;
-}) {
-  if (!files || files.length === 0) return null;
-
-  return (
-    <ul className="mt-1 flex flex-wrap gap-1.5">
-      {files.map((file) => (
-        <li
-          key={file.id}
-          className={cn(
-            'flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface',
-            'px-2 py-1 text-xs shadow-xs',
-          )}
-        >
-          <span className="max-w-48 truncate text-primary">{file.fileName}</span>
-          <span className="shrink-0 font-mono text-2xs text-tertiary">
-            {formatBytes(file.sizeBytes)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /**

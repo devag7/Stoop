@@ -1,5 +1,7 @@
 'use client';
 
+import { FileAttachments } from '@/components/files/FileAttachments';
+import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
 import { useRef, useState } from 'react';
@@ -11,19 +13,13 @@ import { useRef, useState } from 'react';
  * nothing on the task page could add one or list them — so a spec or a
  * screenshot ended up posted in a channel, detached from the work it was for.
  *
- * Names and sizes only, with a link that opens the file itself. Nothing is
- * previewed inline, for the same reason documents are not: the file is opened
- * on purpose or not at all.
+ * Shown the same way as a file in a channel: a screenshot of the bug is the
+ * most common attachment a task gets, and a row saying `screenshot.png` makes
+ * somebody click to find out whether it is the right one.
  *
  * Bytes go straight to storage with a signed URL, exactly as in chat, so a
  * large upload never passes through the API process.
  */
-
-function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 export function TaskFiles({
   workspaceId,
@@ -33,6 +29,7 @@ export function TaskFiles({
   workItemId: string;
 }) {
   const utils = trpc.useUtils();
+  const { data: session } = useSession();
   const picker = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -43,6 +40,12 @@ export function TaskFiles({
   );
   const createUpload = trpc.attachment.createUpload.useMutation();
   const confirmUpload = trpc.attachment.confirm.useMutation();
+
+  const refresh = () => {
+    void utils.attachment.list.invalidate({ entityType: 'work_item', entityId: workItemId });
+  };
+  const rename = trpc.attachment.rename.useMutation({ onSuccess: refresh });
+  const remove = trpc.attachment.remove.useMutation({ onSuccess: refresh });
 
   // A deployment without object storage refuses the list outright. There is
   // nothing to show and nowhere to upload to, so the section stays out of the
@@ -93,6 +96,9 @@ export function TaskFiles({
   }
 
   const list = files.data?.attachments ?? [];
+  // `attachment.list` signs on read, so the URLs are already here — the viewer
+  // takes the same map the channel timeline builds from `attachment.signed`.
+  const urls = new Map(list.map((file) => [file.id, file.url]));
 
   return (
     <section className="border-border-subtle border-b px-4 py-3">
@@ -120,21 +126,13 @@ export function TaskFiles({
       </div>
 
       {list.length > 0 ? (
-        <ul className="mt-2 flex flex-col gap-0.5">
-          {list.map((file) => (
-            <li key={file.id}>
-              <a
-                className="flex items-center gap-2 rounded-md px-1.5 py-1 text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                href={file.url}
-                rel="noreferrer"
-                target="_blank"
-              >
-                <span className="min-w-0 flex-1 truncate">{file.fileName}</span>
-                <span className="font-mono text-2xs text-tertiary">{size(file.sizeBytes)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <FileAttachments
+          currentUserId={session?.user?.id}
+          files={list}
+          onRemove={(id) => workspaceId && remove.mutate({ workspaceId, id })}
+          onRename={(id, fileName) => workspaceId && rename.mutate({ workspaceId, id, fileName })}
+          urls={urls}
+        />
       ) : files.isPending ? null : (
         <p className="mt-1 text-tertiary text-xs">Nothing attached.</p>
       )}

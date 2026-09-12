@@ -1,8 +1,16 @@
 'use client';
 
 import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
+import { formatBytes } from '@/lib/files';
 import { cn } from '@sprintwire/ui';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type DragEvent,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /** A mention, resolved at send time so the inbox never re-parses a body. */
 export interface ComposedMention {
@@ -61,6 +69,9 @@ export function Composer({
   const [picked, setPicked] = useState<MentionCandidate[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [mentionAt, setMentionAt] = useState<number | null>(null);
+  // Depth rather than a boolean: dragging over a child fires `dragleave` on the
+  // parent, and a boolean flickers the overlay off halfway across the box.
+  const [dragDepth, setDragDepth] = useState(0);
   const [activeCandidate, setActiveCandidate] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -157,6 +168,27 @@ export function Composer({
     }
   }
 
+  function attach(chosen: File[]) {
+    if (chosen.length === 0 || disabled) return;
+    setFiles((current) => [...current, ...chosen]);
+  }
+
+  /**
+   * A screenshot from the clipboard.
+   *
+   * Copying an image and pressing paste is how most screenshots are shared, and
+   * without this the keystroke does nothing at all — the browser puts an image
+   * on the clipboard, the textarea ignores it, and people go and find the file
+   * on disk instead.
+   */
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = Array.from(event.clipboardData?.files ?? []);
+    if (pasted.length === 0) return;
+    // Only when there are files. Pasting text must stay a plain paste.
+    event.preventDefault();
+    attach(pasted);
+  }
+
   function insert(candidate: MentionCandidate) {
     if (mentionAt === null) return;
     const caret = field.current?.selectionStart ?? value.length;
@@ -221,7 +253,31 @@ export function Composer({
   }
 
   return (
-    <div className="relative shrink-0 bg-surface px-5 pt-1 pb-5">
+    <div
+      className="relative shrink-0 bg-surface px-5 pt-1 pb-5"
+      onDragEnter={(event: DragEvent<HTMLDivElement>) => {
+        if (!event.dataTransfer?.types.includes('Files')) return;
+        setDragDepth((depth) => depth + 1);
+      }}
+      onDragLeave={() => setDragDepth((depth) => Math.max(0, depth - 1))}
+      onDragOver={(event: DragEvent<HTMLDivElement>) => {
+        // Without this the browser navigates to the dropped file, which throws
+        // away whatever was typed.
+        if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={(event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        setDragDepth(0);
+        attach(Array.from(event.dataTransfer?.files ?? []));
+      }}
+    >
+      {dragDepth > 0 && !disabled ? (
+        <div className="pointer-events-none absolute inset-x-5 inset-y-0 z-20 flex items-center justify-center rounded-xl border-2 border-accent border-dashed bg-accent-subtle/90">
+          <span className="font-bold text-accent-subtle-text text-sm">
+            Drop to attach to this message
+          </span>
+        </div>
+      ) : null}
       {picking ? (
         <MentionPicker
           candidates={mentionCandidates}
@@ -232,18 +288,22 @@ export function Composer({
       ) : null}
 
       {files.length > 0 ? (
-        <ul className="mb-1.5 flex flex-wrap gap-1.5">
+        <ul className="mb-2 flex flex-wrap gap-2">
           {files.map((file) => (
             <li
               key={`${file.name}:${file.size}`}
-              className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-xs"
+              className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface p-1.5 pr-2 text-xs shadow-xs"
             >
-              <span className="max-w-40 truncate text-secondary">{file.name}</span>
+              <Thumbnail file={file} />
+              <span className="flex min-w-0 flex-col">
+                <span className="max-w-40 truncate font-bold text-primary">{file.name}</span>
+                <span className="text-[11px] text-tertiary">{formatBytes(file.size)}</span>
+              </span>
               <button
                 type="button"
                 aria-label={`Remove ${file.name}`}
                 onClick={() => setFiles((current) => current.filter((f) => f !== file))}
-                className="text-tertiary transition-colors duration-fast ease-out hover:text-danger"
+                className="flex size-5 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-danger"
               >
                 ×
               </button>
@@ -275,6 +335,7 @@ export function Composer({
             if (token) onMentionQuery?.(token.query);
           }}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           placeholder={disabled ? 'Join the channel to post' : `Message #${channelName}`}
           aria-label={`Message ${channelName}`}
           className={cn(
@@ -379,4 +440,38 @@ function SendIcon() {
  */
 function draftStorageKey(key: string): string {
   return `sw:draft:${key}`;
+}
+
+/**
+ * A picture of what is about to be sent, where there is one.
+ *
+ * An object URL rather than a data URL: it costs nothing to create, and it is
+ * revoked when the chip goes away. Skipping this for non-images keeps a 40MB
+ * video from being read into memory to draw a 32px square.
+ */
+function Thumbnail({ file }: { file: File }) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!file.type.startsWith('image/')) return;
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+      setUrl(null);
+    };
+  }, [file]);
+
+  if (url) {
+    return <img alt="" className="size-8 shrink-0 rounded object-cover" src={url} />;
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded bg-hover font-black text-[9px] text-secondary"
+    >
+      {(file.name.split('.').pop() ?? 'file').slice(0, 4).toUpperCase()}
+    </span>
+  );
 }
