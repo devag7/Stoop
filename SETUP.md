@@ -259,11 +259,16 @@ between them. The seed refuses to run in production.
 **Step 7 — start it**
 
 ```bash
-pnpm dev
+pnpm dev:local
 ```
 
 Two things start: the **API on port 3000** and the **web app on port 3001**.
 Open **http://localhost:3001**.
+
+Use `dev:local`, not `dev`. The server reads its settings from real environment
+variables and nothing in this repo loads `.env` for you, so plain `pnpm dev`
+starts the API with no database URL and it stops with "the environment is not
+valid". `dev:local` loads `.env` first and then runs exactly the same thing.
 
 **Other useful commands**
 
@@ -519,10 +524,23 @@ docker compose logs app    # what did it say?
 
 `APP_URL` does not match the address they are typing. See Part 3, Step 2.
 
-**"Port already in use"**
+**"Port already in use" / `EADDRINUSE`**
 
-Something else is on 3000 or 8443. Change `HTTP_PORT` / `HTTPS_PORT` in `.env`,
-or stop the other program.
+An earlier run is still going. Find it and stop it:
+
+```bash
+lsof -nP -iTCP:3000 -sTCP:LISTEN
+lsof -nP -iTCP:3001 -sTCP:LISTEN
+kill <the pid it prints>
+```
+
+For the Docker install, change `HTTP_PORT` / `HTTPS_PORT` in `.env` instead, or
+stop whatever else is on those ports.
+
+**"SprintWire cannot start — the environment is not valid"**
+
+You ran `pnpm dev` instead of `pnpm dev:local`, so `.env` was never loaded. See
+Step 7.
 
 **Files will not upload**
 
