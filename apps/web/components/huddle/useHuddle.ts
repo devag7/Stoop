@@ -46,6 +46,35 @@ export interface HuddleState {
   localScreen: MediaStream | null;
 }
 
+/**
+ * Whether this browser will hand out a microphone or a screen at all.
+ *
+ * `navigator.mediaDevices` does not exist outside a secure context, and a page
+ * served over plain HTTP to anything but localhost is not one. That is a
+ * browser rule, not a setting — so a laptop reached at `http://192.168.1.42:3001`
+ * by a colleague has no microphone available to it however the permissions are
+ * configured.
+ */
+export function mediaAvailable(): boolean {
+  return typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
+}
+
+/**
+ * Why it is not available, said in terms of what to do about it.
+ *
+ * The old message for this case was "No microphone is available", which sends
+ * somebody to their sound settings to look for a fault that is not there.
+ */
+function insecureContextMessage(): string {
+  const here = typeof location === 'undefined' ? '' : location.origin;
+  const port = typeof location === 'undefined' ? '' : location.port ? `:${location.port}` : '';
+  return [
+    'Huddles need a secure connection.',
+    here ? `This page is on ${here},` : 'This page is not on https,',
+    `and browsers only allow a microphone over https or on localhost. Open http://localhost${port} on this machine, or serve the app over https.`,
+  ].join(' ');
+}
+
 export function useHuddle(workspaceId: string | undefined, channelId: string): HuddleState {
   const { client } = useRealtime();
 
@@ -138,6 +167,12 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
     setError(null);
     setJoining(true);
 
+    if (!mediaAvailable()) {
+      setJoining(false);
+      setError(insecureContextMessage());
+      return;
+    }
+
     let microphone: MediaStream;
     try {
       microphone = await withTimeout(
@@ -160,7 +195,9 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
           ? 'This browser is blocking the microphone for this site.'
           : problem instanceof Error && problem.message === 'timeout'
             ? 'The microphone did not respond. Check which device this browser is using.'
-            : 'No microphone is available.',
+            : problem instanceof DOMException && problem.name === 'NotFoundError'
+              ? 'This computer has no microphone the browser can see.'
+              : 'The microphone could not be started.',
       );
       return;
     }
@@ -209,6 +246,11 @@ export function useHuddle(workspaceId: string | undefined, channelId: string): H
       await meshRef.current.replaceOutbound(new MediaStream(micRef.current.getAudioTracks()));
       if (client && workspaceId)
         client.huddle('update', workspaceId, channelId, { sharing: false });
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setError(insecureContextMessage());
       return;
     }
 

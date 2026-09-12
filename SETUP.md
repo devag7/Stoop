@@ -347,6 +347,30 @@ and the API on 3000.
 From your own machine, open `http://192.168.1.42:3001` (the network address, not
 `localhost`). If that works, another device will work too.
 
+### Huddles need https (or localhost)
+
+**Voice and screen sharing will not work at `http://192.168.x.x:3001`, and that
+is a browser rule rather than a setting.** Browsers only hand a page a
+microphone in a "secure context": https, or localhost. On a plain http LAN
+address `navigator.mediaDevices` does not exist at all, so the huddle button is
+disabled and says why.
+
+Everything else — chat, tasks, files, live updates — works fine over plain http
+on your wifi. Only the microphone and screen share are affected.
+
+Three ways to get huddles working:
+
+1. **Test them on this machine.** Open `http://localhost:3001` and set
+   `APP_URL=http://localhost:3001` in `.env`. Two browser profiles on one laptop
+   is enough to try a call.
+2. **Use the Docker install** (Part 2, the easy way). It serves https on 8443
+   with a self-signed certificate, so huddles work for everyone on the wifi once
+   they click through the browser warning.
+3. **Put a real certificate in front of it** — Part 4, Step 5.
+
+Pick one: `APP_URL` is also what sign-in cookies are signed against, so you
+cannot be on the LAN address and `localhost` at the same time.
+
 ### Notes for testing together
 
 - Each person needs their **own account**. Either leave `SIGNUP_ENABLED=true` so
@@ -550,6 +574,17 @@ else keeps working — attachments fail on their own.
 
 Expected with a self-signed certificate. Click through on a local install, or
 follow Part 4, Step 5 for a real one.
+
+**The huddle button is greyed out**
+
+The page is on a plain http address that is not localhost, so the browser will
+not open a microphone. See "Huddles need https (or localhost)" in Part 3.
+
+**Live updates do not arrive, and the console shows a failed WebSocket**
+
+The realtime socket is the one thing that cannot go through the web app's proxy
+— it dials the API port directly. Check that port 3000 is reachable from the
+other machine (`curl http://YOUR_IP:3000/api/health`) and is not firewalled.
 
 **A huddle connects but there is no sound**
 

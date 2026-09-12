@@ -1,7 +1,8 @@
 'use client';
 
-import type { HuddleState } from '@/components/huddle/useHuddle';
+import { type HuddleState, mediaAvailable } from '@/components/huddle/useHuddle';
 import { cn } from '@sprintwire/ui';
+import { useEffect, useState } from 'react';
 
 /**
  * A huddle, in the channel it belongs to.
@@ -44,7 +45,18 @@ export function HuddleButton({
   huddle: HuddleState;
   disabled?: boolean;
 }) {
+  /*
+    Checked after mount rather than during render: the server has no
+    `navigator`, and a button that renders enabled on the server and disabled in
+    the browser is a hydration mismatch.
+  */
+  const [available, setAvailable] = useState(true);
+  useEffect(() => setAvailable(mediaAvailable()), []);
+
   if (huddle.roster.length > 0 || huddle.joined) return null;
+
+  const unavailable =
+    'Huddles need https or localhost — this browser will not open a microphone on a plain http address.';
 
   return (
     <button
@@ -54,9 +66,9 @@ export function HuddleButton({
         'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
         'disabled:opacity-50',
       )}
-      disabled={huddle.joining || disabled}
+      disabled={huddle.joining || disabled || !available}
       onClick={() => void huddle.join()}
-      title={huddle.error ?? 'Start a huddle'}
+      title={available ? (huddle.error ?? 'Start a huddle') : unavailable}
       type="button"
     >
       <HeadphonesIcon />
