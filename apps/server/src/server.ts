@@ -542,7 +542,11 @@ export async function buildServer({
     // The check that stops any page on the internet opening an authenticated
     // socket to this server with the user's cookies. A WebSocket handshake is
     // not subject to the same-origin policy, so nothing else would.
-    const allowedOrigins = [env.APP_URL, ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : [])];
+    const allowedOrigins = [
+      env.APP_URL,
+      ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : []),
+      ...loopbackAliases(env.APP_URL, env.NODE_ENV),
+    ];
 
     const gateway = createGateway({
       db,
@@ -610,6 +614,34 @@ export async function buildServer({
   await registerWebApp(app);
 
   return app;
+}
+
+/**
+ * The same address, reached by its other local names — in development only.
+ *
+ * `APP_URL` on a laptop is often a LAN address, because that is what colleagues
+ * on the same wifi have to type. The person who set it then opens
+ * `localhost:3001` out of habit, and every realtime upgrade is refused with a
+ * line about an unexpected origin — correctly, and unhelpfully, because both
+ * names are the same machine.
+ *
+ * Only the loopback names, only the port already configured, and never in
+ * production: the check this widens is what stops a page on the internet
+ * opening an authenticated socket with somebody's cookies, and a production
+ * origin has no business being reachable as `localhost` anyway.
+ */
+function loopbackAliases(appUrl: string, nodeEnv: string): string[] {
+  if (nodeEnv === 'production') return [];
+
+  try {
+    const url = new URL(appUrl);
+    const port = url.port ? `:${url.port}` : '';
+    return [`${url.protocol}//localhost${port}`, `${url.protocol}//127.0.0.1${port}`].filter(
+      (origin) => origin !== url.origin,
+    );
+  } catch {
+    return [];
+  }
 }
 
 /**

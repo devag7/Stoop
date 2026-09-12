@@ -235,7 +235,15 @@ export function createAuth(options: CreateAuthOptions) {
   return betterAuth({
     appName: 'SprintWire',
     secret: env.BETTER_AUTH_SECRET,
-    ...(env.BETTER_AUTH_URL ? { baseURL: env.BETTER_AUTH_URL } : {}),
+    /*
+      `APP_URL` is the documented "origin users type into a browser", so when
+      `BETTER_AUTH_URL` is absent it is the answer rather than a missing value.
+      Without either, better-auth derives an origin from each incoming request
+      and warns that callbacks and redirects may not survive it.
+    */
+    ...((env.BETTER_AUTH_URL ?? env.APP_URL)
+      ? { baseURL: (env.BETTER_AUTH_URL ?? env.APP_URL) as string }
+      : {}),
 
     database: drizzleAdapter(options.db, {
       provider: 'pg',
