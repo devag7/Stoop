@@ -13,7 +13,7 @@ import { turnRequestSchema } from './driver.js';
 describe('what a turn request must contain', () => {
   const valid = {
     workspaceId: '00000000-0000-4000-8000-000000000001',
-    prompt: 'plan the sprint',
+    prompt: 'summarise #general',
     provider: 'anthropic',
     model: 'claude-sonnet-4-5',
   };
@@ -43,7 +43,7 @@ describe('what a turn request must contain', () => {
         { role: 'user', content: [{ type: 'text', text: 'hello' }] },
         {
           role: 'assistant',
-          content: [{ type: 'tool_use', id: 'c1', name: 'workItem_list', input: {} }],
+          content: [{ type: 'tool_use', id: 'c1', name: 'message_list', input: {} }],
         },
         {
           role: 'user',

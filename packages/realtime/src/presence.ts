@@ -44,7 +44,7 @@ export interface PresenceClient {
 
 /** Where someone is looking. Free-form so a new surface needs no change here. */
 export interface PresenceLocation {
-  /** `project`, `document`, `inbox`, … */
+  /** `channel`, `document`, `inbox`, … */
   surface: string;
   /** The id of that surface, when it has one. */
   id?: string;

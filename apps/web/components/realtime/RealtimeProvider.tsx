@@ -13,7 +13,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 /**
  * One socket for the tab, shared by everything that renders in it.
  *
- * A socket per component would mean a socket per board, per document and per
+ * A socket per component would mean a socket per channel, per document and per
  * inbox — each with its own handshake, its own reconnect timer, and its own
  * membership check on the server. The gateway caps topics per connection for
  * exactly that reason; the client should not be the thing that hits the cap.

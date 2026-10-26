@@ -23,8 +23,8 @@ import type { WorkspaceContext } from '../context.js';
  * for it in exactly the moment the log is most needed: the request that failed
  * halfway is the one whose activity row must not exist.
  *
- * The same goes for a notification. "You were assigned this" delivered for an
- * assignment that rolled back is not a stale notification, it is a false one.
+ * The same goes for a notification. "You were mentioned" delivered for a
+ * message that rolled back is not a stale notification, it is a false one.
  *
  * ## Why this is not the realtime event
  *
@@ -38,9 +38,8 @@ import type { WorkspaceContext } from '../context.js';
 export interface ActivityEntry {
   entityType: NonNullable<typeof activityLog.$inferInsert.entityType>;
   entityId: string;
-  /** `<entity>.<action>`: `work_item.state_changed`, `document.created`. */
+  /** `<entity>.<action>`: `channel.renamed`, `document.created`. */
   action: string;
-  projectId?: string;
   /** The column that changed, when this is a field update. */
   field?: string;
   oldValue?: unknown;
@@ -64,16 +63,15 @@ export interface NotificationEntry {
 /**
  * Record one change in the feed.
  *
- * One row per field, not one per request. A work item whose state and assignee
- * both changed produces two rows, because "changed the state to In Progress" and
- * "assigned it to Ada" are two things a person reads separately — and a single
+ * One row per field, not one per request. A channel whose name and topic both
+ * changed produces two rows, because "renamed it to #engineering" and "set the
+ * topic" are two things a person reads separately — and a single
  * row holding a diff of the whole entity is one nobody can render without
  * knowing which fields the writer happened to include.
  */
 export async function recordActivity(ctx: WorkspaceContext, entry: ActivityEntry): Promise<void> {
   await ctx.db.insert(activityLog).values({
     workspaceId: ctx.workspace.id,
-    ...(entry.projectId ? { projectId: entry.projectId } : {}),
     actorId: ctx.actor.userId,
     actorType: actorTypeOf(ctx),
     entityType: entry.entityType,

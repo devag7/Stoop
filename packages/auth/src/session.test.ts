@@ -33,7 +33,7 @@ function makeTokenDb(
   const db = {
     // The token lookup and the touch both go through `db.execute`, because both
     // run before a workspace scope exists and `api_tokens` is under a FORCE'd
-    // workspace policy — see migration 0007. The owning user is read normally,
+    // workspace policy — see migration 0002. The owning user is read normally,
     // after the caller is known.
     execute: async (statement: unknown) => {
       const text = JSON.stringify((statement as { queryChunks?: unknown[] })?.queryChunks ?? []);

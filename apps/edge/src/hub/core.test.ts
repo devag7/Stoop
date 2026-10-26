@@ -15,7 +15,7 @@ const WS = '00000000-0000-4000-8000-0000000000aa';
 const OTHER_WS = '00000000-0000-4000-8000-0000000000bb';
 const ALICE = '00000000-0000-4000-8000-00000000a11c';
 const BOB = '00000000-0000-4000-8000-000000000b0b';
-const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DOC = '11111111-1111-4111-8111-111111111111';
 const PUBLIC_CHANNEL = '22222222-2222-4222-8222-222222222222';
 const PRIVATE_CHANNEL = '33333333-3333-4333-8333-333333333333';
 
@@ -81,7 +81,7 @@ function setup(options: { visible?: (userId: string, channelId: string) => boole
   };
 }
 
-function event(topic: string, type = 'workItem.updated', payload: unknown = {}): RealtimeEvent {
+function event(topic: string, type = 'document.updated', payload: unknown = {}): RealtimeEvent {
   return createEvent({ workspaceId: WS, topic: topic as never, type, seq: 1, payload });
 }
 
@@ -102,10 +102,10 @@ describe('subscribing', () => {
   it('acks a workspace topic and delivers its events', async () => {
     const t = setup();
     await t.open('a1', ALICE);
-    await t.send('a1', { t: 'subscribe', id: 'r1', topic: topics.project(WS, PROJECT) });
-    expect(t.last('a1')).toEqual({ t: 'ack', id: 'r1', topic: topics.project(WS, PROJECT) });
+    await t.send('a1', { t: 'subscribe', id: 'r1', topic: topics.document(WS, DOC) });
+    expect(t.last('a1')).toEqual({ t: 'ack', id: 'r1', topic: topics.document(WS, DOC) });
 
-    const change = event(topics.project(WS, PROJECT));
+    const change = event(topics.document(WS, DOC));
     await t.hub.publish([change]);
     expect(t.last('a1')).toEqual({ t: 'event', event: change });
   });
@@ -114,7 +114,7 @@ describe('subscribing', () => {
     const t = setup();
     await t.open('a1', ALICE);
     for (const topic of [
-      topics.project(OTHER_WS, PROJECT),
+      topics.document(OTHER_WS, DOC),
       topics.membership(WS),
       topics.user(WS, BOB),
     ]) {
@@ -175,7 +175,7 @@ describe('subscribing', () => {
     await t.open('a1', ALICE);
     for (let i = 0; i < MAX_TOPICS_PER_SOCKET; i++) {
       const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-      await t.send('a1', { t: 'subscribe', topic: topics.project(WS, id) });
+      await t.send('a1', { t: 'subscribe', topic: topics.document(WS, id) });
     }
     await t.send('a1', { t: 'subscribe', topic: topics.workspace(WS) });
     expect(t.last('a1')).toMatchObject({ t: 'error', code: 'too_many_topics' });
@@ -199,12 +199,12 @@ describe('presence and signals', () => {
     await t.send('a1', {
       t: 'presence',
       workspaceId: WS,
-      location: { surface: 'board', id: PROJECT },
+      location: { surface: 'board', id: DOC },
     });
     expect(t.last('b1')).toMatchObject({
       t: 'presence',
       workspaceId: WS,
-      users: [{ userId: ALICE, connections: 1, locations: [{ surface: 'board', id: PROJECT }] }],
+      users: [{ userId: ALICE, connections: 1, locations: [{ surface: 'board', id: DOC }] }],
     });
   });
 
@@ -219,7 +219,7 @@ describe('presence and signals', () => {
 
   it('relays a cursor to others watching the topic, not back to the sender', async () => {
     const t = setup();
-    const topic = topics.project(WS, PROJECT);
+    const topic = topics.document(WS, DOC);
     await t.open('a1', ALICE);
     await t.open('b1', BOB);
     await t.open('b2', BOB);
@@ -245,7 +245,7 @@ describe('presence and signals', () => {
 
   it('refuses a signal on a topic the sender does not hold, and rate-limits', async () => {
     const t = setup();
-    const topic = topics.project(WS, PROJECT);
+    const topic = topics.document(WS, DOC);
     await t.open('a1', ALICE);
     await t.send('a1', { t: 'signal', topic, kind: 'typing' });
     expect(t.last('a1')).toMatchObject({ code: 'forbidden' });
@@ -390,7 +390,7 @@ describe('revocation', () => {
       createEvent({
         workspaceId: OTHER_WS,
         topic: topics.workspace(OTHER_WS),
-        type: 'workItem.updated',
+        type: 'document.updated',
         seq: 1,
         payload: {},
       }),

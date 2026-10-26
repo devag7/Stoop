@@ -73,7 +73,6 @@ describe.skipIf(unreachable !== null)('search.semantic, against pgvector', () =>
   const organizationId = randomUUID();
   const workspaceId = randomUUID();
   const userId = randomUUID();
-  const projectId = randomUUID();
   const suffix = randomUUID().slice(0, 8);
 
   const near = randomUUID();
@@ -103,20 +102,17 @@ describe.skipIf(unreachable !== null)('search.semantic, against pgvector', () =>
     await db.execute(
       `insert into members (workspace_id, user_id, role) values ('${workspaceId}', '${userId}', 'admin')`,
     );
-    await db.execute(
-      `insert into projects (id, workspace_id, name, key) values ('${projectId}', '${workspaceId}', 'Platform', 'PLT')`,
-    );
 
-    const rows: Array<[string, string, number, string, string | null]> = [
-      [near, 'Sign-in keeps timing out', 1, 'near', `[${vector(0).join(',')}]`],
-      [far, 'Rename the marketing site', 2, 'far', `[${vector(900).join(',')}]`],
-      [unindexed, 'Never embedded', 3, 'none', null],
+    const rows: Array<[string, string, string | null]> = [
+      [near, 'Sign-in keeps timing out', `[${vector(0).join(',')}]`],
+      [far, 'Rename the marketing site', `[${vector(900).join(',')}]`],
+      [unindexed, 'Never embedded', null],
     ];
 
-    for (const [id, title, sequence, , embedding] of rows) {
+    for (const [id, title, embedding] of rows) {
       await db.execute(
-        `insert into work_items (id, workspace_id, project_id, sequence, title, embedding)
-         values ('${id}', '${workspaceId}', '${projectId}', ${sequence}, '${title}', ${
+        `insert into documents (id, workspace_id, title, embedding)
+         values ('${id}', '${workspaceId}', '${title}', ${
            embedding ? `'${embedding}'::vector` : 'null'
          })`,
       );
@@ -143,7 +139,7 @@ describe.skipIf(unreachable !== null)('search.semantic, against pgvector', () =>
       workspaceId,
       embedding: vector(0),
       maxDistance: 2,
-      kinds: ['work_item'],
+      kinds: ['document'],
     });
 
     expect(hits[0]?.id).toBe(near);
@@ -159,7 +155,7 @@ describe.skipIf(unreachable !== null)('search.semantic, against pgvector', () =>
       workspaceId,
       embedding: vector(0),
       maxDistance: 0.65,
-      kinds: ['work_item'],
+      kinds: ['document'],
     });
 
     expect(hits.map((hit) => hit.id)).toEqual([near]);
@@ -170,7 +166,7 @@ describe.skipIf(unreachable !== null)('search.semantic, against pgvector', () =>
       workspaceId,
       embedding: vector(0),
       maxDistance: 2,
-      kinds: ['work_item'],
+      kinds: ['document'],
     });
     expect(hits.map((hit) => hit.id)).not.toContain(unindexed);
   });

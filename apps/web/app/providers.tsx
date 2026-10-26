@@ -17,8 +17,8 @@ export function Providers({ children }: { children: ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            // A board is a shared surface; refetching on every window focus is
-            // noise once Phase 2 pushes changes over the socket.
+            // Changes arrive over the socket, so refetching on every window
+            // focus is noise.
             refetchOnWindowFocus: false,
             staleTime: 15_000,
             retry: 1,

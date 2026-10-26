@@ -35,7 +35,7 @@ import { REALTIME_PATH, createGateway } from './gateway.js';
 
 const WORKSPACE = 'a0000000-0000-4000-8000-000000000ff1';
 const OTHER_WORKSPACE = 'b0000000-0000-4000-8000-000000000ff9';
-const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DOC = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const OTHER_USER = '33333333-3333-4333-8333-333333333333';
 const CHANNEL = '44444444-4444-4444-8444-444444444444';
@@ -343,21 +343,21 @@ describe('subscribing', () => {
     const client = await connect(harness);
     await client.next('ready');
 
-    client.send({ t: 'subscribe', id: 'a', topic: topics.project(WORKSPACE, PROJECT) });
+    client.send({ t: 'subscribe', id: 'a', topic: topics.document(WORKSPACE, DOC) });
     await client.next('ack');
 
     await harness.bus.publish(
       createEvent({
         seq: 7,
         workspaceId: WORKSPACE,
-        topic: topics.project(WORKSPACE, PROJECT),
-        type: 'workItem.moved',
+        topic: topics.document(WORKSPACE, DOC),
+        type: 'document.updated',
         payload: { id: 'w1' },
       }),
     );
 
     const frame = await client.next('event');
-    expect(frame.event).toMatchObject({ seq: 7, type: 'workItem.moved' });
+    expect(frame.event).toMatchObject({ seq: 7, type: 'document.updated' });
   });
 
   it('refuses a workspace the caller is not a member of', async () => {
@@ -369,7 +369,7 @@ describe('subscribing', () => {
     const client = await connect(harness);
     await client.next('ready');
 
-    client.send({ t: 'subscribe', id: 'a', topic: topics.project(OTHER_WORKSPACE, PROJECT) });
+    client.send({ t: 'subscribe', id: 'a', topic: topics.document(OTHER_WORKSPACE, DOC) });
     await expect(client.next('error')).resolves.toMatchObject({ code: 'forbidden' });
   });
 
@@ -447,7 +447,7 @@ describe('subscribing', () => {
     const harness = await start();
     const client = await connect(harness);
     await client.next('ready');
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     client.send({ t: 'subscribe', id: 'a', topic });
     await client.next('ack');
@@ -455,7 +455,7 @@ describe('subscribing', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(client.frames.filter((frame) => frame.t === 'ack')).toHaveLength(2);
-    // Two topics, not one: the project, plus the membership channel the gateway
+    // Two topics, not one: the document, plus the membership channel the gateway
     // watches on this socket's behalf so a revocation can reach it.
     expect(harness.bus.size()).toBe(2);
   });
@@ -464,7 +464,7 @@ describe('subscribing', () => {
     const harness = await start();
     const client = await connect(harness);
     await client.next('ready');
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     client.send({ t: 'subscribe', id: 'a', topic });
     await client.next('ack');
@@ -511,7 +511,7 @@ describe('teardown', () => {
     const client = await connect(harness);
     await client.next('ready');
 
-    client.send({ t: 'subscribe', id: 'a', topic: topics.project(WORKSPACE, PROJECT) });
+    client.send({ t: 'subscribe', id: 'a', topic: topics.document(WORKSPACE, DOC) });
     await client.next('ack');
     expect(harness.bus.size()).toBe(2);
 
@@ -532,7 +532,7 @@ describe('revocation', () => {
     const client = await connect(harness);
     await client.next('ready');
 
-    client.send({ t: 'subscribe', id: 'a', topic: topics.project(WORKSPACE, PROJECT) });
+    client.send({ t: 'subscribe', id: 'a', topic: topics.document(WORKSPACE, DOC) });
     await client.next('ack');
 
     await harness.bus.publish(
@@ -557,7 +557,7 @@ describe('revocation', () => {
     const client = await connect(harness);
     await client.next('ready');
 
-    client.send({ t: 'subscribe', id: 'a', topic: topics.project(WORKSPACE, PROJECT) });
+    client.send({ t: 'subscribe', id: 'a', topic: topics.document(WORKSPACE, DOC) });
     await client.next('ack');
 
     await harness.bus.publish(
@@ -579,7 +579,7 @@ describe('revocation', () => {
 describe('ephemeral signals', () => {
   it('forwards a cursor to others watching the same topic', async () => {
     const harness = await start();
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const a = await connect(harness);
     const b = await connect(harness);
@@ -605,7 +605,7 @@ describe('ephemeral signals', () => {
 
     client.send({
       t: 'signal',
-      topic: topics.project(WORKSPACE, PROJECT),
+      topic: topics.document(WORKSPACE, DOC),
       kind: 'cursor',
       detail: { x: 1, y: 1 },
     });
@@ -615,7 +615,7 @@ describe('ephemeral signals', () => {
 
   it('does not echo a signal back to its sender', async () => {
     const harness = await start();
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
     const client = await connect(harness);
     await client.next('ready');
 
@@ -637,7 +637,7 @@ describe('presence', () => {
     client.send({
       t: 'presence',
       workspaceId: WORKSPACE,
-      location: { surface: 'project', id: PROJECT },
+      location: { surface: 'document', id: DOC },
     });
 
     const frame = await client.next('presence');

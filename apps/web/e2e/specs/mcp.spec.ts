@@ -120,9 +120,9 @@ test.describe('mcp', () => {
       const listed = (await mcp.send('tools/list')) as {
         tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
       };
-      expect(listed.tools.length).toBeGreaterThan(30);
+      expect(listed.tools.length).toBeGreaterThan(20);
 
-      const create = listed.tools.find((tool) => tool.name === 'workItem_create');
+      const create = listed.tools.find((tool) => tool.name === 'channel_create');
       expect(create).toBeTruthy();
       // A change says so up front, so the model can tell the person before it
       // makes the call rather than reporting a failure afterwards.
@@ -132,18 +132,18 @@ test.describe('mcp', () => {
       expect(Object.keys(create?.inputSchema.properties as object)).not.toContain('workspaceId');
 
       // A read runs straight through.
-      const projects = (await mcp.send('tools/call', {
-        name: 'project_list',
+      const channels = (await mcp.send('tools/call', {
+        name: 'channel_list',
         arguments: {},
       })) as { isError?: boolean; content: Array<{ text: string }> };
-      expect(projects.isError).toBeFalsy();
-      expect(() => JSON.parse(projects.content[0]?.text ?? '')).not.toThrow();
+      expect(channels.isError).toBeFalsy();
+      expect(() => JSON.parse(channels.content[0]?.text ?? '')).not.toThrow();
 
       // A write stops and asks, which is §7 rule 3 reaching a surface that has
       // no UI to render a diff into.
       const attempted = (await mcp.send('tools/call', {
-        name: 'project_create',
-        arguments: { name: 'Invented by a model', key: 'MDL' },
+        name: 'channel_create',
+        arguments: { name: 'invented-by-a-model' },
       })) as { isError?: boolean; content: Array<{ text: string }> };
 
       expect(attempted.isError).toBe(true);
@@ -152,23 +152,23 @@ test.describe('mcp', () => {
 
       // Resources and prompts are advertised.
       const resources = (await mcp.send('resources/list')) as { resources: Array<{ uri: string }> };
-      expect(resources.resources.map((entry) => entry.uri)).toContain('sprintwire://projects');
+      expect(resources.resources.map((entry) => entry.uri)).toContain('sprintwire://channels');
 
-      const read = (await mcp.send('resources/read', { uri: 'sprintwire://projects' })) as {
+      const read = (await mcp.send('resources/read', { uri: 'sprintwire://channels' })) as {
         contents: Array<{ text: string }>;
       };
       expect(() => JSON.parse(read.contents[0]?.text ?? '')).not.toThrow();
 
       const prompts = (await mcp.send('prompts/list')) as { prompts: Array<{ name: string }> };
       expect(prompts.prompts.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(['plan_sprint', 'standup', 'triage_backlog', 'retro']),
+        expect.arrayContaining(['catch_up', 'channel_digest', 'find_decision', 'draft_reply']),
       );
 
       const prompt = (await mcp.send('prompts/get', {
-        name: 'plan_sprint',
-        arguments: { project: 'Platform' },
+        name: 'channel_digest',
+        arguments: { channel: '#general' },
       })) as { messages: Array<{ content: { text: string } }> };
-      expect(prompt.messages[0]?.content.text).toContain('Platform');
+      expect(prompt.messages[0]?.content.text).toContain('#general');
 
       // Nothing wrote to stdout that was not the protocol — every line parsed
       // as JSON above, or this test would have thrown on the first one.

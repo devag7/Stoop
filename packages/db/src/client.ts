@@ -2,7 +2,7 @@
  * Database client factory.
  *
  * One connection pool per process. The returned instance is typed with the full
- * schema, so `db.query.workItems.findMany({ with: { assignees: true } })` is
+ * schema, so `db.query.channels.findMany({ with: { members: true } })` is
  * fully inferred without any extra generics at the call site.
  */
 
@@ -69,7 +69,7 @@ export function createClient(connectionString: string, options: CreateDbOptions 
  *
  * ```ts
  * const db = createDb(process.env.DATABASE_URL!);
- * const items = await db.query.workItems.findMany({ limit: 20 });
+ * const channels = await db.query.channels.findMany({ limit: 20 });
  * await db.$client.end(); // on shutdown
  * ```
  *

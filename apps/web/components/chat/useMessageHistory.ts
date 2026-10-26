@@ -50,7 +50,6 @@ export function useMessageHistory(
     return {
       ...firstPage,
       messages: pages.flatMap((page) => page.messages),
-      links: pages.flatMap((page) => page.links),
       reactions: pages.flatMap((page) => page.reactions),
       attachments: pages.flatMap((page) => page.attachments),
     };

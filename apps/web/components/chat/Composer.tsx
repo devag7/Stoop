@@ -20,7 +20,7 @@ import {
 
 /** A mention, resolved at send time so the inbox never re-parses a body. */
 export interface ComposedMention {
-  type: 'user' | 'team' | 'work_item';
+  type: 'user' | 'team';
   id: string;
   offset: number;
   length: number;

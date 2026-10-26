@@ -55,7 +55,6 @@ describe('permission inheritance', () => {
       'workspace:delete',
       'workspace:manage_members',
       'workspace:manage_billing',
-      'project:delete',
       'automation:manage',
       'ai:manage_keys',
       'api_token:manage',
@@ -68,8 +67,8 @@ describe('permission inheritance', () => {
   });
 
   it('lets a guest read and contribute, since that is the point of a guest', () => {
-    expect(can('guest', 'work_item:read')).toBe(true);
-    expect(can('guest', 'work_item:create')).toBe(true);
+    expect(can('guest', 'channel:read')).toBe(true);
+    expect(can('guest', 'document:read')).toBe(true);
     expect(can('guest', 'channel:post')).toBe(true);
     expect(can('guest', 'message:delete_own')).toBe(true);
   });
@@ -97,7 +96,6 @@ describe('agent permissions', () => {
       'workspace:delete',
       'workspace:manage_billing',
       'workspace:manage_members',
-      'project:delete',
       'ai:manage_keys',
       'api_token:manage',
       'message:delete_any',
@@ -120,13 +118,11 @@ describe('agent permissions', () => {
 
   it('still allows the everyday work an assistant exists to do', () => {
     const expected: Permission[] = [
-      'work_item:create',
-      'work_item:update',
-      'work_item:assign',
-      'work_item:transition',
-      'cycle:manage',
+      'channel:read',
       'channel:post',
+      'channel:create',
       'document:create',
+      'document:update',
       'ai:use',
     ];
     for (const permission of expected) {
@@ -147,7 +143,7 @@ describe('what an agent may never do, however senior the person', () => {
   /**
    * The rule these share, and the reason the list is not simply "destructive":
    * each one lets an agent create authority that outlives the conversation it
-   * was asked for. A person can undo a deleted work item. They cannot undo a
+   * was asked for. A person can undo a deleted message. They cannot undo a
    * standing instruction they never saw.
    */
   const CREATES_STANDING_AUTHORITY: Permission[] = [
@@ -169,12 +165,12 @@ describe('what an agent may never do, however senior the person', () => {
   );
 
   it('still lets an agent do the work it is for', () => {
-    // The line is not "anything risky". Bulk-creating work items and archiving
-    // a channel are recoverable and are the job; withholding them would leave
-    // an assistant that can only read.
+    // The line is not "anything risky". Importing and archiving a channel are
+    // recoverable and are the job; withholding them would leave an assistant
+    // that can only read.
     expect(agentCan('admin', 'import:run')).toBe(true);
     expect(agentCan('admin', 'channel:manage')).toBe(true);
-    expect(agentCan('member', 'work_item:delete')).toBe(true);
+    expect(agentCan('member', 'document:delete')).toBe(true);
   });
 
   it('never grants an agent something the person does not have', () => {

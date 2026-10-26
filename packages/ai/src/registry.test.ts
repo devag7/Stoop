@@ -11,7 +11,7 @@ import { ToolRegistryError, buildToolRegistry, findTool, toolsFor } from './regi
  * Most of these are properties of every tool rather than assertions about a
  * particular one, because the thing being protected is that the registry stays
  * correct as procedures are added by people who never read this file. A test
- * naming `workItem.update` passes forever while the tool added next week is
+ * naming `message.edit` passes forever while the tool added next week is
  * broken.
  */
 
@@ -64,8 +64,8 @@ describe('what the registry contains', () => {
   });
 
   it('resolves a model-facing name back to its procedure', () => {
-    const tool = findTool(registry, 'workItem_update');
-    expect(tool?.path).toBe('workItem.update');
+    const tool = findTool(registry, 'message_edit');
+    expect(tool?.path).toBe('message.edit');
   });
 });
 
@@ -75,10 +75,10 @@ describe('what the registry says about a tool', () => {
     // the declared `ai.mutation` only has to agree — see the disagreement case
     // below, which throws. Asserting the two here would be asserting that a
     // value equals itself.
-    expect(findTool(registry, 'workItem_update')?.mutation).toBe(true);
-    expect(findTool(registry, 'workItem_delete')?.mutation).toBe(true);
+    expect(findTool(registry, 'message_edit')?.mutation).toBe(true);
+    expect(findTool(registry, 'channel_create')?.mutation).toBe(true);
     expect(findTool(registry, 'search_query')?.mutation).toBe(false);
-    expect(findTool(registry, 'workItem_list')?.mutation).toBe(false);
+    expect(findTool(registry, 'message_list')?.mutation).toBe(false);
   });
 
   it('agrees with the choke point about what skips confirmation', () => {
@@ -214,7 +214,7 @@ describe('a procedure that cannot be a tool', () => {
       registryOf({
         lies: workspaceProcedure
           .meta({
-            permission: 'work_item:update',
+            permission: 'document:update',
             ai: { expose: true, description: 'Writes.', mutation: false, risk: 'low' },
           })
           .input(scoped)
@@ -229,7 +229,7 @@ describe('a procedure that cannot be a tool', () => {
       registryOf({
         vague: workspaceProcedure
           .meta({
-            permission: 'work_item:read',
+            permission: 'document:read',
             ai: { expose: true, description: '   ', mutation: false, risk: 'low' },
           })
           .input(scoped)

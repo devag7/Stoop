@@ -16,8 +16,8 @@ import { router, workspaceProcedure } from '../trpc.js';
 /**
  * The unified inbox, and the activity feed behind it.
  *
- * One table across every kind of notification — a chat mention, an assignment,
- * a review request — because the inbox is a read of that table ordered by time,
+ * One table across every kind of notification — a mention, a reply, a
+ * reminder — because the inbox is a read of that table ordered by time,
  * not a merge of three sources at query time. A merge would need every source to
  * agree on paging and ordering, and would grow a new special case for each
  * source added. See the note on `notifications` in the schema.
@@ -43,7 +43,7 @@ export const inboxRouter = router({
       ai: {
         expose: true,
         description:
-          'List the caller’s own notifications, newest first — mentions, assignments and review requests in one feed. Use this to answer "what needs my attention". It only ever returns the caller’s own.',
+          'List the caller’s own notifications, newest first — mentions, direct messages, replies and reminders in one feed. Use this to answer "what needs my attention". It only ever returns the caller’s own.',
         mutation: false,
         risk: 'low',
       },
@@ -201,7 +201,7 @@ export const inboxRouter = router({
       ai: {
         expose: true,
         description:
-          'The change history of one work item, document or project — who changed what, and when. Use this to answer "what happened to this" rather than guessing from its current state.',
+          'The change history of one document, channel, member or agent — who changed what, and when. Use this to answer "what happened to this" rather than guessing from its current state.',
         mutation: false,
         risk: 'low',
       },
@@ -209,15 +209,7 @@ export const inboxRouter = router({
     .input(
       z.object({
         workspaceId: uuid.optional(),
-        entityType: z.enum([
-          'work_item',
-          'document',
-          'project',
-          'cycle',
-          'module',
-          'workspace',
-          'member',
-        ]),
+        entityType: z.enum(['document', 'channel', 'workspace', 'member', 'agent']),
         entityId: uuid,
         limit: z.number().int().min(1).max(200).default(50),
       }),

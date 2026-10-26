@@ -22,7 +22,7 @@ export interface AiToolMeta {
   /**
    * What this tool does, written for a model deciding whether to call it.
    * Say what it operates on and when to prefer it over a neighbour
-   * ("Update fields on a work item. Prefer over delete-then-create.").
+   * ("Edit a message you wrote. Prefer over delete-then-send.").
    * Vague descriptions are the single largest cause of wrong tool selection.
    */
   description: string;

@@ -4,7 +4,7 @@ import { REALTIME_VERSION, createEvent, parseTopic, readEvent, topics } from './
 
 const WORKSPACE = '00000000-0000-0000-0000-000000000ff1';
 const OTHER_WORKSPACE = '00000000-0000-0000-0000-000000000ff9';
-const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DOC = '11111111-1111-4111-8111-111111111111';
 
 /**
  * The properties here are tenancy properties, not formatting ones.
@@ -17,8 +17,8 @@ const PROJECT = '11111111-1111-4111-8111-111111111111';
 
 describe('topics', () => {
   it('names the workspace before anything else', () => {
-    expect(topics.project(WORKSPACE, PROJECT)).toBe(
-      `sw:${REALTIME_VERSION}:${WORKSPACE}:project:${PROJECT}`,
+    expect(topics.document(WORKSPACE, DOC)).toBe(
+      `sw:${REALTIME_VERSION}:${WORKSPACE}:document:${DOC}`,
     );
     expect(topics.workspace(WORKSPACE)).toBe(`sw:${REALTIME_VERSION}:${WORKSPACE}:workspace`);
   });
@@ -27,11 +27,7 @@ describe('topics', () => {
     const cases = [
       [topics.workspace(WORKSPACE), { workspaceId: WORKSPACE, scope: 'workspace' }],
       [topics.membership(WORKSPACE), { workspaceId: WORKSPACE, scope: 'membership' }],
-      [
-        topics.project(WORKSPACE, PROJECT),
-        { workspaceId: WORKSPACE, scope: 'project', id: PROJECT },
-      ],
-      [topics.workItem(WORKSPACE, 'w1'), { workspaceId: WORKSPACE, scope: 'workItem', id: 'w1' }],
+      [topics.document(WORKSPACE, DOC), { workspaceId: WORKSPACE, scope: 'document', id: DOC }],
       [topics.document(WORKSPACE, 'd1'), { workspaceId: WORKSPACE, scope: 'document', id: 'd1' }],
       [topics.user(WORKSPACE, 'u1'), { workspaceId: WORKSPACE, scope: 'user', id: 'u1' }],
       [topics.channel(WORKSPACE, 'c1'), { workspaceId: WORKSPACE, scope: 'channel', id: 'c1' }],
@@ -51,9 +47,9 @@ describe('topics', () => {
       'sw',
       'sw:1',
       `sw:1:${WORKSPACE}`,
-      `sw:1::project:${PROJECT}`,
+      `sw:1::project:${DOC}`,
       `sw:1:${WORKSPACE}:nonsense`,
-      `sw:1:${WORKSPACE}:project:${PROJECT}:extra`,
+      `sw:1:${WORKSPACE}:project:${DOC}:extra`,
       `other:1:${WORKSPACE}:workspace`,
     ]) {
       expect(parseTopic(channel), channel).toBeNull();
@@ -66,7 +62,7 @@ describe('topics', () => {
     expect(parseTopic(`sw:1:${WORKSPACE}:project`)).toBeNull();
     // A channel addresses one conversation, so a bare `channel` names nothing.
     expect(parseTopic(`sw:1:${WORKSPACE}:channel`)).toBeNull();
-    expect(parseTopic(`sw:1:${WORKSPACE}:workspace:${PROJECT}`)).toBeNull();
+    expect(parseTopic(`sw:1:${WORKSPACE}:workspace:${DOC}`)).toBeNull();
   });
 
   it('refuses a channel from a different envelope version', () => {
@@ -106,14 +102,14 @@ describe('createEvent', () => {
   const base = {
     seq: 7,
     workspaceId: WORKSPACE,
-    type: 'workItem.moved',
+    type: 'document.updated',
     payload: { id: 'w1' },
   };
 
   it('fills in the envelope', () => {
-    const event = createEvent({ ...base, topic: topics.project(WORKSPACE, PROJECT) });
+    const event = createEvent({ ...base, topic: topics.document(WORKSPACE, DOC) });
 
-    expect(event).toMatchObject({ v: REALTIME_VERSION, seq: 7, type: 'workItem.moved' });
+    expect(event).toMatchObject({ v: REALTIME_VERSION, seq: 7, type: 'document.updated' });
     expect(event.id).toBeTruthy();
     expect(Date.parse(event.at)).not.toBeNaN();
   });
@@ -122,24 +118,24 @@ describe('createEvent', () => {
     // The gateway authorises by channel, so this would be delivered. It can
     // only happen by mistake — and the mistake is a cross-tenant leak.
     expect(() =>
-      createEvent({ ...base, topic: topics.project(OTHER_WORKSPACE, PROJECT) }),
+      createEvent({ ...base, topic: topics.document(OTHER_WORKSPACE, DOC) }),
     ).toThrowError(/refusing to publish/);
   });
 
   it('refuses a topic that was not built by `topics`', () => {
-    expect(() => createEvent({ ...base, topic: `project:${PROJECT}` as never })).toThrowError(
+    expect(() => createEvent({ ...base, topic: `project:${DOC}` as never })).toThrowError(
       /is not a topic/,
     );
   });
 });
 
 describe('readEvent', () => {
-  const topic = topics.project(WORKSPACE, PROJECT);
+  const topic = topics.document(WORKSPACE, DOC);
   const event = createEvent({
     seq: 3,
     workspaceId: WORKSPACE,
     topic,
-    type: 'workItem.created',
+    type: 'document.created',
     payload: { id: 'w1' },
   });
 
@@ -150,7 +146,7 @@ describe('readEvent', () => {
   it('drops an event delivered on a channel it does not name', () => {
     // The shape a mis-routed or forged delivery takes. The payload may be
     // perfectly valid; it is the mismatch that makes it undeliverable.
-    const elsewhere = topics.project(OTHER_WORKSPACE, PROJECT);
+    const elsewhere = topics.document(OTHER_WORKSPACE, DOC);
     expect(readEvent(elsewhere, JSON.stringify(event))).toBeNull();
   });
 

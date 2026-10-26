@@ -5,7 +5,7 @@ import type { Instance } from './client.js';
  *
  * The distinction that makes resources worth having: a tool call is a decision
  * the model has to make and a round trip it has to pay for, while a resource is
- * something it can be handed. "Which projects exist" is not a question worth
+ * something it can be handed. "Which channels exist" is not a question worth
  * deliberating over, and a model that has to ask it will sometimes guess
  * instead.
  *
@@ -32,20 +32,6 @@ export const RESOURCES: ResourceSpec[] = [
         workspaceId: instance.workspaceId,
         id: instance.workspaceId,
       }),
-  },
-  {
-    uri: 'sprintwire://projects',
-    name: 'Projects',
-    description: 'Every project you can see, with its key and status.',
-    mimeType: 'application/json',
-    read: (instance) => instance.query('project.list', { workspaceId: instance.workspaceId }),
-  },
-  {
-    uri: 'sprintwire://cycles',
-    name: 'Cycles',
-    description: 'Cycles across the workspace, including which one is active.',
-    mimeType: 'application/json',
-    read: (instance) => instance.query('cycle.list', { workspaceId: instance.workspaceId }),
   },
   {
     uri: 'sprintwire://documents',

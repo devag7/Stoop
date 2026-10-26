@@ -4,11 +4,9 @@ import { Avatar } from '@/components/ui/Avatar';
 
 import { MessageMenu } from '@/components/chat/MessageMenu';
 import { FileAttachments } from '@/components/files/FileAttachments';
-import { StateDot } from '@/components/work-item/StateDot';
 import { glyphFor } from '@/lib/chat/emoji';
 import { quickReactions, useRecentEmoji } from '@/lib/chat/emoji-recents';
 import { RichText } from '@/lib/rich-text';
-import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,17 +18,6 @@ const EmojiPicker = dynamic(
     ssr: false,
   },
 );
-
-export interface MessageLink {
-  messageId: string;
-  linkType: 'created_from' | 'mentioned_in';
-  workItemId: string;
-  title: string;
-  sequence: number;
-  projectKey: string;
-  stateName: string | null;
-  stateGroup: StateGroup | null;
-}
 
 export interface ChatMessage {
   id: string;
@@ -72,10 +59,8 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
  */
 export function MessageList({
   messages,
-  links = [],
   lastReadAt,
   currentUserId,
-  onConvert,
   onReact,
   onOpenThread,
   onPin,
@@ -94,17 +79,12 @@ export function MessageList({
   fileUrls,
   onRenameFile,
   onRemoveFile,
-  workspaceSlug,
   names,
 }: {
   messages: ChatMessage[];
-  /** Work items these messages point at, for the chips. */
-  links?: MessageLink[];
   /** Where the unread divider goes. */
   lastReadAt?: Date | string | null;
   currentUserId?: string;
-  /** Offered on hover. Omitted where there is nowhere to file a task. */
-  onConvert?: (messageId: string) => void;
   onReact?: (messageId: string, emoji: string) => void;
   onOpenThread?: (messageId: string) => void;
   /** Pin or unpin — the caller is told which, from the message's own state. */
@@ -150,7 +130,6 @@ export function MessageList({
   /** Offered on the reader's own files. Absent in a read-only timeline. */
   onRenameFile?: (id: string, fileName: string) => void;
   onRemoveFile?: (id: string) => void;
-  workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   // The three reactions on the hover row are the ones this person actually uses.
@@ -208,15 +187,6 @@ export function MessageList({
     return map;
   }, [attachments]);
 
-  const linksByMessage = useMemo(() => {
-    const map = new Map<string, MessageLink[]>();
-    for (const link of links) {
-      const list = map.get(link.messageId) ?? [];
-      list.push(link);
-      map.set(link.messageId, list);
-    }
-    return map;
-  }, [links]);
   const firstUnreadId = useMemo(
     () => findFirstUnread(ordered, lastReadAt, currentUserId),
     [ordered, lastReadAt, currentUserId],
@@ -252,10 +222,7 @@ export function MessageList({
           </svg>
         </span>
         <p className="font-medium text-primary text-sm">This is the beginning</p>
-        <p className="max-w-xs text-secondary text-xs">
-          Say something to start it off. Anything said here can become a work item without leaving
-          the conversation.
-        </p>
+        <p className="max-w-xs text-secondary text-xs">Say something to start it off.</p>
       </div>
     );
   }
@@ -395,10 +362,6 @@ export function MessageList({
                       </div>
                     )}
 
-                    {(linksByMessage.get(message.id) ?? []).map((link) => (
-                      <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
-                    ))}
-
                     <FileAttachments
                       currentUserId={currentUserId}
                       files={filesByMessage.get(message.id)}
@@ -427,8 +390,9 @@ export function MessageList({
 
                     {/*
                     One hover row, not three overlapping absolutely-positioned
-                    controls. Two of them at the same corner is how the convert
-                    button ended up under the reaction buttons and unclickable.
+                    controls. Two of them at the same corner is how a menu
+                    button once ended up under the reaction buttons and
+                    unclickable.
                   */}
                     <div
                       className={cn(
@@ -522,7 +486,6 @@ export function MessageList({
                         {...(onCopyLink ? { onCopyLink: () => onCopyLink(message.id) } : {})}
                         {...(onMarkUnread ? { onMarkUnread: () => onMarkUnread(message.id) } : {})}
                         {...(onRemind ? { onRemind: (at: Date) => onRemind(message.id, at) } : {})}
-                        {...(onConvert ? { onConvert: () => onConvert(message.id) } : {})}
                         {...(onPin && canPin
                           ? { onPin: () => onPin(message.id, message.pinnedAt === null) }
                           : {})}
@@ -632,50 +595,6 @@ function Reactions({
 function listOf(people: string[]): string {
   if (people.length <= 1) return people[0] ?? '';
   return `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`;
-}
-
-/**
- * A work item, as it appears inside a conversation.
- *
- * The state is read live rather than stored on the link, which is the point: a
- * mention written last week shows what the item is now. A chip that froze at
- * write time would be a screenshot of a status, and the reason to have one at
- * all is that it does not go stale.
- */
-function WorkItemChip({ link, slug }: { link: MessageLink; slug: string | undefined }) {
-  const identifier = `${link.projectKey}-${link.sequence}`;
-  const label = link.linkType === 'created_from' ? 'Created' : 'Mentioned';
-
-  const body = (
-    <>
-      <span className="font-mono text-2xs text-tertiary">{identifier}</span>
-      <span className="truncate text-primary">{link.title}</span>
-      {link.stateGroup ? (
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-tertiary">
-          <StateDot group={link.stateGroup} />
-          {link.stateName}
-        </span>
-      ) : null}
-    </>
-  );
-
-  const className = cn(
-    'mt-1 flex max-w-md items-center gap-1.5 rounded-md border border-border-subtle bg-surface',
-    'px-2 py-1 text-xs shadow-xs transition-colors duration-fast ease-out',
-  );
-
-  return (
-    <div className="mt-1 flex flex-col gap-0.5">
-      <span className="label-caps">{label}</span>
-      {slug ? (
-        <a href={`/w/${slug}/i/${link.workItemId}`} className={cn(className, 'hover:bg-hover')}>
-          {body}
-        </a>
-      ) : (
-        <span className={className}>{body}</span>
-      )}
-    </div>
-  );
 }
 
 function groupMessages(ordered: ChatMessage[]): Group[] {

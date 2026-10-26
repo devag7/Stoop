@@ -73,9 +73,9 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
           <p className="label-caps">{workspace.data?.name ?? 'Workspace'}</p>
           <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">Teams</h1>
           <p className="max-w-prose text-secondary text-sm">
-            A name for a set of people. Use one to assign work to a group, or to reach everyone in
-            it with <span className="font-mono text-primary text-xs">@</span> in a message. A team
-            grants no access to anything — channels and projects decide that themselves.
+            A name for a set of people. Use one to reach everyone in it with{' '}
+            <span className="font-mono text-primary text-xs">@</span> in a message. A team grants no
+            access to anything — channels decide that themselves.
           </p>
         </div>
         {canManage && items.length > 0 ? (
@@ -157,7 +157,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
               {/*
                 Renamed in place, in the panel that is already open. "Platform"
                 becoming "Infrastructure" should not cost a delete and a new
-                team — every @-mention and assignment points at the old one.
+                team — every @-mention points at the old one.
               */}
               {open === team.id && canManage ? (
                 <div className="flex items-center gap-2 border-border-subtle border-t px-3.5 py-2">

@@ -11,9 +11,9 @@ import { type FormEvent, useEffect, useState } from 'react';
  *
  * `workspace.create` existed and nothing could reach it: the only way to get a
  * second workspace was onboarding, which only ever runs once. A workspace is a
- * heavyweight container — separate people, channels and projects — so this
+ * heavyweight container — separate people, channels and documents — so this
  * sits in settings rather than behind a "+" in the sidebar, where it would get
- * clicked when a project was meant.
+ * clicked when a channel was meant.
  *
  * The address is suggested from the name and can be changed before creating,
  * never after: every shared link is built on it.
@@ -95,7 +95,7 @@ export function NewWorkspace({ workspaceSlug }: { workspaceSlug: string }) {
           New workspace
         </h1>
         <p className="text-secondary text-sm">
-          A separate space with its own projects, channels and people. You will be its owner, and
+          A separate space with its own channels, documents and people. You will be its owner, and
           nobody else joins until you invite them.
         </p>
       </header>

@@ -1,17 +1,16 @@
 /**
- * Chat, threads, and the task <-> chat unification edge.
+ * Chat and threads.
  *
  * THE RULE OF THIS FILE: there is exactly one conversation system.
  *
  *   threads  — a conversation. Owned by a channel (its main timeline), a
- *              message (a reply thread), a work item (what other trackers call
- *              "comments"), or a document (inline discussion).
- *   messages — every utterance in the product. A work item comment and a chat
+ *              message (a reply thread), or a document (inline discussion).
+ *   messages — every utterance in the product. A document comment and a chat
  *              reply are the same row shape in the same table, discriminated
  *              only by which thread they belong to.
  *
- * There is deliberately no `comments` table. Adding one re-forks the graph and
- * destroys the one claim competitors cannot copy quickly (PROJECT.md §16.10).
+ * There is deliberately no `comments` table: one conversation model means one
+ * search, one inbox and one set of permissions.
  */
 
 import { relations, sql } from 'drizzle-orm';
@@ -44,11 +43,8 @@ import {
   notificationLevelEnum,
   scheduledMessageStatusEnum,
   threadOwnerTypeEnum,
-  workItemMessageLinkTypeEnum,
 } from './enums.js';
 import { users, workspaces } from './identity.js';
-import { projects } from './projects.js';
-import { workItems } from './work-items.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Channels                                                                   */
@@ -69,9 +65,6 @@ export const channels = pgTable(
     topic: text('topic'),
     description: text('description'),
 
-    /** Optional binding to a project — powers the project's own channel. */
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
-
     isDefault: boolean('is_default').notNull().default(false),
     archivedAt: timestamp('archived_at', { withTimezone: true, mode: 'date' }),
 
@@ -90,7 +83,6 @@ export const channels = pgTable(
     index('channels_workspace_idx').on(table.workspaceId),
     index('channels_workspace_type_idx').on(table.workspaceId, table.type),
     index('channels_workspace_last_message_idx').on(table.workspaceId, table.lastMessageAt),
-    index('channels_project_idx').on(table.projectId),
     index('channels_created_by_idx').on(table.createdById),
     index('channels_external_idx').on(table.workspaceId, table.externalSource, table.externalId),
     check(
@@ -160,9 +152,6 @@ export const threads = pgTable(
     ownerMessageId: uuid('owner_message_id').references((): AnyPgColumn => messages.id, {
       onDelete: 'cascade',
     }),
-    ownerWorkItemId: uuid('owner_work_item_id').references(() => workItems.id, {
-      onDelete: 'cascade',
-    }),
     /** Documents are declared in `documents.ts`; no FK to avoid a module cycle. */
     ownerDocumentId: uuid('owner_document_id'),
 
@@ -185,7 +174,6 @@ export const threads = pgTable(
     index('threads_workspace_idx').on(table.workspaceId),
     index('threads_workspace_owner_idx').on(table.workspaceId, table.ownerType),
     index('threads_workspace_last_message_idx').on(table.workspaceId, table.lastMessageAt),
-    index('threads_owner_work_item_idx').on(table.ownerWorkItemId),
     index('threads_owner_document_idx').on(table.ownerDocumentId),
     index('threads_resolved_by_idx').on(table.resolvedById),
     index('threads_created_by_idx').on(table.createdById),
@@ -193,14 +181,12 @@ export const threads = pgTable(
       'threads_single_owner_ck',
       sql`(CASE WHEN ${table.ownerChannelId} IS NOT NULL THEN 1 ELSE 0 END
          + CASE WHEN ${table.ownerMessageId} IS NOT NULL THEN 1 ELSE 0 END
-         + CASE WHEN ${table.ownerWorkItemId} IS NOT NULL THEN 1 ELSE 0 END
          + CASE WHEN ${table.ownerDocumentId} IS NOT NULL THEN 1 ELSE 0 END) = 1`,
     ),
     check(
       'threads_owner_type_matches_ck',
       sql`(${table.ownerType} = 'channel'   AND ${table.ownerChannelId}  IS NOT NULL)
        OR (${table.ownerType} = 'message'   AND ${table.ownerMessageId}  IS NOT NULL)
-       OR (${table.ownerType} = 'work_item' AND ${table.ownerWorkItemId} IS NOT NULL)
        OR (${table.ownerType} = 'document'  AND ${table.ownerDocumentId} IS NOT NULL)`,
     ),
   ],
@@ -212,7 +198,7 @@ export const threads = pgTable(
 
 /** Resolved mention, written at send time so the inbox never re-parses bodies. */
 export interface MessageMention {
-  type: 'user' | 'team' | 'channel' | 'work_item' | 'document' | 'everyone';
+  type: 'user' | 'team' | 'channel' | 'document' | 'everyone';
   id?: string;
   offset?: number;
   length?: number;
@@ -232,7 +218,7 @@ export const messages = pgTable(
       .references((): AnyPgColumn => threads.id, { onDelete: 'cascade' }),
     /**
      * Denormalised from `threads` so channel reads never join. `NULL` when the
-     * owning thread hangs off a work item or a document.
+     * owning thread hangs off a document.
      */
     channelId: uuid('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
 
@@ -306,57 +292,11 @@ export const reactions = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
-/*  The unification edge                                                       */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Bidirectional work item <-> message link.
- *
- *   created_from — this message produced that work item ("turn into task"); the
- *                  originating thread travels with the item as context.
- *   mentioned_in — the item was `@`-mentioned in this message; the chat renders
- *                  a live status chip and the item renders a backlink.
- *
- * One row serves both directions: read by `work_item_id` for the item's linked
- * conversations, by `message_id` for the chip in chat.
- */
-export const workItemMessageLinks = pgTable(
-  'work_item_message_links',
-  {
-    id: primaryId(),
-    workspaceId: uuid('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
-    workItemId: uuid('work_item_id')
-      .notNull()
-      .references(() => workItems.id, { onDelete: 'cascade' }),
-    messageId: uuid('message_id')
-      .notNull()
-      .references(() => messages.id, { onDelete: 'cascade' }),
-    linkType: workItemMessageLinkTypeEnum('link_type').notNull(),
-    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('work_item_message_links_triple_uq').on(
-      table.workItemId,
-      table.messageId,
-      table.linkType,
-    ),
-    index('work_item_message_links_workspace_idx').on(table.workspaceId),
-    index('work_item_message_links_work_item_idx').on(table.workItemId, table.linkType),
-    index('work_item_message_links_message_idx').on(table.messageId),
-    index('work_item_message_links_created_by_idx').on(table.createdById),
-  ],
-);
-
-/* -------------------------------------------------------------------------- */
 /*  Relations                                                                  */
 /* -------------------------------------------------------------------------- */
 
 export const channelsRelations = relations(channels, ({ one, many }) => ({
   workspace: one(workspaces, { fields: [channels.workspaceId], references: [workspaces.id] }),
-  project: one(projects, { fields: [channels.projectId], references: [projects.id] }),
   members: many(channelMembers),
   messages: many(messages),
 }));
@@ -373,10 +313,6 @@ export const threadsRelations = relations(threads, ({ one, many }) => ({
     fields: [threads.ownerMessageId],
     references: [messages.id],
   }),
-  ownerWorkItem: one(workItems, {
-    fields: [threads.ownerWorkItemId],
-    references: [workItems.id],
-  }),
   messages: many(messages, { relationName: 'threadMessages' }),
 }));
 
@@ -390,23 +326,11 @@ export const messagesRelations = relations(messages, ({ one, many }) => ({
   channel: one(channels, { fields: [messages.channelId], references: [channels.id] }),
   author: one(users, { fields: [messages.authorId], references: [users.id] }),
   reactions: many(reactions),
-  workItemLinks: many(workItemMessageLinks),
 }));
 
 export const reactionsRelations = relations(reactions, ({ one }) => ({
   message: one(messages, { fields: [reactions.messageId], references: [messages.id] }),
   user: one(users, { fields: [reactions.userId], references: [users.id] }),
-}));
-
-export const workItemMessageLinksRelations = relations(workItemMessageLinks, ({ one }) => ({
-  workItem: one(workItems, {
-    fields: [workItemMessageLinks.workItemId],
-    references: [workItems.id],
-  }),
-  message: one(messages, {
-    fields: [workItemMessageLinks.messageId],
-    references: [messages.id],
-  }),
 }));
 
 /* -------------------------------------------------------------------------- */
@@ -423,11 +347,8 @@ export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
 export type Reaction = typeof reactions.$inferSelect;
 export type NewReaction = typeof reactions.$inferInsert;
-export type WorkItemMessageLink = typeof workItemMessageLinks.$inferSelect;
-export type NewWorkItemMessageLink = typeof workItemMessageLinks.$inferInsert;
 export type ChannelType = (typeof channelTypeEnum.enumValues)[number];
 export type ThreadOwnerType = (typeof threadOwnerTypeEnum.enumValues)[number];
-export type WorkItemMessageLinkType = (typeof workItemMessageLinkTypeEnum.enumValues)[number];
 
 /* -------------------------------------------------------------------------- */
 /*  Channel bookmarks                                                          */
@@ -480,10 +401,10 @@ export const channelBookmarks = pgTable(
 /**
  * "Come back to this."
  *
- * One row per person per thing, and the thing is a message, a work item or a
- * document — the three that can be read. Exactly one of the three columns is
- * non-null, enforced by a check constraint rather than by convention, because
- * a saved item pointing at two things has no sensible way to render.
+ * One row per person per thing, and the thing is a message or a document.
+ * Exactly one of the two columns is non-null, enforced by a check constraint
+ * rather than by convention, because a saved item pointing at two things has no
+ * sensible way to render.
  *
  * `remindAt` is what separates this from a bookmark bar: saving something with
  * a time is the lightest possible reminder. When the time passes the server
@@ -503,7 +424,6 @@ export const savedItems = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
 
     messageId: uuid('message_id').references(() => messages.id, { onDelete: 'cascade' }),
-    workItemId: uuid('work_item_id').references(() => workItems.id, { onDelete: 'cascade' }),
     /** Documents are declared in `documents.ts`; no FK, to avoid a module cycle. */
     documentId: uuid('document_id'),
 
@@ -520,7 +440,6 @@ export const savedItems = pgTable(
       'saved_items_single_target_ck',
       sql`(
         (${table.messageId} is not null)::int
-        + (${table.workItemId} is not null)::int
         + (${table.documentId} is not null)::int
       ) = 1`,
     ),
@@ -529,9 +448,6 @@ export const savedItems = pgTable(
     uniqueIndex('saved_items_user_message_uq')
       .on(table.userId, table.messageId)
       .where(sql`${table.messageId} is not null`),
-    uniqueIndex('saved_items_user_work_item_uq')
-      .on(table.userId, table.workItemId)
-      .where(sql`${table.workItemId} is not null`),
     uniqueIndex('saved_items_user_document_uq')
       .on(table.userId, table.documentId)
       .where(sql`${table.documentId} is not null`),

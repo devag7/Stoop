@@ -24,7 +24,6 @@ import { useSession } from '@/lib/auth-client';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
-import { cn } from '@sprintwire/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -32,8 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
  * One channel.
  *
  * The timeline is a query and the socket only ever says "something changed" —
- * it never carries a message body. That is the same discipline the board uses:
- * an event travels to a tab whose access may have changed a moment ago, so the
+ * it never carries a message body. An event travels to a tab whose access may have changed a moment ago, so the
  * content comes back through a procedure where visibility is checked again.
  *
  * Typing is a `signal`, not a row. It is true for three seconds and worthless
@@ -189,7 +187,7 @@ export function ChannelView({
    *
    * The bytes go straight to storage with a signed URL — they never pass
    * through the API, which is what keeps a 50MB video off the same event loop
-   * as every board query.
+   * as every message read.
    */
   const uploadAll = useCallback(
     async (messageId: string, files: File[]) => {
@@ -241,18 +239,12 @@ export function ChannelView({
     if (requestedThread) setThreadRoot(requestedThread);
   }, [requestedThread]);
 
-  // What `@` offers. People come from the workspace; tasks come from the same
-  // search the palette uses, so a mention finds an item by any word in it
-  // rather than only by its identifier.
+  // What `@` offers: the people in the workspace and its teams.
   const [mentionQuery, setMentionQuery] = useState('');
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
   // Teams are the workspace's user groups. Small and stable, so the whole list
   // is fetched once and filtered here rather than searched per keystroke.
   const teams = trpc.team.list.useQuery({ workspaceId }, { enabled: ready });
-  const mentionable = trpc.search.query.useQuery(
-    { workspaceId, q: mentionQuery, kinds: ['work_item'], limit: 5 },
-    { enabled: ready && mentionQuery.trim().length > 0 },
-  );
 
   /**
    * userId → name, for anything that has an id and needs a person.
@@ -289,18 +281,10 @@ export function ChannelView({
         detail: `${team.memberCount} ${team.memberCount === 1 ? 'person' : 'people'}`,
       }));
 
-    const items = (mentionable.data?.hits ?? []).map((hit) => ({
-      type: 'work_item' as const,
-      id: hit.id,
-      label: hit.title,
-      detail: hit.detail,
-    }));
-
-    // People first, then teams, then tasks. Naming one person is the common
-    // case by a wide margin, and a team pushed above them costs a keystroke
-    // every time.
-    return [...users, ...groups, ...items];
-  }, [people.data, teams.data, mentionable.data, mentionQuery]);
+    // People first, then teams. Naming one person is the common case by a
+    // wide margin, and a team pushed above them costs a keystroke every time.
+    return [...users, ...groups];
+  }, [people.data, teams.data, mentionQuery]);
 
   // Up arrow in an empty composer opens the caller's own latest message for editing.
   const [editRequest, setEditRequest] = useState<{ id: string; tick: number } | null>(null);
@@ -317,23 +301,6 @@ export function ChannelView({
   });
 
   const { scroller, loadEarlier } = useHistoryAnchor(messages);
-
-  // Only offered when there is somewhere to file a task. A "turn into task"
-  // action that opens an empty picker teaches people the feature is broken.
-  const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: ready });
-  const [converting, setConverting] = useState<string | null>(null);
-
-  const convert = trpc.message.convertToWorkItem.useMutation({
-    onSuccess() {
-      // Closed first, and the refetch is not awaited. Returning the promise
-      // here keeps the mutation "pending" until the refetch lands, which leaves
-      // the bar on screen with every button disabled for as long as the network
-      // takes — filing a second task in a row means waiting on a row of
-      // controls that look broken.
-      setConverting(null);
-      void utils.message.list.invalidate(listInput);
-    },
-  });
 
   // Arriving in a channel is reading it. Sent once per channel per mount
   // rather than on every render or every message, which would be a write per
@@ -414,9 +381,9 @@ export function ChannelView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/*
-        The channel's name is the heading of the screen and was set two steps
-        below the size of a card title on the board — so the most important
-        word on the page read as a caption. The topic sits under it rather than
+        The channel's name is the heading of the screen and was once set
+        smaller than body text elsewhere — so the most important word on the
+        page read as a caption. The topic sits under it rather than
         beside it: on the same line it competes with the name for the same
         glance, and it is the thing you read second.
       */}
@@ -540,7 +507,6 @@ export function ChannelView({
           ) : (
             <MessageList
               messages={messages.data?.messages ?? []}
-              links={messages.data?.links ?? []}
               reactions={messages.data?.reactions ?? []}
               attachments={messages.data?.attachments ?? []}
               fileUrls={fileUrls}
@@ -548,15 +514,11 @@ export function ChannelView({
               onRenameFile={(id, fileName) =>
                 workspaceId && renameFile.mutate({ workspaceId, id, fileName })
               }
-              workspaceSlug={workspaceSlug}
               names={memberNames}
               onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
               onOpenThread={setThreadRoot}
               lastReadAt={channel.data?.membership?.lastReadAt ?? null}
               {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
-              {...(isMember && (projects.data?.projects.length ?? 0) > 0
-                ? { onConvert: setConverting }
-                : {})}
               canPin={canManageChannel}
               canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
               onPin={(messageId, pinned) =>
@@ -586,16 +548,6 @@ export function ChannelView({
           />
         ) : null}
       </div>
-
-      {converting ? (
-        <ConvertBar
-          projects={projects.data?.projects ?? []}
-          pending={convert.isPending}
-          error={convert.error?.message ?? null}
-          onCancel={() => setConverting(null)}
-          onPick={(projectId) => convert.mutate({ workspaceId, messageId: converting, projectId })}
-        />
-      ) : null}
 
       <TypingLine count={typists.length} />
 
@@ -745,64 +697,6 @@ function ThreadMessages({
       names={names}
       reactions={replies.data.reactions}
     />
-  );
-}
-
-/**
- * Choosing where a task goes, without leaving the conversation.
- *
- * A bar rather than a dialog. The exit criterion for this whole phase is that a
- * discussion produces tasks *without leaving the channel*, and a modal is a
- * small way of leaving it: it covers the messages the decision is being made
- * from.
- */
-function ConvertBar({
-  projects,
-  pending,
-  error,
-  onCancel,
-  onPick,
-}: {
-  projects: { id: string; name: string; key: string }[];
-  pending: boolean;
-  error: string | null;
-  onCancel: () => void;
-  onPick: (projectId: string) => void;
-}) {
-  return (
-    <div className="shrink-0 border-border-subtle border-t bg-sunken px-4 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-secondary text-xs">File this in</span>
-        {projects.map((project) => (
-          <button
-            key={project.id}
-            type="button"
-            disabled={pending}
-            onClick={() => onPick(project.id)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-md border border-border-default bg-surface px-2 py-1',
-              'text-xs transition-colors duration-fast ease-out hover:bg-hover',
-              'disabled:cursor-not-allowed disabled:opacity-60',
-            )}
-          >
-            <span className="font-mono text-2xs text-tertiary">{project.key}</span>
-            <span className="text-primary">{project.name}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="ml-auto text-tertiary text-xs transition-colors duration-fast ease-out hover:text-secondary"
-        >
-          Cancel
-        </button>
-      </div>
-      {error ? (
-        <p className="mt-1 text-danger text-xs" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }
 

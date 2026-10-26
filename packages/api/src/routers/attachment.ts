@@ -1,4 +1,4 @@
-import { and, attachments, desc, eq, inArray, isNull, messages, workItems } from '@sprintwire/db';
+import { and, attachments, desc, eq, inArray, isNull, messages } from '@sprintwire/db';
 import { agentCan, can, errors } from '@sprintwire/shared';
 import { z } from 'zod';
 
@@ -31,21 +31,24 @@ import { router, workspaceProcedure } from '../trpc.js';
 
 const uuid = z.string().uuid();
 
-/** What an attachment may hang off. Both are checked before signing anything. */
-const entity = z.enum(['message', 'work_item']);
+/**
+ * What an attachment may hang off through this router. Checked before signing
+ * anything. Document files are added through the document itself.
+ */
+const entity = z.enum(['message']);
 
 type AttachableEntity = z.infer<typeof entity>;
 
 /**
- * The stored kind, narrowed to the two this router knows how to authorise.
+ * The stored kind, narrowed to the one this router knows how to authorise.
  *
- * The column's enum is wider — attachments can hang off documents, goals and
- * forms — and `assertCanAttach` has a rule for two of them. A row of any other
- * kind is not this router's to serve, and saying "not found" is the honest
- * answer rather than inventing an access rule for it.
+ * The column's enum is wider — attachments can hang off documents too — and
+ * `assertCanAttach` has a rule for messages only. A row of any other kind is
+ * not this router's to serve, and saying "not found" is the honest answer
+ * rather than inventing an access rule for it.
  */
 function attachable(kind: string): AttachableEntity {
-  if (kind !== 'message' && kind !== 'work_item') throw errors.notFound('file');
+  if (kind !== 'message') throw errors.notFound('file');
   return kind;
 }
 
@@ -428,33 +431,16 @@ function requireStorage(ctx: WorkspaceContext) {
 /**
  * Whether the caller may put a file on this thing.
  *
- * Delegated to the same rules the entity itself uses — a message is decided by
- * the channel that holds it, a work item by the workspace. Inventing a separate
+ * Delegated to the same rule the message itself uses: it is decided by the
+ * channel that holds it. Inventing a separate
  * answer here is how a file becomes readable by someone who cannot read the
  * message it is attached to.
  */
 async function assertCanAttach(
   ctx: WorkspaceContext,
-  entityType: 'message' | 'work_item',
+  _entityType: AttachableEntity,
   entityId: string,
 ): Promise<void> {
-  if (entityType === 'work_item') {
-    const [item] = await ctx.db
-      .select({ id: workItems.id })
-      .from(workItems)
-      .where(
-        and(
-          eq(workItems.workspaceId, ctx.workspace.id),
-          eq(workItems.id, entityId),
-          isNull(workItems.deletedAt),
-        ),
-      )
-      .limit(1);
-
-    if (!item) throw errors.notFound('work item');
-    return;
-  }
-
   const [message] = await ctx.db
     .select({ id: messages.id, channelId: messages.channelId })
     .from(messages)

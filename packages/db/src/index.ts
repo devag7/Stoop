@@ -2,7 +2,7 @@
  * `@sprintwire/db` — the SprintWire data layer.
  *
  * ```ts
- * import { createDb, workItems, type WorkItem } from '@sprintwire/db';
+ * import { createDb, channels, type Channel } from '@sprintwire/db';
  * ```
  *
  * Tables, enums and inferred row types are all re-exported from here.
@@ -33,6 +33,11 @@ export {
   withWorkspaceScope,
 } from './scoped.js';
 export { bumpWorkspaceEventSeq, readWorkspaceEventSeq } from './event-seq.js';
+export {
+  GENERAL_CHANNEL,
+  createGeneralChannel,
+  joinDefaultChannels,
+} from './default-channels.js';
 
 export * from './schema/index.js';
 

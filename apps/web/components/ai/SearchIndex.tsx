@@ -15,8 +15,6 @@ import { useRef, useState } from 'react';
  */
 
 const KINDS = [
-  { kind: 'work_item', label: 'tasks' },
-  { kind: 'project', label: 'projects' },
   { kind: 'document', label: 'documents' },
   { kind: 'message', label: 'messages' },
 ] as const;
@@ -70,10 +68,10 @@ export function SearchIndex({ workspaceSlug }: { workspaceSlug: string }) {
       <div className="space-y-1">
         <h2 className="font-semibold text-lg text-primary">Search by meaning</h2>
         <p className="text-muted text-sm">
-          Lets search find a task by what it is about, not only by the words in it. Indexing sends
-          the text of tasks, projects, documents and messages to your embedding provider — an
-          OpenAI, OpenRouter or Azure OpenAI key, or an Ollama key with an embedding model — and
-          each batch is billed to that key. Nothing is sent until you start it here.
+          Lets search find a message or document by what it is about, not only by the words in it.
+          Indexing sends the text of documents and messages to your embedding provider — an OpenAI,
+          OpenRouter or Azure OpenAI key, or an Ollama key with an embedding model — and each batch
+          is billed to that key. Nothing is sent until you start it here.
         </p>
       </div>
 

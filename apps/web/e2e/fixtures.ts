@@ -31,7 +31,7 @@
  */
 
 import { test as base, expect } from '@playwright/test';
-import type { APIResponse, Page } from '@playwright/test';
+import type { APIResponse } from '@playwright/test';
 import postgres from 'postgres';
 import { MIGRATION_DATABASE_URL, WEB_ORIGIN } from './env';
 
@@ -50,18 +50,6 @@ export interface Workspace {
   name: string;
 }
 
-export interface WorkflowState {
-  id: string;
-  name: string;
-  isDefault: boolean;
-}
-
-export interface Project {
-  id: string;
-  key: string;
-  states: WorkflowState[];
-}
-
 export type Database = ReturnType<typeof postgres>;
 
 /**
@@ -69,7 +57,7 @@ export type Database = ReturnType<typeof postgres>;
  *
  * Sign-up and sign-in are driven through the real forms in the specs that are
  * *about* sign-up and sign-in. Everywhere else they go through these, because
- * re-testing the login form at the top of every board test buys nothing and
+ * re-testing the login form at the top of every chat test buys nothing and
  * costs a page load each time.
  */
 export interface App {
@@ -85,30 +73,6 @@ export interface App {
   signIn(account: Account): Promise<void>;
   /** Creates the caller's first workspace and lands the browser inside it. */
   createFirstWorkspace(slug: string): Promise<Workspace>;
-  createProject(workspaceId: string, name: string): Promise<Project>;
-  /**
-   * Work items have no form anywhere in the app yet, so board fixtures are
-   * arranged through the same procedure the UI would call once there is one.
-   */
-  createWorkItem(
-    workspaceId: string,
-    projectId: string,
-    title: string,
-    stateId: string,
-  ): Promise<{ id: string; sequence: number }>;
-  /**
-   * Move an item through the procedure the board calls.
-   *
-   * For tests about what a move *causes* rather than about the drag itself. The
-   * keyboard drag has its own spec; borrowing it here would make every test
-   * that cares about propagation inherit its timing.
-   */
-  moveWorkItem(
-    workspaceId: string,
-    id: string,
-    stateId: string,
-    index: number,
-  ): Promise<{ id: string; stateId: string }>;
   /** An empty document. The body is written collaboratively afterwards. */
   createDocument(workspaceId: string, title: string): Promise<{ id: string; title: string }>;
   /** A channel, and the timeline thread created with it. */
@@ -121,7 +85,7 @@ export interface App {
    * Any procedure, by path.
    *
    * For features whose fixtures are one call and whose UI does not exist yet —
-   * automation rules, scheduled agents. A named helper per procedure would be
+   * scheduled agents, say. A named helper per procedure would be
    * eight lines each to say what this says once, and none of them would be
    * about the behaviour under test.
    */
@@ -131,7 +95,7 @@ export interface App {
     workspaceId: string,
     channelId: string,
     body: string,
-    mentions?: { type: 'user' | 'work_item'; id: string }[],
+    mentions?: { type: 'user' | 'team'; id: string }[],
   ): Promise<{ id: string }>;
 }
 
@@ -334,18 +298,6 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
         return workspace;
       },
 
-      createProject(workspaceId, name) {
-        return trpc<Project>('project.create', { workspaceId, name });
-      },
-
-      createWorkItem(workspaceId, projectId, title, stateId) {
-        return trpc('workItem.create', { workspaceId, projectId, title, stateId });
-      },
-
-      moveWorkItem(workspaceId, id, stateId, index) {
-        return trpc('workItem.move', { workspaceId, id, stateId, index });
-      },
-
       createDocument(workspaceId, title) {
         return trpc('document.create', { workspaceId, title });
       },
@@ -373,15 +325,3 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 });
 
 export { expect };
-
-/** The workflow state with this name, or a failure that says which one is missing. */
-export function stateNamed(project: Project, name: string): WorkflowState {
-  const state = project.states.find((candidate) => candidate.name === name);
-  if (!state) throw new Error(`the seeded workflow has no "${name}" state`);
-  return state;
-}
-
-/** A board column, addressed by the accessible name its `<section>` carries. */
-export function column(page: Page, name: string) {
-  return page.getByRole('region', { name: new RegExp(`^${name}, `) });
-}

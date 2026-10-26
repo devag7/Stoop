@@ -126,7 +126,7 @@ export default function ChannelsPage() {
       {all.length === 0 ? (
         <EmptyState
           title="No channels yet"
-          description="Make the first one. A channel per project or per topic is the usual shape; you can always split one later."
+          description="Make the first one. A channel per team or per topic is the usual shape; you can always split one later."
           action={<Button onClick={() => setCreating(true)}>New channel</Button>}
         />
       ) : (

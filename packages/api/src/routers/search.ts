@@ -11,11 +11,8 @@ import {
   lt,
   messages,
   or,
-  projects,
   sql,
-  states,
   users,
-  workItems,
 } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
@@ -29,16 +26,15 @@ import { router, workspaceProcedure } from '../trpc.js';
 /**
  * One question asked of every surface at once.
  *
- * Search is where a unified graph either pays off or does not. Asking four
- * tables in one round trip and merging by rank is only possible because a chat
- * message, a work item, a document and a project are all in one database
- * scoped by one tenancy rule — a product whose chat is a separate service
- * answers this with four requests and no way to rank across them.
+ * Asking several tables in one round trip and merging by rank is only
+ * possible because a message, a channel and a document are all in one
+ * database scoped by one tenancy rule — a product whose docs are a separate
+ * service answers this with several requests and no way to rank across them.
  *
  * ## Access is not uniform, and that is the whole difficulty
  *
- * Work items, documents and projects are visible to the workspace, so
- * row-level security is the entire answer. Messages are not: a private
+ * Documents are visible to the workspace, so row-level security is the
+ * entire answer. Messages are not: a private
  * channel sits inside the workspace boundary, so the message arm carries the
  * channel visibility predicate exactly as the message router does. A search
  * that forgot it would be the most effective way to read a private
@@ -54,7 +50,7 @@ import { router, workspaceProcedure } from '../trpc.js';
 
 const uuid = z.string().uuid();
 
-export type SearchKind = 'work_item' | 'document' | 'project' | 'message' | 'channel';
+export type SearchKind = 'document' | 'message' | 'channel';
 
 export interface SearchHit {
   kind: SearchKind;
@@ -91,7 +87,7 @@ export const searchRouter = router({
       ai: {
         expose: true,
         description:
-          'Search across work items, documents, projects, channels and chat messages in one call, ranked together. Modifiers narrow it to messages: from:@name, in:#channel, has:link, has:file, before:YYYY-MM-DD, after:YYYY-MM-DD (words may be omitted). Use this to resolve a vague reference — "the auth decision", "the importer bug" — into the thing the user means.',
+          'Search across messages, channels and documents in one call, ranked together. Modifiers narrow it to messages: from:@name, in:#channel, has:link, has:file, before:YYYY-MM-DD, after:YYYY-MM-DD (words may be omitted). Use this to resolve a vague reference — "the auth decision", "the importer bug" — into the thing the user means.',
         mutation: false,
         risk: 'low',
       },
@@ -101,18 +97,14 @@ export const searchRouter = router({
         workspaceId: uuid.optional(),
         q: z.string().trim().min(1).max(200),
         /** Narrow to one kind. Omitted, everything is searched. */
-        kinds: z
-          .array(z.enum(['work_item', 'document', 'project', 'message', 'channel']))
-          .optional(),
+        kinds: z.array(z.enum(['document', 'message', 'channel'])).optional(),
         limit: z.number().int().min(1).max(50).default(20),
       }),
     )
     .query(async ({ ctx, input }) => {
       const parsed = parseSearch(input.q);
       const filtered = parsed.filters.length > 0;
-      const asked = new Set(
-        input.kinds ?? ['work_item', 'document', 'project', 'message', 'channel'],
-      );
+      const asked = new Set(input.kinds ?? ['document', 'message', 'channel']);
       // Modifiers describe messages — a work item has no channel to be `in:` — so
       // with one present this is a message search, and only that. Returning tasks
       // that ignore the filter would look like the filter had been ignored.
@@ -126,43 +118,6 @@ export const searchRouter = router({
       // modifiers have been taken out, and `from:@ada` is not something to find.
       const query = sql`websearch_to_tsquery('sprintwire_english', ${parsed.text || input.q})`;
       const hits: SearchHit[] = [];
-
-      if (wanted.has('work_item')) {
-        const rows = await ctx.db
-          .select({
-            id: workItems.id,
-            title: workItems.title,
-            sequence: workItems.sequence,
-            projectKey: projects.key,
-            stateName: states.name,
-            rank: sql<number>`ts_rank_cd(${workItems.searchTsv}, ${query})`,
-          })
-          .from(workItems)
-          .innerJoin(projects, eq(projects.id, workItems.projectId))
-          .leftJoin(states, eq(states.id, workItems.stateId))
-          .where(
-            and(
-              eq(workItems.workspaceId, ctx.workspace.id),
-              isNull(workItems.deletedAt),
-              sql`${workItems.searchTsv} @@ ${query}`,
-            ),
-          )
-          .orderBy(desc(sql`ts_rank_cd(${workItems.searchTsv}, ${query})`))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'work_item',
-            id: row.id,
-            title: row.title,
-            detail: [`${row.projectKey}-${row.sequence}`, row.stateName]
-              .filter(Boolean)
-              .join(' · '),
-            href: `/w/${slug}/i/${row.id}`,
-            rank: Number(row.rank),
-          });
-        }
-      }
 
       if (wanted.has('document')) {
         const rows = await ctx.db
@@ -189,37 +144,6 @@ export const searchRouter = router({
             title: row.title,
             detail: null,
             href: `/w/${slug}/d/${row.id}`,
-            rank: Number(row.rank),
-          });
-        }
-      }
-
-      if (wanted.has('project')) {
-        const rows = await ctx.db
-          .select({
-            id: projects.id,
-            name: projects.name,
-            key: projects.key,
-            rank: sql<number>`ts_rank_cd(${projects.searchTsv}, ${query})`,
-          })
-          .from(projects)
-          .where(
-            and(
-              eq(projects.workspaceId, ctx.workspace.id),
-              isNull(projects.deletedAt),
-              sql`${projects.searchTsv} @@ ${query}`,
-            ),
-          )
-          .orderBy(desc(sql`ts_rank_cd(${projects.searchTsv}, ${query})`))
-          .limit(per);
-
-        for (const row of rows) {
-          hits.push({
-            kind: 'project',
-            id: row.id,
-            title: row.name,
-            detail: row.key,
-            href: `/w/${slug}/p/${row.id}`,
             rank: Number(row.rank),
           });
         }
@@ -372,8 +296,8 @@ export const searchRouter = router({
    *
    * ## Access, again
    *
-   * Work items, documents and projects are visible to the workspace, so
-   * row-level security is the whole answer. Messages are not, and the channel
+   * Documents are visible to the workspace, so row-level security is the
+   * whole answer. Messages are not, and the channel
    * visibility predicate is here for exactly the reason it is in `query`: a
    * semantic search that forgot it would be a *better* way to read a private
    * conversation than the keyword one, because it would not need the words.
@@ -394,7 +318,7 @@ export const searchRouter = router({
         workspaceId: uuid.optional(),
         /** From `ai.embed`. One vector, of the question. */
         embedding: z.array(z.number()).min(1),
-        kinds: z.array(z.enum(['work_item', 'document', 'project', 'message'])).optional(),
+        kinds: z.array(z.enum(['document', 'message'])).optional(),
         limit: z.number().int().min(1).max(50).default(20),
         /**
          * Cosine distance above which a row is not an answer.
@@ -434,55 +358,19 @@ export async function semanticHits(
   ctx: WorkspaceContext,
   input: {
     embedding: number[];
-    kinds?: ReadonlyArray<'work_item' | 'document' | 'project' | 'message'> | undefined;
+    kinds?: ReadonlyArray<'document' | 'message'> | undefined;
     limit: number;
     maxDistance: number;
   },
 ): Promise<SearchHit[]> {
   const vector = toVectorLiteral(input.embedding);
-  const wanted = new Set(input.kinds ?? ['work_item', 'document', 'project', 'message']);
+  const wanted = new Set(input.kinds ?? ['document', 'message']);
   const slug = ctx.workspace.slug;
   const per = input.limit;
   const hits: SearchHit[] = [];
 
   /** `<=>` is pgvector's cosine distance: 0 identical, 2 opposite. */
   const distance = (column: SQL | SQLWrapper) => sql<number>`${column} <=> ${vector}::vector`;
-
-  if (wanted.has('work_item')) {
-    const rows = await ctx.db
-      .select({
-        id: workItems.id,
-        title: workItems.title,
-        sequence: workItems.sequence,
-        projectKey: projects.key,
-        stateName: states.name,
-        distance: distance(workItems.embedding),
-      })
-      .from(workItems)
-      .innerJoin(projects, eq(projects.id, workItems.projectId))
-      .leftJoin(states, eq(states.id, workItems.stateId))
-      .where(
-        and(
-          eq(workItems.workspaceId, ctx.workspace.id),
-          isNull(workItems.deletedAt),
-          isNotNull(workItems.embedding),
-          sql`${workItems.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-        ),
-      )
-      .orderBy(distance(workItems.embedding))
-      .limit(per);
-
-    for (const row of rows) {
-      hits.push({
-        kind: 'work_item',
-        id: row.id,
-        title: row.title,
-        detail: [`${row.projectKey}-${row.sequence}`, row.stateName].filter(Boolean).join(' · '),
-        href: `/w/${slug}/i/${row.id}`,
-        rank: similarityOf(row.distance),
-      });
-    }
-  }
 
   if (wanted.has('document')) {
     const rows = await ctx.db
@@ -510,38 +398,6 @@ export async function semanticHits(
         title: row.title,
         detail: null,
         href: `/w/${slug}/d/${row.id}`,
-        rank: similarityOf(row.distance),
-      });
-    }
-  }
-
-  if (wanted.has('project')) {
-    const rows = await ctx.db
-      .select({
-        id: projects.id,
-        name: projects.name,
-        key: projects.key,
-        distance: distance(projects.embedding),
-      })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.workspaceId, ctx.workspace.id),
-          isNull(projects.deletedAt),
-          isNotNull(projects.embedding),
-          sql`${projects.embedding} <=> ${vector}::vector < ${input.maxDistance}`,
-        ),
-      )
-      .orderBy(distance(projects.embedding))
-      .limit(per);
-
-    for (const row of rows) {
-      hits.push({
-        kind: 'project',
-        id: row.id,
-        title: row.name,
-        detail: row.key,
-        href: `/w/${slug}/p/${row.id}`,
         rank: similarityOf(row.distance),
       });
     }

@@ -9,7 +9,6 @@ import {
   HomeGlyph,
   type Mode,
   ModeRail,
-  WorkGlyph,
 } from '@/components/shell/ModeRail';
 import { Shortcuts } from '@/components/shell/Shortcuts';
 import {
@@ -17,7 +16,6 @@ import {
   NavDivider,
   NavGroup,
   NavItem,
-  NavMeta,
   NavSection,
   SubNav,
   SubNavHeader,
@@ -38,13 +36,13 @@ import { type ReactNode, useState } from 'react';
 /**
  * The application shell, laid out as the Figma file lays out Slack.
  *
- * A top bar holding search, a 68px rail of sections — Home, DMs, Activity,
- * Work and Agents, with the workspace mark above and your own avatar below —
+ * A top bar holding search, a 68px rail of sections — Home, DMs, Activity
+ * and Agents, with the workspace mark above and your own avatar below —
  * and a 260px sidebar on the same Aubergine colour listing what is inside the
  * section you are in. The working surface sits flush against both, white in
  * the light theme, exactly where Slack puts it.
  *
- * It owns the workspace, project and channel queries rather than letting each
+ * It owns the workspace and channel queries rather than letting each
  * tier fetch them, so moving between pages does not refetch the navigation.
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
@@ -65,7 +63,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   // empty input was refused on every page load and the switcher never listed
   // anything.
   const workspaces = trpc.workspace.list.useQuery({ workspaceId }, { enabled });
-  const projects = trpc.project.list.useQuery({ workspaceId }, { enabled });
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled });
   // Only the number is read here; the page itself fetches the list.
@@ -74,7 +71,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
   const base = `/w/${slug}`;
 
-  const activeProjectId = /^\/w\/[^/]+\/p\/([^/]+)/.exec(pathname)?.[1];
   const activeChannelId = /^\/w\/[^/]+\/c\/([^/]+)/.exec(pathname)?.[1];
 
   const allChannels = channels.data?.channels ?? [];
@@ -87,7 +83,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   // empty list is a section that teaches people the feature is broken.
   const starred = named.filter((channel) => channel.isStarred);
   const unstarred = named.filter((channel) => !channel.isStarred);
-  const allProjects = projects.data?.projects ?? [];
 
   // The path cannot tell a direct conversation from a channel — both are
   // `/c/<id>` — but the channel list can, and DMs is where one belongs.
@@ -119,7 +114,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           directOne ? (
             <Avatar id={channel.participants[0]?.userId} name={label} size="xs" />
           ) : (
-            <span className="font-normal text-[15px] leading-none">#</span>
+            // Hidden from assistive tech: "number sign general" is noise, and the
+            // link's name should be the channel's name.
+            <span aria-hidden="true" className="font-normal text-[15px] leading-none">
+              #
+            </span>
           )
         }
         active={active}
@@ -159,19 +158,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       href: `${base}/inbox`,
       icon: <ActivityGlyph />,
       badge: unread.data?.unread ?? 0,
-    },
-    {
-      key: 'work',
-      // Work has no index route of its own — the section *is* its projects, so
-      // it opens the one you were last in, else the first, else the overview
-      // which is where a workspace with no projects offers to make one.
-      label: 'Work',
-      href: activeProjectId
-        ? `${base}/p/${activeProjectId}`
-        : allProjects[0]
-          ? `${base}/p/${allProjects[0].id}`
-          : base,
-      icon: <WorkGlyph />,
     },
     { key: 'agents', label: 'Agents', href: `${base}/assistant`, icon: <AgentsGlyph /> },
   ];
@@ -384,50 +370,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             </NavGroup>
           ) : null}
 
-          {mode === 'work' ? (
-            <>
-              <NavGroup>
-                <NavItem
-                  href={`${base}/goals`}
-                  label="Goals"
-                  active={pathname.startsWith(`${base}/goals`)}
-                />
-                <NavItem
-                  href={`${base}/intake`}
-                  label="Intake"
-                  active={pathname.startsWith(`${base}/intake`)}
-                />
-              </NavGroup>
-
-              <NavDivider />
-
-              <NavSection label="Projects" storageKey="projects">
-                {projects.isLoading ? (
-                  <NavPlaceholder rows={4} />
-                ) : allProjects.length > 0 ? (
-                  <NavGroup>
-                    {allProjects.map((project) => (
-                      <NavItem
-                        key={project.id}
-                        href={`${base}/p/${project.id}`}
-                        label={project.name}
-                        icon={<ProjectGlyph name={project.key ?? project.name} />}
-                        active={project.id === activeProjectId}
-                        trailing={
-                          project.key ? <NavMeta>{project.key.toUpperCase()}</NavMeta> : undefined
-                        }
-                      />
-                    ))}
-                  </NavGroup>
-                ) : (
-                  <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
-                    No projects yet — make one from the overview.
-                  </p>
-                )}
-              </NavSection>
-            </>
-          ) : null}
-
           {mode === 'agents' ? (
             <NavGroup>
               <NavItem
@@ -439,11 +381,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 href={`${base}/settings/agents`}
                 label="Scheduled"
                 active={pathname.startsWith(`${base}/settings/agents`)}
-              />
-              <NavItem
-                href={`${base}/settings/automations`}
-                label="Automations"
-                active={pathname.startsWith(`${base}/settings/automations`)}
               />
               <NavItem
                 href={`${base}/settings/ai`}
@@ -480,7 +417,6 @@ const SECTION_LABEL: Record<ModeKey, string> = {
   home: 'Home',
   dms: 'Direct messages',
   activity: 'Activity',
-  work: 'Work',
   agents: 'Agents',
 };
 
@@ -542,21 +478,6 @@ function SectionLink({ href, label }: { href: string; label: string }) {
         <path d="M8 2a1 1 0 011 1v4h4a1 1 0 110 2H9v4a1 1 0 11-2 0V9H3a1 1 0 110-2h4V3a1 1 0 011-1z" />
       </svg>
     </Link>
-  );
-}
-
-/**
- * A project's initial, in the mono face.
- *
- * Cheaper than an icon set and more useful than a generic folder glyph: the
- * key is what people actually call the project, and it is what appears on every
- * work item identifier.
- */
-function ProjectGlyph({ name }: { name: string }) {
-  return (
-    <span className="flex h-4 w-4 items-center justify-center rounded-sm bg-white/15 font-mono text-[10px] uppercase">
-      {name.slice(0, 1)}
-    </span>
   );
 }
 

@@ -4,6 +4,7 @@ import {
   and,
   asc,
   count,
+  createGeneralChannel,
   eq,
   isNull,
   members,
@@ -172,7 +173,7 @@ export const workspaceRouter = router({
       ai: {
         expose: true,
         description:
-          'Create a new workspace alongside the current one, in the same organization, with the caller as its owner. This is a heavyweight container — for a new stream of work inside an existing workspace, create a project instead.',
+          'Create a new workspace alongside the current one, in the same organization, with the caller as its owner. This is a heavyweight container — for a new topic inside an existing workspace, create a channel instead.',
         mutation: true,
         risk: 'medium',
       },
@@ -240,6 +241,9 @@ export const workspaceRouter = router({
           invitedById: userId,
         });
 
+        // And somewhere to speak: every workspace starts with #general.
+        await createGeneralChannel(tx, { workspaceId: created.id, ownerId: userId });
+
         return { id: created.id, slug: created.slug };
       });
     }),
@@ -287,7 +291,7 @@ export const workspaceRouter = router({
       ai: {
         expose: true,
         description:
-          'List the people in this workspace with their role, capacity and user id. Use this to resolve a name mentioned by the user into the user id that assignment and ownership fields need.',
+          'List the people in this workspace with their role, title and user id. Use this to resolve a name mentioned by the user into the user id that mentions, direct messages and invitations need.',
         mutation: false,
         risk: 'low',
       },
@@ -311,7 +315,6 @@ export const workspaceRouter = router({
         .select({
           userId: members.userId,
           role: members.role,
-          capacityHours: members.capacityHours,
           jobTitle: members.jobTitle,
           statusEmoji: members.statusEmoji,
           statusText: members.statusText,

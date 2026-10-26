@@ -11,7 +11,8 @@ import type { ReactNode } from 'react';
  * app" and never changes; the tier beside it answers "which thing inside that
  * part" and is replaced wholesale on every switch. One tier trying to do both
  * jobs is what made the old sidebar a flat list of eleven unrelated rows — a
- * channel and a project sat at the same level, so neither read as a place.
+ * channel and a settings page sat at the same level, so neither read as a
+ * place.
  *
  * Icon over label, not icon alone: a bare icon rail is a memory test, and this
  * one has two glyphs (chat, agents) that no icon distinguishes reliably.
@@ -114,15 +115,6 @@ function glyph(children: ReactNode) {
 export const HomeGlyph = () =>
   glyph(
     <path d="M3.6 8.3 10 3.2l6.4 5.1v7.4a1.1 1.1 0 0 1-1.1 1.1h-3.2v-4.6H7.9v4.6H4.7a1.1 1.1 0 0 1-1.1-1.1V8.3Z" />,
-  );
-
-export const WorkGlyph = () =>
-  glyph(
-    <>
-      <rect height="12" rx="1.2" width="4" x="3.2" y="4.2" />
-      <rect height="8" rx="1.2" width="4" x="8.2" y="4.2" />
-      <rect height="10" rx="1.2" width="3.6" x="13.2" y="4.2" />
-    </>,
   );
 
 export const AgentsGlyph = () =>

@@ -38,12 +38,12 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * Run `fn` inside a transaction scoped to one workspace.
  *
  * ```ts
- * const board = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
- *   tx.select().from(workItems).where(eq(workItems.projectId, projectId)),
+ * const open = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
+ *   tx.select().from(channels).where(eq(channels.type, 'public')),
  * );
  * ```
  *
- * Note what the example does *not* say: `eq(workItems.workspaceId, …)`. The
+ * Note what the example does *not* say: `eq(channels.workspaceId, …)`. The
  * policy applies that. Application filtering stays in the hot paths anyway so
  * the planner can use a composite index led by `workspace_id` — see README —
  * but forgetting it is now a performance bug rather than a cross-tenant leak.

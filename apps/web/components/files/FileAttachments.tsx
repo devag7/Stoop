@@ -26,7 +26,7 @@ export interface FileAttachmentsProps {
   /** id → signed URL, fetched once for everything on screen. */
   urls?: Map<string, string>;
   currentUserId?: string | undefined;
-  /** Omitted where renaming is not offered — a task's file list, say. */
+  /** Omitted where renaming is not offered — a read-only thread view, say. */
   onRename?: (id: string, fileName: string) => void;
   onRemove?: (id: string) => void;
   className?: string;

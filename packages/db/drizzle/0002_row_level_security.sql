@@ -1,10 +1,12 @@
--- Row-level security: the tenancy backstop promised by README "The tenancy rule".
+-- Row-level security, the application role, and the definer functions that
+-- step around the policies on purpose.
 --
--- Before this migration that promise was false. Every table carried
--- `workspace_id`, every hot index led with it, and not one row was actually
--- protected: there were zero policies in the database. Tenant isolation rested
--- entirely on the procedure layer remembering to write `WHERE workspace_id = $1`.
--- This migration makes the README true.
+-- This is the hand-written half of the baseline. 0001 is generated from the
+-- Drizzle schema; everything drizzle-kit cannot express lives here: the role,
+-- one policy per tenant table, the check that no tenant table was forgotten,
+-- and the few SECURITY DEFINER functions that must read across tenants (token
+-- lookup, the timers). Tenant isolation does not rest on the procedure layer
+-- remembering to write `WHERE workspace_id = $1`; it rests on this file.
 --
 -- ===========================================================================
 -- THE TWO WAYS AN RLS IMPLEMENTATION SILENTLY DOES NOTHING
@@ -105,10 +107,10 @@
 --                  Migration bookkeeping owned by the migrator, written before
 --                  any tenant exists. The app role's DML on it is revoked below.
 --
--- Note for whoever adds the next tenant-scoped table: add it to the array in
--- this file's pattern in your own migration. The DO block below fails loudly if
--- a table carrying `workspace_id` is missing from the list, so a forgotten table
--- is a failed migration rather than a silent leak.
+-- Note for whoever adds the next tenant-scoped table: give it a policy in your
+-- own migration, in the pattern of section 2. `rls.test.ts` asserts ENABLE +
+-- FORCE + a policy on every `workspace_id` table against a real Postgres, so a
+-- forgotten table fails CI rather than leaking.
 
 -- ---------------------------------------------------------------------------
 -- 1. The application role.
@@ -214,54 +216,36 @@ $role$;
 -- The list is written out rather than discovered, so it is reviewable in a diff.
 -- It is then checked against the catalogue in both directions: a listed table
 -- that does not carry `workspace_id` and an unlisted table that does are both
--- migration failures. That is the CI assertion the README promises, run at the
--- only moment it can still stop the deploy.
+-- migration failures. That is the check the README promises, run at the only
+-- moment it can still stop the deploy.
+--
+-- `members` is listed here and then given a wider policy in section 3.
 DO $rls$
 DECLARE
   scoped_tables CONSTANT text[] := ARRAY[
     'activity_log',
     'agents',
+    'ai_approvals',
     'ai_audit_log',
     'ai_keys',
     'api_tokens',
     'attachments',
-    'automations',
+    'channel_bookmarks',
     'channel_members',
     'channels',
-    'custom_field_definitions',
-    'custom_field_values',
-    'cycles',
     'document_links',
     'documents',
-    'estimate_points',
-    'estimates',
-    'form_submissions',
-    'forms',
-    'goal_targets',
-    'goals',
-    'intake_items',
     'invitations',
-    'labels',
     'members',
     'messages',
-    'modules',
     'notifications',
-    'project_members',
-    'projects',
     'reactions',
-    'states',
+    'saved_items',
+    'scheduled_messages',
     'team_members',
     'teams',
     'threads',
-    'time_entries',
-    'views',
-    'webhooks',
-    'work_item_assignees',
-    'work_item_labels',
-    'work_item_message_links',
-    'work_item_modules',
-    'work_item_relations',
-    'work_items'
+    'workspace_event_seq'
   ];
   offenders text[];
   target text;
@@ -303,8 +287,7 @@ BEGIN
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', target);
 
     -- The line that makes an owner connection obey the policy. Without it the
-    -- entire file is inert on any install where the app connects as the owner,
-    -- which is exactly what infra/postgres/init.sql sets up today.
+    -- entire file is inert on any install where the app connects as the owner.
     EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', target);
 
     EXECUTE format(
@@ -328,7 +311,39 @@ $rls$;
 --> statement-breakpoint
 
 -- ---------------------------------------------------------------------------
--- 3. Prove it took.
+-- 3. A user can always see their own membership rows.
+-- ---------------------------------------------------------------------------
+-- Scoping `members` by workspace alone is right for every request that already
+-- knows which workspace it is in, and wrong for the two that cannot:
+--
+--   * `onboarding.status` answers "which workspaces am I in?" — the question
+--     asked *before* a workspace is chosen. Under a workspace-only policy it
+--     returns nothing, and an existing member is sent to create a workspace
+--     they already have.
+--   * `workspace.bySlug` resolves a slug from a URL, where no id is known yet.
+--
+-- So a row is admitted when EITHER the workspace scope matches OR the row
+-- belongs to the caller. `sprintwire.user_id` is set by the procedure layer for
+-- every authenticated request, transaction-locally, exactly like the workspace
+-- scope. This widens nothing: the rows revealed are ones the caller is by
+-- definition a member of.
+DROP POLICY IF EXISTS members_workspace_isolation ON members;
+--> statement-breakpoint
+
+CREATE POLICY members_workspace_isolation ON members
+  FOR ALL
+  USING (
+    workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
+    OR user_id = nullif(current_setting('sprintwire.user_id', true), '')::uuid
+  )
+  WITH CHECK (
+    workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
+    OR user_id = nullif(current_setting('sprintwire.user_id', true), '')::uuid
+  );
+--> statement-breakpoint
+
+-- ---------------------------------------------------------------------------
+-- 4. Prove it took.
 -- ---------------------------------------------------------------------------
 -- ENABLE without FORCE, or a policy that failed to attach, both look like
 -- success from the migration runner's point of view. Assert the end state
@@ -375,5 +390,242 @@ BEGIN
       'sprintwire RLS: deliberately-global table(s) % had RLS enabled.', broken
       USING HINT = 'See the header of this migration for why each is exempt.';
   END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+     WHERE schemaname = 'public' AND tablename = 'members'
+       AND policyname = 'members_workspace_isolation'
+       AND qual LIKE '%sprintwire.user_id%'
+  ) THEN
+    RAISE EXCEPTION 'sprintwire RLS: the members self-visibility policy is missing.';
+  END IF;
 END
 $verify$;
+--> statement-breakpoint
+
+-- ---------------------------------------------------------------------------
+-- 5. The questions that belong to no tenant.
+-- ---------------------------------------------------------------------------
+-- Some reads cannot be asked with a workspace scope set, because the scope is
+-- what they produce or because they span every workspace:
+--
+--   * authentication by API token happens before there is a workspace to be
+--     scoped to — identifying the caller is what the lookup is *for*;
+--   * "which agents are due?", "which reminders?", "which scheduled messages?"
+--     are asked by a timer, across every workspace.
+--
+-- Under the FORCE'd policies above, an unscoped read of those tables silently
+-- returns nothing. The standard shape for that under row-level security is a
+-- SECURITY DEFINER function owned by the table owner, which runs with the
+-- owner's rights and is therefore not subject to the policy. Each one is
+-- narrow on purpose: it answers one question and returns only the rows that
+-- answer it. Everything then *done* about the answer goes back through the
+-- procedure layer, as the member concerned.
+--
+-- `SET search_path` is not decoration. Without it a caller who can create a
+-- schema could shadow a table and have the function read theirs with the
+-- owner's rights — the classic SECURITY DEFINER escalation. And PUBLIC gets
+-- EXECUTE on a new function by default, which for a definer function means
+-- everybody, so each is revoked from PUBLIC and granted to the app role only.
+
+-- API tokens. Anyone who can call the lookup already has the hash, and the hash
+-- is what the caller presented; it discloses nothing they did not bring.
+CREATE OR REPLACE FUNCTION public.sprintwire_api_token_by_hash(hash text)
+RETURNS SETOF public.api_tokens
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  SELECT * FROM public.api_tokens WHERE token_hash = hash LIMIT 1;
+$fn$;
+--> statement-breakpoint
+
+-- Recording that a token was used happens during authentication too. Kept
+-- separate from the lookup so the read stays STABLE.
+CREATE OR REPLACE FUNCTION public.sprintwire_touch_api_token(
+  token_id uuid,
+  used_at timestamptz,
+  ip_hash text
+)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.api_tokens
+     SET last_used_at = used_at,
+         last_used_ip_hash = coalesce(ip_hash, last_used_ip_hash)
+   WHERE id = token_id;
+$fn$;
+--> statement-breakpoint
+
+-- Scheduled agents. `FOR UPDATE SKIP LOCKED` stops two replicas taking the same
+-- agent inside one transaction, but the run itself is long and happens after
+-- that transaction commits. So the claim also pushes `next_run_at` out by a
+-- lease: a process that dies mid-run leaves an agent that retries when the
+-- lease expires rather than one that never runs again, and the completion below
+-- overwrites it with the real next occurrence.
+CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_agents(
+  at timestamptz,
+  lease interval,
+  max_rows integer
+)
+RETURNS SETOF public.agents
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.agents
+     SET next_run_at = at + lease,
+         last_run_at = at,
+         last_run_status = 'running'
+   WHERE id IN (
+     SELECT id
+       FROM public.agents
+      WHERE is_enabled
+        AND deleted_at IS NULL
+        AND next_run_at IS NOT NULL
+        AND next_run_at <= at
+      ORDER BY next_run_at
+      FOR UPDATE SKIP LOCKED
+      LIMIT max_rows
+   )
+  RETURNING *;
+$fn$;
+--> statement-breakpoint
+
+-- The other half. `next_run_at` is computed in the application, because a
+-- timezone-aware cron expression is not something to reimplement in SQL.
+CREATE OR REPLACE FUNCTION public.sprintwire_finish_agent_run(
+  agent_id uuid,
+  next_at timestamptz,
+  status public.run_status,
+  failure text
+)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.agents
+     SET next_run_at = next_at,
+         last_run_status = status,
+         last_run_error = failure,
+         run_count = run_count + 1
+   WHERE id = agent_id;
+$fn$;
+--> statement-breakpoint
+
+-- Reminders. A reminder is delivered once: the claim stamps `reminded_at`, so
+-- two replicas cannot both deliver it and a crash after the claim loses at most
+-- one reminder rather than repeating it forever. That is the right way round
+-- for a nudge.
+CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_reminders(
+  at timestamptz,
+  max_rows integer
+)
+RETURNS SETOF public.saved_items
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.saved_items s
+     SET reminded_at = at
+   WHERE s.id IN (
+     SELECT si.id
+       FROM public.saved_items si
+      WHERE si.remind_at IS NOT NULL
+        AND si.remind_at <= at
+        AND si.reminded_at IS NULL
+        AND si.completed_at IS NULL
+      ORDER BY si.remind_at
+      FOR UPDATE SKIP LOCKED
+      LIMIT max_rows
+   )
+  RETURNING s.*;
+$fn$;
+--> statement-breakpoint
+
+-- Scheduled messages are the opposite trade: silently losing one is worse than
+-- retrying, so the claim is a lease. `sending` with an expired `claimed_at` was
+-- taken by a process that died, and is claimable again. The server gives up
+-- after a few attempts rather than retrying forever.
+CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_scheduled_messages(
+  at timestamptz,
+  lease interval,
+  max_rows integer
+)
+RETURNS SETOF public.scheduled_messages
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.scheduled_messages m
+     SET status = 'sending',
+         claimed_at = at,
+         attempts = m.attempts + 1,
+         updated_at = at
+   WHERE m.id IN (
+     SELECT sm.id
+       FROM public.scheduled_messages sm
+      WHERE (sm.status = 'pending' AND sm.send_at <= at)
+         OR (sm.status = 'sending' AND sm.claimed_at <= at - lease)
+      ORDER BY sm.send_at
+      FOR UPDATE SKIP LOCKED
+      LIMIT max_rows
+   )
+  RETURNING m.*;
+$fn$;
+--> statement-breakpoint
+
+-- Only a row still `sending` can be finished, so a person cancelling in the
+-- instant before this runs cannot be overwritten by a stale worker.
+CREATE OR REPLACE FUNCTION public.sprintwire_finish_scheduled_message(
+  message_id uuid,
+  new_status public.scheduled_message_status,
+  sent_id uuid,
+  failure text
+)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $fn$
+  UPDATE public.scheduled_messages
+     SET status = new_status,
+         sent_message_id = sent_id,
+         error = failure,
+         updated_at = now()
+   WHERE id = message_id
+     AND status = 'sending';
+$fn$;
+--> statement-breakpoint
+
+REVOKE ALL ON FUNCTION public.sprintwire_api_token_by_hash(text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_touch_api_token(uuid, timestamptz, text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_claim_due_agents(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_finish_agent_run(uuid, timestamptz, public.run_status, text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_claim_due_reminders(timestamptz, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_claim_due_scheduled_messages(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.sprintwire_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) FROM PUBLIC;--> statement-breakpoint
+
+DO $grant$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_app') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_api_token_by_hash(text) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_touch_api_token(uuid, timestamptz, text) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_agents(timestamptz, interval, integer) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_finish_agent_run(uuid, timestamptz, public.run_status, text) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_reminders(timestamptz, integer) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_scheduled_messages(timestamptz, interval, integer) TO sprintwire_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) TO sprintwire_app';
+  END IF;
+END
+$grant$;

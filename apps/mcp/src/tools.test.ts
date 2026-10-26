@@ -15,7 +15,7 @@ import { callTool, descriptionFor, schemaFor } from './tools.js';
 const TOOL: McpToolSpec = {
   name: 'workItem_delete',
   path: 'workItem.delete',
-  description: 'Delete a work item.',
+  description: 'Delete a message.',
   inputSchema: {
     type: 'object',
     properties: { workspaceId: { type: 'string' }, id: { type: 'string' } },
@@ -117,7 +117,7 @@ describe('calling a tool', () => {
         throw new ProcedureError({
           code: 'VALIDATION_FAILED',
           message: 'Some values were not valid.',
-          fieldErrors: { title: ['Required'], projectId: ['Expected a uuid'] },
+          fieldErrors: { title: ['Required'], channelId: ['Expected a uuid'] },
         });
       },
     });
@@ -125,7 +125,7 @@ describe('calling a tool', () => {
     const result = await callTool(instance, TOOL, {});
 
     expect(result.content).toContain('title: Required');
-    expect(result.content).toContain('projectId: Expected a uuid');
+    expect(result.content).toContain('channelId: Expected a uuid');
   });
 
   it('passes a permission refusal through as written', async () => {
@@ -179,12 +179,10 @@ describe('what the model is shown about a tool', () => {
   });
 
   it('says nothing extra about a read', async () => {
-    expect(descriptionFor(READ)).toBe('Delete a work item.');
+    expect(descriptionFor(READ)).toBe('Delete a message.');
   });
 
   it('says nothing extra about a change that was pre-approved', async () => {
-    expect(descriptionFor({ ...TOOL, autoApproved: true, risk: 'low' })).toBe(
-      'Delete a work item.',
-    );
+    expect(descriptionFor({ ...TOOL, autoApproved: true, risk: 'low' })).toBe('Delete a message.');
   });
 });

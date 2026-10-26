@@ -3,8 +3,8 @@ import { WEB_ORIGIN } from '../env';
 import { type Database, PASSWORD, expect, fillWhenReady, test } from '../fixtures';
 
 /**
- * The things a team does on its first day: bring somebody in, make a task,
- * hand it to them, and talk to them.
+ * The things a team does on its first day: bring somebody in, and talk to
+ * them.
  *
  * Every one of these had its API written and tested while the web app offered
  * no way to do it — an audit found eighty-two procedures with no caller. So the
@@ -51,50 +51,15 @@ test.describe('inviting people', () => {
       // Signed in, verified and a member in one step — there was no email to
       // click, and a stock install cannot send one.
       await expect(stranger).toHaveURL(new RegExp(`/w/${slug}`), { timeout: 20_000 });
+
+      // And in #general with everyone else, rather than in an empty sidebar.
+      await expect(stranger.getByRole('link', { name: 'general', exact: true })).toBeVisible();
     } finally {
       await stranger.context().close();
     }
 
     await page.reload();
     await expect(page.getByText('Grace Hopper')).toBeVisible();
-  });
-});
-
-test.describe('tasks', () => {
-  test('a task made from a column opens from its card and can be assigned', async ({
-    page,
-    app,
-    signedIn,
-    slug,
-  }) => {
-    expect(signedIn.email).toBeTruthy();
-    const workspace = await app.createFirstWorkspace(slug);
-    const project = await app.createProject(workspace.id, 'Launch');
-
-    await page.goto(`/w/${slug}/p/${project.id}`);
-    await page.getByRole('button', { name: 'New task' }).first().click();
-
-    const title = `Write the launch post ${Date.now().toString(36)}`;
-    await fillWhenReady(page.getByLabel('Task title'), title);
-    await page.getByRole('button', { name: 'Create task', exact: true }).click();
-
-    // On the board without a reload, and a real link rather than a heading.
-    const card = page.getByRole('link', { name: title });
-    await expect(card).toBeVisible();
-    await card.click();
-    await expect(page).toHaveURL(/\/i\//);
-
-    // The details panel saves each change on its own. Assigning yourself is the
-    // smallest edit that proves the panel is wired to the API.
-    const me = page.getByRole('button', { name: new RegExp(signedIn.name ?? 'e2e', 'i') }).first();
-    await expect(me).toBeVisible();
-    await me.click();
-    await expect(me).toHaveAttribute('aria-pressed', 'true');
-
-    await page.reload();
-    await expect(
-      page.getByRole('button', { name: new RegExp(signedIn.name ?? 'e2e', 'i') }).first(),
-    ).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

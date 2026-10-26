@@ -1,6 +1,5 @@
 /**
- * A stable colour per person, for their caret in a document and their pointer
- * on a board.
+ * A stable colour per person, for their caret in a document.
  *
  * Fixed hues rather than a random one: two random colours land next to each
  * other often enough to be confusing, and a caret that changes colour on every

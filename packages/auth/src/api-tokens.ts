@@ -271,7 +271,7 @@ export async function verifyApiToken(
   // carries `workspace_id` and therefore a FORCE'd workspace-isolation policy,
   // and this query runs *before* a workspace scope exists — identifying the
   // caller is what it is for. A direct select matched nothing and every token
-  // was rejected as invalid. See migration 0007.
+  // was rejected as invalid. See migration 0002.
   const rows = await db.execute<StoredApiTokenRow>(
     sql`select * from public.sprintwire_api_token_by_hash(${presentedHash})`,
   );

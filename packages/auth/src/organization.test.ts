@@ -265,19 +265,28 @@ interface StoredInvitation {
 }
 
 /** `consumed` is what the single-use UPDATE returns: one row, or none. */
+/** The default channels `joinDefaultChannels` finds: #general. */
+const GENERAL_ID = '00000000-0000-4000-8000-0000000000c1';
+
 function makeAcceptDb(invitation: StoredInvitation | undefined, consumed: boolean) {
   const updates: Record<string, unknown>[] = [];
-  const chain = (): SelectChain => {
-    const self: SelectChain = {
+  const inserted: unknown[] = [];
+  const chain = (): SelectChain & PromiseLike<unknown[]> => {
+    const self: SelectChain & PromiseLike<unknown[]> = {
       from: () => self,
       where: () => self,
       limit: async () => (invitation ? [invitation] : []),
       for: async () => (invitation ? [invitation] : []),
+      // Awaited without `.limit()`: the default-channel lookup.
+      // biome-ignore lint/suspicious/noThenProperty: standing in for drizzle's awaitable builder.
+      then: (resolve, reject) => Promise.resolve([{ id: GENERAL_ID }]).then(resolve, reject),
     };
     return self;
   };
 
   const tx = {
+    // The scope juggling around the default-channel join.
+    execute: async () => [{ scope: invitation?.workspaceId ?? null }],
     select: () => chain(),
     update: () => ({
       set: (values: Record<string, unknown>) => {
@@ -297,10 +306,15 @@ function makeAcceptDb(invitation: StoredInvitation | undefined, consumed: boolea
       },
     }),
     insert: () => ({
-      values: (values: Record<string, unknown>) => ({
-        onConflictDoUpdate: () => ({ returning: async () => [{ id: 'm9', ...values }] }),
-        onConflictDoNothing: async () => undefined,
-      }),
+      values: (values: Record<string, unknown> | Record<string, unknown>[]) => {
+        inserted.push(values);
+        return {
+          onConflictDoUpdate: () => ({
+            returning: async () => [{ id: 'm9', ...(Array.isArray(values) ? {} : values) }],
+          }),
+          onConflictDoNothing: async () => undefined,
+        };
+      },
     }),
   };
 
@@ -308,7 +322,7 @@ function makeAcceptDb(invitation: StoredInvitation | undefined, consumed: boolea
     transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(tx),
   } as unknown as Database;
 
-  return { db, updates };
+  return { db, updates, inserted };
 }
 
 function pendingInvitation(overrides: Partial<StoredInvitation> = {}): StoredInvitation {
@@ -336,6 +350,17 @@ describe('acceptInvitation', () => {
       userId: MEMBER_ID,
       role: 'member',
     });
+  });
+
+  it('puts the invitee into #general in the same transaction', async () => {
+    // A new member who lands in an empty sidebar has nowhere to say hello.
+    const { db, inserted } = makeAcceptDb(pendingInvitation(), true);
+
+    await acceptInvitation(db, input, NOW);
+
+    expect(inserted).toContainEqual([
+      expect.objectContaining({ channelId: GENERAL_ID, userId: MEMBER_ID, role: 'member' }),
+    ]);
   });
 
   it('is single-use — a second redemption consumes nothing and is refused', async () => {

@@ -215,7 +215,7 @@ function approvalFor(path: string, args: unknown): Record<string, unknown> {
 
 const appRouter = router({
   read: workspaceProcedure
-    .meta({ permission: 'work_item:read' })
+    .meta({ permission: 'document:read' })
     .input(scoped)
     .query(() => 'ok'),
 
@@ -234,7 +234,7 @@ const appRouter = router({
 
   updateItem: workspaceProcedure
     .meta({
-      permission: 'work_item:update',
+      permission: 'document:update',
       ai: { expose: true, description: 'Update a work item.', mutation: true, risk: 'low' },
     })
     .input(scoped)
@@ -243,7 +243,7 @@ const appRouter = router({
   /** Arguments beyond the workspace id, so the binding has something to bind. */
   renameItem: workspaceProcedure
     .meta({
-      permission: 'work_item:update',
+      permission: 'document:update',
       ai: { expose: true, description: 'Rename a work item.', mutation: true, risk: 'low' },
     })
     .input(scoped.extend({ title: z.string() }))
@@ -252,7 +252,7 @@ const appRouter = router({
   /** The one exemption the metadata allows, and only at `risk: 'low'`. */
   markRead: workspaceProcedure
     .meta({
-      permission: 'work_item:update',
+      permission: 'document:update',
       ai: {
         expose: true,
         description: 'Mark it read.',
@@ -266,16 +266,16 @@ const appRouter = router({
 
   /** Declares the expensive bucket, the one that spends a workspace's money. */
   askModel: workspaceProcedure
-    .meta({ permission: 'work_item:read', rateLimit: 'ai' })
+    .meta({ permission: 'document:read', rateLimit: 'ai' })
     .input(scoped)
     .mutation(() => 'answered'),
 
   /** No input at all — the only shape that can rely on the session fallback. */
-  readFromSession: workspaceProcedure.meta({ permission: 'work_item:read' }).query(() => 'ok'),
+  readFromSession: workspaceProcedure.meta({ permission: 'document:read' }).query(() => 'ok'),
 
   /** A router raising a domain error the way all 98 of the real ones do. */
   missing: workspaceProcedure
-    .meta({ permission: 'work_item:read' })
+    .meta({ permission: 'document:read' })
     .input(scoped)
     .query(() => {
       throw errors.notFound('work item');
@@ -284,7 +284,7 @@ const appRouter = router({
   /** A mutation that fails after its approval has been spent. */
   brokenMutation: workspaceProcedure
     .meta({
-      permission: 'work_item:update',
+      permission: 'document:update',
       ai: { expose: true, description: 'Fails.', mutation: true, risk: 'low' },
     })
     .input(scoped)
@@ -294,7 +294,7 @@ const appRouter = router({
 
   /** A genuine fault, to prove the mapping does not swallow one. */
   broken: workspaceProcedure
-    .meta({ permission: 'work_item:read' })
+    .meta({ permission: 'document:read' })
     .input(scoped)
     .query(() => {
       throw new Error('the database fell over');

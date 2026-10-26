@@ -1,22 +1,39 @@
 # SprintWire — working context for Claude
 
-> **PIVOT APPROVED (Oct 26, 2026).** SprintWire is becoming **Klatch** (working
-> name; `klatch.devshipit.com`): an open-source, cheaper Slack. **All task /
-> kanban / project management is being removed.** Kept: chat, huddles, AI
-> assistant + MCP, collaborative docs (now created in the UI), workflows,
-> "Later" to-dos. Auth moves to **Supabase Auth** (emails via **Resend**).
-> Pricing Free / Pro $4 (₹349) / Business $8 (₹699) per person per month via
-> **Razorpay**. Hosted on Vercel + Supabase + Cloudflare (free tiers until
-> launch day), plus a free self-host edition (app, Postgres, MinIO, GoTrue).
-> Full plan: `/root/.claude/plans/now-based-on-the-rustling-giraffe.md` in the
-> session that made it; summary here until Phase 1 rewrites this file.
+> **PIVOT APPROVED (Oct 26, 2026).** SprintWire is becoming **Stoop**
+> (`stoop.devshipit.com`; realtime edge `stoop-rt.devshipit.com`): an
+> open-source, cheaper Slack. Kept: chat, huddles, AI assistant + MCP,
+> collaborative docs (to be created in the UI), workflows, "Later" to-dos. Auth
+> moves to **Supabase Auth** (emails via **Resend**). Pricing Free / Pro $4
+> (₹349) / Business $8 (₹699) per person per month via **Razorpay**. Hosted on
+> Vercel + Supabase + Cloudflare (free tiers until launch day), plus a free
+> self-host edition (app, Postgres, MinIO, GoTrue). Full plan:
+> `/root/.claude/plans/now-based-on-the-rustling-giraffe.md` in the session
+> that made it.
 >
-> Done for the pivot (new files only): `packages/shared/src/plans.ts`,
-> `packages/billing` (Razorpay signatures, snapshot-based state, client),
-> `packages/mail` (Resend / SMTP / console, invitation email),
+> **Progress.** Phase 0 done: the Mac work is merged (`b82cc4a`). Phase 1 in
+> progress on `claude/clever-dirac-hqkfqs`:
+> - Done: **all task/project management removed** (24 tables, 14 routers, the
+>   web board/list/timeline/calendar, task e2e specs, the old automation
+>   engine, the unused outbound `webhooks` table); **fresh migration
+>   baseline** — `0000_extensions` (custom), `0001_initial_schema` (generated),
+>   `0002_row_level_security` (custom: role, one policy per tenant table,
+>   members self-visibility, the guard, and every SECURITY DEFINER function).
+>   No upgrade path from the old schema, on purpose (no data kept). Every new
+>   workspace gets **#general**, and accepting an invitation joins the default
+>   channels (`packages/db/src/default-channels.ts`). Chat seed (#general,
+>   #random, #design, a DM, a reply thread). MCP prompts are now chat ones
+>   (catch_up, channel_digest, find_decision, draft_reply).
+> - Fixed on the way: a saved **reply** in a private channel was readable and
+>   savable by anyone in the workspace (`saved.ts` keyed visibility on the
+>   thread's owner channel, which is null for replies).
+> - Next: rename SprintWire → Stoop (Phase 1b), rewrite the docs (1e).
+> Sections below still describe SprintWire and partly the task product; trust
+> the code over them until 1e rewrites this file.
+>
+> Also built for the pivot: `packages/shared/src/plans.ts`, `packages/billing`
+> (Razorpay), `packages/mail` (Resend / SMTP / console),
 > `packages/auth/src/supabase.ts` (cookie reader + local JWT verifier).
-> **Phase 1 (removal, rebrand, fresh DB) waits on the Mac work being pushed.**
-> Sections below still describe SprintWire as it is today.
 
 Read this first. `docs/PROJECT.md` is the spec and wins on product questions; this
 file is what was learned building it (Aug 31 – Sep 21, 2026, across six sessions),
@@ -27,11 +44,10 @@ here stops being true, fix this file in the same commit.
 
 ## 1. Read this before touching code
 
-**GitHub `main` is behind the owner's Mac.** The last pushed commit is `5acc54f`
-(Sep 12, AWS runbook). A session on Sep 20–21 made ~170 file changes on the Mac
-that were **never committed** (repo at `~/Downloads/Kan-ban/sprintwire`). Until the
-owner pushes them, anything built from `main` will conflict with that work. Ask
-whether it has been pushed before starting a feature. What is in it:
+**The Sep 20–21 Mac work is merged** into `claude/clever-dirac-hqkfqs` (merge
+`b82cc4a` of the owner's push `e2a7c10`). GitHub `main` stays at `5acc54f` until
+this branch is merged. What that Mac work contained (some of it — the task
+pages, turn-into-task — has since been removed by the pivot):
 
 - Web components regrouped from flat `apps/web/components/*.tsx` into feature
   folders (`project/`, `work-item/`, `documents/`, `workspace/`, `settings/`, `ai/`,

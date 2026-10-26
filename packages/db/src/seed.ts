@@ -3,11 +3,11 @@
  *
  *   pnpm --filter @sprintwire/db build && pnpm --filter @sprintwire/db seed
  *
- * Creates the smallest complete slice that makes the app worth opening: an
- * account you can sign in with, an organization, a workspace, a project with the
- * default five-state workflow, labels, an estimate scale, eighteen work items
- * spread across states and priorities, a few sub-items and relations, and one
- * active cycle. Prints the credentials at the end.
+ * Creates the smallest complete slice that makes the app worth opening: two
+ * accounts you can sign in with, an organization, a workspace, the channels a
+ * new team starts with (#general, #random, #design) with a few days of
+ * conversation in them, a reply thread, reactions, and a direct message between
+ * the two people. Prints the credentials at the end.
  *
  * ## Idempotent
  *
@@ -39,24 +39,19 @@
 import { createHash, randomBytes, scrypt as scryptCallback } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-import { sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { type Database, closeDb, createDb } from './client.js';
 import {
-  SORT_ORDER_STEP,
+  type MessageMention,
   accounts,
-  cycles,
-  estimatePoints,
-  estimates,
-  labels,
+  channelMembers,
+  channels,
   members,
+  messages,
   organizations,
-  projects,
-  states,
+  reactions,
+  threads,
   users,
-  workItemAssignees,
-  workItemLabels,
-  workItemRelations,
-  workItems,
   workspaces,
 } from './schema/index.js';
 import { withWorkspaceScope } from './scoped.js';
@@ -143,254 +138,155 @@ const WORKSPACE_ID = stableId('workspace:acme');
 const USER_ID = stableId('user:owner');
 /**
  * A second person, so the parts of the product that need two — a DM, a huddle,
- * an assignment to somebody else, an invitation accepted — can be tried on a
- * fresh install without creating an account by hand and verifying its email in
- * the database.
+ * a mention, an invitation accepted — can be tried on a fresh install without
+ * creating an account by hand and verifying its email in the database.
  */
 const SECOND_USER_ID = stableId('user:ada');
 export const SECOND_USER_EMAIL = 'ada@sprintwire.local';
-const PROJECT_ID = stableId('project:eng');
-const ESTIMATE_ID = stableId('estimate:fibonacci');
-const CYCLE_ID = stableId('cycle:sprint-1');
 
-/** The default five-state workflow. `group` is what drives board and burndown. */
-const STATES = [
-  { key: 'backlog', name: 'Backlog', group: 'backlog', color: '#94a3b8', isDefault: true },
-  { key: 'todo', name: 'Todo', group: 'unstarted', color: '#64748b', isDefault: false },
-  { key: 'in_progress', name: 'In Progress', group: 'started', color: '#f59e0b', isDefault: false },
-  { key: 'in_review', name: 'In Review', group: 'started', color: '#8b5cf6', isDefault: false },
-  { key: 'done', name: 'Done', group: 'completed', color: '#22c55e', isDefault: false },
-] as const;
+type Person = 'dev' | 'ada';
+const PEOPLE: Record<Person, string> = { dev: USER_ID, ada: SECOND_USER_ID };
 
-const LABELS = [
-  { key: 'bug', name: 'bug', color: '#ef4444' },
-  { key: 'feature', name: 'feature', color: '#3b82f6' },
-  { key: 'chore', name: 'chore', color: '#a3a3a3' },
-  { key: 'design', name: 'design', color: '#ec4899' },
-  { key: 'infra', name: 'infra', color: '#14b8a6' },
-] as const;
-
-/** Fibonacci points. `weight` is what velocity maths actually sums. */
-const ESTIMATE_POINTS = [
-  { key: 0, value: '0', weight: 0 },
-  { key: 1, value: '1', weight: 1 },
-  { key: 2, value: '2', weight: 2 },
-  { key: 3, value: '3', weight: 3 },
-  { key: 4, value: '5', weight: 5 },
-  { key: 5, value: '8', weight: 8 },
-] as const;
-
-type StateKey = (typeof STATES)[number]['key'];
-type LabelKey = (typeof LABELS)[number]['key'];
-type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
-
-interface SeedItem {
+interface SeedChannel {
   key: string;
-  title: string;
+  name: string;
+  topic: string;
   description: string;
-  state: StateKey;
-  priority: Priority;
-  labels: LabelKey[];
-  /** Assign to the seeded user. */
-  assigned?: boolean;
-  /** Include in the active cycle. */
-  inCycle?: boolean;
-  /** Fibonacci `key` from ESTIMATE_POINTS. */
-  points?: number;
-  /** `key` of the parent item — makes this a sub-item. */
-  parent?: string;
+  /** The channel everybody is in and nobody can leave: a new member lands here. */
+  isDefault?: boolean;
 }
 
-const ITEMS: SeedItem[] = [
+const CHANNELS: SeedChannel[] = [
   {
-    key: 'auth-sso',
-    title: 'Single sign-on with OIDC',
-    description: 'Wire better-auth to a generic OIDC provider and cover the discovery document.',
-    state: 'in_progress',
-    priority: 'high',
-    labels: ['feature'],
-    assigned: true,
-    inCycle: true,
-    points: 5,
+    key: 'general',
+    name: 'general',
+    topic: 'Company-wide announcements and anything that does not fit elsewhere',
+    description: 'Everyone is here. Keep it to things the whole team should see.',
+    isDefault: true,
   },
   {
-    key: 'board-dnd',
-    title: 'Drag and drop on the board',
-    description: 'Fractional sort keys so a reorder writes one row instead of renumbering.',
-    state: 'in_progress',
-    priority: 'high',
-    labels: ['feature', 'design'],
-    assigned: true,
-    inCycle: true,
-    points: 5,
+    key: 'random',
+    name: 'random',
+    topic: 'Off-topic, links, lunch plans',
+    description: 'Non-work chatter.',
   },
   {
-    key: 'board-dnd-keyboard',
-    title: 'Keyboard-accessible reordering',
-    description: 'Move an item with the keyboard alone, announced to a screen reader.',
-    state: 'todo',
-    priority: 'medium',
-    labels: ['design'],
-    parent: 'board-dnd',
-    inCycle: true,
-    points: 2,
-  },
-  {
-    key: 'board-dnd-touch',
-    title: 'Touch drag on small screens',
-    description: 'Long-press to pick up; auto-scroll the column near the edge.',
-    state: 'backlog',
-    priority: 'low',
-    labels: ['design'],
-    parent: 'board-dnd',
-    points: 2,
-  },
-  {
-    key: 'rls',
-    title: 'Row-level security on every tenant table',
-    description: 'ENABLE + FORCE, one policy per table, and a transaction-local scope helper.',
-    state: 'done',
-    priority: 'urgent',
-    labels: ['infra'],
-    assigned: true,
-    inCycle: true,
-    points: 8,
-  },
-  {
-    key: 'rls-ci',
-    title: 'CI check: every workspace_id table has a policy',
-    description: 'Fail the build when a new tenant table ships without one.',
-    state: 'todo',
-    priority: 'high',
-    labels: ['infra'],
-    parent: 'rls',
-    points: 2,
-  },
-  {
-    key: 'search-fts',
-    title: 'Full-text search across work items and messages',
-    description: 'Postgres FTS over the generated search_tsv columns, ranked and workspace-scoped.',
-    state: 'in_review',
-    priority: 'medium',
-    labels: ['feature'],
-    assigned: true,
-    inCycle: true,
-    points: 5,
-  },
-  {
-    key: 'cmdk',
-    title: 'Command palette',
-    description: 'Trigram fuzzy match on titles; keyboard-first navigation to anything.',
-    state: 'todo',
-    priority: 'medium',
-    labels: ['feature', 'design'],
-    inCycle: true,
-    points: 3,
-  },
-  {
-    key: 'cycle-burndown',
-    title: 'Cycle burndown chart',
-    description: 'Remaining weight per day against the ideal line, from estimate point weights.',
-    state: 'todo',
-    priority: 'medium',
-    labels: ['feature'],
-    points: 3,
-  },
-  {
-    key: 'notif-digest',
-    title: 'Daily notification digest',
-    description: 'Batch the noisy notification types into one email per day per member.',
-    state: 'backlog',
-    priority: 'low',
-    labels: ['feature'],
-    points: 3,
-  },
-  {
-    key: 'import-csv',
-    title: 'CSV importer',
-    description:
-      'Map arbitrary columns onto work items; idempotent on external_source/external_id.',
-    state: 'backlog',
-    priority: 'medium',
-    labels: ['feature'],
-    points: 5,
-  },
-  {
-    key: 'bug-tz',
-    title: 'Due dates shift by a day for UTC+13 users',
-    description: 'A date column is being round-tripped through a timestamp somewhere.',
-    state: 'todo',
-    priority: 'urgent',
-    labels: ['bug'],
-    assigned: true,
-    inCycle: true,
-    points: 2,
-  },
-  {
-    key: 'bug-ws-reconnect',
-    title: 'Websocket does not reconnect after laptop sleep',
-    description: 'Backoff never fires because the close event arrives before the online event.',
-    state: 'in_progress',
-    priority: 'high',
-    labels: ['bug'],
-    assigned: true,
-    points: 3,
-  },
-  {
-    key: 'bug-avatar',
-    title: 'Avatar uploads over 5 MB fail silently',
-    description: 'The S3 error is swallowed; the UI shows the old image and no message.',
-    state: 'backlog',
-    priority: 'low',
-    labels: ['bug'],
-    points: 1,
-  },
-  {
-    key: 'chore-deps',
-    title: 'Upgrade to Drizzle 0.44',
-    description: 'Mostly types; check the generated SQL diff before merging.',
-    state: 'done',
-    priority: 'low',
-    labels: ['chore'],
-    points: 1,
-  },
-  {
-    key: 'chore-otel',
-    title: 'OpenTelemetry spans on the procedure layer',
-    description: 'One span per procedure, workspace id as an attribute, never the payload.',
-    state: 'todo',
-    priority: 'medium',
-    labels: ['chore', 'infra'],
-    points: 3,
-  },
-  {
-    key: 'docs-selfhost',
-    title: 'Self-host quickstart',
-    description: 'install.sh walkthrough, the four containers, and the backup/restore drill.',
-    state: 'in_review',
-    priority: 'medium',
-    labels: ['chore'],
-    assigned: true,
-    points: 2,
-  },
-  {
-    key: 'mcp-tools',
-    title: 'Expose the procedure layer as MCP tools',
-    description: 'Generated from the tRPC router, so the tool surface can never drift.',
-    state: 'backlog',
-    priority: 'high',
-    labels: ['feature'],
-    points: 8,
+    key: 'design',
+    name: 'design',
+    topic: 'Screens, reviews and the design system',
+    description: 'Share work in progress early.',
   },
 ];
 
-/** Mirrored pairs, the way the API layer writes them: both directions stored. */
-const RELATIONS = [
-  { source: 'board-dnd', target: 'cmdk', type: 'blocks' },
-  { source: 'cmdk', target: 'board-dnd', type: 'blocked_by' },
-  { source: 'search-fts', target: 'cmdk', type: 'relates_to' },
-  { source: 'cmdk', target: 'search-fts', type: 'relates_to' },
-] as const;
+interface SeedMessage {
+  key: string;
+  channel: string;
+  author: Person;
+  body: string;
+  /** Hours before now. Older first, so the timeline reads top to bottom. */
+  hoursAgo: number;
+  /** `key` of the message this replies to, in its thread. */
+  replyTo?: string;
+  mentions?: MessageMention[];
+  reactions?: { emoji: string; by: Person }[];
+}
+
+const MESSAGES: SeedMessage[] = [
+  {
+    key: 'welcome',
+    channel: 'general',
+    author: 'dev',
+    body: 'Welcome to Acme! This is #general — announcements and anything the whole team should see live here.',
+    hoursAgo: 72,
+    reactions: [
+      { emoji: 'wave', by: 'ada' },
+      { emoji: 'tada', by: 'ada' },
+    ],
+  },
+  {
+    key: 'ada-hello',
+    channel: 'general',
+    author: 'ada',
+    body: 'Hi all, glad to be here. Where do we keep the onboarding notes?',
+    hoursAgo: 70,
+  },
+  {
+    key: 'onboarding-answer',
+    channel: 'general',
+    author: 'dev',
+    body: 'Pinned in this channel, and I will put a copy in Docs this week.',
+    hoursAgo: 69,
+    replyTo: 'ada-hello',
+  },
+  {
+    key: 'onboarding-thanks',
+    channel: 'general',
+    author: 'ada',
+    body: 'Perfect, thank you!',
+    hoursAgo: 68,
+    replyTo: 'ada-hello',
+  },
+  {
+    key: 'release',
+    channel: 'general',
+    author: 'dev',
+    body: 'The new release is out: faster search, scheduled messages and reminders. Shout if anything looks off.',
+    hoursAgo: 26,
+    reactions: [{ emoji: 'rocket', by: 'ada' }],
+  },
+  {
+    key: 'standup',
+    channel: 'general',
+    author: 'dev',
+    body: '@Ada could you post the design review notes in #design when you have a moment?',
+    hoursAgo: 3,
+    mentions: [{ type: 'user', id: SECOND_USER_ID }],
+  },
+  {
+    key: 'lunch',
+    channel: 'random',
+    author: 'ada',
+    body: 'Anyone up for lunch at the new ramen place on Friday?',
+    hoursAgo: 30,
+    reactions: [{ emoji: 'ramen', by: 'dev' }],
+  },
+  {
+    key: 'lunch-yes',
+    channel: 'random',
+    author: 'dev',
+    body: 'Count me in.',
+    hoursAgo: 29,
+  },
+  {
+    key: 'design-review',
+    channel: 'design',
+    author: 'ada',
+    body: 'First pass at the new sidebar: channels and DMs collapse, unread counts on the right. Feedback welcome.',
+    hoursAgo: 20,
+  },
+  {
+    key: 'design-feedback',
+    channel: 'design',
+    author: 'dev',
+    body: 'Looks great. Could the unread badge keep its colour in dark mode too?',
+    hoursAgo: 19,
+    replyTo: 'design-review',
+  },
+  {
+    key: 'dm-hi',
+    channel: 'dm',
+    author: 'ada',
+    body: 'Hey, do you have ten minutes for a quick huddle about the release notes?',
+    hoursAgo: 5,
+  },
+  {
+    key: 'dm-reply',
+    channel: 'dm',
+    author: 'dev',
+    body: 'Sure, give me five.',
+    hoursAgo: 4.9,
+  },
+];
 
 /* -------------------------------------------------------------------------- */
 /*  The seed                                                                   */
@@ -405,16 +301,15 @@ export interface SeedResult extends SeedCredentials {
   organizationId: string;
   workspaceId: string;
   workspaceSlug: string;
-  projectId: string;
-  projectKey: string;
-  workItemCount: number;
+  /** The default channel: #general. */
+  generalChannelId: string;
+  channelCount: number;
+  messageCount: number;
 }
 
-function isoDate(offsetDays: number): string {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  // biome-ignore lint/style/noNonNullAssertion: an ISO string always has a date part.
-  return d.toISOString().split('T')[0]!;
+/** The slug `channel.openDirect` derives: the sorted participant ids. */
+function directSlug(...userIds: string[]): string {
+  return `dm:${[...userIds].sort().join(':')}`;
 }
 
 export async function seed(db: Database, credentials: SeedCredentials): Promise<SeedResult> {
@@ -428,7 +323,7 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
       id: USER_ID,
       name: 'Dev Owner',
       email: credentials.email,
-      // Pre-verified so a local install does not need working SMTP to sign in.
+      // Pre-verified so a local install does not need working mail to sign in.
       emailVerified: true,
       displayName: 'Dev',
       timezone: 'UTC',
@@ -510,7 +405,11 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
 
   /* --- Tenant tables: FORCE'd RLS applies to the owner too. --------------- */
 
-  const workItemCount = await withWorkspaceScope(db, WORKSPACE_ID, async (tx) => {
+  const channelIds = new Map<string, string>();
+  for (const channel of CHANNELS) channelIds.set(channel.key, stableId(`channel:${channel.key}`));
+  channelIds.set('dm', stableId('channel:dm:dev-ada'));
+
+  const messageCount = await withWorkspaceScope(db, WORKSPACE_ID, async (tx) => {
     await tx
       .insert(members)
       .values({
@@ -530,228 +429,204 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
         workspaceId: WORKSPACE_ID,
         userId: SECOND_USER_ID,
         role: 'member',
-        jobTitle: 'Product engineer',
+        jobTitle: 'Product designer',
       })
       .onConflictDoUpdate({
         target: members.id,
         set: { role: 'member', deactivatedAt: null },
       });
 
-    await tx
-      .insert(projects)
-      .values({
-        id: PROJECT_ID,
-        workspaceId: WORKSPACE_ID,
-        name: 'Engineering',
-        key: 'ENG',
-        description: 'The seeded project. Open the board and it has something on it.',
-        status: 'in_progress',
-        visibility: 'workspace',
-        leadId: USER_ID,
-        startDate: isoDate(-30),
-        targetDate: isoDate(60),
-        workItemSequence: ITEMS.length,
-        createdById: USER_ID,
-      })
-      .onConflictDoUpdate({
-        target: projects.id,
-        set: {
-          name: 'Engineering',
-          status: 'in_progress',
-          // Never backwards. This used to write `ITEMS.length` on every run, so
-          // re-seeding a database somebody had since filed a task in dragged the
-          // counter below the highest sequence in use — and every create after
-          // that claimed a number already taken and failed on the
-          // (project_id, sequence) unique index.
-          workItemSequence: sql`greatest(${projects.workItemSequence}, excluded.work_item_sequence)`,
-        },
-      });
+    /* --- Channels, each with its main timeline, both people in each. ------ */
 
-    const stateIds = new Map<StateKey, string>();
-    for (const [index, state] of STATES.entries()) {
-      const id = stableId(`state:${state.key}`);
-      stateIds.set(state.key, id);
+    const timelineIds = new Map<string, string>();
+    const allChannels = [
+      ...CHANNELS.map((channel) => ({
+        key: channel.key,
+        type: 'public' as const,
+        name: channel.name,
+        slug: channel.name,
+        topic: channel.topic,
+        description: channel.description,
+        isDefault: channel.isDefault ?? false,
+      })),
+      {
+        key: 'dm',
+        type: 'dm' as const,
+        name: null,
+        slug: directSlug(USER_ID, SECOND_USER_ID),
+        topic: null,
+        description: null,
+        isDefault: false,
+      },
+    ];
+
+    for (const channel of allChannels) {
+      // biome-ignore lint/style/noNonNullAssertion: every key was registered above.
+      const id = channelIds.get(channel.key)!;
       await tx
-        .insert(states)
+        .insert(channels)
         .values({
           id,
           workspaceId: WORKSPACE_ID,
-          projectId: PROJECT_ID,
-          name: state.name,
-          group: state.group,
-          color: state.color,
-          position: index * SORT_ORDER_STEP,
-          isDefault: state.isDefault,
-        })
-        .onConflictDoUpdate({
-          target: states.id,
-          set: { name: state.name, group: state.group, position: index * SORT_ORDER_STEP },
-        });
-    }
-
-    const labelIds = new Map<LabelKey, string>();
-    for (const [index, label] of LABELS.entries()) {
-      const id = stableId(`label:${label.key}`);
-      labelIds.set(label.key, id);
-      await tx
-        .insert(labels)
-        .values({
-          id,
-          workspaceId: WORKSPACE_ID,
-          projectId: PROJECT_ID,
-          name: label.name,
-          color: label.color,
-          sortOrder: index * SORT_ORDER_STEP,
-        })
-        .onConflictDoUpdate({ target: labels.id, set: { name: label.name, color: label.color } });
-    }
-
-    await tx
-      .insert(estimates)
-      .values({
-        id: ESTIMATE_ID,
-        workspaceId: WORKSPACE_ID,
-        projectId: PROJECT_ID,
-        name: 'Fibonacci',
-        description: 'Story points.',
-        type: 'points',
-        isActive: true,
-      })
-      .onConflictDoUpdate({ target: estimates.id, set: { name: 'Fibonacci', isActive: true } });
-
-    const pointIds = new Map<number, string>();
-    for (const point of ESTIMATE_POINTS) {
-      const id = stableId(`estimate-point:${point.key}`);
-      pointIds.set(point.key, id);
-      await tx
-        .insert(estimatePoints)
-        .values({
-          id,
-          workspaceId: WORKSPACE_ID,
-          estimateId: ESTIMATE_ID,
-          key: point.key,
-          value: point.value,
-          weight: point.weight,
-          position: point.key * SORT_ORDER_STEP,
-        })
-        .onConflictDoUpdate({
-          target: estimatePoints.id,
-          set: { value: point.value, weight: point.weight },
-        });
-    }
-
-    await tx
-      .insert(cycles)
-      .values({
-        id: CYCLE_ID,
-        workspaceId: WORKSPACE_ID,
-        projectId: PROJECT_ID,
-        name: 'Sprint 1',
-        description: 'The cycle in flight.',
-        // Straddles today so the cycle is genuinely active, whenever you run this.
-        startDate: isoDate(-5),
-        endDate: isoDate(9),
-        status: 'active',
-        ownerId: USER_ID,
-        createdById: USER_ID,
-      })
-      .onConflictDoUpdate({
-        target: cycles.id,
-        set: { status: 'active', startDate: isoDate(-5), endDate: isoDate(9) },
-      });
-
-    /* --- Work items. Parents before children, so parent_id resolves. ------ */
-
-    const ordered = [...ITEMS].sort((a, b) => Number(!!a.parent) - Number(!!b.parent));
-    const itemIds = new Map<string, string>();
-    for (const item of ITEMS) itemIds.set(item.key, stableId(`work-item:${item.key}`));
-
-    let sequence = 0;
-    for (const item of ordered) {
-      sequence += 1;
-      // biome-ignore lint/style/noNonNullAssertion: every key was just registered above.
-      const id = itemIds.get(item.key)!;
-      const stateId = stateIds.get(item.state) ?? null;
-      const done = item.state === 'done';
-
-      await tx
-        .insert(workItems)
-        .values({
-          id,
-          workspaceId: WORKSPACE_ID,
-          projectId: PROJECT_ID,
-          parentId: item.parent ? (itemIds.get(item.parent) ?? null) : null,
-          sequence,
-          title: item.title,
-          description: item.description,
-          stateId,
-          priority: item.priority,
-          cycleId: item.inCycle ? CYCLE_ID : null,
-          estimatePointId: item.points === undefined ? null : (pointIds.get(item.points) ?? null),
-          targetDate: item.inCycle ? isoDate(9) : null,
-          completedAt: done ? new Date() : null,
-          sortOrder: sequence * SORT_ORDER_STEP,
+          type: channel.type,
+          name: channel.name,
+          slug: channel.slug,
+          topic: channel.topic,
+          description: channel.description,
+          isDefault: channel.isDefault,
           createdById: USER_ID,
-          updatedById: USER_ID,
         })
         .onConflictDoUpdate({
-          target: workItems.id,
-          set: {
-            title: item.title,
-            description: item.description,
-            stateId,
-            priority: item.priority,
-            cycleId: item.inCycle ? CYCLE_ID : null,
-          },
+          target: channels.id,
+          set: { name: channel.name, topic: channel.topic, isDefault: channel.isDefault },
         });
 
-      if (item.assigned) {
-        await tx
-          .insert(workItemAssignees)
-          .values({
-            id: stableId(`assignee:${item.key}`),
-            workspaceId: WORKSPACE_ID,
-            workItemId: id,
-            userId: USER_ID,
-            assignedById: USER_ID,
-          })
-          .onConflictDoNothing({ target: workItemAssignees.id });
-      }
+      const threadId = stableId(`thread:channel:${channel.key}`);
+      timelineIds.set(channel.key, threadId);
+      await tx
+        .insert(threads)
+        .values({
+          id: threadId,
+          workspaceId: WORKSPACE_ID,
+          ownerType: 'channel',
+          ownerChannelId: id,
+          createdById: USER_ID,
+        })
+        .onConflictDoNothing({ target: threads.id });
 
-      for (const labelKey of item.labels) {
-        const labelId = labelIds.get(labelKey);
-        if (!labelId) continue;
+      for (const [person, userId] of Object.entries(PEOPLE)) {
         await tx
-          .insert(workItemLabels)
+          .insert(channelMembers)
           .values({
-            id: stableId(`work-item-label:${item.key}:${labelKey}`),
+            id: stableId(`channel-member:${channel.key}:${person}`),
             workspaceId: WORKSPACE_ID,
-            workItemId: id,
-            labelId,
+            channelId: id,
+            userId,
+            role: channel.type === 'dm' || person !== 'dev' ? 'member' : 'owner',
           })
-          .onConflictDoNothing({ target: workItemLabels.id });
+          .onConflictDoUpdate({ target: channelMembers.id, set: { leftAt: null } });
       }
     }
 
-    for (const relation of RELATIONS) {
-      const sourceId = itemIds.get(relation.source);
-      const targetId = itemIds.get(relation.target);
-      if (!sourceId || !targetId) continue;
+    /* --- Messages. Roots before replies, so a reply thread's owner exists. - */
 
+    const messageIds = new Map<string, string>();
+    for (const message of MESSAGES) messageIds.set(message.key, stableId(`message:${message.key}`));
+
+    const replyThreadIds = new Map<string, string>();
+    const now = Date.now();
+    const ordered = [...MESSAGES].sort((a, b) => b.hoursAgo - a.hoursAgo);
+
+    for (const message of ordered) {
+      // biome-ignore lint/style/noNonNullAssertion: registered above.
+      const id = messageIds.get(message.key)!;
+      // biome-ignore lint/style/noNonNullAssertion: every message names a seeded channel.
+      const channelId = channelIds.get(message.channel)!;
+
+      let threadId: string;
+      if (message.replyTo) {
+        // biome-ignore lint/style/noNonNullAssertion: replies name a seeded root.
+        const rootId = messageIds.get(message.replyTo)!;
+        threadId =
+          replyThreadIds.get(message.replyTo) ?? stableId(`thread:reply:${message.replyTo}`);
+        if (!replyThreadIds.has(message.replyTo)) {
+          replyThreadIds.set(message.replyTo, threadId);
+          await tx
+            .insert(threads)
+            .values({
+              id: threadId,
+              workspaceId: WORKSPACE_ID,
+              ownerType: 'message',
+              ownerMessageId: rootId,
+              createdById: PEOPLE[message.author],
+            })
+            .onConflictDoNothing({ target: threads.id });
+        }
+      } else {
+        // biome-ignore lint/style/noNonNullAssertion: every channel has a timeline.
+        threadId = timelineIds.get(message.channel)!;
+      }
+
+      const createdAt = new Date(now - message.hoursAgo * 3_600_000);
       await tx
-        .insert(workItemRelations)
+        .insert(messages)
         .values({
-          id: stableId(`relation:${relation.source}:${relation.target}:${relation.type}`),
+          id,
           workspaceId: WORKSPACE_ID,
-          sourceId,
-          targetId,
-          relationType: relation.type,
-          createdById: USER_ID,
+          threadId,
+          channelId,
+          authorId: PEOPLE[message.author],
+          body: message.body,
+          mentions: message.mentions ?? [],
+          createdAt,
+          updatedAt: createdAt,
         })
-        .onConflictDoNothing({ target: workItemRelations.id });
+        // Re-running keeps the timeline where it was rather than sliding every
+        // message forward to "now"; only the words follow the source.
+        .onConflictDoUpdate({ target: messages.id, set: { body: message.body } });
+
+      for (const reaction of message.reactions ?? []) {
+        await tx
+          .insert(reactions)
+          .values({
+            id: stableId(`reaction:${message.key}:${reaction.by}:${reaction.emoji}`),
+            workspaceId: WORKSPACE_ID,
+            messageId: id,
+            userId: PEOPLE[reaction.by],
+            emoji: reaction.emoji,
+          })
+          .onConflictDoNothing();
+      }
     }
 
-    return sequence;
+    /* --- Counters, recomputed from the rows rather than incremented. ------ */
+    // `message.send` keeps these as it goes (a channel's count includes replies
+    // in its threads); a seed that ran twice would double them if it did the
+    // same, so it counts what is actually there.
+
+    const seededChannels = [...channelIds.values()];
+    await tx.execute(sql`
+      update ${threads} t
+         set message_count = c.n, last_message_at = c.last
+        from (
+          select thread_id, count(*)::int as n, max(created_at) as last
+            from ${messages}
+           where deleted_at is null
+           group by thread_id
+        ) c
+       where t.id = c.thread_id
+         and t.workspace_id = ${WORKSPACE_ID}
+    `);
+    await tx.execute(sql`
+      update ${channels} ch
+         set message_count = c.n, last_message_at = c.last
+        from (
+          select channel_id, count(*)::int as n, max(created_at) as last
+            from ${messages}
+           where deleted_at is null and channel_id is not null
+           group by channel_id
+        ) c
+       where ch.id = c.channel_id
+         and ch.workspace_id = ${WORKSPACE_ID}
+    `);
+    await tx.execute(sql`
+      update ${messages} root
+         set reply_count = coalesce(t.message_count, 0)
+        from ${threads} t
+       where t.owner_message_id = root.id
+         and root.workspace_id = ${WORKSPACE_ID}
+    `);
+
+    // The owner has read everything up to now; Ada has not, so a fresh install
+    // shows unread channels and a mention from her side.
+    await tx
+      .update(channelMembers)
+      .set({ lastReadAt: new Date(now) })
+      .where(
+        and(eq(channelMembers.userId, USER_ID), inArray(channelMembers.channelId, seededChannels)),
+      );
+
+    return MESSAGES.length;
   });
 
   return {
@@ -759,9 +634,10 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
     organizationId: ORG_ID,
     workspaceId: WORKSPACE_ID,
     workspaceSlug: 'acme-product',
-    projectId: PROJECT_ID,
-    projectKey: 'ENG',
-    workItemCount,
+    // biome-ignore lint/style/noNonNullAssertion: #general is the first seeded channel.
+    generalChannelId: channelIds.get('general')!,
+    channelCount: CHANNELS.length,
+    messageCount,
   };
 }
 
@@ -822,8 +698,8 @@ async function main(): Promise<void> {
     console.log(`    second user  ${SECOND_USER_EMAIL} (same password)`);
     console.log('');
     console.log(`    workspace    ${result.workspaceSlug}`);
-    console.log(`    project      ${result.projectKey} (Engineering)`);
-    console.log(`    work items   ${result.workItemCount} across 5 states, 1 active cycle`);
+    console.log(`    channels     ${result.channelCount}, plus a direct message`);
+    console.log(`    messages     ${result.messageCount}`);
     console.log('');
     console.log('  Development credentials. Never point this at anything real.');
     console.log('');

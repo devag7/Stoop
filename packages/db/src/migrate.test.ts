@@ -203,7 +203,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
 
       const state = await inspect(url);
       expect(state.adopted).toBe(MIGRATION_COUNT);
-      expect(state.tables).toBeGreaterThan(40);
+      expect(state.tables).toBeGreaterThan(25);
       // Nothing wrote the legacy ledger, so nothing should have created it.
       expect(state.legacy).toBeNull();
     },
@@ -221,7 +221,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       const before = await inspect(url);
       expect(before.legacy).toBe(MIGRATION_COUNT);
       expect(before.adopted).toBeNull();
-      expect(before.tables).toBeGreaterThan(40);
+      expect(before.tables).toBeGreaterThan(25);
 
       // `docker compose pull && up` on that database. Before the adoption step
       // this threw `type "actor_type" already exists` and the server never
@@ -278,7 +278,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
 
       const state = await inspect(url);
       expect(state.adopted).toBe(MIGRATION_COUNT);
-      expect(state.tables).toBeGreaterThan(40);
+      expect(state.tables).toBeGreaterThan(25);
     },
     TIMEOUT,
   );

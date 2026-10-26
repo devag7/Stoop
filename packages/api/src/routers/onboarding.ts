@@ -1,4 +1,14 @@
-import { and, count, eq, isNull, members, organizations, sql, workspaces } from '@sprintwire/db';
+import {
+  and,
+  count,
+  createGeneralChannel,
+  eq,
+  isNull,
+  members,
+  organizations,
+  sql,
+  workspaces,
+} from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
 import { protectedProcedure, router } from '../trpc.js';
@@ -159,6 +169,10 @@ export const onboardingRouter = router({
           userId,
           role: 'owner',
         });
+
+        // A first workspace with no channel is a blank screen. #general is
+        // where the creator lands, and where everyone they invite will be.
+        await createGeneralChannel(tx, { workspaceId: workspace.id, ownerId: userId });
 
         return workspace;
       });

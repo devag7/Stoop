@@ -35,7 +35,7 @@ import { z } from 'zod';
 
 /**
  * What an event type may look like: two segments, letters only, e.g.
- * `workItem.moved`. Shared by the envelope schema and by `createEvent`, so the
+ * `message.created`. Shared by the envelope schema and by `createEvent`, so the
  * rule cannot be enforced in one place and not the other.
  */
 const EVENT_TYPE_PATTERN = /^[a-zA-Z]+\.[a-zA-Z]+$/;
@@ -53,16 +53,14 @@ const PREFIX = `sw:${REALTIME_VERSION}`;
  * What a topic is *about*.
  *
  * `workspace` is the coarse firehose — anything workspace-wide that has no
- * better home. Prefer a narrower scope: a socket watching one board should not
+ * better home. Prefer a narrower scope: a socket watching one document should not
  * wake for every notification in the workspace, and a topic nobody has narrowed
  * is a topic that will eventually carry everything.
  */
 export const TOPIC_SCOPES = [
   'workspace',
-  'project',
-  'workItem',
   'document',
-  /** One person's own stream: notifications, inbox, assignments. */
+  /** One person's own stream: notifications, inbox, reminders. */
   'user',
   /**
    * One channel's conversation.
@@ -84,8 +82,6 @@ export type TopicScope = (typeof TOPIC_SCOPES)[number];
 
 /** Scopes that address one thing and therefore carry an id. */
 const SCOPES_WITH_ID: ReadonlySet<TopicScope> = new Set<TopicScope>([
-  'project',
-  'workItem',
   'document',
   'user',
   'channel',
@@ -119,10 +115,6 @@ function topic(workspaceId: string, scope: TopicScope, id?: string): Topic {
  */
 export const topics = {
   workspace: (workspaceId: string): Topic => topic(workspaceId, 'workspace'),
-  project: (workspaceId: string, projectId: string): Topic =>
-    topic(workspaceId, 'project', projectId),
-  workItem: (workspaceId: string, workItemId: string): Topic =>
-    topic(workspaceId, 'workItem', workItemId),
   document: (workspaceId: string, documentId: string): Topic =>
     topic(workspaceId, 'document', documentId),
   user: (workspaceId: string, userId: string): Topic => topic(workspaceId, 'user', userId),
@@ -209,12 +201,12 @@ export const realtimeEventSchema = z.object({
   /** The channel this was published on. Checked against it on receipt. */
   topic: z.string().min(1),
 
-  /** Dotted, entity-first: `workItem.moved`, `document.updated`. */
+  /** Dotted, entity-first: `message.created`, `document.updated`. */
   type: z
     .string()
     .min(1)
     .max(64)
-    .regex(EVENT_TYPE_PATTERN, 'an event type looks like `workItem.moved`'),
+    .regex(EVENT_TYPE_PATTERN, 'an event type looks like `message.created`'),
 
   /**
    * Who caused it.
@@ -300,7 +292,7 @@ export function createEvent<TPayload>(input: NewRealtimeEvent<TPayload>): Realti
   // silence and presents as "realtime is broken" with nothing in any log.
   if (!EVENT_TYPE_PATTERN.test(input.type)) {
     throw new Error(
-      `realtime: "${input.type}" is not an event type. They look like \`workItem.moved\` — two segments, letters only.`,
+      `realtime: "${input.type}" is not an event type. They look like \`message.created\` — two segments, letters only.`,
     );
   }
 

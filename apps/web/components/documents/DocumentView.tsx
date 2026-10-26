@@ -149,8 +149,8 @@ function DocumentTitle({
  * What this document points at.
  *
  * The row is written once, from the document, and read from both ends — this is
- * the near end. The far end is `document.backlinks`, which is what puts "three
- * documents mention this work item" on a work item.
+ * the near end. The far end is `document.backlinks`, which is what can put
+ * "three documents mention this" on a channel or a message.
  */
 function Backlinks({
   links,

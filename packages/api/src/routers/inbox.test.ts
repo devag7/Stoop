@@ -18,7 +18,7 @@ import { inboxRouter } from './inbox.js';
  * all — no shape of call could ask for someone else's.
  */
 
-const ITEM_ID = uuid(50);
+const ENTITY_ID = uuid(50);
 const OTHER_USER = uuid(51);
 const NOTIFICATION_ID = uuid(52);
 
@@ -91,9 +91,9 @@ describe('marking read', () => {
 describe('activity', () => {
   it('reads the history of one entity', async () => {
     const { caller, ops } = makeCaller({ replies: [[]] });
-    await caller.activity({ entityType: 'work_item', entityId: ITEM_ID });
+    await caller.activity({ entityType: 'channel', entityId: ENTITY_ID });
 
-    expect(ops[0]?.params).toContain(ITEM_ID);
+    expect(ops[0]?.params).toContain(ENTITY_ID);
     expect(ops[0]?.params).toContain(WORKSPACE_ID);
   });
 });
@@ -125,37 +125,37 @@ describe('writing activity', () => {
     const { fake, ctx } = writingContext();
 
     await recordActivity(ctx, {
-      entityType: 'work_item',
-      entityId: ITEM_ID,
-      action: 'work_item.state_changed',
-      field: 'stateId',
-      oldValue: 'todo',
-      newValue: 'doing',
+      entityType: 'channel',
+      entityId: ENTITY_ID,
+      action: 'channel.renamed',
+      field: 'name',
+      oldValue: 'eng',
+      newValue: 'engineering',
     });
 
     expect(fake.ops[0]?.values?.[0]).toMatchObject({
       workspaceId: WORKSPACE_ID,
       actorId: USER_ID,
-      action: 'work_item.state_changed',
-      field: 'stateId',
-      oldValue: 'todo',
-      newValue: 'doing',
+      action: 'channel.renamed',
+      field: 'name',
+      oldValue: 'eng',
+      newValue: 'engineering',
     });
   });
 });
 
 describe('notifying', () => {
   it('does not tell someone what they just did themselves', async () => {
-    // Nobody wants to be told they assigned something to themselves.
+    // Nobody wants to be told they mentioned themselves.
     const { fake, ctx } = writingContext();
 
     await notify(ctx, [
       {
         userId: USER_ID,
-        type: 'assignment',
-        entityType: 'work_item',
-        entityId: ITEM_ID,
-        title: 'You were assigned',
+        type: 'mention',
+        entityType: 'message',
+        entityId: ENTITY_ID,
+        title: 'You were mentioned',
       },
     ]);
 
@@ -163,23 +163,23 @@ describe('notifying', () => {
   });
 
   it('sends one notification however many paths led to it', async () => {
-    // A mention inside a comment on an item you are assigned to should arrive
-    // once, not three times.
+    // A mention inside a reply in a thread you are in should arrive once, not
+    // twice.
     const { fake, ctx } = writingContext();
 
     await notify(ctx, [
       {
         userId: OTHER_USER,
         type: 'mention',
-        entityType: 'work_item',
-        entityId: ITEM_ID,
+        entityType: 'message',
+        entityId: ENTITY_ID,
         title: 'a',
       },
       {
         userId: OTHER_USER,
         type: 'mention',
-        entityType: 'work_item',
-        entityId: ITEM_ID,
+        entityType: 'message',
+        entityId: ENTITY_ID,
         title: 'b',
       },
     ]);
@@ -197,8 +197,8 @@ describe('notifying', () => {
       {
         userId: OTHER_USER,
         type: 'mention',
-        entityType: 'work_item',
-        entityId: ITEM_ID,
+        entityType: 'message',
+        entityId: ENTITY_ID,
         title: 'You were mentioned',
       },
     ]);
@@ -217,8 +217,8 @@ describe('notifying', () => {
       {
         userId: OTHER_USER,
         type: 'mention',
-        entityType: 'work_item',
-        entityId: ITEM_ID,
+        entityType: 'message',
+        entityId: ENTITY_ID,
         title: 'Something confidential',
         body: 'the contents of a private comment',
       },

@@ -18,14 +18,13 @@ import {
   type Invitation,
   type Member,
   type Transaction,
-  type Workspace,
   and,
   eq,
   invitations,
   isNull,
+  joinDefaultChannels,
   members,
   teamMembers,
-  workspaces,
 } from '@sprintwire/db';
 import { AppError, type Role, errors } from '@sprintwire/shared';
 import { z } from 'zod';
@@ -38,13 +37,6 @@ import { z } from 'zod';
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const INVITATION_SECRET_BYTES = 32;
-
-const slug = z
-  .string()
-  .trim()
-  .min(2)
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single hyphens.');
 
 const workspaceRole = z.enum(['owner', 'admin', 'member', 'guest']);
 
@@ -103,81 +95,6 @@ function invalid(message: string, error: z.ZodError): AppError {
   return new AppError('VALIDATION_FAILED', message, {
     details: { fieldErrors: error.flatten().fieldErrors },
   });
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Create workspace                                                           */
-/* -------------------------------------------------------------------------- */
-
-export const createWorkspaceSchema = z.object({
-  organizationId: z.uuid(),
-  name: z.string().trim().min(1).max(120),
-  slug,
-  /** The creator. Becomes the workspace's first owner, in the same transaction. */
-  createdById: z.uuid(),
-  description: z.string().trim().max(2000).optional(),
-  timezone: z.string().trim().min(1).max(64).default('UTC'),
-});
-
-export type CreateWorkspaceInput = z.input<typeof createWorkspaceSchema>;
-
-export interface CreateWorkspaceResult {
-  workspace: Workspace;
-  membership: Member;
-}
-
-/**
- * Create a workspace and seat its creator as owner.
- *
- * Both writes happen in one transaction: a workspace that exists with no owner
- * is exactly the state `lastOwnerError` protects against, so it must never be
- * reachable, not even for the width of a failed second insert.
- */
-export async function createWorkspace(
-  db: Database,
-  input: CreateWorkspaceInput,
-): Promise<CreateWorkspaceResult> {
-  const parsed = createWorkspaceSchema.safeParse(input);
-  if (!parsed.success) throw invalid('That workspace could not be created.', parsed.error);
-  const data = parsed.data;
-
-  try {
-    return await db.transaction(async (tx) => {
-      const [workspace] = await tx
-        .insert(workspaces)
-        .values({
-          organizationId: data.organizationId,
-          name: data.name,
-          slug: data.slug,
-          description: data.description ?? null,
-          timezone: data.timezone,
-          createdById: data.createdById,
-        })
-        .returning();
-
-      if (!workspace) throw errors.internal('workspace insert returned no row');
-
-      const [membership] = await tx
-        .insert(members)
-        .values({
-          workspaceId: workspace.id,
-          userId: data.createdById,
-          role: 'owner',
-        })
-        .returning();
-
-      if (!membership) throw errors.internal('owner membership insert returned no row');
-      return { workspace, membership };
-    });
-  } catch (error) {
-    if (error instanceof AppError) throw error;
-    if (isUniqueViolation(error)) {
-      throw errors.conflict(`The workspace address "${data.slug}" is already taken.`, {
-        slug: data.slug,
-      });
-    }
-    throw error;
-  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -342,6 +259,10 @@ export async function acceptInvitation(
       .returning();
 
     if (!membership) throw errors.internal('membership upsert returned no row');
+
+    // Into #general and any other default channel, so a new member arrives
+    // somewhere with everyone else rather than in an empty sidebar.
+    await joinDefaultChannels(tx, { workspaceId: invitation.workspaceId, userId: data.userId });
 
     if (invitation.teamIds.length > 0) {
       await tx

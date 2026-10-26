@@ -14,15 +14,14 @@ import { savedRouter } from './saved.js';
  * schema — only in the predicates below.
  */
 
-const ITEM_ID = uuid(120);
+const DOCUMENT_ID = uuid(120);
 const MESSAGE_ID = uuid(121);
 const SAVED_ID = uuid(122);
 
 function savedRow(over: Record<string, unknown> = {}) {
   return {
     id: SAVED_ID,
-    messageId: null,
-    workItemId: ITEM_ID,
+    messageId: MESSAGE_ID,
     documentId: null,
     note: null,
     remindAt: null,
@@ -68,34 +67,36 @@ describe('reading the list', () => {
   });
 
   it('joins titles on the read rather than storing a copy', async () => {
-    // A work item renamed after it was saved has to show its current name. A
+    // A message edited after it was saved has to show its current words. A
     // title copied at save time is stale the first time anybody edits it.
-    const { caller } = makeCaller([[savedRow()], [{ id: ITEM_ID, title: 'Ship the gateway' }]]);
+    const { caller } = makeCaller([[savedRow()], [{ id: MESSAGE_ID, body: 'Ship the gateway' }]]);
     const result = await caller.list({});
-    expect(result.titles[ITEM_ID]).toBe('Ship the gateway');
+    expect(result.titles[MESSAGE_ID]).toBe('Ship the gateway');
   });
 
   it('re-checks channel visibility on every read of a saved message', async () => {
     // The row survives being removed from a channel; the content must not.
-    const { caller, ops } = makeCaller([
-      [savedRow({ workItemId: null, messageId: MESSAGE_ID })],
-      [],
-    ]);
+    const { caller, ops } = makeCaller([[savedRow()], []]);
     await caller.list({});
 
     const messageQuery = ops[1];
     expect(messageQuery?.where).toContain('channels');
   });
+
+  it('decides visibility by the message’s own channel, so replies are covered', async () => {
+    // A reply lives in a thread owned by its root message, whose
+    // `owner_channel_id` is null. Keyed on that, every reply in a private
+    // channel passed as "not a channel thread" and was readable by anyone.
+    const { caller, ops } = makeCaller([[savedRow()], []]);
+    await caller.list({});
+
+    const messageQuery = ops[1];
+    expect(messageQuery?.where).not.toContain('owner_channel_id');
+    expect(messageQuery?.where).toContain('"messages"."channel_id" is null');
+  });
 });
 
 describe('saving something', () => {
-  it('refuses a work item that is not in this workspace', async () => {
-    const { caller } = makeCaller([[]]);
-    await expect(caller.add({ workItemId: ITEM_ID })).rejects.toMatchObject({
-      cause: { code: 'NOT_FOUND' },
-    });
-  });
-
   it('reports a message in a channel the caller cannot see as not found', async () => {
     // NOT_FOUND rather than FORBIDDEN: otherwise saving is an oracle for which
     // private conversations exist.
@@ -106,8 +107,8 @@ describe('saving something', () => {
   });
 
   it('files it against the caller, never anyone else', async () => {
-    const { caller, ops } = makeCaller([[{ id: ITEM_ID }], [], [savedRow()]]);
-    await caller.add({ workItemId: ITEM_ID });
+    const { caller, ops } = makeCaller([[{ id: MESSAGE_ID }], [], [savedRow()]]);
+    await caller.add({ messageId: MESSAGE_ID });
 
     const insert = ops.find((op) => op.kind === 'insert');
     expect(insert?.values[0]).toMatchObject({ userId: USER_ID });
@@ -117,11 +118,11 @@ describe('saving something', () => {
     // Saving twice is a thing people do — the button is in the message menu and
     // it is not obvious whether it worked the first time.
     const { caller, ops } = makeCaller([
-      [{ id: ITEM_ID }],
+      [{ id: MESSAGE_ID }],
       [{ id: SAVED_ID }],
       [savedRow({ note: 'later' })],
     ]);
-    await caller.add({ workItemId: ITEM_ID, note: 'later' });
+    await caller.add({ messageId: MESSAGE_ID, note: 'later' });
 
     expect(ops.some((op) => op.kind === 'insert')).toBe(false);
     expect(ops.some((op) => op.kind === 'update')).toBe(true);
@@ -129,8 +130,8 @@ describe('saving something', () => {
 
   it('un-completes something saved again', async () => {
     // "Save this" on an item already ticked off means you want it back.
-    const { caller, ops } = makeCaller([[{ id: ITEM_ID }], [{ id: SAVED_ID }], [savedRow()]]);
-    await caller.add({ workItemId: ITEM_ID });
+    const { caller, ops } = makeCaller([[{ id: MESSAGE_ID }], [{ id: SAVED_ID }], [savedRow()]]);
+    await caller.add({ messageId: MESSAGE_ID });
 
     const update = ops.find((op) => op.kind === 'update');
     expect(update?.set?.completedAt).toBeNull();
@@ -138,7 +139,9 @@ describe('saving something', () => {
 
   it('refuses two targets at once', async () => {
     const { caller } = makeCaller([]);
-    await expect(caller.add({ workItemId: ITEM_ID, messageId: MESSAGE_ID })).rejects.toMatchObject({
+    await expect(
+      caller.add({ documentId: DOCUMENT_ID, messageId: MESSAGE_ID }),
+    ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
   });

@@ -16,7 +16,7 @@
  * ## Why not compare actor ids instead
  *
  * Suppressing events whose `actorId` is the current user looks equivalent and
- * is not: the same person with the board open in two tabs would have every
+ * is not: the same person with a channel open in two tabs would have every
  * change made in one silently dropped by the other. The counter does not care
  * who made a change, only whether this tab has it, which is the actual
  * question.

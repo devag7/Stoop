@@ -30,7 +30,7 @@ import postgres from 'postgres';
 import { COMPOSE_FILE, DATABASE_URL, USING_EXTERNAL_DATABASE, WEB_ORIGIN } from './env';
 
 /** Present after `0001_initial_schema.sql`. Absent means nothing has migrated. */
-const CANARY_TABLES = ['users', 'workspaces', 'members', 'projects', 'states', 'work_items'];
+const CANARY_TABLES = ['users', 'workspaces', 'members', 'channels', 'threads', 'messages'];
 
 /**
  * Every route the suite visits.
@@ -41,7 +41,7 @@ const CANARY_TABLES = ['users', 'workspaces', 'members', 'projects', 'states', '
  * do with compilation. Paying it once, here, in series, removes a whole class
  * of flake that looks exactly like an application bug.
  */
-const ROUTES = ['/', '/sign-in', '/sign-up', '/w', '/w/warm-up', '/w/warm-up/p/warm-up'];
+const ROUTES = ['/', '/sign-in', '/sign-up', '/w', '/w/warm-up', '/w/warm-up/c/warm-up'];
 
 export default async function globalSetup(): Promise<void> {
   await assertDatabaseIsUsable();

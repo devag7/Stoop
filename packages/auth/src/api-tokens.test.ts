@@ -77,7 +77,7 @@ function makeInsertDb() {
  *
  * Both go through `db.execute`, because both statements run before a workspace
  * scope exists and `api_tokens` is under a FORCE'd workspace policy — see
- * migration 0007. This fake models the SQL layer for that reason, and the
+ * migration 0002. This fake models the SQL layer for that reason, and the
  * assertion that it is the *right* SQL belongs to
  * `api-tokens.integration.test.ts`, which runs it against Postgres as a role
  * the policy actually applies to. A fake cannot have caught the bug that

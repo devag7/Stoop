@@ -9,7 +9,7 @@ export const MESSAGE_BODY_MAX = 10_000;
  * refuse.
  */
 export const mentionSchema = z.object({
-  type: z.enum(['user', 'team', 'channel', 'work_item', 'document', 'everyone']),
+  type: z.enum(['user', 'team', 'channel', 'document', 'everyone']),
   id: z.string().uuid().optional(),
   offset: z.number().int().nonnegative().optional(),
   length: z.number().int().nonnegative().optional(),

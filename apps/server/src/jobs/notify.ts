@@ -27,7 +27,7 @@ import type { FastifyBaseLogger } from 'fastify';
 export interface TimerNotification {
   userId: string;
   type: NotificationType;
-  entityType: 'message' | 'work_item' | 'document' | 'channel';
+  entityType: 'message' | 'document' | 'channel';
   entityId: string;
   title: string;
   body?: string | undefined;

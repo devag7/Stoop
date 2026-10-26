@@ -74,12 +74,12 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
       ) : items.length === 0 ? (
         <EmptyState
           title="Nothing saved"
-          description="Save a message or a work item to come back to it — there is a Save action on every message, and it can carry a time to remind you."
+          description="Save a message to come back to it — there is a Save action on every message, and it can carry a time to remind you."
         />
       ) : (
         <ul className="flex flex-col gap-1.5">
           {items.map((item) => {
-            const text = titles[item.messageId ?? item.workItemId ?? item.documentId ?? ''];
+            const text = titles[item.messageId ?? item.documentId ?? ''];
             const due = item.remindAt ? new Date(item.remindAt) <= new Date() : false;
             const done = Boolean(item.completedAt);
 
@@ -120,10 +120,10 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
                   </span>
 
                   {text ? (
-                    item.workItemId ? (
+                    item.documentId ? (
                       <Link
                         className="truncate font-medium text-primary text-sm hover:underline"
-                        href={`/w/${workspaceSlug}/i/${item.workItemId}`}
+                        href={`/w/${workspaceSlug}/d/${item.documentId}`}
                       >
                         {text}
                       </Link>
@@ -161,8 +161,8 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
 function Kind({
   item,
 }: {
-  item: { messageId: string | null; workItemId: string | null; documentId: string | null };
+  item: { messageId: string | null; documentId: string | null };
 }) {
-  const label = item.messageId ? 'Message' : item.workItemId ? 'Work item' : 'Document';
+  const label = item.messageId ? 'Message' : 'Document';
   return <span className="label-caps">{label}</span>;
 }

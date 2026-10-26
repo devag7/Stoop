@@ -30,32 +30,9 @@ export const PERMISSIONS = [
   'workspace:manage_billing',
   'workspace:manage_integrations',
 
-  // Projects
-  'project:create',
-  'project:read',
-  'project:update',
-  'project:delete',
-  'project:manage_settings',
-
-  // Work items
-  'work_item:create',
-  'work_item:read',
-  'work_item:update',
-  'work_item:delete',
-  'work_item:assign',
-  'work_item:transition',
-
-  // Planning
-  'cycle:manage',
-  'module:manage',
+  // People and workflows
   'automation:manage',
   'team:manage',
-  'goal:manage',
-  'intake:triage',
-
-  // Time
-  'time:log',
-  'time:read_all',
 
   // Chat
   'channel:create',
@@ -87,9 +64,6 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const GUEST: Permission[] = [
   'workspace:read',
-  'project:read',
-  'work_item:read',
-  'work_item:create',
   'channel:read',
   'channel:post',
   'message:delete_own',
@@ -98,17 +72,6 @@ const GUEST: Permission[] = [
 
 const MEMBER: Permission[] = [
   ...GUEST,
-  'project:create',
-  'project:update',
-  'work_item:update',
-  'work_item:delete',
-  'work_item:assign',
-  'work_item:transition',
-  'cycle:manage',
-  'module:manage',
-  'goal:manage',
-  'intake:triage',
-  'time:log',
   'channel:create',
   'document:create',
   'document:update',
@@ -122,14 +85,8 @@ const ADMIN: Permission[] = [
   'workspace:update',
   'workspace:manage_members',
   'workspace:manage_integrations',
-  'project:delete',
-  'project:manage_settings',
   'automation:manage',
   'team:manage',
-  // Everyone's hours, not only your own. A timesheet is about a person, so
-  // reading the whole workspace's is a management action rather than a
-  // reporting convenience.
-  'time:read_all',
   'channel:manage',
   'message:delete_any',
   'ai:manage_keys',
@@ -169,7 +126,6 @@ const AGENT_DENIED: ReadonlySet<Permission> = new Set<Permission>([
   'workspace:delete',
   'workspace:manage_billing',
   'workspace:manage_members',
-  'project:delete',
   'ai:manage_keys',
   'api_token:manage',
   'message:delete_any',
@@ -201,18 +157,6 @@ const AGENT_DENIED: ReadonlySet<Permission> = new Set<Permission>([
   'ai:manage_agents',
   'automation:manage',
   'workspace:manage_integrations',
-
-  /*
-   * Timesheets are the one record in this product with money attached, and
-   * they are attributed to a person by name. An agent writing billable hours
-   * under somebody's identity is not a destructive act and not an escalation —
-   * it is a forgery, and the person it names is the one who has to answer for
-   * it. Logging time stays a thing a human does.
-   *
-   * Reading is not denied: "how long did this take" is an ordinary question
-   * and `time:read_all` is already admin-only.
-   */
-  'time:log',
 ]);
 
 export function agentCan(role: Role, permission: Permission): boolean {

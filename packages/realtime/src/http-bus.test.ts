@@ -6,13 +6,13 @@ import { SIGNATURE_HEADER, signInternalRequest, verifyInternalRequest } from './
 
 const SECRET = 'x'.repeat(48);
 const WORKSPACE = '00000000-0000-4000-8000-0000000000ff';
-const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DOC = '11111111-1111-4111-8111-111111111111';
 
 function event(n = 0) {
   return createEvent({
     workspaceId: WORKSPACE,
-    topic: topics.project(WORKSPACE, PROJECT),
-    type: 'workItem.updated',
+    topic: topics.document(WORKSPACE, DOC),
+    type: 'document.updated',
     seq: n,
     payload: { n },
   });

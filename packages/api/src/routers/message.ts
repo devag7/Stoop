@@ -13,16 +13,12 @@ import {
   sql,
   teamMembers,
   threads,
-  users,
-  workItemMessageLinks,
-  workItems,
 } from '@sprintwire/db';
 import { topics } from '@sprintwire/realtime';
-import { LIMITS, agentCan, can, errors } from '@sprintwire/shared';
+import { agentCan, can, errors } from '@sprintwire/shared';
 import { z } from 'zod';
-import { notify, recordActivity } from '../lib/activity.js';
+import { notify } from '../lib/activity.js';
 import { assertCanPost, readVisibleChannel } from '../lib/channel-access.js';
-import { firstLine } from '../lib/message/enrich.js';
 import { conversationUrl, notifyConversation } from '../lib/message/notify.js';
 import { mentionSchema } from '../lib/message/schema.js';
 import {
@@ -31,22 +27,18 @@ import {
   messageColumns,
   readThreadPage,
   readVisibleMessage,
-  readWorkItem,
   readableThreadId,
   resolveWriteTarget,
-  workItemThreadId,
 } from '../lib/message/thread.js';
-import { insertWorkItem } from '../lib/work-item-create.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
  * Messages — every utterance in the product.
  *
- * There is one of these tables, not one per surface. A chat message and what
- * another tracker would call a work item comment are the same row shape in the
- * same table, discriminated only by which thread they belong to. That is the
- * claim the product is built on, so the temptation to add a second, simpler
- * path for "just comments" is the thing to refuse.
+ * There is one of these tables, not one per surface. A channel message, a
+ * reply and a document comment are the same row shape in the same table,
+ * discriminated only by which thread they belong to. The temptation to add a
+ * second, simpler path for "just comments" is the thing to refuse.
  *
  * ## Every write resolves a thread first
  *
@@ -84,7 +76,6 @@ export const messageRouter = router({
           workspaceId: uuid.optional(),
           channelId: uuid.optional(),
           threadId: uuid.optional(),
-          workItemId: uuid.optional(),
           /** The replies to one message. Empty until someone writes the first. */
           rootMessageId: uuid.optional(),
           before: z.coerce.date().optional(),
@@ -94,9 +85,8 @@ export const messageRouter = router({
         // caller already knows which they meant.
         .refine(
           (value) =>
-            [value.channelId, value.threadId, value.workItemId, value.rootMessageId].filter(Boolean)
-              .length === 1,
-          'pass exactly one of channelId, threadId, workItemId or rootMessageId',
+            [value.channelId, value.threadId, value.rootMessageId].filter(Boolean).length === 1,
+          'pass exactly one of channelId, threadId or rootMessageId',
         ),
     )
     .query(async ({ ctx, input }) => {
@@ -106,16 +96,13 @@ export const messageRouter = router({
       // somebody clicked Reply and changed their mind.
       if (input.rootMessageId) {
         const existing = await existingReplyThread(ctx, input.rootMessageId);
-        if (!existing)
-          return { threadId: null, messages: [], links: [], reactions: [], attachments: [] };
+        if (!existing) return { threadId: null, messages: [], reactions: [], attachments: [] };
         return readThreadPage(ctx, existing, input.before, input.limit);
       }
 
       const threadId = input.channelId
         ? await channelThreadId(ctx, input.channelId)
-        : input.workItemId
-          ? await workItemThreadId(ctx, input.workItemId)
-          : await readableThreadId(ctx, input.threadId as string);
+        : await readableThreadId(ctx, input.threadId as string);
 
       return readThreadPage(ctx, threadId, input.before, input.limit);
     }),
@@ -137,8 +124,6 @@ export const messageRouter = router({
           workspaceId: uuid.optional(),
           channelId: uuid.optional(),
           threadId: uuid.optional(),
-          /** A work item's own thread — what other trackers call its comments. */
-          workItemId: uuid.optional(),
           /** Replying to a message creates that message's thread if it has none. */
           replyToMessageId: uuid.optional(),
           body: z.string().trim().min(1).max(10_000),
@@ -147,19 +132,14 @@ export const messageRouter = router({
         })
         .refine(
           (value) =>
-            [value.channelId, value.threadId, value.workItemId, value.replyToMessageId].filter(
-              Boolean,
-            ).length === 1,
-          'pass exactly one of channelId, threadId, workItemId or replyToMessageId',
+            [value.channelId, value.threadId, value.replyToMessageId].filter(Boolean).length === 1,
+          'pass exactly one of channelId, threadId or replyToMessageId',
         ),
     )
     .mutation(async ({ ctx, input }) => {
       const target = await resolveWriteTarget(ctx, input);
-      // Posting in a channel is joining it. A work item's thread has no such
-      // gate: anyone who can see the item can comment on it, which is what
-      // makes a work item thread and a channel thread the same object with
-      // different doors.
-      if (target.channelId) await assertCanPost(ctx, target.channelId);
+      // Posting in a channel is joining it.
+      await assertCanPost(ctx, target.channelId);
 
       const [created] = await ctx.db
         .insert(messages)
@@ -207,60 +187,13 @@ export const messageRouter = router({
           .where(eq(messages.id, target.rootMessageId));
       }
 
-      // Mentioning a work item is an edge in the same table a conversion
-      // writes to, with a different link type. One row shape serves both
-      // directions: read by work item for the item's discussions, by message
-      // for the chip in chat.
-      //
-      // Written after the message exists so the foreign key holds, and inside
-      // the same transaction so a link can never outlive the message it is on.
-      const mentionedItems = [
-        ...new Set(
-          input.mentions
-            .filter((mention) => mention.type === 'work_item' && mention.id)
-            .map((mention) => mention.id as string),
-        ),
-      ];
-
-      if (mentionedItems.length > 0) {
-        // Silently skips an id from another workspace: row-level security means
-        // the select cannot see it, and a mention that names nothing readable
-        // should not fail the message someone just wrote.
-        const reachable = await ctx.db
-          .select({ id: workItems.id })
-          .from(workItems)
-          .where(
-            and(
-              eq(workItems.workspaceId, ctx.workspace.id),
-              inArray(workItems.id, mentionedItems),
-              isNull(workItems.deletedAt),
-            ),
-          );
-
-        if (reachable.length > 0) {
-          await ctx.db
-            .insert(workItemMessageLinks)
-            .values(
-              reachable.map((item) => ({
-                workspaceId: ctx.workspace.id,
-                workItemId: item.id,
-                messageId: created.id,
-                linkType: 'mentioned_in' as const,
-                createdById: ctx.actor.userId,
-              })),
-            )
-            .onConflictDoNothing();
-        }
-      }
-
       /**
        * Who this message names.
        *
        * `everyone` and `channel` have been in the mention vocabulary since the
        * schema was written and reached nobody: only `type === 'user'` was ever
        * read, so `@channel` validated, stored, rendered — and notified no one.
-       * They resolve to the channel's live membership, which is also why they
-       * are meaningless on a work item's thread and are skipped there.
+       * They resolve to the channel's live membership.
        */
       const named = new Set(
         input.mentions
@@ -435,17 +368,13 @@ export const messageRouter = router({
       }
 
       // The people this message is for beyond anyone it names: the other side of
-      // a direct message, the people in a thread, the assignees of a task. Only
-      // a mention used to notify, so all of these arrived silently.
+      // a direct message, the people in a thread. Only a mention used to
+      // notify, so all of these arrived silently.
       await notifyConversation(ctx, target, created.id, input.body, new Set(mentioned));
 
-      // Announced where the conversation lives. A work item's thread fans out
-      // on the item's topic, which the item's own page is already watching, so
-      // a comment arrives there without the page knowing chat exists.
+      // Announced where the conversation lives.
       ctx.emit({
-        topic: target.channelId
-          ? topics.channel(ctx.workspace.id, target.channelId)
-          : topics.workItem(ctx.workspace.id, target.workItemId as string),
+        topic: topics.channel(ctx.workspace.id, target.channelId),
         type: 'message.created',
         // Thin on purpose. It travels to sockets whose access may have changed a
         // moment ago; the client reads the message back through a procedure,
@@ -765,147 +694,6 @@ export const messageRouter = router({
         .limit(input.limit);
 
       return { messages: rows };
-    }),
-
-  convertToWorkItem: workspaceProcedure
-    .meta({
-      permission: 'work_item:create',
-      ai: {
-        expose: true,
-        description:
-          'Turn a chat message into a work item, keeping the message as its originating context. Use this when a conversation produces a task. The message is not copied — the item links back to it, so the discussion stays live.',
-        mutation: true,
-        risk: 'medium',
-      },
-    })
-    .input(
-      z.object({
-        workspaceId: uuid.optional(),
-        messageId: uuid,
-        projectId: uuid,
-        /** Defaults to the message's own first line. */
-        title: z.string().trim().min(1).max(LIMITS.workItemTitle).optional(),
-        stateId: uuid.optional(),
-        assigneeIds: z.array(uuid).max(20).optional(),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const message = await readVisibleMessage(ctx, input.messageId);
-
-      const [source] = await ctx.db
-        .select({ body: messages.body })
-        .from(messages)
-        .where(eq(messages.id, input.messageId))
-        .limit(1);
-
-      const title = input.title ?? firstLine(source?.body ?? '');
-      if (!title) throw errors.conflict('That message has no text to make a title from.');
-
-      return ctx.db.transaction(async (tx) => {
-        const created = await insertWorkItem(ctx, tx, {
-          projectId: input.projectId,
-          title,
-          ...(input.stateId ? { stateId: input.stateId } : {}),
-          ...(input.assigneeIds ? { assigneeIds: input.assigneeIds } : {}),
-        });
-
-        // The edge itself. `created_from` rather than `mentioned_in`, because
-        // the direction matters when reading it back: this message produced
-        // that item, and the item's page shows the discussion it came out of.
-        await tx.insert(workItemMessageLinks).values({
-          workspaceId: ctx.workspace.id,
-          workItemId: created.id,
-          messageId: input.messageId,
-          linkType: 'created_from',
-          createdById: ctx.actor.userId,
-        });
-
-        await recordActivity(ctx, {
-          entityType: 'work_item',
-          entityId: created.id,
-          action: 'created',
-          newValue: created.identifier,
-          metadata: { fromMessageId: input.messageId },
-        });
-
-        // Announced on the conversation, not on the item. Nobody is watching a
-        // work item that did not exist a moment ago; the people who need to see
-        // it are the ones reading the channel it came out of.
-        if (message.channelId) {
-          ctx.emit({
-            topic: topics.channel(ctx.workspace.id, message.channelId),
-            type: 'message.linked',
-            payload: {
-              messageId: input.messageId,
-              workItemId: created.id,
-              identifier: created.identifier,
-            },
-          });
-        }
-
-        return { ...created, messageId: input.messageId };
-      });
-    }),
-
-  /**
-   * The conversations behind one work item.
-   *
-   * Both directions come out of a single table read by a different column,
-   * which is why there is no second query for "mentions" and no third for
-   * "created from".
-   */
-  linksFor: workspaceProcedure
-    .meta({
-      permission: 'work_item:read',
-      ai: {
-        expose: true,
-        description:
-          'List the chat messages linked to a work item — the discussion it was created from, and every message that has mentioned it since.',
-        mutation: false,
-        risk: 'low',
-      },
-    })
-    .input(z.object({ workspaceId: uuid.optional(), workItemId: uuid }))
-    .query(async ({ ctx, input }) => {
-      await readWorkItem(ctx, input.workItemId);
-
-      const rows = await ctx.db
-        .select({
-          linkType: workItemMessageLinks.linkType,
-          messageId: messages.id,
-          channelId: messages.channelId,
-          body: messages.body,
-          createdAt: messages.createdAt,
-          authorName: users.name,
-        })
-        .from(workItemMessageLinks)
-        .innerJoin(messages, eq(messages.id, workItemMessageLinks.messageId))
-        .leftJoin(users, eq(users.id, messages.authorId))
-        .where(
-          and(
-            eq(workItemMessageLinks.workspaceId, ctx.workspace.id),
-            eq(workItemMessageLinks.workItemId, input.workItemId),
-            isNull(messages.deletedAt),
-          ),
-        )
-        .orderBy(desc(messages.createdAt));
-
-      // A link into a channel the reader is not in must not leak the message.
-      // Filtered here rather than in SQL because the visibility rule is a
-      // predicate on `channels`, and this query does not select from it.
-      const visible = [];
-      for (const row of rows) {
-        if (row.channelId) {
-          try {
-            await readVisibleChannel(ctx, row.channelId);
-          } catch {
-            continue;
-          }
-        }
-        visible.push(row);
-      }
-
-      return { links: visible };
     }),
 
   markRead: workspaceProcedure

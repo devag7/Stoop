@@ -9,9 +9,7 @@ import {
   eq,
   isNull,
   messages,
-  projects,
   sql,
-  workItems,
 } from '@sprintwire/db';
 import { errors } from '@sprintwire/shared';
 import { z } from 'zod';
@@ -66,22 +64,13 @@ function client(
 type AiGatewayClient = NonNullable<WorkspaceContext['ai']>['client'];
 
 /**
- * The four tables that carry an `embedding` column.
+ * The tables that carry an `embedding` column.
  *
- * A table rather than four near-identical procedures. Channels are absent
+ * A table rather than near-identical procedures. Channels are absent
  * because they have no prose — a name and a topic embed to noise, and the
  * keyword arm already matches them.
  */
 const EMBEDDABLE = {
-  work_item: {
-    table: workItems,
-    id: workItems.id,
-    workspaceId: workItems.workspaceId,
-    deletedAt: workItems.deletedAt,
-    embedding: workItems.embedding,
-    primary: workItems.title,
-    secondary: workItems.description,
-  },
   document: {
     table: documents,
     id: documents.id,
@@ -90,15 +79,6 @@ const EMBEDDABLE = {
     embedding: documents.embedding,
     primary: documents.title,
     secondary: documents.plaintext,
-  },
-  project: {
-    table: projects,
-    id: projects.id,
-    workspaceId: projects.workspaceId,
-    deletedAt: projects.deletedAt,
-    embedding: projects.embedding,
-    primary: projects.name,
-    secondary: projects.description,
   },
   message: {
     table: messages,
@@ -111,7 +91,7 @@ const EMBEDDABLE = {
   },
 } as const;
 
-const embeddableKind = z.enum(['work_item', 'document', 'project', 'message']);
+const embeddableKind = z.enum(['document', 'message']);
 
 /**
  * Arguments are accepted as an opaque object and stored as sent.
@@ -178,7 +158,7 @@ export const aiRouter = router({
     .input(
       z.object({
         workspaceId: uuid.optional(),
-        /** tRPC procedure path, e.g. `workItem.remove`. */
+        /** tRPC procedure path, e.g. `message.delete`. */
         path: z.string().trim().min(1).max(200),
         args: argsSchema,
         risk: z.enum(['low', 'medium', 'destructive']),

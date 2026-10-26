@@ -25,7 +25,7 @@ import { documentRouter } from './document.js';
 const DOC_ID = uuid(30);
 const PARENT_ID = uuid(31);
 const CHILD_ID = uuid(32);
-const ITEM_ID = uuid(33);
+const TARGET_ID = uuid(33);
 
 function makeCaller(options: Parameters<typeof createFakeDb>[0] = {}) {
   const fake = createFakeDb(options);
@@ -142,37 +142,48 @@ describe('document.delete', () => {
 });
 
 describe('links', () => {
-  it('refuses a link to a work item in another workspace', async () => {
+  it('refuses a link to a document in another workspace', async () => {
     // `target_id` is polymorphic and carries no foreign key, so this check is
-    // the only thing between a link and someone else's board.
+    // the only thing between a link and someone else's documents.
     const harness = makeCaller({
       replies: [
         [{ id: DOC_ID }], // the document exists
-        [], // the work item does not, here
+        [], // the target does not, here
       ],
     });
 
     await expect(
-      harness.caller.link({ documentId: DOC_ID, targetType: 'work_item', targetId: ITEM_ID }),
+      harness.caller.link({ documentId: DOC_ID, targetType: 'document', targetId: TARGET_ID }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('links a work item in this workspace and announces it', async () => {
+  it('refuses a link to a channel the caller cannot see', async () => {
+    // A private channel sits inside the workspace, so the policy alone would
+    // allow it; the channel's own visibility rule is what refuses.
+    const harness = makeCaller({ replies: [[{ id: DOC_ID }], []] });
+
+    await expect(
+      harness.caller.link({ documentId: DOC_ID, targetType: 'channel', targetId: TARGET_ID }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(harness.ops.some((op) => op.kind === 'insert')).toBe(false);
+  });
+
+  it('links another document in this workspace and announces it', async () => {
     const harness = makeCaller({
-      replies: [[{ id: DOC_ID }], [{ id: ITEM_ID }], [{ id: uuid(40) }]],
+      replies: [[{ id: DOC_ID }], [{ id: TARGET_ID }], [{ id: uuid(40) }]],
     });
     await harness.watchDocument(DOC_ID);
 
     await harness.caller.link({
       documentId: DOC_ID,
-      targetType: 'work_item',
-      targetId: ITEM_ID,
+      targetType: 'document',
+      targetId: TARGET_ID,
       context: 'as described in the spec',
     });
 
     expect(harness.announced[0]).toMatchObject({
       type: 'document.linked',
-      payload: { targetType: 'work_item', targetId: ITEM_ID },
+      payload: { targetType: 'document', targetId: TARGET_ID },
     });
   });
 
@@ -180,11 +191,11 @@ describe('links', () => {
     // Mentioning something twice in one document is not two links, and not an
     // error either.
     const harness = makeCaller({
-      replies: [[{ id: DOC_ID }], [{ id: ITEM_ID }], []],
+      replies: [[{ id: DOC_ID }], [{ id: TARGET_ID }], []],
     });
 
     await expect(
-      harness.caller.link({ documentId: DOC_ID, targetType: 'work_item', targetId: ITEM_ID }),
+      harness.caller.link({ documentId: DOC_ID, targetType: 'document', targetId: TARGET_ID }),
     ).resolves.toMatchObject({ id: null, documentId: DOC_ID });
   });
 
@@ -205,13 +216,13 @@ describe('links', () => {
       ],
     });
 
-    const result = await harness.caller.backlinks({ targetType: 'work_item', targetId: ITEM_ID });
+    const result = await harness.caller.backlinks({ targetType: 'document', targetId: TARGET_ID });
     expect(result.backlinks[0]).toMatchObject({ documentId: DOC_ID, title: 'Architecture' });
   });
 
   it('scopes every link query to the workspace', async () => {
     const harness = makeCaller({ replies: [[]] });
-    await harness.caller.backlinks({ targetType: 'work_item', targetId: ITEM_ID });
+    await harness.caller.backlinks({ targetType: 'document', targetId: TARGET_ID });
     expect(harness.ops[0]?.where).toContain('"document_links"."workspace_id"');
   });
 });

@@ -60,8 +60,8 @@ export default function WorkspacesPage() {
             Create your workspace
           </h1>
           <p className="max-w-prose text-secondary leading-body">
-            A workspace holds your projects, your team and your conversations. Most instances need
-            exactly one.
+            A workspace holds your team, your channels and your documents. It starts with #general,
+            where everyone you invite will land.
           </p>
         </div>
         <CreateWorkspaceForm onCreated={(slug) => router.push(`/w/${slug}`)} />

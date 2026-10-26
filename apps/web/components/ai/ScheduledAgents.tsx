@@ -240,7 +240,7 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
               'text-primary text-sm placeholder:text-disabled',
             )}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Summarise what moved in the current cycle and what is blocked. Post it to #standup."
+            placeholder="Summarise yesterday in #general: decisions, open questions, and anything waiting on someone."
             value={prompt}
           />
           <span className="mt-1 block text-muted text-xs">

@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     template: '%s · SprintWire',
   },
   description:
-    'Self-hosted work platform — tasks, chat and docs as one graph, operable by Claude over MCP.',
+    'Open-source team chat — channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
 };
 
 /*

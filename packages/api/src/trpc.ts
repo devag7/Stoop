@@ -242,7 +242,7 @@ const rateLimited = middleware(async ({ ctx, meta, next }) => {
  * security can see it.
  *
  * `members` admits a row when the workspace scope matches OR the row belongs to
- * this user (migration 0003). That second clause is what lets the two
+ * this user (migration 0002). That second clause is what lets the two
  * procedures that run before a workspace is known — "which workspaces am I in?"
  * and "resolve this slug" — read anything at all.
  *

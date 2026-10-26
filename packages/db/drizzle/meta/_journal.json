@@ -5,92 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1788195434240,
+      "when": 1793044779212,
       "tag": "0000_extensions",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1788195461496,
+      "when": 1793044779801,
       "tag": "0001_initial_schema",
       "breakpoints": true
     },
     {
       "idx": 2,
       "version": "7",
-      "when": 1788252922716,
+      "when": 1793044780368,
       "tag": "0002_row_level_security",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1788325719465,
-      "tag": "0003_members_self_visibility",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1788337994817,
-      "tag": "0004_account_issuer",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1788342155347,
-      "tag": "0005_workspace_event_seq",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1788451919995,
-      "tag": "0006_ai_approvals",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1788461111509,
-      "tag": "0007_api_token_lookup",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1788489696225,
-      "tag": "0008_agent_scheduler",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1788934904756,
-      "tag": "0009_work_item_list_indexes",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1789056597905,
-      "tag": "0010_status_saved_bookmarks",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1789155740144,
-      "tag": "0011_notification_direct_message",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1789914915732,
-      "tag": "0012_reminders_scheduled_messages",
       "breakpoints": true
     }
   ]

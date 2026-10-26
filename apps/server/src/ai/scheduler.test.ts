@@ -120,13 +120,13 @@ describe('running what is due', () => {
   });
 
   it('passes the tool allowlist through for the driver to intersect', async () => {
-    const { db } = fakeDb([due({ tool_allowlist: ['workItem.list', 'cycle.get'] })]);
+    const { db } = fakeDb([due({ tool_allowlist: ['message.list', 'search.query'] })]);
     const agent = fakeAgent();
 
     await createScheduler({ db, agent, log, enabled: false }).tick(NOW);
 
     expect(agent.run).toHaveBeenCalledWith(
-      expect.objectContaining({ allowTools: ['workItem.list', 'cycle.get'] }),
+      expect.objectContaining({ allowTools: ['message.list', 'search.query'] }),
     );
   });
 
@@ -217,8 +217,8 @@ describe('a run that stopped at an approval', () => {
       pendingApprovals: [
         {
           approvalId: 'ap_1',
-          path: 'workItem.delete',
-          name: 'workItem_delete',
+          path: 'message.delete',
+          name: 'message_delete',
           args: {},
           risk: 'destructive',
         },

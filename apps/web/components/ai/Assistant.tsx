@@ -12,7 +12,7 @@ import { type FormEvent, useRef, useState } from 'react';
  * It does not talk to tRPC for the turn itself, and that is the one surprising
  * thing here. A turn is a loop of model round trips and tool calls, and a tRPC
  * procedure runs its whole body in one transaction — so a turn that created a
- * work item at step one and finished at step five would hold that row's locks
+ * channel at step one and finished at step five would hold that row's locks
  * across every model call in between. `POST /api/ai/turn` drives the loop
  * outside a transaction and makes each tool call its own procedure. See
  * `apps/server/src/ai/driver.ts`.
@@ -60,10 +60,10 @@ interface Exchange {
 
 /** The questions worth pressing rather than typing, on an empty screen. */
 const STARTERS = [
-  'What is at risk in the current cycle?',
-  'Summarise what moved this week.',
-  'Which tasks have no owner?',
-  'What was decided in the last week of #engineering?',
+  'What did I miss since yesterday?',
+  'Summarise #general from this week.',
+  'What questions are still waiting for an answer?',
+  'Where did we decide the release date?',
 ] as const;
 
 const RISK_TONE: Record<string, string> = {
@@ -249,7 +249,7 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
               void ask(event as unknown as FormEvent);
             }
           }}
-          placeholder="What is at risk in the current cycle?"
+          placeholder="What did I miss since yesterday?"
           rows={3}
           value={question}
         />

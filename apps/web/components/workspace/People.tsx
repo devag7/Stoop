@@ -26,8 +26,8 @@ const ROLES = ['guest', 'member', 'admin', 'owner'] as const;
 type Role = (typeof ROLES)[number];
 
 const ROLE_HINT: Record<Role, string> = {
-  guest: 'Can read and comment, and file tasks. Cannot change the work.',
-  member: 'Does the work: tasks, projects, channels, documents.',
+  guest: 'Can read and post in the channels they are in. Cannot create channels or documents.',
+  member: 'Everyday use: channels, direct messages, documents and the assistant.',
   admin: 'Everything a member does, plus people, settings and integrations.',
   owner: 'Everything, including deleting the workspace.',
 };

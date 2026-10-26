@@ -10,7 +10,6 @@ export interface MessageMenuProps {
   /** Absent in a thread, where there is no channel unread line to move. */
   onMarkUnread?: () => void;
   onRemind?: (at: Date) => void;
-  onConvert?: () => void;
   onPin?: () => void;
   pinned?: boolean;
   onEdit?: () => void;
@@ -35,7 +34,6 @@ export function MessageMenu(props: MessageMenuProps) {
     props.onCopyLink ||
     props.onMarkUnread ||
     props.onRemind ||
-    props.onConvert ||
     props.onPin ||
     props.onEdit ||
     props.onDelete;
@@ -79,7 +77,6 @@ function Panel({
   onCopyLink,
   onMarkUnread,
   onRemind,
-  onConvert,
   onPin,
   pinned = false,
   onEdit,
@@ -114,8 +111,7 @@ function Panel({
             </MenuItem>
           ) : null}
           {onCopyLink ? <MenuItem onClick={pick(onCopyLink)}>Copy link</MenuItem> : null}
-          {onConvert || onPin ? <MenuDivider /> : null}
-          {onConvert ? <MenuItem onClick={pick(onConvert)}>Turn into task</MenuItem> : null}
+          {onPin ? <MenuDivider /> : null}
           {onPin ? (
             <MenuItem onClick={pick(onPin)}>
               {pinned ? 'Unpin from channel' : 'Pin to channel'}

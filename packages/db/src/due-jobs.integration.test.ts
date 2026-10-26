@@ -3,7 +3,7 @@
  * the app role, under row-level security.
  *
  * Both tables are FORCE'd, so an unscoped read by the app role returns nothing:
- * the claim functions (migration 0012) are the only way to ask "what is due,
+ * the claim functions (migration 0002) are the only way to ask "what is due,
  * anywhere?". What is checked here is what the timer relies on and cannot
  * check for itself: each row is handed out once, a crashed claim comes back,
  * a finished or cancelled row is left alone, and one query spans workspaces.
@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Database, closeDb, createDb } from './client.js';
+import { runMigrations } from './migrate.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
@@ -109,6 +110,11 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
   };
 
   beforeAll(async () => {
+    // Its own migration run rather than relying on another file's: on a fresh
+    // database the files run in parallel, and this one used to reach the
+    // tables before `rls.test.ts` had created them. The runner takes an
+    // advisory lock, so concurrent runs are safe.
+    await runMigrations(adminUrl);
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(

@@ -7,7 +7,6 @@ import {
   sql,
   threads,
   withWorkspaceScope,
-  workItems,
   workspaces,
 } from '@sprintwire/db';
 import type { RealtimeBus } from '@sprintwire/realtime';
@@ -19,7 +18,7 @@ import { type TimerNotification, notifyFromTimer } from './notify.js';
  * "Remind me about this", coming due.
  *
  * Saving something with a time is the whole feature; this is the half that
- * makes the time mean something. The claim (migration 0012) stamps
+ * makes the time mean something. The claim (migration 0002) stamps
  * `reminded_at` as it takes each row, so a reminder is delivered once however
  * many replicas are asking, and a crash after the claim loses one nudge rather
  * than repeating it forever — the right way round for a reminder.
@@ -33,7 +32,6 @@ export interface DueReminder extends Record<string, unknown> {
   workspace_id: string;
   user_id: string;
   message_id: string | null;
-  work_item_id: string | null;
   document_id: string | null;
   note: string | null;
 }
@@ -102,25 +100,6 @@ export function createReminderJob(options: ReminderJobOptions): ReminderJob {
           title: `Reminder: ${firstLine(message.body)}`,
           body: note,
           url,
-          metadata: { savedItemId: row.id },
-        };
-      }
-
-      if (row.work_item_id) {
-        const [item] = await tx
-          .select({ id: workItems.id, title: workItems.title })
-          .from(workItems)
-          .where(and(eq(workItems.id, row.work_item_id), sql`${workItems.deletedAt} is null`))
-          .limit(1);
-        if (!item) return null;
-        return {
-          userId: row.user_id,
-          type: 'reminder',
-          entityType: 'work_item',
-          entityId: item.id,
-          title: `Reminder: ${firstLine(item.title)}`,
-          body: note,
-          url: `${base}/i/${item.id}`,
           metadata: { savedItemId: row.id },
         };
       }

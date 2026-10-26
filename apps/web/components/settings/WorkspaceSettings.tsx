@@ -7,10 +7,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 /**
  * The workspace's own name, description and clock.
  *
- * Timezone is here because it is load-bearing, not decorative: due dates are
- * calendar dates, and "overdue" and "due today" are decided in the workspace's
- * zone. A team in Tokyo on a workspace created with the default of UTC sees a
- * task go overdue nine hours before the day it was due.
+ * The timezone is the workspace's home zone. Nothing is computed from it today:
+ * the times each person sees follow their own profile, and a scheduled agent
+ * carries its own zone. It is kept because a team's home zone is what new
+ * schedules should default to, and that is the next thing to read it.
  *
  * The address (slug) is deliberately not editable. Every link anybody has
  * shared — in chat, in email, in a bookmark — is built on it, and renaming it
@@ -227,7 +227,8 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
             ))}
           </select>
           <span className="text-2xs text-tertiary">
-            Decides when a task counts as due today or overdue for everyone here.
+            The workspace&rsquo;s home timezone. Each person sees times in their own, set in their
+            profile.
           </span>
         </label>
 

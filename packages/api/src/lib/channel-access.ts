@@ -106,7 +106,6 @@ export const channelColumns = {
   slug: channels.slug,
   topic: channels.topic,
   description: channels.description,
-  projectId: channels.projectId,
   isDefault: channels.isDefault,
   lastMessageAt: channels.lastMessageAt,
   messageCount: channels.messageCount,

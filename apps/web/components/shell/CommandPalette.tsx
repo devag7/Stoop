@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Hit = {
-  kind: 'work_item' | 'document' | 'project' | 'message' | 'channel';
+  kind: 'document' | 'message' | 'channel';
   id: string;
   title: string;
   detail: string | null;
@@ -14,9 +14,7 @@ type Hit = {
 };
 
 const KIND_LABEL: Record<Hit['kind'], string> = {
-  work_item: 'Task',
   document: 'Doc',
-  project: 'Project',
   message: 'Message',
   channel: 'Channel',
 };
@@ -24,10 +22,9 @@ const KIND_LABEL: Record<Hit['kind'], string> = {
 /**
  * One field for the whole product.
  *
- * The palette is where a unified graph stops being an architecture argument
- * and becomes something a person can feel: one query reaches tasks, documents,
- * projects, channels and chat at once, ranked together. A product whose chat
- * is a separate service cannot put that behind one keystroke.
+ * One query reaches channels, messages and documents at once, ranked
+ * together. A product whose docs are a separate service cannot put that behind
+ * one keystroke.
  *
  * Navigation-only, deliberately. A palette that also *acts* — creates, deletes,
  * assigns — needs a confirmation story for every verb it grows, and a
@@ -154,7 +151,7 @@ export function CommandPalette({
                 go(hits[active]);
               }
             }}
-            placeholder="Search tasks, docs, channels and messages"
+            placeholder="Search messages, channels and docs"
             aria-label="Search"
             className="h-11 flex-1 bg-transparent text-primary text-sm placeholder:text-tertiary focus:outline-none"
           />

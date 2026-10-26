@@ -18,7 +18,7 @@ import { notifyFromTimer } from './notify.js';
  *
  * ## Claiming
  *
- * The claim (migration 0012) is a lease: it marks the row `sending` and stamps
+ * The claim (migration 0002) is a lease: it marks the row `sending` and stamps
  * `claimed_at`. A process that dies mid-send leaves a row whose lease expires,
  * and it is picked up again — while `FOR UPDATE SKIP LOCKED` keeps two replicas
  * off the same row. The attempt count bounds it, so a message that crashes the

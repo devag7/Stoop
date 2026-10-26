@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 /**
  * Activity: everything that wants your attention, in one list.
  *
- * Mentions, direct messages, replies, reactions and assignments read from one
+ * Mentions, direct messages, replies, reactions and reminders read from one
  * table in one order — the merge happened when each notification was written,
  * so nothing here reconciles sources at render time. The tabs narrow that one
  * list by kind; the sidebar's All / Unread / Archived choose which rows load.
@@ -33,7 +33,7 @@ const VIEW_TITLE: Record<InboxView, string> = {
   archived: 'Archived',
 };
 
-type Tab = 'all' | 'mentions' | 'messages' | 'threads' | 'reactions' | 'assigned' | 'reminders';
+type Tab = 'all' | 'mentions' | 'messages' | 'threads' | 'reactions' | 'reminders';
 
 const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
   { id: 'all', label: 'All', types: null },
@@ -41,7 +41,6 @@ const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
   { id: 'messages', label: 'DMs', types: ['direct_message'] },
   { id: 'threads', label: 'Threads', types: ['comment'] },
   { id: 'reactions', label: 'Reactions', types: ['reaction'] },
-  { id: 'assigned', label: 'Assigned', types: ['assignment', 'review_request', 'due_soon'] },
   { id: 'reminders', label: 'Reminders', types: ['reminder'] },
 ];
 
@@ -51,10 +50,6 @@ const KIND: Record<string, { label: string; glyph: string; tone: string }> = {
   direct_message: { label: 'Direct message', glyph: '✉', tone: 'bg-link' },
   comment: { label: 'Reply', glyph: '↩', tone: 'bg-link' },
   reaction: { label: 'Reaction', glyph: '☺', tone: 'bg-warning' },
-  assignment: { label: 'Assigned to you', glyph: '✓', tone: 'bg-success' },
-  review_request: { label: 'Review request', glyph: '✓', tone: 'bg-success' },
-  due_soon: { label: 'Due soon', glyph: '!', tone: 'bg-warning' },
-  state_change: { label: 'Status changed', glyph: '•', tone: 'bg-tertiary' },
   invitation: { label: 'Invitation', glyph: '+', tone: 'bg-success' },
   reminder: { label: 'Reminder', glyph: '⏰', tone: 'bg-accent' },
 };
@@ -174,7 +169,7 @@ export function Inbox({
               title={
                 tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`
               }
-              description="Mentions, direct messages, replies, reactions and assignments arrive here as they happen."
+              description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
             />
           ) : (
             <ul

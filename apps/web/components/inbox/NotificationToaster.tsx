@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react';
  *
  * The inbox page used to be the only thing listening on a person's own stream,
  * so the badge went stale on every other page and nothing announced a new
- * notification at all — somebody could be assigned a task and find out when
+ * notification at all — somebody could be mentioned and find out when
  * they next happened to open the inbox. This listens from the shell, on every
  * page:
  *

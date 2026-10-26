@@ -127,7 +127,7 @@ const schema = z.object({
    * make the run depend on wall-clock time and on a model provider.
    *
    * With several replicas it can stay on everywhere: the claim takes each agent
-   * exactly once (migration 0008). Turning it off on all but one is a way to
+   * exactly once (migration 0002). Turning it off on all but one is a way to
    * keep model spend on a single machine, not a correctness requirement.
    */
   AGENT_SCHEDULER_ENABLED: z
@@ -141,7 +141,7 @@ const schema = z.object({
    * Separate from the agent scheduler on purpose: that one spends model money
    * and is switched off in the end-to-end suite, while this is a few cheap
    * queries and is exactly what "send at 9:00" needs to be running. Every replica
-   * may run it — both claims take each row once (migration 0012).
+   * may run it — both claims take each row once (migration 0002).
    */
   DUE_JOBS_ENABLED: z
     .string()
