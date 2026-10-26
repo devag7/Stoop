@@ -57,3 +57,49 @@ export {
   createHuddleStore,
   createSignalRelay,
 } from './huddle.js';
+
+export {
+  TICKET_TTL_SECONDS,
+  TICKET_VERSION,
+  type IssueTicketInput,
+  type TicketAudience,
+  type TicketClaims,
+  type TicketFailure,
+  type TicketResult,
+  base64UrlDecode,
+  base64UrlEncode,
+  generateTicketKeys,
+  importTicketPrivateKey,
+  importTicketPublicKey,
+  issueTicket,
+  verifyTicket,
+} from './ticket.js';
+
+export {
+  SIGNATURE_HEADER,
+  SIGNATURE_TOLERANCE_SECONDS,
+  signInternalRequest,
+  signedFetch,
+  verifyInternalRequest,
+} from './internal-auth.js';
+
+export {
+  type BatchingBus,
+  type HttpBusOptions,
+  MAX_EVENTS_PER_PUBLISH,
+  createHttpBus,
+} from './http-bus.js';
+
+export {
+  MAX_FRAME_BYTES,
+  type AuthFrame,
+  type ClientFrame,
+  type ServerErrorCode,
+  type ServerFrame,
+  authFrameSchema,
+  clientFrameSchema,
+  encode,
+  readClientFrame,
+} from './protocol.js';
+
+export * from './edge-contract.js';
