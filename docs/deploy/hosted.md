@@ -1,0 +1,207 @@
+# Running SprintWire on Cloudflare, Vercel and Supabase
+
+This is the "hosted" way to run SprintWire: no server of your own, free tiers
+only. Every feature works — chat, live updates, huddles, documents edited
+together, the assistant, scheduled agents, reminders and Send later.
+
+If you would rather run it on one machine you control, use the Docker install
+in [`infra/README.md`](../../infra/README.md) or [`DEPLOY-AWS.md`](../../DEPLOY-AWS.md)
+instead. Both are simpler. This guide exists because a server costs money and
+these three services, used together, do not.
+
+> **Status.** The Cloudflare half (`apps/edge`) and the database steps below are
+> built and tested. The app half — running the API on Vercel — is the next piece
+> of work; steps that depend on it are marked **(coming)**. Do not point real
+> users at this until those are done.
+
+---
+
+## How it fits together
+
+| What | Where | Why there |
+|---|---|---|
+| The web app and its API | **Vercel**, at `app.<your-domain>` | Serves pages and answers requests. Nothing there lives longer than one request. |
+| Live updates, presence, typing, huddle calls, documents edited together, the scheduler's clock | **Cloudflare Worker** (`apps/edge`), at `rt.<your-domain>` | These need connections that stay open. Cloudflare's Durable Objects hold them cheaply. |
+| The database | **Supabase** (Postgres 17 + pgvector) | Same database as self-host, same security rules. |
+| Uploaded files | **Cloudflare R2** | 10 GB free and no charge for downloads. |
+| Sign-up and invitation emails | **Resend** | 100 emails a day free. |
+
+The Worker never reads the database. When it needs to know whether someone may
+see a channel, or to load and save a document, it asks the app, and the app
+checks it the same way it checks everything else. The two talk over signed
+requests that nobody else can forge.
+
+## What "free" costs you
+
+Read this before you start. These are the catches.
+
+- **Vercel's free plan is for personal, non-commercial use.** If SprintWire is
+  used by a business, Vercel's terms need its Pro plan ($20/month).
+- **Supabase's free database is 500 MB, and the project pauses after 7 days with
+  no activity.** The scheduler's clock talks to it every minute, which should
+  keep it awake; check the dashboard in the first week. There are no
+  downloadable backups on the free plan, so the deploy workflow takes its own
+  (coming).
+- **Cloudflare's free plan allows 100,000 Worker requests a day.** Each open tab
+  sends a heartbeat every 10 seconds, and 20 of those count as one request. A
+  small team is far inside the limit.
+- **Huddles on strict networks.** Calls connect directly between browsers. On
+  most networks that just works. Behind some office firewalls it needs a relay
+  (Cloudflare TURN), which costs about $0.05 per GB of call traffic. It is off
+  unless you turn it on.
+- **Resend allows 100 emails a day** and needs your domain verified.
+
+Moving to paid plans later needs no change to SprintWire, only to the plans.
+
+## What you need
+
+- A domain on Cloudflare (yours already is).
+- Free accounts at [Cloudflare](https://dash.cloudflare.com),
+  [Vercel](https://vercel.com), [Supabase](https://supabase.com) and
+  [Resend](https://resend.com).
+- On your computer: Node 22, pnpm 10, and this repository.
+
+## Step 1 — make your keys
+
+On your own computer, from the repository:
+
+```bash
+pnpm install
+pnpm --filter @sprintwire/realtime build
+pnpm --filter @sprintwire/edge keys
+```
+
+It prints three values and says where each one goes. Keep the window open for
+the next steps; nothing is saved to disk. Also make two more secrets the app
+needs, the same way as for self-host:
+
+```bash
+openssl rand -hex 32   # BETTER_AUTH_SECRET
+openssl rand -hex 32   # ENCRYPTION_MASTER_KEY — keep a copy somewhere safe;
+                       # without it, saved AI keys cannot be read again
+```
+
+And a password for the database role the app uses:
+
+```bash
+openssl rand -hex 24   # SPRINTWIRE_API_PASSWORD
+```
+
+## Step 2 — the database (Supabase)
+
+1. Create a project. Pick the region closest to most of your users, and save the
+   database password it shows you.
+2. **Turn off the Data API**: Project Settings → Data API → disable. SprintWire
+   does not use it, and it is a door into the database.
+3. In **Connect**, copy the **Session pooler** connection string (port 5432).
+   Use the session pooler, not the "direct" one: the direct address only works
+   over IPv6, which many home networks and GitHub's servers do not have.
+4. From your computer, prepare the database, migrate it, and lock it down:
+
+   ```bash
+   export SESSION_URL='postgresql://postgres.<ref>:<db-password>@<host>:5432/postgres'
+
+   # The app's own login role and the extensions it needs.
+   SPRINTWIRE_API_PASSWORD='<from step 1>' psql "$SESSION_URL" -f infra/postgres/init.sql
+
+   # Every migration, as the owner.
+   pnpm --filter @sprintwire/db build
+   DATABASE_URL="$SESSION_URL" node packages/db/dist/migrate.js
+
+   # Close what Supabase opens by default. Safe to run again; it checks itself.
+   psql "$SESSION_URL" -f infra/supabase/harden.sql
+   ```
+
+   The last command must end with `Supabase hardening applied and verified.` If
+   it stops with an error, something can still reach your data through
+   Supabase's API — do not continue until it passes.
+
+5. The app connects as its own locked-down role through the **Transaction
+   pooler** (port 6543). Build its address from the one in Connect, swapping the
+   user and password:
+
+   ```
+   postgresql://sprintwire_api.<ref>:<SPRINTWIRE_API_PASSWORD>@<host>:6543/postgres
+   ```
+
+## Step 3 — files (Cloudflare R2)
+
+1. Cloudflare dashboard → R2 → **Create bucket**, named `sprintwire`.
+2. Bucket → Settings → **CORS policy**, so browsers can upload straight to it:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://app.<your-domain>"],
+       "AllowedMethods": ["GET", "PUT", "HEAD"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+3. R2 → **Manage API tokens** → create one with *Object Read & Write* on that
+   bucket only. Note the access key id, the secret, and your account's S3
+   endpoint (`https://<account-id>.r2.cloudflarestorage.com`).
+
+## Step 4 — the live half (Cloudflare Worker)
+
+1. In `apps/edge/wrangler.jsonc`, set:
+   - `APP_ORIGIN` and `API_ORIGIN` to `https://app.<your-domain>`;
+   - `EDGE_TICKET_PUBLIC_KEY` to the public key from step 1;
+   - uncomment `routes` and put `rt.<your-domain>` in it.
+2. Deploy it:
+
+   ```bash
+   cd apps/edge
+   npx wrangler login
+   npx wrangler secret put EDGE_INTERNAL_KEY     # paste the value from step 1
+   npx wrangler deploy
+   ```
+
+3. Check it answers: `https://rt.<your-domain>/health` should say `ok`.
+
+Optional, for huddles behind strict firewalls: Cloudflare dashboard → Realtime →
+TURN → create a key, put its id in `TURN_KEY_ID` in `wrangler.jsonc`, and run
+`npx wrangler secret put TURN_KEY_API_TOKEN`.
+
+## Step 5 — email (Resend)
+
+Add `<your-domain>` in Resend and create the DNS records it shows you in
+Cloudflare. Create an API key with sending access only. **(coming)** — the app
+does not send email yet; see "Still to come" below.
+
+## Step 6 — the app (Vercel) **(coming)**
+
+This step lands with the hosted-mode server changes. It will be: import the
+repository, set the root directory to `apps/web`, add the settings listed here,
+and point `app.<your-domain>` at Vercel with a DNS-only (grey cloud) record in
+Cloudflare, as Vercel recommends.
+
+## Still to come
+
+Tracked in the plan, in this order:
+
+1. **Hosted mode in the app** — the API on Vercel, the `/api/internal/*`
+   endpoints the Worker calls, tickets for sockets and documents, the scheduler
+   pass behind the Worker's clock, and database settings for Supabase's pooler.
+2. **Email** — verification and password-reset emails. Self-host has the same
+   gap today: sign-up asks for an email to be verified and nothing sends one.
+   Until this lands, people join by invitation.
+3. **A deploy workflow** — migrations, hardening, Worker and app in order, plus a
+   nightly database backup to R2.
+4. **An end-to-end run of the whole suite in hosted mode**, in CI.
+
+## When something is wrong
+
+- **`/health` on `rt.` does not answer**: the route in `wrangler.jsonc` is not
+  set, or the domain is not on Cloudflare.
+- **Live updates never arrive but pages work**: `EDGE_INTERNAL_KEY` differs
+  between Vercel and Cloudflare. They must be the same value.
+- **Sockets close straight away with code 4401**: `EDGE_TICKET_PUBLIC_KEY` on
+  Cloudflare does not belong to `EDGE_TICKET_PRIVATE_KEY` on Vercel. Run step 1
+  again and update both.
+- **Uploads fail in the browser**: the R2 CORS policy does not name your app's
+  exact address, including `https://`.
+- **`harden.sql` stops with an error**: it found something Supabase's API can
+  still reach. The message names it. Re-run it after fixing; it is safe to repeat.

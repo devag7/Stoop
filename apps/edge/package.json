@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "clean": "rm -rf dist .turbo .wrangler *.tsbuildinfo",
-    "test:workerd": "vitest run --config vitest.workerd.config.ts"
+    "test:workerd": "vitest run --config vitest.workerd.config.ts",
+    "keys": "node scripts/generate-keys.mjs"
   },
   "dependencies": {
     "@sprintwire/realtime": "workspace:*",
