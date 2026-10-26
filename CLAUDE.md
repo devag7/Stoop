@@ -307,6 +307,26 @@ pnpm dev                         # web :3001, API :3000
   generated secrets so `ENCRYPTION_MASTER_KEY` survives upgrades).
 - **MCP** package `@sprintwire/mcp@0.1.0` is published to npm; CI publishes on `v*`
   tags via trusted publishing (`RELEASING.md`).
+- **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — in progress, guide in
+  `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected; hosted
+  is selected by `SPRINTWIRE_MODE=hosted` (app side not built yet).
+  - Done: `apps/edge` Worker — `WorkspaceHub` DO (the gateway's protocol),
+    `DocRoomObject` DO (Hocuspocus wire protocol, so the editor is unchanged),
+    `Ticker` DO (alarm → `/api/internal/tick`). Shared vocabulary in
+    `packages/realtime`: Ed25519 tickets (`ticket.ts`), HMAC-signed app↔edge
+    calls (`internal-auth.ts`), `createHttpBus`, `edge-contract.ts`; the socket
+    frame schema now lives in `packages/realtime/src/protocol.ts`.
+    `infra/supabase/harden.sql` (run after every migration).
+  - Tests: `pnpm --filter @sprintwire/edge test` (Node, cores + real
+    HocuspocusProvider) and `test:workerd` (real workerd via `wrangler dev`
+    against a stand-in app; in CI).
+  - Sockets on the edge authenticate with a first-frame ticket, not the cookie
+    (the edge is another host). Needs a PROJECT.md decision-log entry.
+  - Next: app side — `/api/internal/{realtime/authorize, collab/load,
+    collab/save, tick}`, `realtime.ticket` / `document.collabTicket`
+    procedures, Next route handler on Vercel, pooler-safe DB client
+    (`prepare:false`, SSL), Postgres rate limiter, mailer, client ticket auth
+    + per-workspace socket routing. Blocked on the owner pushing the Mac work.
 
 ## 9. History
 
@@ -346,3 +366,8 @@ pnpm dev                         # web :3001, API :3000
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
 - `session.activeWorkspaceId` is never written.
+- `workspace.removeMember` never publishes on `topics.membership`, so a removed
+  person's open socket is not cut off (both gateways handle the event; nothing
+  sends it).
+- Self sign-up cannot complete anywhere: `requireEmailVerification: true` and no
+  mailer is wired (`SMTP_*` parsed, unused). People join by invitation.
