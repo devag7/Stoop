@@ -1,0 +1,32 @@
+{
+  "name": "@sprintwire/mail",
+  "version": "0.1.0",
+  "description": "Sending email: Resend in the hosted product, any SMTP server when self-hosted.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo"
+  },
+  "dependencies": {
+    "nodemailer": "10.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.6"
+  }
+}
