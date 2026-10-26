@@ -1,5 +1,23 @@
 # SprintWire — working context for Claude
 
+> **PIVOT APPROVED (Oct 26, 2026).** SprintWire is becoming **Klatch** (working
+> name; `klatch.devshipit.com`): an open-source, cheaper Slack. **All task /
+> kanban / project management is being removed.** Kept: chat, huddles, AI
+> assistant + MCP, collaborative docs (now created in the UI), workflows,
+> "Later" to-dos. Auth moves to **Supabase Auth** (emails via **Resend**).
+> Pricing Free / Pro $4 (₹349) / Business $8 (₹699) per person per month via
+> **Razorpay**. Hosted on Vercel + Supabase + Cloudflare (free tiers until
+> launch day), plus a free self-host edition (app, Postgres, MinIO, GoTrue).
+> Full plan: `/root/.claude/plans/now-based-on-the-rustling-giraffe.md` in the
+> session that made it; summary here until Phase 1 rewrites this file.
+>
+> Done for the pivot (new files only): `packages/shared/src/plans.ts`,
+> `packages/billing` (Razorpay signatures, snapshot-based state, client),
+> `packages/mail` (Resend / SMTP / console, invitation email),
+> `packages/auth/src/supabase.ts` (cookie reader + local JWT verifier).
+> **Phase 1 (removal, rebrand, fresh DB) waits on the Mac work being pushed.**
+> Sections below still describe SprintWire as it is today.
+
 Read this first. `docs/PROJECT.md` is the spec and wins on product questions; this
 file is what was learned building it (Aug 31 – Sep 21, 2026, across six sessions),
 so a new session does not relearn it the hard way. Keep it current: when something
