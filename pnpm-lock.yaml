@@ -31,9 +31,6 @@ importers:
         specifier: ^4.0.0
         version: 4.5.4
     devDependencies:
-      '@sprintwire/api':
-        specifier: workspace:*
-        version: link:../../packages/api
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.1
@@ -140,9 +137,6 @@ importers:
       '@sprintwire/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
-      '@sprintwire/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@sprintwire/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -234,9 +228,6 @@ importers:
       '@sprintwire/shared':
         specifier: workspace:*
         version: link:../shared
-      '@trpc/server':
-        specifier: ^11.0.0
-        version: 11.18.0(typescript@5.9.3)
       zod:
         specifier: ^4.0.0
         version: 4.5.4
@@ -315,15 +306,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(kysely@0.29.5)(postgres@3.4.9)
-      drizzle-zod:
-        specifier: ^0.8.2
-        version: 0.8.3(drizzle-orm@0.45.2(kysely@0.29.5)(postgres@3.4.9))(zod@4.5.4)
       postgres:
         specifier: ^3.4.5
         version: 3.4.9
-      zod:
-        specifier: ^4.0.0
-        version: 4.5.4
     devDependencies:
       '@types/node':
         specifier: ^26.4.0
@@ -355,10 +340,6 @@ importers:
         version: 3.2.7(@types/node@22.20.1)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)
 
   packages/shared:
-    dependencies:
-      zod:
-        specifier: ^4.0.0
-        version: 4.5.4
     devDependencies:
       typescript:
         specifier: ^5.7.2
@@ -369,12 +350,6 @@ importers:
 
   packages/ui:
     dependencies:
-      '@sprintwire/shared':
-        specifier: workspace:*
-        version: link:../shared
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -2064,9 +2039,6 @@ packages:
     resolution: {integrity: sha512-PAJdDJusoxnwm1VwW07VWwUN1sl7smmC3OKggvndJFadxxDRyFJBX/ggnu/KE4kQAB7a3Dp8f/YXC1FlUprWmA==}
     engines: {node: '>= 16'}
 
-  class-variance-authority@0.7.1:
-    resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
-
   client-only@0.0.1:
     resolution: {integrity: sha512-IV3Ou0jSMzZrd3pZ48nLkT9DA7Ag1pnPzaiQhpW7c3RbcqqzvzzVu+L8gfqMp/8IM2MQtSiqaCxrrcfu8I8rMA==}
 
@@ -2248,12 +2220,6 @@ packages:
         optional: true
       sqlite3:
         optional: true
-
-  drizzle-zod@0.8.3:
-    resolution: {integrity: sha512-66yVOuvGhKJnTdiqj1/Xaaz9/qzOdRJADpDa68enqS6g3t0kpNkwNYjUuaeXgZfO/UWuIM9HIhSlJ6C5ZraMww==}
-    peerDependencies:
-      drizzle-orm: '>=0.36.0'
-      zod: ^3.25.0 || ^4.0.0
 
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
@@ -4613,10 +4579,6 @@ snapshots:
 
   check-error@2.1.3: {}
 
-  class-variance-authority@0.7.1:
-    dependencies:
-      clsx: 2.1.1
-
   client-only@0.0.1: {}
 
   clsx@2.1.1: {}
@@ -4681,11 +4643,6 @@ snapshots:
     optionalDependencies:
       kysely: 0.29.5
       postgres: 3.4.9
-
-  drizzle-zod@0.8.3(drizzle-orm@0.45.2(kysely@0.29.5)(postgres@3.4.9))(zod@4.5.4):
-    dependencies:
-      drizzle-orm: 0.45.2(kysely@0.29.5)(postgres@3.4.9)
-      zod: 4.5.4
 
   dunder-proto@1.0.1:
     dependencies:

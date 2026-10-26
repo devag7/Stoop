@@ -1,0 +1,179 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+
+/**
+ * What you can do to a message, and reading a long channel.
+ *
+ * These are the behaviours a screenshot cannot show: a link that lands on the
+ * message, an unread position that actually moves in the database, a reminder
+ * that is really stored, and history that keeps loading past the first page.
+ */
+test.describe('message actions', () => {
+  // Reading the clipboard back is how "Link copied" is proven rather than assumed.
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  async function openMenu(page: Page, messageId: string) {
+    const row = page.locator(`[data-message-id="${messageId}"]`);
+    await row.hover();
+    await row.getByRole('button', { name: 'More actions' }).click();
+  }
+
+  test('copy link gives a permalink that scrolls to and marks the message', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'first message');
+    const target = await app.sendMessage(workspace.id, channel.id, 'the one we link to');
+    await app.sendMessage(workspace.id, channel.id, 'third message');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Copy link' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Link copied' })).toBeVisible();
+
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(link).toContain(`/w/${slug}/c/${channel.id}`);
+    expect(link).toContain(`m=${target.id}`);
+
+    // A fresh load of the link: the message is marked, and the mark fades.
+    await page.goto(link);
+    const row = page.locator(`[data-message-id="${target.id}"]`);
+    await expect(row).toHaveClass(/bg-warning-bg/);
+    await expect(row).not.toHaveClass(/bg-warning-bg/, { timeout: 8_000 });
+  });
+
+  test('mark unread moves the read position to just before that message', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'read me');
+    const target = await app.sendMessage(workspace.id, channel.id, 'come back to this');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await expect(page.getByText('come back to this')).toBeVisible();
+
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Mark unread' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Marked unread' })).toBeVisible();
+
+    // Proven where it lives: the read position is now earlier than the message.
+    // Unread is `last_message_at > last_read_at`, so this is what makes the
+    // channel bold in the sidebar and puts the divider above the message.
+    await expect
+      .poll(async () => {
+        const [row] = await db`
+          select cm.last_read_at < m.created_at as unread
+            from channel_members cm
+            join messages m on m.id = ${target.id}
+           where cm.channel_id = ${channel.id}
+        `;
+        return row?.unread;
+      })
+      .toBe(true);
+  });
+
+  test('remind me stores a reminder on the message, and says when', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const target = await app.sendMessage(workspace.id, channel.id, 'follow up on the invoice');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Remind me about this' }).click();
+    await page.getByRole('menuitem', { name: /In 1 hour/ }).click();
+
+    await expect(
+      page.getByRole('status').filter({ hasText: 'We’ll remind you about this message' }),
+    ).toBeVisible();
+
+    const [saved] = await db`
+      select remind_at > now() + interval '55 minutes' as later
+        from saved_items where message_id = ${target.id}
+    `;
+    expect(saved?.later).toBe(true);
+  });
+
+  test('the menu is reachable and operable from the keyboard', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const target = await app.sendMessage(workspace.id, channel.id, 'keyboard only');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await openMenu(page, target.id);
+
+    // Focus lands on the first item, arrows move, Escape closes and hands focus back.
+    await expect(page.getByRole('menuitem', { name: 'Mark unread' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Remind me about this' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(
+      page
+        .locator(`[data-message-id="${target.id}"]`)
+        .getByRole('button', { name: 'More actions' }),
+    ).toBeFocused();
+  });
+});
+
+test.describe('long channels', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
+  test('history loads past the first page, and a link reaches an old message', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    test.setTimeout(120_000);
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    // More than one page (fifty), so the oldest messages are genuinely off screen.
+    const first = await app.sendMessage(workspace.id, channel.id, 'message 001');
+    for (let index = 2; index <= 62; index++) {
+      await app.sendMessage(workspace.id, channel.id, `message ${String(index).padStart(3, '0')}`);
+    }
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await expect(page.getByText('message 062')).toBeVisible();
+    // The oldest is not in the first page…
+    await expect(page.getByText('message 001')).toHaveCount(0);
+    // …and the channel does not claim to be at its beginning.
+    await expect(page.getByText(/very beginning of the #Engineering/)).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Load earlier messages/ }).click();
+    await expect(page.getByText('message 001')).toBeAttached({ timeout: 15_000 });
+    await expect(page.getByText(/very beginning of the #Engineering/)).toBeVisible();
+
+    // A link to the oldest message, opened cold, walks history back to it.
+    await page.goto(`/w/${slug}/c/${channel.id}?m=${first.id}`);
+    await expect(page.locator(`[data-message-id="${first.id}"]`)).toHaveClass(/bg-warning-bg/, {
+      timeout: 15_000,
+    });
+  });
+});

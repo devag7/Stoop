@@ -4,7 +4,7 @@ import { type HuddlePeer, type Mesh, createMesh } from '@/lib/huddle';
 import type { HuddleParticipantFrame } from '@/lib/realtime/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useRealtime } from '@/components/RealtimeProvider';
+import { useRealtime } from '@/components/realtime/RealtimeProvider';
 
 /**
  * One channel's huddle, from this tab's point of view.

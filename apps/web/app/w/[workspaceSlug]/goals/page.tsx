@@ -1,4 +1,4 @@
-import { Goals } from '@/components/Goals';
+import { Goals } from '@/components/goals/Goals';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

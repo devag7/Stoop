@@ -1,10 +1,5 @@
 /** Shared constants. Anything a human might want to tune lives here, not inline. */
 
-export const APP_NAME = 'SprintWire';
-
-/** Vector dimension for embeddings. Changing this requires a schema migration. */
-export const EMBEDDING_DIMENSION = 1536;
-
 export const AI_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter', 'ollama'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
@@ -47,9 +42,4 @@ export const RATE_LIMITS = {
   aiRequestsPerMinute: 20,
   importJobsPerHour: 5,
   authAttemptsPerMinute: 10,
-} as const;
-
-export const PAGINATION = {
-  defaultLimit: 50,
-  maxLimit: 200,
 } as const;

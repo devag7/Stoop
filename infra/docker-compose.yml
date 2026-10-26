@@ -114,6 +114,9 @@ services:
       # and not a correctness one.
       AGENT_SCHEDULER_ENABLED: ${AGENT_SCHEDULER_ENABLED:-true}
 
+      # Reminders and scheduled messages come due on a timer in the app process.
+      DUE_JOBS_ENABLED: ${DUE_JOBS_ENABLED:-true}
+
       # Sign-in attempts per minute, per source address. Raise it if your team
       # shares one egress address — to this limiter, an office behind one NAT
       # is a single caller.

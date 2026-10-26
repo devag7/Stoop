@@ -1,4 +1,4 @@
-import { Automations } from '@/components/Automations';
+import { Automations } from '@/components/ai/Automations';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

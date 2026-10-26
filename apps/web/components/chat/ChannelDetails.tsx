@@ -1,6 +1,6 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
+import { Avatar } from '@/components/ui/Avatar';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
 import { useRouter } from 'next/navigation';

@@ -1,4 +1,4 @@
-import { Intake } from '@/components/Intake';
+import { Intake } from '@/components/intake/Intake';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

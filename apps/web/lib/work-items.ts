@@ -75,15 +75,6 @@ export const STATE_BG: Record<StateGroup, string> = {
   cancelled: 'bg-state-cancelled',
 };
 
-/** Board column order, and the order the list layout groups in. */
-export const STATE_GROUP_ORDER: StateGroup[] = [
-  'backlog',
-  'unstarted',
-  'started',
-  'completed',
-  'cancelled',
-];
-
 /* -------------------------------------------------------------------------- */
 /* Grouping                                                                    */
 /* -------------------------------------------------------------------------- */

@@ -39,9 +39,28 @@ export async function registerWebApp(app: FastifyInstance): Promise<boolean> {
     return false;
   }
 
+  // Read before Next is imported: creating a production server sets NODE_ENV to
+  // "production" as a side effect, which would make every environment look like one.
+  const isProduction = process.env.NODE_ENV === 'production';
+
   const { default: next } = await import('next');
   const nextApp = next({ dev: false, dir });
-  await nextApp.prepare();
+
+  try {
+    await nextApp.prepare();
+  } catch (error) {
+    // In production a build that exists but will not load is a broken image, and
+    // dying is right. In development it is usually `next dev` (port 3001) wiping
+    // `.next` underneath a build left by `pnpm build` — the web app is being
+    // served by that process anyway, so carry on with the API alone.
+    if (isProduction) throw error;
+    app.log.warn(
+      { err: error },
+      'Built web app could not be loaded. Serving the API only; `next dev` serves the UI.',
+    );
+    return false;
+  }
+
   const handle = nextApp.getRequestHandler();
 
   // Registered last and matching everything, so the API routes above always

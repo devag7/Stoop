@@ -90,11 +90,6 @@ export function fileKind(mimeType: string, fileName: string): FileKind {
   return 'other';
 }
 
-/** Whether this is something the browser can put on screen without help. */
-export function canPreview(kind: FileKind): boolean {
-  return kind !== 'archive' && kind !== 'other';
-}
-
 /**
  * How much of a text file to fetch for a preview.
  *

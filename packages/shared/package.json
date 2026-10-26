@@ -32,9 +32,6 @@
     "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "build": "tsc --build"
   },
-  "dependencies": {
-    "zod": "^4.0.0"
-  },
   "devDependencies": {
     "typescript": "^5.7.2",
     "vitest": "^3.2.6"

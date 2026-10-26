@@ -1,9 +1,9 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { EmptyState } from '@/components/EmptyState';
-import { Skeleton } from '@/components/Skeleton';
 import { NewMessage } from '@/components/chat/NewMessage';
+import { Avatar } from '@/components/ui/Avatar';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';

@@ -1,8 +1,8 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { DesktopNotificationsToggle } from '@/components/NotificationToaster';
-import { ThemeToggle } from '@/components/ThemeToggle';
+import { DesktopNotificationsToggle } from '@/components/inbox/NotificationToaster';
+import { Avatar } from '@/components/ui/Avatar';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { signOut, useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';

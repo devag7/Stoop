@@ -21,6 +21,7 @@ import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
 import { startScheduler } from './ai/scheduler.js';
 import type { Env } from './env.js';
+import { startJobs } from './jobs/index.js';
 import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
@@ -466,8 +467,15 @@ export async function buildServer({
     enabled: env.AGENT_SCHEDULER_ENABLED,
   });
 
+  /**
+   * Reminders coming due and scheduled messages going out — see `jobs/`. Given
+   * the same bus the requests use, so what they write reaches open tabs.
+   */
+  const jobs = startJobs({ db, bus, log: app.log, enabled: env.DUE_JOBS_ENABLED });
+
   app.addHook('onClose', async () => {
     scheduler.stop();
+    jobs.stop();
   });
 
   await app.register(fastifyTRPCPlugin, {

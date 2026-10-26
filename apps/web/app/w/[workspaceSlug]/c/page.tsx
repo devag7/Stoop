@@ -1,8 +1,8 @@
 'use client';
 
-import { EmptyState } from '@/components/EmptyState';
-import { Skeleton } from '@/components/Skeleton';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
 import Link from 'next/link';

@@ -1,6 +1,7 @@
 'use client';
 
-import { RealtimeProvider } from '@/components/RealtimeProvider';
+import { RealtimeProvider } from '@/components/realtime/RealtimeProvider';
+import { ToastProvider } from '@/components/ui/Toast';
 import { createTrpcClient, trpc } from '@/lib/trpc';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
@@ -35,7 +36,9 @@ export function Providers({ children }: { children: ReactNode }) {
           a query — the socket has to be able to reach the cache that events are
           about.
         */}
-        <RealtimeProvider>{children}</RealtimeProvider>
+        <RealtimeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </RealtimeProvider>
       </QueryClientProvider>
     </trpc.Provider>
   );

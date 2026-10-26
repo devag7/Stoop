@@ -1,25 +1,31 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { EmptyState } from '@/components/EmptyState';
-import { PresenceBar } from '@/components/PresenceBar';
-import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
-import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
 import { BookmarkBar } from '@/components/chat/BookmarkBar';
 import { ChannelDetails } from '@/components/chat/ChannelDetails';
 import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
+import { LoadOlder } from '@/components/chat/LoadOlder';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { MessageList } from '@/components/chat/MessageList';
+import { useChannelCommands } from '@/components/chat/useChannelCommands';
+import { useMessageActions } from '@/components/chat/useMessageActions';
+import { useHistoryAnchor, useMessageHistory } from '@/components/chat/useMessageHistory';
 import { HuddleDock } from '@/components/huddle/HuddleDock';
 import { HuddleButton } from '@/components/huddle/HuddlePanel';
 import { useHuddle } from '@/components/huddle/useHuddle';
+import { PresenceBar } from '@/components/realtime/PresenceBar';
+import { usePresence, useRealtime, useTopic } from '@/components/realtime/RealtimeProvider';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
+import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';
 import { cn } from '@sprintwire/ui';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -51,7 +57,10 @@ export function ChannelView({
 
   const channel = trpc.channel.byId.useQuery({ workspaceId, id: channelId }, { enabled: ready });
   const listInput = useMemo(() => ({ workspaceId, channelId }), [workspaceId, channelId]);
-  const messages = trpc.message.list.useQuery(listInput, { enabled: ready });
+  const messages = useMessageHistory(listInput, ready);
+  const toast = useToast();
+  const router = useRouter();
+  const actions = useMessageActions({ workspaceId, channelId, messages });
 
   const [typists, setTypists] = useState<string[]>([]);
 
@@ -68,6 +77,7 @@ export function ChannelView({
 
   useTopic(workspaceId ? topics.channel(workspaceId, channelId) : undefined, () => {
     void utils.message.list.invalidate(listInput);
+    void messages.reload();
   });
 
   // Typing arrives on the same topic as the events but through a different
@@ -125,17 +135,11 @@ export function ChannelView({
 
   const refreshMessages = () => {
     void utils.message.list.invalidate({ workspaceId, channelId });
+    void messages.reload();
   };
 
   const setPinned = trpc.message.setPinned.useMutation({ onSuccess: refreshMessages });
 
-  // Saving is the caller's own list, so nothing about the channel changes and
-  // there is nothing here to refetch.
-  const save = trpc.saved.add.useMutation({
-    onSuccess: () => {
-      void utils.saved.list.invalidate();
-    },
-  });
   const editMessage = trpc.message.edit.useMutation({ onSuccess: refreshMessages });
   const removeMessage = trpc.message.remove.useMutation({ onSuccess: refreshMessages });
 
@@ -298,6 +302,22 @@ export function ChannelView({
     return [...users, ...groups, ...items];
   }, [people.data, teams.data, mentionable.data, mentionQuery]);
 
+  // Up arrow in an empty composer opens the caller's own latest message for editing.
+  const [editRequest, setEditRequest] = useState<{ id: string; tick: number } | null>(null);
+  const editLast = () => {
+    // Newest first, so the first of the caller's own is the last they wrote.
+    const mine = messages.data?.messages.find((message) => message.authorId === session?.user?.id);
+    if (mine) setEditRequest({ id: mine.id, tick: Date.now() });
+  };
+
+  const schedule = trpc.scheduledMessage.create.useMutation({
+    onSuccess: () => {
+      void utils.scheduledMessage.list.invalidate();
+    },
+  });
+
+  const { scroller, loadEarlier } = useHistoryAnchor(messages);
+
   // Only offered when there is somewhere to file a task. A "turn into task"
   // action that opens an empty picker teaches people the feature is broken.
   const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: ready });
@@ -336,26 +356,9 @@ export function ChannelView({
     client.signal(topics.channel(workspaceId, channelId), 'typing');
   }, [client, workspaceId, channelId]);
 
-  if (workspace.isLoading || channel.isLoading) {
-    return (
-      <div className="flex flex-col gap-3 p-4">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-20 w-full" />
-      </div>
-    );
-  }
-
-  if (channel.error) {
-    return (
-      <div className="p-6">
-        <EmptyState
-          title="Channel not found"
-          description="It may have been archived, or it may be private and you are not in it."
-        />
-      </div>
-    );
-  }
-
+  // Everything below up to the early returns is derived from the two queries and calls hooks,
+  // so it has to run on every render — a hook after a `return` changes the hook order the
+  // moment the loading state ends.
   const isMember = Boolean(channel.data?.membership);
   // A DM carries no name — the constraint allows the null precisely for these —
   // so it is named after whoever else is in it.
@@ -376,6 +379,37 @@ export function ChannelView({
     channel.data?.name ??
     (channel.data?.participants ?? []).map((person) => person.name).join(', ') ??
     'channel';
+
+  const { commands, runCommand } = useChannelCommands({
+    workspaceId,
+    workspaceSlug,
+    channelId,
+    name,
+    isDirect,
+    isMember,
+    canManageChannel,
+    muted: Boolean(channel.data?.membership?.isMuted),
+  });
+
+  if (workspace.isLoading || channel.isLoading) {
+    return (
+      <div className="flex flex-col gap-3 p-4">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    );
+  }
+
+  if (channel.error) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          title="Channel not found"
+          description="It may have been archived, or it may be private and you are not in it."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -465,7 +499,10 @@ export function ChannelView({
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" ref={scroller}>
+          {messages.hasOlder ? (
+            <LoadOlder loading={messages.loadingOlder} onLoad={loadEarlier} />
+          ) : null}
           {/*
             The channel's intro, as in the Figma file. Only when everything the
             conversation holds has loaded: fewer messages came back than a page,
@@ -476,7 +513,7 @@ export function ChannelView({
           {!messages.isLoading &&
           channel.data &&
           (messages.data?.messages.length ?? 0) > 0 &&
-          (messages.data?.messages.length ?? 0) < 50 ? (
+          !messages.hasOlder ? (
             <div className="border-border-subtle border-b px-5 pt-6 pb-4">
               {isDirect ? (
                 <Avatar
@@ -525,7 +562,12 @@ export function ChannelView({
               onPin={(messageId, pinned) =>
                 workspaceId && setPinned.mutate({ workspaceId, id: messageId, pinned })
               }
-              onSave={(messageId) => workspaceId && save.mutate({ workspaceId, messageId })}
+              onSave={actions.save}
+              onCopyLink={(messageId) => void actions.copyLink(messageId)}
+              onMarkUnread={actions.markUnread}
+              onRemind={actions.remind}
+              editRequest={editRequest}
+              highlightId={actions.highlightId}
               onEdit={(messageId, body) =>
                 workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
               }
@@ -558,12 +600,21 @@ export function ChannelView({
       <TypingLine count={typists.length} />
 
       <Composer
+        onEditLast={editLast}
+        slashCommands={commands}
+        onCommand={runCommand}
         draftKey={`channel:${channelId}`}
         channelName={name}
         disabled={!isMember}
         onTyping={onTyping}
         mentionCandidates={mentionCandidates}
         onMentionQuery={setMentionQuery}
+        onSchedule={async (at, body, mentions) => {
+          await schedule.mutateAsync({ workspaceId, channelId, body, mentions, sendAt: at });
+          toast(`Message scheduled for ${describeReminder(at, new Date())}`, {
+            action: { label: 'View', onClick: () => router.push(`/w/${workspaceSlug}/drafts`) },
+          });
+        }}
         onSend={async (body, mentions, files) => {
           const created = await send.mutateAsync({ workspaceId, channelId, body, mentions });
           if (files.length > 0) {

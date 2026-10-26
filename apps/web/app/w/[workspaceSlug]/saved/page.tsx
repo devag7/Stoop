@@ -1,4 +1,4 @@
-import { SavedList } from '@/components/SavedList';
+import { SavedList } from '@/components/saved/SavedList';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

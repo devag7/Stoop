@@ -1,10 +1,17 @@
 'use client';
 
-import { FileLightbox, type PreviewFile } from '@/components/files/FileLightbox';
+import type { PreviewFile } from '@/components/files/FileLightbox';
 import { fileBadge, fileKind, formatBytes } from '@/lib/files';
 import { cn } from '@sprintwire/ui';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+// The viewer opens on a click, so it loads on a click.
+const FileLightbox = dynamic(
+  () => import('@/components/files/FileLightbox').then((m) => m.FileLightbox),
+  { ssr: false },
+);
 
 export interface AttachedFile {
   id: string;

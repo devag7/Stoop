@@ -1,4 +1,4 @@
-import { WorkspaceSettings } from '@/components/WorkspaceSettings';
+import { WorkspaceSettings } from '@/components/settings/WorkspaceSettings';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

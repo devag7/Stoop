@@ -51,7 +51,8 @@ test.describe('chat and tasks are one graph', () => {
       // used to, while the hover actions stay on the row.
       const row = page.locator('[class*="group/message"]').filter({ hasText: line });
       await row.hover();
-      await row.getByRole('button', { name: 'Turn into task' }).click();
+      await row.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('menuitem', { name: 'Turn into task' }).click();
       await page.getByRole('button', { name: /Design System/ }).click();
       // Waiting on the count rather than on "one is visible": the second
       // iteration would otherwise pass instantly against the first chip and
@@ -77,7 +78,8 @@ test.describe('chat and tasks are one graph', () => {
       .locator('[class*="group/message"]')
       .filter({ hasText: 'The importer drops custom fields' });
     await row.hover();
-    await row.getByRole('button', { name: 'Turn into task' }).click();
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Turn into task' }).click();
     await page.getByRole('button', { name: /Design System/ }).click();
 
     // Follow the chip to the item.

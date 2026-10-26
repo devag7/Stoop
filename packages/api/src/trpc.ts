@@ -1,4 +1,9 @@
-import { type Transaction, eq, sql, workspaceEventSeq } from '@sprintwire/db';
+import {
+  type Transaction,
+  bumpWorkspaceEventSeq,
+  readWorkspaceEventSeq,
+  sql,
+} from '@sprintwire/db';
 import type { RealtimeEvent } from '@sprintwire/realtime';
 import {
   AppError,
@@ -445,36 +450,18 @@ function observe(observed: { seq?: number }, seq: number): void {
   observed.seq = Math.max(observed.seq ?? 0, seq);
 }
 
-/**
- * The workspace's current write counter, or 0 before its first write.
- */
-async function readSeq(tx: Transaction, workspaceId: string): Promise<number> {
-  const [row] = await tx
-    .select({ seq: workspaceEventSeq.seq })
-    .from(workspaceEventSeq)
-    .where(eq(workspaceEventSeq.workspaceId, workspaceId));
-  return row?.seq ?? 0;
-}
+/** The workspace's current write counter, or 0 before its first write. */
+const readSeq = readWorkspaceEventSeq;
 
-/**
- * Take the next number for this workspace.
- *
- * Upsert rather than update: the first write in a workspace has no row yet, and
- * an insert that raced another would fail on the primary key rather than
- * silently allocating twice.
- */
+/** Take the next number for this workspace. The implementation is shared with the server's timer. */
 async function bumpSeq(tx: Transaction, workspaceId: string): Promise<number> {
-  const [row] = await tx
-    .insert(workspaceEventSeq)
-    .values({ workspaceId, seq: 1 })
-    .onConflictDoUpdate({
-      target: workspaceEventSeq.workspaceId,
-      set: { seq: sql`${workspaceEventSeq.seq} + 1` },
-    })
-    .returning({ seq: workspaceEventSeq.seq });
-
-  if (!row) throw errors.internal('the workspace write counter returned no row');
-  return row.seq;
+  try {
+    return await bumpWorkspaceEventSeq(tx, workspaceId);
+  } catch (error) {
+    throw errors.internal(
+      error instanceof Error ? error.message : 'the workspace write counter failed',
+    );
+  }
 }
 
 /** Mirrors the check in `withWorkspaceScope`; see the call site for why it is here. */

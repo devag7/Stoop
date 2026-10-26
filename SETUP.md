@@ -388,7 +388,7 @@ One EC2 machine running the same four containers. Roughly $15–30 a month on a
 small instance.
 
 > **The long version, with an end-to-end test checklist, is in
-> [`DEPLOY-AWS.md`](DEPLOY-AWS.md).** It covers a private repository and a
+> [`docs/deploy/aws.md`](docs/deploy/aws.md).** It covers a private repository and a
 > private image, which is what this one is, and it explains why Amplify cannot
 > host this app without losing huddles, live updates and documents. What
 > follows here is the short version.

@@ -1,6 +1,6 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
+import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';

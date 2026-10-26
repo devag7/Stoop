@@ -7,7 +7,7 @@
   "scripts": {
     "build": "next build",
     "clean": "rm -rf .next .next-e2e .turbo test-results playwright-report *.tsbuildinfo",
-    "dev": "next dev --port 3001",
+    "dev": "next dev --turbopack --port 3001",
     "start": "next start --port 3001",
     "test": "vitest run",
     "test:e2e": "playwright test",
@@ -20,7 +20,6 @@
     "@hocuspocus/provider": "^2.15.2",
     "@sprintwire/api": "workspace:*",
     "@sprintwire/realtime": "workspace:*",
-    "@sprintwire/shared": "workspace:*",
     "@sprintwire/ui": "workspace:*",
     "@tanstack/react-query": "^5.62.0",
     "@tiptap/core": "^3.31.3",

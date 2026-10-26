@@ -42,6 +42,7 @@ import {
   channelTypeEnum,
   messageKindEnum,
   notificationLevelEnum,
+  scheduledMessageStatusEnum,
   threadOwnerTypeEnum,
   workItemMessageLinkTypeEnum,
 } from './enums.js';
@@ -485,9 +486,10 @@ export const channelBookmarks = pgTable(
  * a saved item pointing at two things has no sensible way to render.
  *
  * `remindAt` is what separates this from a bookmark bar: saving something with
- * a time is the lightest possible reminder, and it needs no scheduler of its
- * own — the inbox asks for saved items whose time has passed, the same way it
- * asks for anything else.
+ * a time is the lightest possible reminder. When the time passes the server
+ * delivers it once — a notification in the inbox — and stamps `remindedAt`, so a
+ * reminder that has been delivered is not delivered again. Setting a new
+ * `remindAt` clears the stamp.
  */
 export const savedItems = pgTable(
   'saved_items',
@@ -508,6 +510,8 @@ export const savedItems = pgTable(
     /** A line to self. Not shown to anyone else; this whole row is private. */
     note: text('note'),
     remindAt: timestamp('remind_at', { withTimezone: true, mode: 'date' }),
+    /** When the reminder was delivered. `NULL` while it is still to come. */
+    remindedAt: timestamp('reminded_at', { withTimezone: true, mode: 'date' }),
     completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
     ...timestamps(),
   },
@@ -533,3 +537,70 @@ export const savedItems = pgTable(
       .where(sql`${table.documentId} is not null`),
   ],
 );
+
+/* -------------------------------------------------------------------------- */
+/*  Scheduled messages                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A message written now and posted later ("send later", up to 120 days out).
+ *
+ * The row holds what `message.send` needs and nothing derived: at the time it is
+ * due the server calls that same procedure as the author, so a scheduled message
+ * is checked against the rules of the moment it is *sent* — a channel archived
+ * in the meantime, or a member removed from it, makes it fail visibly rather than
+ * post where the author could no longer speak.
+ *
+ * Private to the author, like `saved_items`: row-level security scopes it to the
+ * workspace, and the procedures scope it to the person.
+ */
+export const scheduledMessages = pgTable(
+  'scheduled_messages',
+  {
+    id: primaryId(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    /** Set when the message is a reply in a thread. */
+    replyToMessageId: uuid('reply_to_message_id').references((): AnyPgColumn => messages.id, {
+      onDelete: 'cascade',
+    }),
+
+    body: text('body').notNull(),
+    bodyRich: jsonb('body_rich').$type<Record<string, unknown>>(),
+    mentions: jsonb('mentions').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+
+    sendAt: timestamp('send_at', { withTimezone: true, mode: 'date' }).notNull(),
+    status: scheduledMessageStatusEnum('status').notNull().default('pending'),
+    /** When the current claim was taken; a stale `sending` row is retried. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true, mode: 'date' }),
+    attempts: integer('attempts').notNull().default(0),
+    sentMessageId: uuid('sent_message_id'),
+    /** Why it did not send, in words the author can act on. */
+    error: text('error'),
+    ...timestamps(),
+  },
+  (table) => [
+    // What the server's timer asks, every few seconds, across every workspace:
+    // small because it holds only what has not finished.
+    index('scheduled_messages_due_idx')
+      .on(table.sendAt)
+      .where(sql`${table.status} in ('pending', 'sending')`),
+    // What a person's "Scheduled" list asks.
+    index('scheduled_messages_author_idx').on(
+      table.workspaceId,
+      table.authorId,
+      table.status,
+      table.sendAt,
+    ),
+  ],
+);
+
+export type ScheduledMessage = typeof scheduledMessages.$inferSelect;

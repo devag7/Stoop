@@ -1,8 +1,28 @@
-import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ThemeToggle';
+import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
 import type { Metadata } from 'next';
+import { IBM_Plex_Mono, Lato } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import './globals.css';
+
+/*
+ * Fetched from Google once, at build time, and served from this origin. The previous
+ * `<link>` to fonts.googleapis.com blocked first paint on a third-party round trip and
+ * told Google about every visitor to a self-hosted install. The variables feed
+ * `--sw-font-sans` / `--sw-font-mono` in the UI package's tokens.
+ */
+const lato = Lato({
+  subsets: ['latin'],
+  weight: ['400', '700', '900'],
+  display: 'swap',
+  variable: '--font-lato',
+});
+const plexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  display: 'swap',
+  variable: '--font-plex-mono',
+});
 
 export const metadata: Metadata = {
   title: {
@@ -22,20 +42,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${lato.variable} ${plexMono.variable}`} suppressHydrationWarning>
       <head>
-        {/*
-          Google Fonts. `preconnect` to both hosts before the stylesheet is
-          requested — the CSS names a second origin for the font files, and
-          discovering that only after the CSS parses costs a round trip on the
-          critical path.
-        */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Lato:wght@400;700;900&display=swap"
-        />
         {/*
           Stamps `data-theme` before the first paint. `dangerouslySetInnerHTML`
           is the documented way to inline a blocking script in the App Router;
