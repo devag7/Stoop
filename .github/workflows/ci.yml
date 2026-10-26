@@ -53,6 +53,10 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
           VALKEY_URL: redis://localhost:6379
+      # The hosted-mode edge in the real Workers runtime (wrangler dev → workerd),
+      # against a stand-in app that checks every signature. Self-host never runs
+      # this code; the cores are unit-tested above, this proves the glue.
+      - run: pnpm --filter @sprintwire/edge test:workerd
 
   e2e:
     name: End to end

@@ -1,0 +1,42 @@
+// SprintWire edge — hosted mode only. Self-host never deploys this.
+//
+// Before the first deploy (see docs/deploy/hosted.md):
+//   wrangler secret put EDGE_INTERNAL_KEY        # same value as the app's EDGE_INTERNAL_KEY
+//   wrangler secret put TURN_KEY_API_TOKEN       # optional, only with TURN_KEY_ID
+// and set the vars below for your domain.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sprintwire-edge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // rt.<domain> → this Worker. The zone must be on Cloudflare.
+  // "routes": [{ "pattern": "rt.example.com", "custom_domain": true }],
+
+  "vars": {
+    "APP_ORIGIN": "https://app.example.com",
+    "API_ORIGIN": "https://app.example.com",
+    // The app's ticket public key. Public by design: it can verify tickets, never mint them.
+    "EDGE_TICKET_PUBLIC_KEY": ""
+    // "ICE_SERVERS": "[{\"urls\":\"stun:stun.cloudflare.com:3478\"}]",
+    // "TURN_KEY_ID": ""
+  },
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "HUB", "class_name": "WorkspaceHub" },
+      { "name": "DOCS", "class_name": "DocRoomObject" },
+      { "name": "TICKER", "class_name": "Ticker" }
+    ]
+  },
+
+  // SQLite-backed objects: the only kind on the Workers free plan.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["WorkspaceHub", "DocRoomObject", "Ticker"] }
+  ],
+
+  // Backstop only: the Ticker's own alarm does the real scheduling.
+  "triggers": { "crons": ["* * * * *"] }
+}
