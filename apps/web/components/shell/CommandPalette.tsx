@@ -162,9 +162,30 @@ export function CommandPalette({
 
         <div className="max-h-80 overflow-y-auto p-1">
           {debounced.length === 0 ? (
-            <p className="px-3 py-6 text-center text-tertiary text-xs">
-              Type to search across everything in this workspace.
-            </p>
+            <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
+              <p className="text-tertiary text-xs">
+                Type to search across everything in this workspace.
+              </p>
+              <div className="flex flex-col items-center gap-1.5">
+                <p className="text-[11px] text-tertiary">Narrow to messages</p>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {MODIFIER_EXAMPLES.map((example) => (
+                    <button
+                      className="rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[11px] text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      key={example}
+                      // Typed in for you, ready to finish — `from:@` and a name.
+                      onClick={() => {
+                        setQuery(`${example} `);
+                        field.current?.focus();
+                      }}
+                      type="button"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : askedMeaning && meaning.isPending ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">Searching by meaning…</p>
           ) : askedMeaning && meaning.error ? (
@@ -185,6 +206,22 @@ export function CommandPalette({
             </p>
           ) : (
             <ul>
+              {!showingMeaning && (results.data?.filters.length ?? 0) > 0 ? (
+                <li
+                  aria-label="Understood as"
+                  className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-2 text-[11px] text-tertiary"
+                >
+                  <span>Messages</span>
+                  {results.data?.filters.map((filter) => (
+                    <span
+                      className="rounded-full bg-muted px-2 py-0.5 font-medium text-secondary"
+                      key={`${filter.key}:${filter.value}`}
+                    >
+                      {describeFilter(filter)}
+                    </span>
+                  ))}
+                </li>
+              ) : null}
               {hits.map((hit, index) => (
                 <li key={`${hit.kind}:${hit.id}`}>
                   <button
@@ -254,4 +291,15 @@ function SearchIcon() {
       <path d="m9.5 9.5 2.5 2.5" />
     </svg>
   );
+}
+
+/** Shown in the empty palette; each one is typed into the box when clicked. */
+const MODIFIER_EXAMPLES = ['from:@', 'in:#', 'has:link', 'has:file', 'before:', 'after:'];
+
+/** "from ada", "in #engineering", "has a link", "after 2026-09-01". */
+function describeFilter(filter: { key: string; value: string }): string {
+  if (filter.key === 'from') return `from ${filter.value}`;
+  if (filter.key === 'in') return `in #${filter.value}`;
+  if (filter.key === 'has') return filter.value === 'link' ? 'has a link' : 'has a file';
+  return `${filter.key} ${filter.value}`;
 }

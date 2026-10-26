@@ -1,10 +1,7 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { NotificationToaster } from '@/components/NotificationToaster';
-import { ThemeSwitch } from '@/components/ThemeToggle';
 import { NewMessage } from '@/components/chat/NewMessage';
-import { CommandPalette } from '@/components/shell/CommandPalette';
+import { NotificationToaster } from '@/components/inbox/NotificationToaster';
 import {
   ActivityGlyph,
   AgentsGlyph,
@@ -28,9 +25,12 @@ import {
 import { TopBar } from '@/components/shell/TopBar';
 import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
+import { Avatar } from '@/components/ui/Avatar';
+import { ThemeSwitch } from '@/components/ui/ThemeToggle';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@sprintwire/ui';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
@@ -68,6 +68,9 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const projects = trpc.project.list.useQuery({ workspaceId }, { enabled });
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled });
+  // Only the number is read here; the page itself fetches the list.
+  const scheduled = trpc.scheduledMessage.list.useQuery({ workspaceId }, { enabled });
+  const scheduledCount = scheduled.data?.items.length ?? 0;
 
   const base = `/w/${slug}`;
 
@@ -233,9 +236,10 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             <>
               <NavGroup>
                 <NavItem
-                  href={`${base}/inbox?tab=threads`}
+                  href={`${base}/threads`}
                   label="Threads"
                   icon={<ThreadsIcon />}
+                  active={pathname.startsWith(`${base}/threads`)}
                 />
                 <NavItem
                   href={`${base}/inbox?tab=mentions`}
@@ -247,6 +251,20 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   label="Saved"
                   icon={<SavedIcon />}
                   active={pathname.startsWith(`${base}/saved`)}
+                />
+                <NavItem
+                  href={`${base}/drafts`}
+                  label="Drafts & scheduled"
+                  icon={<DraftsIcon />}
+                  active={pathname.startsWith(`${base}/drafts`)}
+                  trailing={
+                    scheduledCount > 0 ? (
+                      <NavCount
+                        value={scheduledCount}
+                        active={pathname.startsWith(`${base}/drafts`)}
+                      />
+                    ) : null
+                  }
                 />
                 <NavItem
                   href={`${base}/d`}
@@ -445,14 +463,18 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
       <Shortcuts />
 
-      <CommandPalette
-        workspaceId={workspaceId}
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-      />
+      {paletteOpen ? (
+        <CommandPalette workspaceId={workspaceId} open onClose={() => setPaletteOpen(false)} />
+      ) : null}
     </div>
   );
 }
+
+// Loaded the first time it is opened rather than with every workspace page.
+const CommandPalette = dynamic(
+  () => import('@/components/shell/CommandPalette').then((m) => m.CommandPalette),
+  { ssr: false },
+);
 
 const SECTION_LABEL: Record<ModeKey, string> = {
   home: 'Home',
@@ -558,6 +580,14 @@ function SavedIcon() {
   return (
     <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
       <path d="M5 3a2 2 0 00-2 2v12l7-3.5 7 3.5V5a2 2 0 00-2-2H5z" />
+    </svg>
+  );
+}
+
+function DraftsIcon() {
+  return (
+    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+      <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793 3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
     </svg>
   );
 }

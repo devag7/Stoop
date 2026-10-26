@@ -22,9 +22,8 @@
  *
  * The header is attached only to requests aimed at this app — via an explicit
  * header on the API helpers, and a route handler for requests the browser makes
- * itself. A blanket `extraHTTPHeaders` would also attach it to the Google Fonts
- * request the layout makes, whose CORS preflight then rejects the unexpected
- * header and the whole page renders without its typefaces.
+ * itself. A blanket `extraHTTPHeaders` would attach it to any cross-origin request
+ * too, and a CORS preflight rejects a header the server did not list.
  *
  * Trusting a client-supplied address is safe here and only here: the stack is
  * loopback-only, and nothing in the app's authorization path reads it —

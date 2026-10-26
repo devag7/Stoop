@@ -1,6 +1,10 @@
 'use client';
 
 import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
+import { SendLaterMenu } from '@/components/chat/SendLaterMenu';
+import { SlashPicker } from '@/components/chat/SlashPicker';
+import { draftStorageKey } from '@/lib/chat/drafts';
+import { type SlashCommand, matchCommands, parseInvocation } from '@/lib/chat/slash-commands';
 import { formatBytes } from '@/lib/files';
 import { type MarkName, applyMark } from '@/lib/rich-text';
 import { cn } from '@sprintwire/ui';
@@ -9,6 +13,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -46,6 +51,10 @@ export function Composer({
   draftKey,
   disabled = false,
   onSend,
+  onSchedule,
+  onEditLast,
+  slashCommands,
+  onCommand,
   onTyping,
   mentionCandidates = [],
   onMentionQuery,
@@ -60,6 +69,27 @@ export function Composer({
   draftKey?: string;
   disabled?: boolean;
   onSend: (body: string, mentions: ComposedMention[], files: File[]) => Promise<void> | void;
+  /**
+   * Send this later. Offering it adds the chevron beside Send. A scheduled
+   * message carries words and mentions but not files — a file is uploaded
+   * against a message that exists, and this one does not yet.
+   */
+  onSchedule?: (at: Date, body: string, mentions: ComposedMention[]) => Promise<void> | void;
+  /** Up arrow in an empty box: open your last message for editing, as Slack does. */
+  onEditLast?: () => void;
+  /**
+   * Slash commands available in this conversation. Absent turns the feature off,
+   * which is right for a thread reply box where none of them mean anything.
+   */
+  slashCommands?: readonly SlashCommand[];
+  /**
+   * Run a command. Return `{ send }` to have the composer post that text as a
+   * message instead (what `/shrug` does). Throwing puts the text back.
+   */
+  onCommand?: (
+    name: string,
+    args: string,
+  ) => Promise<{ send: string } | undefined> | { send: string } | undefined;
   onTyping?: () => void;
   /** Offered after an `@`. Empty disables mentioning entirely. */
   mentionCandidates?: MentionCandidate[];
@@ -77,6 +107,20 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
 
   const picking = mentionAt !== null && mentionCandidates.length > 0;
+
+  // `/` at the start of the box, while the command name is still being typed.
+  const slashMatches = useMemo(
+    () => (slashCommands ? matchCommands(value, slashCommands) : []),
+    [value, slashCommands],
+  );
+  const [slashActive, setSlashActive] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const slashOpen = slashMatches.length > 0 && !slashDismissed && !picking;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typing is the trigger — a new query restarts the list from its top and un-dismisses it.
+  useEffect(() => {
+    setSlashActive(0);
+    setSlashDismissed(false);
+  }, [value]);
 
   /**
    * Load this channel's draft, and clear the field when there is none.
@@ -105,6 +149,7 @@ export function Composer({
     try {
       if (value.trim()) window.localStorage.setItem(draftStorageKey(draftKey), value);
       else window.localStorage.removeItem(draftStorageKey(draftKey));
+      window.dispatchEvent(new Event('sw:drafts-changed'));
     } catch {
       // Storage is unavailable or full. The message is still in the field and
       // still sends; only its survival across a reload is lost.
@@ -146,6 +191,28 @@ export function Composer({
     // screenshot into a channel is the common case, not an edge one.
     if ((!body && files.length === 0) || sending || disabled) return;
 
+    // A command is not a message. Only without files: a screenshot with a slash in
+    // its caption is a message.
+    const invocation =
+      slashCommands && onCommand && files.length === 0
+        ? parseInvocation(body, slashCommands)
+        : null;
+    if (invocation && onCommand) {
+      setValue('');
+      setSending(true);
+      try {
+        const result = await onCommand(invocation.command.name, invocation.args);
+        if (result?.send) await onSend(result.send, [], []);
+      } catch {
+        // Put it back rather than losing what someone typed.
+        setValue(body);
+      } finally {
+        setSending(false);
+        field.current?.focus();
+      }
+      return;
+    }
+
     const mentions = resolveMentions(body);
 
     // Cleared before the await, not after. The optimistic write puts the
@@ -163,6 +230,27 @@ export function Composer({
       // Put it back rather than losing what someone typed.
       setValue(body);
       setFiles(attaching);
+    } finally {
+      setSending(false);
+      field.current?.focus();
+    }
+  }
+
+  async function schedule(at: Date) {
+    const body = value.trim();
+    if (!body || files.length > 0 || sending || disabled || !onSchedule) return;
+
+    const mentions = resolveMentions(body);
+    // Cleared first, like `send`: the words are now the server's to hold.
+    setValue('');
+    setPicked([]);
+    setMentionAt(null);
+    setSending(true);
+    try {
+      await onSchedule(at, body, mentions);
+    } catch {
+      // Put it back rather than losing what someone typed.
+      setValue(body);
     } finally {
       setSending(false);
       field.current?.focus();
@@ -223,7 +311,38 @@ export function Composer({
     field.current?.focus();
   }
 
+  function completeCommand(command: SlashCommand) {
+    setValue(`/${command.name} `);
+    field.current?.focus();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // The command list owns the arrows, Tab and Enter while it is open —
+    // otherwise Enter sends a half-typed `/sta` as a message.
+    if (slashOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setSlashActive((index) => Math.min(index + 1, slashMatches.length - 1));
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setSlashActive((index) => Math.max(index - 1, 0));
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        const command = slashMatches[slashActive];
+        if (command) completeCommand(command);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSlashDismissed(true);
+        return;
+      }
+    }
+
     // The picker owns the arrows and Enter while it is open, otherwise Enter
     // sends a half-typed `@ad` and the mention is lost.
     if (picking) {
@@ -248,6 +367,20 @@ export function Composer({
         setMentionAt(null);
         return;
       }
+    }
+
+    if (
+      event.key === 'ArrowUp' &&
+      onEditLast &&
+      !event.shiftKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      value === '' &&
+      files.length === 0
+    ) {
+      event.preventDefault();
+      onEditLast();
+      return;
     }
 
     if (event.metaKey || event.ctrlKey) {
@@ -306,6 +439,14 @@ export function Composer({
             Drop to attach to this message
           </span>
         </div>
+      ) : null}
+      {slashOpen ? (
+        <SlashPicker
+          active={slashActive}
+          commands={slashMatches}
+          onHover={setSlashActive}
+          onPick={completeCommand}
+        />
       ) : null}
       {picking ? (
         <MentionPicker
@@ -432,21 +573,35 @@ export function Composer({
 
           <span className="flex-1" />
 
-          <button
-            type="button"
-            onClick={() => void send()}
-            disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
-            aria-label="Send message"
-            className={cn(
-              'flex size-7 shrink-0 items-center justify-center rounded-md',
-              'bg-accent text-on-accent transition-colors duration-fast ease-out',
-              // Green only when there is something to send; otherwise a quiet
-              // outline of the button, the way Slack's send arrow sits greyed out.
-              'disabled:cursor-not-allowed disabled:bg-transparent disabled:text-tertiary',
-            )}
-          >
-            <SendIcon />
-          </button>
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => void send()}
+              disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
+              aria-label="Send message"
+              className={cn(
+                'flex h-7 shrink-0 items-center justify-center',
+                onSchedule ? 'w-7 rounded-l-md' : 'w-7 rounded-md',
+                'bg-accent text-on-accent transition-colors duration-fast ease-out',
+                // Green only when there is something to send; otherwise a quiet
+                // outline of the button, the way Slack's send arrow sits greyed out.
+                'disabled:cursor-not-allowed disabled:bg-transparent disabled:text-tertiary',
+              )}
+            >
+              <SendIcon />
+            </button>
+            {onSchedule ? (
+              <SendLaterMenu
+                disabled={disabled || sending || value.trim().length === 0 || files.length > 0}
+                disabledReason={
+                  files.length > 0
+                    ? 'A scheduled message cannot carry files yet'
+                    : 'Write a message to schedule it'
+                }
+                onPick={(at) => void schedule(at)}
+              />
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -536,14 +691,6 @@ function SendIcon() {
       <path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" />
     </svg>
   );
-}
-
-/**
- * Namespaced, so a draft cannot collide with anything else this origin stores
- * and so every draft can be found at once if they ever need clearing.
- */
-function draftStorageKey(key: string): string {
-  return `sw:draft:${key}`;
 }
 
 /**

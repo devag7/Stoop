@@ -68,6 +68,7 @@ function messageRef(over: Record<string, unknown> = {}) {
     threadId: THREAD_ID,
     channelId: CHANNEL_ID,
     authorId: USER_ID,
+    createdAt: new Date('2026-03-01T10:00:00.000Z'),
     ...over,
   };
 }
@@ -531,6 +532,32 @@ describe('read state', () => {
     const update = harness.ops.at(-1);
     expect(update?.table).toBe('channel_members');
     expect(update?.params).toContain(USER_ID);
+  });
+});
+
+describe('marking a message unread', () => {
+  it('moves the caller’s read position to just before that message', async () => {
+    // Unread is `lastMessageAt > lastReadAt`, so "unread from here" has to be a
+    // read position strictly earlier than the message — a millisecond before it.
+    const harness = makeCaller({ replies: [[messageRef()], [channelRow()], [{ id: MEMBER_ROW }]] });
+    await harness.caller.markUnread({ channelId: CHANNEL_ID, messageId: MESSAGE_ID });
+
+    const update = harness.ops.at(-1);
+    expect(update?.table).toBe('channel_members');
+    expect(update?.params).toContain(USER_ID);
+    expect(JSON.stringify(update?.set)).toContain('2026-03-01T09:59:59.999Z');
+  });
+
+  it('refuses a message that belongs to a different channel', async () => {
+    // The route carries both ids, so a mismatch is a stale link or a probe. A
+    // reply in a thread has no place on a channel's unread line either way.
+    const harness = makeCaller({
+      replies: [[messageRef({ channelId: uuid(999) })], [channelRow()], [{ id: MEMBER_ROW }]],
+    });
+
+    await expect(
+      harness.caller.markUnread({ channelId: CHANNEL_ID, messageId: MESSAGE_ID }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

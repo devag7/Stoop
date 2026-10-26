@@ -1,15 +1,25 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
+import { Avatar } from '@/components/ui/Avatar';
 
-import { StateDot } from '@/components/StateDot';
-import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { MessageMenu } from '@/components/chat/MessageMenu';
 import { FileAttachments } from '@/components/files/FileAttachments';
-import { glyphFor } from '@/lib/emoji';
+import { StateDot } from '@/components/work-item/StateDot';
+import { glyphFor } from '@/lib/chat/emoji';
+import { quickReactions, useRecentEmoji } from '@/lib/chat/emoji-recents';
 import { RichText } from '@/lib/rich-text';
 import type { StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+// Opens on a click, so it loads on a click.
+const EmojiPicker = dynamic(
+  () => import('@/components/chat/EmojiPicker').then((m) => m.EmojiPicker),
+  {
+    ssr: false,
+  },
+);
 
 export interface MessageLink {
   messageId: string;
@@ -72,6 +82,11 @@ export function MessageList({
   onSave,
   onEdit,
   onDelete,
+  onCopyLink,
+  onMarkUnread,
+  onRemind,
+  editRequest = null,
+  highlightId = null,
   canPin = false,
   canDeleteAny = false,
   reactions = [],
@@ -103,6 +118,18 @@ export function MessageList({
   /** Save an edit. The in-place editor is this component's; the write is not. */
   onEdit?: (messageId: string, body: string) => void;
   onDelete?: (messageId: string) => void;
+  /** Copies a permalink to the message. */
+  onCopyLink?: (messageId: string) => void;
+  /** Moves the channel's unread line to this message. Omitted in a thread. */
+  onMarkUnread?: (messageId: string) => void;
+  onRemind?: (messageId: string, at: Date) => void;
+  /**
+   * Ask for a message to be opened for editing — Up arrow in an empty composer.
+   * `tick` changes on every request, so asking twice for the same message works.
+   */
+  editRequest?: { id: string; tick: number } | null;
+  /** The message a link pointed at; it is scrolled to and briefly highlighted. */
+  highlightId?: string | null;
   /** `channel:manage`. A pin anybody can set is a pin nobody trusts. */
   canPin?: boolean;
   /** `message:delete_any` — moderating, as against deleting your own. */
@@ -126,6 +153,9 @@ export function MessageList({
   workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
+  // The three reactions on the hover row are the ones this person actually uses.
+  const { recents, record } = useRecentEmoji();
+  const quick = useMemo(() => quickReactions(recents), [recents]);
   const ordered = useMemo(() => [...messages].reverse(), [messages]);
   // Editing state lives here rather than in the parent: it is a property of
   // this list's rendering, and lifting it would make every channel view carry
@@ -135,6 +165,18 @@ export function MessageList({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `editRequest.tick` is the trigger; the messages are read at the moment it fires.
+  useEffect(() => {
+    if (!editRequest) return;
+    const target = messages.find((message) => message.id === editRequest.id);
+    if (!target || !onEdit) return;
+    setDraft(target.body);
+    setEditingId(target.id);
+    document
+      .querySelector(`[data-message-id="${target.id}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [editRequest?.tick]);
 
   useEffect(() => {
     if (!editingId) return;
@@ -255,7 +297,14 @@ export function MessageList({
 
               <div className="flex flex-col gap-0.5">
                 {group.messages.map((message) => (
-                  <div key={message.id} className="group/message relative">
+                  <div
+                    key={message.id}
+                    data-message-id={message.id}
+                    className={cn(
+                      'group/message relative rounded-md transition-colors duration-slow ease-out',
+                      message.id === highlightId && 'bg-warning-bg',
+                    )}
+                  >
                     {message.id === firstUnreadId ? <UnreadDivider /> : null}
                     {/*
                     A pin is a property of the message, so it is stated on the
@@ -307,6 +356,13 @@ export function MessageList({
                           onChange={(event) => setDraft(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === 'Escape') setEditingId(null);
+                            // Enter saves and Shift+Enter breaks the line, as in the
+                            // composer — an edit box that behaves differently from the
+                            // box you just came from is a small, constant surprise.
+                            if (event.key === 'Enter' && !event.shiftKey) {
+                              event.preventDefault();
+                              event.currentTarget.form?.requestSubmit();
+                            }
                           }}
                           rows={2}
                           value={draft}
@@ -325,7 +381,9 @@ export function MessageList({
                           >
                             Cancel
                           </button>
-                          <span className="text-2xs text-tertiary">Escape to cancel</span>
+                          <span className="text-2xs text-tertiary">
+                            Enter to save · Escape to cancel
+                          </span>
                         </div>
                       </form>
                     ) : (
@@ -381,11 +439,14 @@ export function MessageList({
                       )}
                     >
                       {onReact
-                        ? QUICK_REACTIONS.map((emoji) => (
+                        ? quick.map((emoji) => (
                             <button
                               key={emoji}
                               type="button"
-                              onClick={() => onReact(message.id, emoji)}
+                              onClick={() => {
+                                record(emoji);
+                                onReact(message.id, emoji);
+                              }}
                               aria-label={`React with ${emoji}`}
                               className="rounded px-1 py-0.5 text-2xs transition-colors duration-fast ease-out hover:bg-hover"
                             >
@@ -442,15 +503,6 @@ export function MessageList({
                           Reply
                         </button>
                       ) : null}
-                      {onConvert ? (
-                        <button
-                          type="button"
-                          onClick={() => onConvert(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Turn into task
-                        </button>
-                      ) : null}
                       {onSave ? (
                         <button
                           type="button"
@@ -460,44 +512,33 @@ export function MessageList({
                           Save
                         </button>
                       ) : null}
-                      {onPin && canPin ? (
-                        <button
-                          type="button"
-                          onClick={() => onPin(message.id, message.pinnedAt === null)}
-                          className={cn(
-                            'rounded px-1.5 py-0.5 font-medium text-2xs transition-colors duration-fast ease-out hover:bg-hover',
-                            message.pinnedAt ? 'text-accent' : 'text-secondary hover:text-primary',
-                          )}
-                        >
-                          {message.pinnedAt ? 'Unpin' : 'Pin'}
-                        </button>
-                      ) : null}
                       {/*
-                      Editing is the author's alone at every role — deleting
-                      someone's message is moderation, rewriting one is putting
-                      words in their mouth, and the API refuses it too.
-                    */}
-                      {onEdit && message.authorId === currentUserId ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraft(message.body);
-                            setEditingId(message.id);
-                          }}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Edit
-                        </button>
-                      ) : null}
-                      {onDelete && (message.authorId === currentUserId || canDeleteAny) ? (
-                        <button
-                          type="button"
-                          onClick={() => onDelete(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-danger-bg hover:text-danger"
-                        >
-                          Delete
-                        </button>
-                      ) : null}
+                        Everything else is behind the ⋮. Editing is the
+                        author's alone at every role — deleting someone's
+                        message is moderation, rewriting one is putting words
+                        in their mouth, and the API refuses it too.
+                      */}
+                      <MessageMenu
+                        {...(onCopyLink ? { onCopyLink: () => onCopyLink(message.id) } : {})}
+                        {...(onMarkUnread ? { onMarkUnread: () => onMarkUnread(message.id) } : {})}
+                        {...(onRemind ? { onRemind: (at: Date) => onRemind(message.id, at) } : {})}
+                        {...(onConvert ? { onConvert: () => onConvert(message.id) } : {})}
+                        {...(onPin && canPin
+                          ? { onPin: () => onPin(message.id, message.pinnedAt === null) }
+                          : {})}
+                        pinned={message.pinnedAt !== null}
+                        {...(onEdit && message.authorId === currentUserId
+                          ? {
+                              onEdit: () => {
+                                setDraft(message.body);
+                                setEditingId(message.id);
+                              },
+                            }
+                          : {})}
+                        {...(onDelete && (message.authorId === currentUserId || canDeleteAny)
+                          ? { onDelete: () => onDelete(message.id) }
+                          : {})}
+                      />
                     </div>
                   </div>
                 ))}
@@ -527,15 +568,6 @@ function UnreadDivider() {
     </div>
   );
 }
-
-/**
- * The handful of reactions worth one keystroke.
- *
- * A full emoji picker is a search field and a grid of two thousand glyphs, and
- * the overwhelming majority of reactions in any chat tool are one of these.
- * The rest are reachable through the API; the hover row is for the common case.
- */
-const QUICK_REACTIONS = ['thumbsup', 'eyes', 'tada'] as const;
 
 /**
  * Reactions already on a message.

@@ -85,6 +85,13 @@
       "when": 1789155740144,
       "tag": "0011_notification_direct_message",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789914915732,
+      "tag": "0012_reminders_scheduled_messages",
+      "breakpoints": true
     }
   ]
 }

@@ -42,6 +42,7 @@ import { pathToFileURL } from 'node:url';
 import { sql } from 'drizzle-orm';
 import { type Database, closeDb, createDb } from './client.js';
 import {
+  SORT_ORDER_STEP,
   accounts,
   cycles,
   estimatePoints,
@@ -579,12 +580,12 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
           name: state.name,
           group: state.group,
           color: state.color,
-          position: index * 65536,
+          position: index * SORT_ORDER_STEP,
           isDefault: state.isDefault,
         })
         .onConflictDoUpdate({
           target: states.id,
-          set: { name: state.name, group: state.group, position: index * 65536 },
+          set: { name: state.name, group: state.group, position: index * SORT_ORDER_STEP },
         });
     }
 
@@ -600,7 +601,7 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
           projectId: PROJECT_ID,
           name: label.name,
           color: label.color,
-          sortOrder: index * 65536,
+          sortOrder: index * SORT_ORDER_STEP,
         })
         .onConflictDoUpdate({ target: labels.id, set: { name: label.name, color: label.color } });
     }
@@ -631,7 +632,7 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
           key: point.key,
           value: point.value,
           weight: point.weight,
-          position: point.key * 65536,
+          position: point.key * SORT_ORDER_STEP,
         })
         .onConflictDoUpdate({
           target: estimatePoints.id,
@@ -689,7 +690,7 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
           estimatePointId: item.points === undefined ? null : (pointIds.get(item.points) ?? null),
           targetDate: item.inCycle ? isoDate(9) : null,
           completedAt: done ? new Date() : null,
-          sortOrder: sequence * 65536,
+          sortOrder: sequence * SORT_ORDER_STEP,
           createdById: USER_ID,
           updatedById: USER_ID,
         })

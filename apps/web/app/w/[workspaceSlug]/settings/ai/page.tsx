@@ -1,4 +1,4 @@
-import { AiKeySettings } from '@/components/AiKeySettings';
+import { AiKeySettings } from '@/components/ai/AiKeySettings';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

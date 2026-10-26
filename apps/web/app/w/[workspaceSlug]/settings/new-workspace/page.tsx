@@ -1,4 +1,4 @@
-import { NewWorkspace } from '@/components/NewWorkspace';
+import { NewWorkspace } from '@/components/workspace/NewWorkspace';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

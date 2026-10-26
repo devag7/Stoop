@@ -1,7 +1,7 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { useTopic } from '@/components/RealtimeProvider';
+import { useTopic } from '@/components/realtime/RealtimeProvider';
+import { Avatar } from '@/components/ui/Avatar';
 import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@sprintwire/realtime';

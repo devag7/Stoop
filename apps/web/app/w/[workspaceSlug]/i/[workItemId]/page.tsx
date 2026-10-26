@@ -1,6 +1,6 @@
 'use client';
 
-import { WorkItemView } from '@/components/WorkItemView';
+import { WorkItemView } from '@/components/work-item/WorkItemView';
 import { useParams } from 'next/navigation';
 
 export default function WorkItemPage() {

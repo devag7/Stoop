@@ -22,9 +22,11 @@ import { onboardingRouter } from './onboarding.js';
 import { projectRouter } from './project.js';
 import { relationRouter } from './relation.js';
 import { savedRouter } from './saved.js';
+import { scheduledMessageRouter } from './scheduled-message.js';
 import { searchRouter } from './search.js';
 import { stateRouter } from './state.js';
 import { teamRouter } from './team.js';
+import { threadRouter } from './thread.js';
 import { timeRouter } from './time.js';
 import { userRouter } from './user.js';
 import { viewRouter } from './view.js';
@@ -54,6 +56,8 @@ export const appRouter = router({
   bookmark: bookmarkRouter,
   message: messageRouter,
   saved: savedRouter,
+  thread: threadRouter,
+  scheduledMessage: scheduledMessageRouter,
   search: searchRouter,
   attachment: attachmentRouter,
   cycle: cycleRouter,
@@ -81,6 +85,8 @@ export { aiKeyRouter } from './ai-key.js';
 export { agentRouter } from './agent.js';
 export { relationRouter } from './relation.js';
 export { savedRouter } from './saved.js';
+export { threadRouter } from './thread.js';
+export { scheduledMessageRouter } from './scheduled-message.js';
 export { bookmarkRouter } from './bookmark.js';
 export { viewRouter } from './view.js';
 export { teamRouter } from './team.js';

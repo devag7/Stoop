@@ -116,11 +116,6 @@ export const HomeGlyph = () =>
     <path d="M3.6 8.3 10 3.2l6.4 5.1v7.4a1.1 1.1 0 0 1-1.1 1.1h-3.2v-4.6H7.9v4.6H4.7a1.1 1.1 0 0 1-1.1-1.1V8.3Z" />,
   );
 
-export const ChatGlyph = () =>
-  glyph(
-    <path d="M16.8 11.4a1.9 1.9 0 0 1-1.9 1.9H7.4L4 16.3V5.4a1.9 1.9 0 0 1 1.9-1.9h9a1.9 1.9 0 0 1 1.9 1.9v6Z" />,
-  );
-
 export const WorkGlyph = () =>
   glyph(
     <>
@@ -128,11 +123,6 @@ export const WorkGlyph = () =>
       <rect height="8" rx="1.2" width="4" x="8.2" y="4.2" />
       <rect height="10" rx="1.2" width="3.6" x="13.2" y="4.2" />
     </>,
-  );
-
-export const InboxGlyph = () =>
-  glyph(
-    <path d="M3.2 7.4h13.6M3.2 7.4v7.2a1.2 1.2 0 0 0 1.2 1.2h11.2a1.2 1.2 0 0 0 1.2-1.2V7.4M6.6 7.4V5.2a1.2 1.2 0 0 1 1.2-1.2h4.4a1.2 1.2 0 0 1 1.2 1.2v2.2" />,
   );
 
 export const AgentsGlyph = () =>

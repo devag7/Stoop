@@ -1,11 +1,11 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { CreateProjectForm } from '@/components/CreateProjectForm';
-import { EmptyState } from '@/components/EmptyState';
-import { PriorityIcon } from '@/components/PriorityIcon';
-import { Skeleton } from '@/components/Skeleton';
+import { CreateProjectForm } from '@/components/project/CreateProjectForm';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { PriorityIcon } from '@/components/work-item/PriorityIcon';
 import { useSession } from '@/lib/auth-client';
 import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';

@@ -38,7 +38,17 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
       { keys: ['Enter'], what: 'Send' },
       { keys: ['Shift', 'Enter'], what: 'New line' },
       { keys: ['@'], what: 'Mention a person, a team or a task' },
-      { keys: ['↑', '↓'], what: 'Move through the mention list' },
+      { keys: ['/'], what: 'Commands: status, dnd, shrug, topic, mute, leave' },
+      { keys: ['↑', '↓'], what: 'Move through the mention or command list' },
+      { keys: ['↑'], what: 'In an empty box: edit your last message' },
+    ],
+  },
+  {
+    heading: 'On a message',
+    shortcuts: [
+      { keys: ['Enter'], what: 'Save an edit' },
+      { keys: ['Esc'], what: 'Cancel an edit' },
+      { keys: ['↑', '↓'], what: 'Move through the ⋮ menu; Esc steps back' },
     ],
   },
   {

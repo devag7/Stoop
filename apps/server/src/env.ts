@@ -135,6 +135,19 @@ const schema = z.object({
     .optional()
     .transform((value) => value !== 'false' && value !== '0'),
 
+  /**
+   * Whether this instance delivers reminders and sends scheduled messages.
+   *
+   * Separate from the agent scheduler on purpose: that one spends model money
+   * and is switched off in the end-to-end suite, while this is a few cheap
+   * queries and is exactly what "send at 9:00" needs to be running. Every replica
+   * may run it — both claims take each row once (migration 0012).
+   */
+  DUE_JOBS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value !== 'false' && value !== '0'),
+
   // -- Object storage ------------------------------------------------------
   // AWS-conventional names, matching what compose passes through from the
   // MinIO root credentials.

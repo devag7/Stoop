@@ -1,9 +1,9 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { PriorityIcon } from '@/components/PriorityIcon';
-import { StateDot } from '@/components/StateDot';
+import { Avatar } from '@/components/ui/Avatar';
 import { CustomFields } from '@/components/work-item/CustomFields';
+import { PriorityIcon } from '@/components/work-item/PriorityIcon';
+import { StateDot } from '@/components/work-item/StateDot';
 import { trpc } from '@/lib/trpc';
 import { PRIORITY_LABEL, type Priority, type StateGroup } from '@/lib/work-items';
 import { cn } from '@sprintwire/ui';

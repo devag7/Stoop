@@ -1,4 +1,4 @@
-import { AcceptInvitation } from '@/components/AcceptInvitation';
+import { AcceptInvitation } from '@/components/workspace/AcceptInvitation';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

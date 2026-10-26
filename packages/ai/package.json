@@ -29,7 +29,6 @@
   "dependencies": {
     "@sprintwire/api": "workspace:*",
     "@sprintwire/shared": "workspace:*",
-    "@trpc/server": "^11.0.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {

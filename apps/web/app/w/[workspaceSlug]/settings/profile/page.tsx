@@ -1,4 +1,4 @@
-import { ProfileSettings } from '@/components/ProfileSettings';
+import { ProfileSettings } from '@/components/settings/ProfileSettings';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

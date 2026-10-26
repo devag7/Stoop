@@ -150,3 +150,78 @@ test.describe('search', () => {
     await expect(page.getByText(/No key in this workspace can make embeddings/)).toBeVisible();
   });
 });
+
+/**
+ * Modifiers: `in:#channel`, `from:@name`, `has:link` and the dates.
+ *
+ * The SQL is pinned against real Postgres in `search-modifiers.integration.test.ts`.
+ * What only a browser shows is the loop a person actually lives in: the palette
+ * says what it understood, the results are only what was asked for, and choosing
+ * one lands on the message rather than at the top of a channel.
+ */
+test.describe('search modifiers', () => {
+  async function openPalette(page: import('@playwright/test').Page, slug: string) {
+    await page.goto(`/w/${slug}`);
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await clickUntil(page.getByRole('button', { name: /Search/ }), () =>
+      expect(dialog).toBeVisible({ timeout: 2_000 }),
+    );
+    return dialog;
+  }
+
+  test('in: narrows to a channel, says what it understood, and opens the message', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const engineering = await app.createChannel(workspace.id, 'Engineering');
+    const design = await app.createChannel(workspace.id, 'Design');
+    await app.sendMessage(workspace.id, engineering.id, 'the deploy went out on Tuesday');
+    const wanted = await app.sendMessage(workspace.id, design.id, 'the deploy of the new palette');
+
+    const dialog = await openPalette(page, slug);
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('deploy in:#design');
+
+    await expect(dialog.getByText('the deploy of the new palette')).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(dialog.getByText('the deploy went out on Tuesday')).toHaveCount(0);
+    // What was understood is shown, not left to be guessed at.
+    await expect(dialog.getByLabel('Understood as')).toContainText('in #design');
+
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/c/${design.id}\\?m=${wanted.id}`));
+    await expect(page.locator(`[data-message-id="${wanted.id}"]`)).toHaveClass(/bg-warning-bg/);
+  });
+
+  test('a search of only modifiers works, and the empty palette teaches them', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(
+      workspace.id,
+      channel.id,
+      'the runbook is at https://example.com/runbook',
+    );
+    await app.sendMessage(workspace.id, channel.id, 'no links in this one');
+
+    const dialog = await openPalette(page, slug);
+    const box = dialog.getByRole('textbox', { name: 'Search' });
+
+    // Nothing typed yet: the examples are on offer, and clicking one types it.
+    await dialog.getByRole('button', { name: 'has:link' }).click();
+    await expect(box).toHaveValue('has:link ');
+
+    await expect(dialog.getByText(/the runbook is at/)).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText('no links in this one')).toHaveCount(0);
+    await expect(dialog.getByLabel('Understood as')).toContainText('has a link');
+  });
+});

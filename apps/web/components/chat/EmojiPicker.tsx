@@ -1,6 +1,7 @@
 'use client';
 
-import { EMOJI_GROUPS, searchEmoji } from '@/lib/emoji';
+import { EMOJI_BY_SHORTCODE, EMOJI_GROUPS, searchEmoji } from '@/lib/chat/emoji';
+import { useRecentEmoji } from '@/lib/chat/emoji-recents';
 import { cn } from '@sprintwire/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,6 +32,15 @@ export function EmojiPicker({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const { recents, record } = useRecentEmoji();
+  const pick = (shortcode: string) => {
+    record(shortcode);
+    onPick(shortcode);
+  };
+  const recentEntries = recents
+    .filter((code) => code in EMOJI_BY_SHORTCODE)
+    .slice(0, 16)
+    .map((code) => [code, EMOJI_BY_SHORTCODE[code] ?? ''] as [string, string]);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
@@ -101,24 +111,34 @@ export function EmojiPicker({
       <div className="max-h-64 overflow-y-auto p-1">
         {results ? (
           results.length > 0 ? (
-            <Grid entries={results} onPick={onPick} />
+            <Grid entries={results} onPick={pick} />
           ) : (
             <p className="px-2 py-3 text-center text-tertiary text-xs">
               Nothing matches “{query.trim()}”. Any shortcode still works from the API.
             </p>
           )
         ) : (
-          EMOJI_GROUPS.map((group) => (
-            <div key={group.name}>
-              <p className="px-1.5 pt-2 pb-1 font-semibold text-2xs text-tertiary uppercase tracking-caps">
-                {group.name}
-              </p>
-              <Grid
-                entries={group.emoji.map((entry) => [...entry] as [string, string])}
-                onPick={onPick}
-              />
-            </div>
-          ))
+          <>
+            {recentEntries.length > 0 ? (
+              <div>
+                <p className="px-1.5 pt-2 pb-1 font-semibold text-2xs text-tertiary uppercase tracking-caps">
+                  Recently used
+                </p>
+                <Grid entries={recentEntries} onPick={pick} />
+              </div>
+            ) : null}
+            {EMOJI_GROUPS.map((group) => (
+              <div key={group.name}>
+                <p className="px-1.5 pt-2 pb-1 font-semibold text-2xs text-tertiary uppercase tracking-caps">
+                  {group.name}
+                </p>
+                <Grid
+                  entries={group.emoji.map((entry) => [...entry] as [string, string])}
+                  onPick={pick}
+                />
+              </div>
+            ))}
+          </>
         )}
       </div>
     </div>,

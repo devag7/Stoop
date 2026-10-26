@@ -41,6 +41,8 @@ Four containers. No configuration. No external accounts. AI is optional and uses
 
 Requires Docker and 2 vCPU / 4 GB RAM. See [`infra/README.md`](infra/README.md) for upgrades, backups, and adding a domain.
 
+**Hosting it:** [free, on Oracle's always-free ARM machine](docs/deploy/free.md) (with the catches spelled out), or [on AWS](docs/deploy/aws.md) for roughly $15–30 a month. Both keep every feature, including huddles.
+
 ## Connect Claude
 
 SprintWire ships an MCP server over **stdio**, so Claude Desktop and Claude Code can plan sprints, triage backlogs and create work items without a browser open. Authenticate with a workspace API token from Settings → AI, which is also where the screen hands you this exact block with the values filled in.
@@ -84,7 +86,7 @@ Three properties hold for everything Claude does, and they are enforced structur
 | AI | Anthropic, Google, and any OpenAI-compatible endpoint including Ollama · scheduled agents · automations · confirm-before-write · per-workspace spend caps |
 | Security | Row-level security forced on every one of the 45 tenant-scoped tables — a migration refuses to run if a new one is missing a policy · envelope-encrypted provider keys · Valkey-backed rate limits · an audit row per agent turn |
 
-Roughly: 53 tables, 174 procedures, 868 unit tests, 50 end-to-end tests against a real stack.
+Roughly: 53 tables, 194 procedures, 1,054 unit and integration tests (88 of them need a real Postgres), and Playwright end-to-end tests against a real stack.
 
 **Not built:** importers from ClickUp or Slack (parked on the `importers` branch until somebody asks), MCP over HTTP, webhooks and public intake forms (both are a request made from inside your network on somebody else's say-so — see §7 of [`docs/PROJECT.md`](docs/PROJECT.md) for the reasoning, which is the same reason the automation engine refuses `call_webhook`).
 

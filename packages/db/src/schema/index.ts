@@ -21,5 +21,3 @@ export * from './goals.js';
 export * from './forms.js';
 export * from './ai.js';
 export * from './system.js';
-
-export * from './zod.js';

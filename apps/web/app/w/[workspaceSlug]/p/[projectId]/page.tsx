@@ -1,4 +1,4 @@
-import { ProjectView } from '@/components/ProjectView';
+import { ProjectView } from '@/components/project/ProjectView';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

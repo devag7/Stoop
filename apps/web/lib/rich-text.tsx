@@ -196,8 +196,15 @@ function readBlocks(body: string): Block[] {
  * Inside backticks nothing else is a mark — `*not bold*` is how somebody shows
  * what an asterisk does, and a renderer that formats it has destroyed the one
  * message that was about formatting.
+ *
+ * Italics need a word boundary on both sides, as they do in Slack. Without it
+ * every pair of underscores is a mark, and `snake_case_name` renders as
+ * "snake" + *case* + "name" with the underscores gone — the one kind of text a
+ * work tool is full of. A backslash before the first underscore also opts out,
+ * which is how `¯\_(ツ)_/¯` survives.
  */
-const INLINE = /(`[^`\n]+`)|(\*[^*\n]+\*)|(_[^_\n]+_)|(~[^~\n]+~)|(https?:\/\/[^\s<>]+)/g;
+const INLINE =
+  /(`[^`\n]+`)|(\*[^*\n]+\*)|((?<![\p{L}\p{N}_\\])_[^_\n]+_(?![\p{L}\p{N}_]))|(~[^~\n]+~)|(https?:\/\/[^\s<>]+)/gu;
 
 function renderInline(text: string): ReactNode {
   const parts: ReactNode[] = [];

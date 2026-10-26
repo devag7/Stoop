@@ -34,7 +34,6 @@ packages/db/
         ├── forms.ts          # public intake forms
         ├── ai.ts             # agents, BYO keys, audit log
         ├── system.ts         # notifications, activity log, webhooks, API tokens
-        ├── zod.ts            # drizzle-zod insert/select schemas — the API's source of truth
         └── index.ts          # barrel
 ```
 
@@ -271,37 +270,27 @@ that the role it connects as is not a superuser, not `BYPASSRLS`, and not the
 table owner — otherwise the whole suite would pass vacuously. With no database
 reachable it **skips** with a message rather than passing.
 
-### Not yet done: the API still has to adopt the helper
+### How the API uses it
 
-`0002` puts the policies in the database. Nothing in `@sprintwire/api` calls
-`withWorkspaceScope` yet, and there is an ordering problem to solve before it
-can, which is worth stating rather than discovering in staging.
+`workspaceScoped` in `packages/api/src/trpc.ts` runs every workspace request
+inside one transaction and sets `sprintwire.workspace_id` on it with
+`set_config(..., true)`; `ctx.db` for the rest of the request is that
+transaction.
 
-`workspaceScoped` in `packages/api/src/trpc.ts` resolves membership by querying
-`members` — and it does that *before* any scope exists, because the scope is what
-the query is trying to establish. `members` carries `workspace_id` and is now
-policed, so once the API connects as `sprintwire_app` that lookup returns zero
-rows and every workspace request 404s.
+The order looks backwards and is deliberate. The scope is set to the workspace
+id the request *claims*, and only then is membership checked. Claiming a
+workspace grants nothing — the membership query still filters on the signed-in
+user, so a non-member finds no row and is refused before any procedure runs.
+The other order cannot work: `members` carries `workspace_id` and is policed, so
+an unscoped lookup returns zero rows and every request 404s.
 
-The fix is to reverse the order, not to exempt `members`: open the transaction
-scoped to the workspace id the request *claims*, then run the membership check
-inside it. Claiming a workspace grants nothing on its own — the check still has
-to find a `members` row for this user, and the policy has already narrowed the
-table to that one workspace. Everything downstream then runs on the same
-transaction. Measured on a seeded database, the same `count(*)` on `members`:
-
-```
-as the superuser owner (compose today)      1
-as sprintwire_app, no scope                 0   <- every request 404s
-as sprintwire_app, scope set first          1   <- the fix
-```
-
-So nothing breaks today, and that is the uncomfortable part: the API keeps
-working only because it connects as a superuser, which is the same fact that
-makes every policy in `0002` inert for it. The two are one problem. Switching the
-API to `sprintwire_app` turns RLS on and breaks the membership lookup in the same
-deploy, so the middleware change has to land with the credential change, not
-after it.
+In the shipped compose stack the API connects as `sprintwire_api`
+(`infra/postgres/init.sql`), a login role inside `sprintwire_app`, while
+migrations run as the owner through `MIGRATION_DATABASE_URL`. A local checkout
+whose `DATABASE_URL` points at the owner role is a superuser and bypasses every
+policy — that is Postgres, not a bug — so the RLS suites connect as
+`sprintwire_app` on purpose, and assert that they are not the owner, not a
+superuser and not `BYPASSRLS`.
 
 ### What is deliberately not protected
 
@@ -391,16 +380,6 @@ const item = await db.query.workItems.findFirst({
 });
 ```
 
-Validation schemas come from the same tables, so the API can never drift from the
-database:
-
-```ts
-import { insertWorkItemSchema } from '@sprintwire/db';
-
-export const createWorkItemInput = insertWorkItemSchema
-  .omit({ id: true, workspaceId: true, sequence: true, embedding: true, aiContext: true })
-  .extend({ assigneeIds: z.array(z.string().uuid()).default([]) });
-```
-
-`workspaceId` is omitted deliberately: it comes from the authenticated session,
-never from the request body.
+Input validation is not generated from these tables. Each procedure in
+`@sprintwire/api` declares its own zod input, so a column added here does not
+silently become writable through the API.

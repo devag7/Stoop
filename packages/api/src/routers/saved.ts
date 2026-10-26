@@ -270,7 +270,9 @@ export const savedRouter = router({
           .update(savedItems)
           .set({
             ...(input.note === undefined ? {} : { note: input.note }),
-            ...(input.remindAt === undefined ? {} : { remindAt: input.remindAt }),
+            // A new time re-arms the reminder: `remindedAt` is what says one was
+            // already delivered, and it is for the old time.
+            ...(input.remindAt === undefined ? {} : { remindAt: input.remindAt, remindedAt: null }),
             // Saving again un-completes it. "Save this" on something already
             // ticked off means you want it back, not that nothing happened.
             completedAt: null,

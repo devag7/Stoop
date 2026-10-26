@@ -280,4 +280,21 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'invitation',
   'document_shared',
   'intake_received',
+  // "Remind me about this" coming due, and a scheduled message that could not send.
+  'reminder',
+]);
+
+/**
+ * Where a scheduled message is in its life.
+ *
+ * `sending` is a lease, not a resting state: the claim sets it, and a row still
+ * in it after the lease has expired was taken by a process that died, so it is
+ * claimable again rather than lost.
+ */
+export const scheduledMessageStatusEnum = pgEnum('scheduled_message_status', [
+  'pending',
+  'sending',
+  'sent',
+  'failed',
+  'cancelled',
 ]);

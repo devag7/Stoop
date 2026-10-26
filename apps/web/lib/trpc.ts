@@ -1,6 +1,6 @@
 'use client';
 
-import { fence } from '@/components/RealtimeProvider';
+import { fence } from '@/components/realtime/RealtimeProvider';
 import { readSeqHeader } from '@/lib/realtime/fence';
 import type { AppRouter } from '@sprintwire/api';
 import { httpBatchLink } from '@trpc/client';
