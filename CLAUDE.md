@@ -306,7 +306,9 @@ pnpm dev                         # web :3001, API :3000
 - Stale `.tsbuildinfo` with deleted `dist/` makes `tsc --build` emit nothing.
 - Fastify `maxParamLength` must stay raised (in `routerOptions`) or large tRPC
   batches fail as "not found".
-- `minio/minio` is gone from Docker Hub; use `quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z`.
+- MinIO publishes no public images any more (Docker Hub, then quay.io from Oct 2026 — anonymous
+  pulls get 401). Use `cgr.dev/chainguard/minio@sha256:113218d9…` (pinned digest, multi-arch, runs as
+  uid 65532; the `mc ready local` health check works).
 - Owner's Mac: no `timeout` command; zsh `path` variable is tied to `PATH`; never
   put the repo in an iCloud-synced folder (files become 3-second network fetches —
   why it moved from `~/Documents` to `~/Downloads`); Docker Desktop restarts via

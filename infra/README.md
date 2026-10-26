@@ -36,7 +36,7 @@ and prints the URL.
 | `app` | `ghcr.io/devag7/sprintwire` | `3000`, `8443` on `127.0.0.1` | Next.js web app, tRPC API, WebSocket gateway, Hocuspocus document server, BullMQ workers — one Node process |
 | `postgres` | `pgvector/pgvector:pg17` | **none** | relational data, full-text search, and vector embeddings |
 | `valkey` | `valkey/valkey:8-alpine` | **none** | cache, job queue, realtime pub/sub |
-| `minio` | `minio/minio` | **none** | S3-compatible storage for attachments and avatars |
+| `minio` | `cgr.dev/chainguard/minio` (pinned by digest) | **none** | S3-compatible storage for attachments and avatars |
 
 Four is a hard limit, not a current state. Any feature that would need a fifth
 required container gets redesigned or made optional
@@ -205,9 +205,12 @@ SPRINTWIRE_VERSION=1.4.2
 Upgrading then means editing that line — a deliberate act with a known
 version, rather than a surprise.
 
-The same applies to `MINIO_IMAGE`. Pinning it to a dated `RELEASE.*` tag from
-[hub.docker.com/r/minio/minio/tags](https://hub.docker.com/r/minio/minio/tags)
-means a `pull` cannot change storage behaviour underneath you.
+`MINIO_IMAGE` is already pinned by digest, so a `pull` cannot change storage
+behaviour underneath you. MinIO stopped publishing public images — first on
+Docker Hub, then on quay.io — so the default is Chainguard's build of the same
+server. It runs as a non-root user (uid 65532); a data volume created by an
+older, root-run MinIO image needs `docker run --rm -v sprintwire_minio_data:/data
+alpine chown -R 65532:65532 /data` once before switching.
 
 ### Rolling back
 

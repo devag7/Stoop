@@ -210,7 +210,7 @@ jobs:
           docker run -d --name minio --network host \
             -e MINIO_ROOT_USER=sprintwire \
             -e MINIO_ROOT_PASSWORD=smoketestsecret \
-            quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+            cgr.dev/chainguard/minio@sha256:113218d9c3d1030eb74b91facc799365d06b6a427a3b842b168163ddd07113fe server /data
 
           for i in $(seq 1 30); do
             if curl -sf http://localhost:9000/minio/health/live > /dev/null; then
