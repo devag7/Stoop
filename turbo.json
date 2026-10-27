@@ -18,6 +18,8 @@
     "PORT",
     "STOOP_API_ORIGIN",
     "STOOP_EDITION",
+    "GA_MEASUREMENT_ID",
+    "VERCEL",
     "NEXT_PUBLIC_STOOP_API_ORIGIN"
   ],
   "tasks": {

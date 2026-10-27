@@ -185,6 +185,19 @@ refund and delivery pages Razorpay checks before issuing live keys) and the
 app behaves as a self-hosted install: `/` goes straight to sign-in and the
 public pages are not found.
 
+Two more, for measuring visits to those public pages only (`lib/analytics.ts`):
+
+- `GA_MEASUREMENT_ID=G-…`: Google Analytics 4, loaded only after a visitor
+  clicks Allow in the cookie banner. Unset means no Google Analytics and no
+  banner. The ID is public; it is not a secret.
+- Vercel Web Analytics needs no variable. Switch it on in the Vercel project
+  (Analytics tab); the app renders it only when `VERCEL=1`, which Vercel sets.
+
+After the first production deploy, run `node apps/web/scripts/indexnow-ping.mjs`
+so Bing and the other IndexNow engines recrawl, and submit
+`https://stoop.devshipit.com/sitemap.xml` in Google Search Console. The
+`devshipit.com` domain property there already covers the subdomain.
+
 ## Still to come
 
 Tracked in the plan, in this order:

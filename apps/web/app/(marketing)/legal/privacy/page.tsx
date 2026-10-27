@@ -49,19 +49,43 @@ export default async function PrivacyPage() {
           heading: 'What we do not do',
           body: (
             <p>
-              We do not sell personal data, show ads, or use your content to train AI models. The
-              product pages use no third-party tracking.
+              We do not sell personal data, show ads, or use your content to train AI models.
+              Nothing measures what you do inside a workspace.
             </p>
+          ),
+        },
+        {
+          heading: 'Visits to these public pages',
+          body: (
+            <>
+              <p>
+                <strong>Vercel Web Analytics</strong> counts visits to the public pages (home,
+                pricing, the comparison, self-hosting, contact and these policies). It sets no
+                cookies and keeps no personal data: we see page addresses, referring sites,
+                countries and device types in aggregate.
+              </p>
+              <p>
+                <strong>Google Analytics</strong> runs only if you choose Allow in the banner. It
+                sets cookies to tell one visit from another, with Google's advertising features
+                switched off. Choose No thanks, or change your answer any time from Cookie settings
+                at the foot of the page, and it never loads.
+              </p>
+              <p>
+                Neither runs inside Stoop itself, on the sign-in pages, or in the installed app, and
+                both receive page addresses without anything after a question mark.
+              </p>
+            </>
           ),
         },
         {
           heading: 'Who processes data for us',
           body: (
             <p>
-              Vercel (application hosting), Supabase (database and sign-in), Cloudflare (realtime
-              connections, file storage and DNS), Resend (email) and Razorpay (payments). When your
-              workspace adds an AI provider key, content you ask the assistant about is sent to that
-              provider under its own terms.
+              Vercel (application hosting and visit counts), Supabase (database and sign-in),
+              Cloudflare (realtime connections, file storage and DNS), Resend (email), Razorpay
+              (payments) and, only with your consent, Google (Google Analytics). When your workspace
+              adds an AI provider key, content you ask the assistant about is sent to that provider
+              under its own terms.
             </p>
           ),
         },
@@ -92,8 +116,9 @@ export default async function PrivacyPage() {
           heading: 'Cookies',
           body: (
             <p>
-              We use only the cookies needed to keep you signed in, and the browser's local storage
-              for preferences such as the theme and unsent drafts.
+              We use the cookies needed to keep you signed in, and the browser's local storage for
+              preferences such as the theme, unsent drafts and your analytics answer. Google
+              Analytics cookies are set only after you allow them on the public pages.
             </p>
           ),
         },

@@ -1,3 +1,4 @@
+import { CookieSettingsLink } from '@/components/analytics/CookieSettingsLink';
 import { Wordmark } from '@/components/shell/Mark';
 import { CONTACT_EMAIL } from '@/lib/marketing';
 import Link from 'next/link';
@@ -31,7 +32,8 @@ const COLUMNS = [
   },
 ];
 
-export function MarketingFooter() {
+/** `cookieSettings`: show the link that reopens the analytics consent banner. */
+export function MarketingFooter({ cookieSettings = false }: { cookieSettings?: boolean }) {
   return (
     <footer className="border-border-subtle border-t bg-canvas">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
@@ -55,6 +57,11 @@ export function MarketingFooter() {
                   </Link>
                 </li>
               ))}
+              {column.title === 'Legal' && cookieSettings ? (
+                <li>
+                  <CookieSettingsLink className="text-secondary text-sm transition-colors hover:text-primary" />
+                </li>
+              ) : null}
             </ul>
           </div>
         ))}
