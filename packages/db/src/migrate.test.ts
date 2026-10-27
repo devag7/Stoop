@@ -11,10 +11,10 @@
  *
  * ```sh
  * docker run -d --name migratetest \
- *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \
+ *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \
  *   -p 55433:5432 pgvector/pgvector:pg17
  *
- * TEST_DATABASE_URL="postgres://sprintwire:t@localhost:55433/sprintwire" \
+ * TEST_DATABASE_URL="postgres://stoop:t@localhost:55433/stoop" \
  *   node_modules/.bin/vitest run
  * ```
  *
@@ -87,9 +87,9 @@ if (unreachable) {
       `  reason: ${unreachable}`,
       '',
       '  docker run -d --name migratetest -e POSTGRES_PASSWORD=t \\',
-      '    -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \\',
+      '    -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \\',
       '    -p 55433:5432 pgvector/pgvector:pg17',
-      '  export TEST_DATABASE_URL=postgres://sprintwire:t@localhost:55433/sprintwire',
+      '  export TEST_DATABASE_URL=postgres://stoop:t@localhost:55433/stoop',
       '',
       '  Upgrading an existing install was NOT verified by this run.',
       '',
@@ -203,7 +203,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
 
       const state = await inspect(url);
       expect(state.adopted).toBe(MIGRATION_COUNT);
-      expect(state.tables).toBeGreaterThan(40);
+      expect(state.tables).toBeGreaterThan(25);
       // Nothing wrote the legacy ledger, so nothing should have created it.
       expect(state.legacy).toBeNull();
     },
@@ -221,7 +221,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       const before = await inspect(url);
       expect(before.legacy).toBe(MIGRATION_COUNT);
       expect(before.adopted).toBeNull();
-      expect(before.tables).toBeGreaterThan(40);
+      expect(before.tables).toBeGreaterThan(25);
 
       // `docker compose pull && up` on that database. Before the adoption step
       // this threw `type "actor_type" already exists` and the server never
@@ -278,7 +278,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
 
       const state = await inspect(url);
       expect(state.adopted).toBe(MIGRATION_COUNT);
-      expect(state.tables).toBeGreaterThan(40);
+      expect(state.tables).toBeGreaterThan(25);
     },
     TIMEOUT,
   );

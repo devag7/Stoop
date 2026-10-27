@@ -3,7 +3,8 @@
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { Bell, BellSlash, DotsThree, Star } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 /**
@@ -131,7 +132,7 @@ export function ChannelMenu({
   return (
     <div className="flex items-center gap-0.5" ref={root}>
       {joined ? (
-        <>
+        <span className="hidden items-center sm:flex">
           <IconToggle
             active={isStarred}
             disabled={!workspaceId || setPreferences.isPending}
@@ -141,10 +142,7 @@ export function ChannelMenu({
               setPreferences.mutate({ workspaceId, id: channel.id, isStarred: !isStarred })
             }
           >
-            <path
-              d="M8 1.9 9.9 5.8l4.3.6-3.1 3 .7 4.3L8 11.7 4.2 13.7l.7-4.3-3.1-3 4.3-.6L8 1.9Z"
-              fill={isStarred ? 'currentColor' : 'none'}
-            />
+            <Star size={18} weight={isStarred ? 'fill' : 'regular'} />
           </IconToggle>
 
           <IconToggle
@@ -156,10 +154,9 @@ export function ChannelMenu({
               setPreferences.mutate({ workspaceId, id: channel.id, isMuted: !isMuted })
             }
           >
-            <path d="M6.2 12.4h3.6M4 6.6a4 4 0 0 1 8 0c0 3 1 4 1 4H3s1-1 1-4Z" />
-            {isMuted ? <path d="m2.4 2.4 11.2 11.2" /> : null}
+            {isMuted ? <BellSlash size={18} /> : <Bell size={18} />}
           </IconToggle>
-        </>
+        </span>
       ) : null}
 
       <div className="relative">
@@ -168,9 +165,7 @@ export function ChannelMenu({
           label="Channel settings"
           onClick={() => setOpen((value) => !value)}
         >
-          <circle cx="3.4" cy="8" fill="currentColor" r="1.1" stroke="none" />
-          <circle cx="8" cy="8" fill="currentColor" r="1.1" stroke="none" />
-          <circle cx="12.6" cy="8" fill="currentColor" r="1.1" stroke="none" />
+          <DotsThree size={20} weight="bold" />
         </IconToggle>
 
         {open ? (
@@ -360,28 +355,18 @@ function IconToggle({
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        'flex h-7 w-7 items-center justify-center rounded-md transition-colors duration-fast ease-out',
+        'flex size-8 items-center justify-center rounded-md transition-colors duration-fast ease-out',
         'disabled:opacity-50',
-        active ? 'text-accent' : 'text-tertiary hover:bg-hover hover:text-secondary',
+        active ? 'text-accent' : 'text-secondary hover:bg-hover hover:text-primary',
       )}
       disabled={disabled}
       onClick={onClick}
       title={label}
       type="button"
     >
-      <svg
-        aria-hidden="true"
-        fill="none"
-        height="15"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.4"
-        viewBox="0 0 16 16"
-        width="15"
-      >
+      <span aria-hidden="true" className="flex">
         {children}
-      </svg>
+      </span>
     </button>
   );
 }

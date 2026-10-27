@@ -1,5 +1,5 @@
 #!/bin/sh
-# SprintWire container entrypoint.
+# Stoop container entrypoint.
 #
 # POSIX sh on purpose — the runtime image is alpine, which has busybox ash and
 # no bash. Keep it that way.
@@ -10,14 +10,14 @@
 #   3. exec the server as PID 1's only child so signals work
 set -eu
 
-log() { printf '[sprintwire] %s\n' "$*"; }
-err() { printf '[sprintwire] ERROR: %s\n' "$*" >&2; }
+log() { printf '[stoop] %s\n' "$*"; }
+err() { printf '[stoop] ERROR: %s\n' "$*" >&2; }
 
 die() {
   err "$1"
   if [ "$#" -gt 1 ]; then
     shift
-    printf '[sprintwire]        %s\n' "$@" >&2
+    printf '[stoop]        %s\n' "$@" >&2
   fi
   exit 1
 }
@@ -39,17 +39,17 @@ if [ -n "$missing" ]; then
 fi
 
 # --- 2. migrations ----------------------------------------------------------
-# Set SPRINTWIRE_SKIP_MIGRATIONS=true to start without touching the schema —
+# Set STOOP_SKIP_MIGRATIONS=true to start without touching the schema —
 # useful when rolling a second app replica that must not race the first.
-case "${SPRINTWIRE_SKIP_MIGRATIONS:-false}" in
+case "${STOOP_SKIP_MIGRATIONS:-false}" in
   1|true|TRUE|yes|YES)
-    log "SPRINTWIRE_SKIP_MIGRATIONS is set — skipping database migrations."
+    log "STOOP_SKIP_MIGRATIONS is set — skipping database migrations."
     ;;
   *)
     if [ -f /app/packages/db/dist/migrate.js ]; then
       log "Running database migrations..."
       # Migrations need DDL, which the application role deliberately does not
-      # have — it is a non-superuser member of sprintwire_app so that row-level
+      # have — it is a non-superuser member of stoop_app so that row-level
       # security actually applies to it. So this one step runs as the owner,
       # and only this step. Falls back to DATABASE_URL for setups that have not
       # split the two.
@@ -59,7 +59,7 @@ case "${SPRINTWIRE_SKIP_MIGRATIONS:-false}" in
             "The server was not started, so your data is untouched." \
             "Fix: check 'docker compose logs postgres' for the underlying error." \
             "     If you just upgraded, restore the previous image tag in .env" \
-            "     (SPRINTWIRE_VERSION) and open an issue with this log."
+            "     (STOOP_VERSION) and open an issue with this log."
       fi
       log "Migrations complete."
     else
@@ -69,5 +69,5 @@ case "${SPRINTWIRE_SKIP_MIGRATIONS:-false}" in
 esac
 
 # --- 3. hand off ------------------------------------------------------------
-log "Starting SprintWire (${SPRINTWIRE_VERSION:-local}) on ${HOST:-0.0.0.0}:${PORT:-3000}"
+log "Starting Stoop (${STOOP_VERSION:-local}) on ${HOST:-0.0.0.0}:${PORT:-3000}"
 exec "$@"

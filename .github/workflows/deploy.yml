@@ -56,7 +56,7 @@ jobs:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           USER_NAME: ${{ vars.DEPLOY_USER || 'ubuntu' }}
-          DIRECTORY: ${{ vars.DEPLOY_DIR || '~/sprintwire' }}
+          DIRECTORY: ${{ vars.DEPLOY_DIR || '~/stoop' }}
         run: |
           set -euo pipefail
           umask 077

@@ -15,7 +15,7 @@ import { callTool, descriptionFor, schemaFor } from './tools.js';
 const TOOL: McpToolSpec = {
   name: 'workItem_delete',
   path: 'workItem.delete',
-  description: 'Delete a work item.',
+  description: 'Delete a message.',
   inputSchema: {
     type: 'object',
     properties: { workspaceId: { type: 'string' }, id: { type: 'string' } },
@@ -40,7 +40,7 @@ function instanceThat(behaviour: {
   const calls: Array<{ path: string; input: unknown }> = [];
   return {
     calls,
-    baseUrl: 'https://sprintwire.example.com',
+    baseUrl: 'https://stoop.example.com',
     workspaceId: 'ws-1',
     async query(path, input) {
       calls.push({ path, input });
@@ -93,7 +93,7 @@ describe('calling a tool', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content).toContain('ap_42');
-    expect(result.content).toContain('https://sprintwire.example.com');
+    expect(result.content).toContain('https://stoop.example.com');
     expect(result.content).toContain('Nothing has changed yet');
     // And it says that changing the arguments invalidates it, because that is
     // the property the approval has and a model will otherwise retry loosely.
@@ -117,7 +117,7 @@ describe('calling a tool', () => {
         throw new ProcedureError({
           code: 'VALIDATION_FAILED',
           message: 'Some values were not valid.',
-          fieldErrors: { title: ['Required'], projectId: ['Expected a uuid'] },
+          fieldErrors: { title: ['Required'], channelId: ['Expected a uuid'] },
         });
       },
     });
@@ -125,7 +125,7 @@ describe('calling a tool', () => {
     const result = await callTool(instance, TOOL, {});
 
     expect(result.content).toContain('title: Required');
-    expect(result.content).toContain('projectId: Expected a uuid');
+    expect(result.content).toContain('channelId: Expected a uuid');
   });
 
   it('passes a permission refusal through as written', async () => {
@@ -154,7 +154,7 @@ describe('calling a tool', () => {
     });
 
     const result = await callTool(instance, READ, {});
-    expect(result.content).toContain('https://sprintwire.example.com');
+    expect(result.content).toContain('https://stoop.example.com');
   });
 });
 
@@ -179,12 +179,10 @@ describe('what the model is shown about a tool', () => {
   });
 
   it('says nothing extra about a read', async () => {
-    expect(descriptionFor(READ)).toBe('Delete a work item.');
+    expect(descriptionFor(READ)).toBe('Delete a message.');
   });
 
   it('says nothing extra about a change that was pre-approved', async () => {
-    expect(descriptionFor({ ...TOOL, autoApproved: true, risk: 'low' })).toBe(
-      'Delete a work item.',
-    );
+    expect(descriptionFor({ ...TOOL, autoApproved: true, risk: 'low' })).toBe('Delete a message.');
   });
 });

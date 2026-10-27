@@ -17,22 +17,14 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 
-import {
-  type Database,
-  closeDb,
-  createDb,
-  eq,
-  organizations,
-  users,
-  workspaces,
-} from '@sprintwire/db';
+import { type Database, closeDb, createDb, eq, organizations, users, workspaces } from '@stoop/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createApiToken, verifyApiToken } from './api-tokens.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
-const APP_ROLE = 'sprintwire_token_test';
+const APP_ROLE = 'stoop_token_test';
 const APP_PASSWORD = 'token-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -83,7 +75,7 @@ describe.skipIf(unreachable !== null)('verifyApiToken, under row-level security'
     // configuration in which the policy has any effect at all.
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(
-      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role sprintwire_app`,
+      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role stoop_app`,
     );
 
     await admin
@@ -200,7 +192,7 @@ describe.skipIf(unreachable !== null)('verifyApiToken, under row-level security'
   });
 
   it('refuses a well-formed token nobody minted', async () => {
-    const result = await verifyApiToken(asAppRole, 'swk_live_not_a_real_token_at_all');
+    const result = await verifyApiToken(asAppRole, 'stp_live_not_a_real_token_at_all');
     expect(result).toMatchObject({ ok: false, reason: 'unknown' });
   });
 });

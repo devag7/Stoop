@@ -1,8 +1,8 @@
 {
-  "name": "sprintwire",
+  "name": "stoop",
   "version": "0.1.0",
   "private": true,
-  "description": "Self-hosted work platform \u2014 tasks, chat and docs as one graph, operable by Claude over MCP.",
+  "description": "Self-hosted work platform — tasks, chat and docs as one graph, operable by Claude over MCP.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.18.2",
@@ -19,9 +19,9 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
-    "db:generate": "pnpm --filter @sprintwire/db db:generate",
-    "db:migrate": "pnpm --filter @sprintwire/db db:migrate",
-    "db:studio": "pnpm --filter @sprintwire/db db:studio",
+    "db:generate": "pnpm --filter @stoop/db db:generate",
+    "db:migrate": "pnpm --filter @stoop/db db:migrate",
+    "db:studio": "pnpm --filter @stoop/db db:studio",
     "license:check": "node scripts/check-licenses.mjs",
     "clean": "turbo run clean && rm -rf node_modules"
   },
@@ -31,7 +31,7 @@
     "typescript": "^5.7.2"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "sharp"],
+    "onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "sharp", "workerd"],
     "overrides": {
       "postcss": "^8.5.26",
       "vite": "^6.4.3"

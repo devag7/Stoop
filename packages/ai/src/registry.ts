@@ -19,8 +19,8 @@
  * declaration the router does not own — is the failure mode above.
  */
 
-import type { AiToolMeta, ProcedureMeta } from '@sprintwire/api';
-import { type Permission, type Role, agentCan } from '@sprintwire/shared';
+import type { AiToolMeta, ProcedureMeta } from '@stoop/api';
+import { type Permission, type Role, agentCan } from '@stoop/shared';
 import { z } from 'zod';
 
 /**
@@ -36,7 +36,7 @@ export interface AiTool {
   /**
    * The name the model calls.
    *
-   * `workItem.update` becomes `workItem_update`, because Anthropic's tool API
+   * `message.edit` becomes `message_edit`, because Anthropic's tool API
    * requires `^[a-zA-Z0-9_-]{1,64}$` and a dot is not in it. A tool whose name
    * is rejected does not fail loudly — the request is refused as a whole, and
    * the tool that caused it is not named.

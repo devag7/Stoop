@@ -14,129 +14,135 @@
  */
 @theme inline {
   /* Surfaces */
-  --color-canvas: var(--sw-bg-canvas);
-  --color-surface: var(--sw-bg-surface);
-  --color-surface-raised: var(--sw-bg-surface-raised);
-  --color-sunken: var(--sw-bg-sunken);
-  --color-overlay: var(--sw-bg-overlay);
-  --color-subtle: var(--sw-bg-subtle);
-  --color-muted: var(--sw-bg-muted);
-  --color-hover: var(--sw-bg-hover);
-  --color-active: var(--sw-bg-active);
-  --color-selected: var(--sw-bg-selected);
+  --color-canvas: var(--stp-bg-canvas);
+  --color-surface: var(--stp-bg-surface);
+  --color-surface-raised: var(--stp-bg-surface-raised);
+  --color-sunken: var(--stp-bg-sunken);
+  --color-overlay: var(--stp-bg-overlay);
+  --color-subtle: var(--stp-bg-subtle);
+  --color-muted: var(--stp-bg-muted);
+  --color-hover: var(--stp-bg-hover);
+  --color-active: var(--stp-bg-active);
+  --color-selected: var(--stp-bg-selected);
 
   /* Chrome — the persistent nav frame. Dark in both themes; pair with the
      `on-chrome` foregrounds, never with `text-primary`. */
-  --color-chrome: var(--sw-bg-chrome);
-  --color-chrome-raised: var(--sw-bg-chrome-raised);
-  --color-chrome-hover: var(--sw-bg-chrome-hover);
-  --color-chrome-active: var(--sw-bg-chrome-active);
-  --color-rail: var(--sw-bg-rail);
-  --color-topbar: var(--sw-bg-topbar);
-  --color-chrome-selected: var(--sw-bg-chrome-selected);
-  --color-badge: var(--sw-badge);
-  --color-brand: var(--sw-brand);
-  --color-presence: var(--sw-presence);
+  --color-chrome: var(--stp-bg-chrome);
+  --color-chrome-raised: var(--stp-bg-chrome-raised);
+  --color-chrome-hover: var(--stp-bg-chrome-hover);
+  --color-chrome-active: var(--stp-bg-chrome-active);
+  --color-rail: var(--stp-bg-rail);
+  --color-topbar: var(--stp-bg-topbar);
+  --color-chrome-selected: var(--stp-bg-chrome-selected);
+  --color-badge: var(--stp-badge);
+  --color-brand: var(--stp-brand);
+  --color-presence: var(--stp-presence);
+  --color-tooltip: var(--stp-bg-tooltip);
+  --color-on-tooltip: var(--stp-text-on-tooltip);
 
   /* Text */
-  --color-primary: var(--sw-text-primary);
-  --color-secondary: var(--sw-text-secondary);
-  --color-tertiary: var(--sw-text-tertiary);
-  --color-disabled: var(--sw-text-disabled);
-  --color-inverse: var(--sw-text-inverse);
-  --color-link: var(--sw-text-link);
-  --color-on-accent: var(--sw-text-on-accent);
-  --color-on-chrome: var(--sw-text-on-chrome);
-  --color-on-chrome-muted: var(--sw-text-on-chrome-muted);
-  --color-on-chrome-faint: var(--sw-text-on-chrome-faint);
+  --color-primary: var(--stp-text-primary);
+  --color-secondary: var(--stp-text-secondary);
+  --color-tertiary: var(--stp-text-tertiary);
+  --color-disabled: var(--stp-text-disabled);
+  --color-inverse: var(--stp-text-inverse);
+  --color-link: var(--stp-text-link);
+  --color-on-accent: var(--stp-text-on-accent);
+  --color-on-chrome: var(--stp-text-on-chrome);
+  --color-on-chrome-muted: var(--stp-text-on-chrome-muted);
+  --color-on-chrome-faint: var(--stp-text-on-chrome-faint);
 
   /* Borders */
-  --color-border-subtle: var(--sw-border-subtle);
-  --color-border-default: var(--sw-border-default);
-  --color-border-strong: var(--sw-border-strong);
-  --color-border-accent: var(--sw-border-accent);
-  --color-border-on-chrome: var(--sw-border-on-chrome);
+  --color-border-subtle: var(--stp-border-subtle);
+  --color-border-default: var(--stp-border-default);
+  --color-border-strong: var(--stp-border-strong);
+  --color-border-accent: var(--stp-border-accent);
+  --color-border-on-chrome: var(--stp-border-on-chrome);
 
   /* Accent */
-  --color-accent: var(--sw-accent);
-  --color-accent-hover: var(--sw-accent-hover);
-  --color-accent-active: var(--sw-accent-active);
-  --color-accent-subtle: var(--sw-accent-subtle);
-  --color-accent-subtle-text: var(--sw-accent-subtle-text);
+  --color-accent: var(--stp-accent);
+  --color-accent-hover: var(--stp-accent-hover);
+  --color-accent-active: var(--stp-accent-active);
+  --color-accent-subtle: var(--stp-accent-subtle);
+  --color-accent-subtle-text: var(--stp-accent-subtle-text);
 
   /* Status */
-  --color-success: var(--sw-success-fg);
-  --color-success-bg: var(--sw-success-bg);
-  --color-success-border: var(--sw-success-border);
-  --color-warning: var(--sw-warning-fg);
-  --color-warning-bg: var(--sw-warning-bg);
-  --color-warning-border: var(--sw-warning-border);
-  --color-danger: var(--sw-danger-fg);
-  --color-danger-bg: var(--sw-danger-bg);
-  --color-danger-border: var(--sw-danger-border);
-  --color-info: var(--sw-info-fg);
-  --color-info-bg: var(--sw-info-bg);
-  --color-info-border: var(--sw-info-border);
+  --color-success: var(--stp-success-fg);
+  --color-success-bg: var(--stp-success-bg);
+  --color-success-border: var(--stp-success-border);
+  --color-warning: var(--stp-warning-fg);
+  --color-warning-bg: var(--stp-warning-bg);
+  --color-warning-border: var(--stp-warning-border);
+  --color-danger: var(--stp-danger-fg);
+  --color-danger-bg: var(--stp-danger-bg);
+  --color-danger-border: var(--stp-danger-border);
+  --color-info: var(--stp-info-fg);
+  --color-info-bg: var(--stp-info-bg);
+  --color-info-border: var(--stp-info-border);
 
-  /* Domain colors — a board is readable at a glance because these never drift */
-  --color-state-backlog: var(--sw-state-backlog);
-  --color-state-unstarted: var(--sw-state-unstarted);
-  --color-state-started: var(--sw-state-started);
-  --color-state-completed: var(--sw-state-completed);
-  --color-state-cancelled: var(--sw-state-cancelled);
-  --color-priority-urgent: var(--sw-priority-urgent);
-  --color-priority-high: var(--sw-priority-high);
-  --color-priority-medium: var(--sw-priority-medium);
-  --color-priority-low: var(--sw-priority-low);
-  --color-priority-none: var(--sw-priority-none);
+  /* Mentions */
+  --color-mention: var(--stp-mention-fg);
+  --color-mention-bg: var(--stp-mention-bg);
+  --color-mention-self: var(--stp-mention-self-fg);
+  --color-mention-self-bg: var(--stp-mention-self-bg);
+  --color-mention-row: var(--stp-mention-row);
 
   /* Type */
-  --font-sans: var(--sw-font-sans);
-  --font-display: var(--sw-font-display);
-  --font-mono: var(--sw-font-mono);
+  --font-sans: var(--stp-font-sans);
+  --font-display: var(--stp-font-display);
+  --font-mono: var(--stp-font-mono);
+  --font-brand: var(--stp-font-brand);
 
-  --text-2xs: var(--sw-text-2xs);
-  --text-xs: var(--sw-text-xs);
-  --text-sm: var(--sw-text-sm);
-  --text-base: var(--sw-text-base);
-  --text-md: var(--sw-text-md);
-  --text-lg: var(--sw-text-lg);
-  --text-xl: var(--sw-text-xl);
-  --text-2xl: var(--sw-text-2xl);
-  --text-3xl: var(--sw-text-3xl);
-  --text-4xl: var(--sw-text-4xl);
+  --text-2xs: var(--stp-text-2xs);
+  --text-xs: var(--stp-text-xs);
+  --text-sm: var(--stp-text-sm);
+  --text-base: var(--stp-text-base);
+  --text-message: var(--stp-text-message);
+  --text-message--line-height: var(--stp-leading-message);
+  --text-md: var(--stp-text-md);
+  --text-lg: var(--stp-text-lg);
+  --text-xl: var(--stp-text-xl);
+  --text-2xl: var(--stp-text-2xl);
+  --text-3xl: var(--stp-text-3xl);
+  --text-4xl: var(--stp-text-4xl);
+  --text-5xl: var(--stp-text-5xl);
 
-  --tracking-tighter: var(--sw-tracking-tighter);
-  --tracking-tight: var(--sw-tracking-tight);
-  --tracking-wide: var(--sw-tracking-wide);
-  --tracking-caps: var(--sw-tracking-caps);
+  --leading-tight: var(--stp-leading-tight);
+  --leading-snug: var(--stp-leading-snug);
+  --leading-message: var(--stp-leading-message);
+  --leading-body: var(--stp-leading-body);
+
+  --tracking-tighter: var(--stp-tracking-tighter);
+  --tracking-tight: var(--stp-tracking-tight);
+  --tracking-wide: var(--stp-tracking-wide);
+  --tracking-caps: var(--stp-tracking-caps);
 
   /* Radius */
-  --radius-sm: var(--sw-radius-sm);
-  --radius-md: var(--sw-radius-md);
-  --radius-lg: var(--sw-radius-lg);
-  --radius-xl: var(--sw-radius-xl);
-  --radius-2xl: var(--sw-radius-2xl);
+  --radius-sm: var(--stp-radius-sm);
+  --radius-md: var(--stp-radius-md);
+  --radius-lg: var(--stp-radius-lg);
+  --radius-xl: var(--stp-radius-xl);
+  --radius-2xl: var(--stp-radius-2xl);
 
   /* Shadow */
-  --shadow-xs: var(--sw-shadow-xs);
-  --shadow-sm: var(--sw-shadow-sm);
-  --shadow-md: var(--sw-shadow-md);
-  --shadow-lg: var(--sw-shadow-lg);
-  --shadow-xl: var(--sw-shadow-xl);
+  --shadow-xs: var(--stp-shadow-xs);
+  --shadow-sm: var(--stp-shadow-sm);
+  --shadow-md: var(--stp-shadow-md);
+  --shadow-lg: var(--stp-shadow-lg);
+  --shadow-xl: var(--stp-shadow-xl);
 
   /* Motion */
-  --ease-out: var(--sw-ease-out);
-  --ease-in-out: var(--sw-ease-in-out);
-  --ease-spring: var(--sw-ease-spring);
+  --ease-out: var(--stp-ease-out);
+  --ease-in-out: var(--stp-ease-in-out);
+  --ease-spring: var(--stp-ease-spring);
 
   /* Durations. Without these the scale in tokens.css is unreachable from a
      component, which is why early code reached for Tailwind's built-in
      `duration-150` and the token scale went unused. */
-  --duration-instant: var(--sw-duration-instant);
-  --duration-fast: var(--sw-duration-fast);
-  --duration-normal: var(--sw-duration-normal);
-  --duration-slow: var(--sw-duration-slow);
+  --duration-instant: var(--stp-duration-instant);
+  --duration-fast: var(--stp-duration-fast);
+  --duration-normal: var(--stp-duration-normal);
+  --duration-slow: var(--stp-duration-slow);
 }
 
 /* ========================================================================== */
@@ -147,7 +153,7 @@
   *,
   ::before,
   ::after {
-    border-color: var(--sw-border-subtle);
+    border-color: var(--stp-border-subtle);
   }
 
   html {
@@ -161,11 +167,11 @@
   }
 
   body {
-    background-color: var(--sw-bg-canvas);
-    color: var(--sw-text-primary);
-    font-family: var(--sw-font-sans);
-    font-size: var(--sw-text-base);
-    line-height: var(--sw-leading-snug);
+    background-color: var(--stp-bg-canvas);
+    color: var(--stp-text-primary);
+    font-family: var(--stp-font-sans);
+    font-size: var(--stp-text-base);
+    line-height: var(--stp-leading-snug);
   }
 
   h1,
@@ -174,34 +180,34 @@
   h4,
   h5,
   h6 {
-    font-family: var(--sw-font-display);
-    font-weight: var(--sw-weight-semibold);
-    letter-spacing: var(--sw-tracking-tight);
-    line-height: var(--sw-leading-tight);
+    font-family: var(--stp-font-display);
+    font-weight: var(--stp-weight-semibold);
+    letter-spacing: var(--stp-tracking-tight);
+    line-height: var(--stp-leading-tight);
     text-wrap: balance;
   }
 
   /* One focus ring, everywhere. Never remove it without replacing it —
      keyboard users navigate by this and nothing else. */
   :focus-visible {
-    outline: 2px solid var(--sw-focus-ring);
+    outline: 2px solid var(--stp-focus-ring);
     outline-offset: 2px;
-    border-radius: var(--sw-radius-sm);
+    border-radius: var(--stp-radius-sm);
   }
 
   ::selection {
-    background-color: var(--sw-accent-subtle);
-    color: var(--sw-accent-subtle-text);
+    background-color: var(--stp-accent-subtle);
+    color: var(--stp-accent-subtle-text);
   }
 
   ::placeholder {
-    color: var(--sw-text-tertiary);
+    color: var(--stp-text-tertiary);
   }
 
   /* Scrollbars that match the theme instead of punching a hole in it. */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--sw-border-strong) transparent;
+    scrollbar-color: var(--stp-border-strong) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -214,14 +220,14 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--sw-border-strong);
+    background-color: var(--stp-border-strong);
     border: 3px solid transparent;
-    border-radius: var(--sw-radius-full);
+    border-radius: var(--stp-radius-full);
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--sw-neutral-500);
+    background-color: var(--stp-neutral-500);
   }
 }
 
@@ -233,16 +239,34 @@
     overscroll-behavior-x: contain;
   }
 
+  /* A picture that exists in two versions, one per theme — product
+     screenshots. Same three states as the tokens: system, light, dark. */
+  .only-dark {
+    display: none;
+  }
+  [data-theme="dark"] .only-dark {
+    display: block;
+  }
+  [data-theme="dark"] .only-light {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .only-dark {
+      display: block;
+    }
+    :root:not([data-theme="light"]) .only-light {
+      display: none;
+    }
+  }
+
   /* Uppercase micro-label. Used for table headers and section eyebrows. */
-  /* Small, heavy, upper-case, in the product face — the Figma file's section
-     label. It was the mono face, which read as code wherever it appeared. */
   .label-caps {
-    font-family: var(--sw-font-sans);
-    font-size: var(--sw-text-2xs);
-    font-weight: var(--sw-weight-bold);
-    letter-spacing: 0.06em;
+    font-family: var(--stp-font-sans);
+    font-size: var(--stp-text-2xs);
+    font-weight: var(--stp-weight-semibold);
+    letter-spacing: var(--stp-tracking-caps);
     text-transform: uppercase;
-    color: var(--sw-text-tertiary);
+    color: var(--stp-text-tertiary);
   }
 }
 
@@ -260,7 +284,7 @@
  * The `prefers-reduced-motion` block below flattens this to nothing, and the
  * element is already in its final position, so nothing is lost.
  */
-@keyframes sw-arrive {
+@keyframes stp-arrive {
   from {
     opacity: 0;
     transform: translateY(2px);
@@ -272,7 +296,7 @@
 }
 
 @utility animate-arrive {
-  animation: sw-arrive var(--sw-duration-normal) var(--sw-ease-out);
+  animation: stp-arrive var(--stp-duration-normal) var(--stp-ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {

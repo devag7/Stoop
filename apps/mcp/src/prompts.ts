@@ -18,84 +18,93 @@ export interface PromptSpec {
 }
 
 const CITE =
-  'Cite the id of every work item, document or message you refer to. If something is not in this workspace, say so rather than filling the gap.';
+  'Cite the id of every message, channel or document you refer to, and link the message where you can. If something is not in this workspace, say so rather than filling the gap.';
 
 export const PROMPTS: PromptSpec[] = [
   {
-    name: 'plan_sprint',
-    description: 'Plan the next cycle from the backlog: what to pull in, and what it depends on.',
+    name: 'catch_up',
+    description: 'What did I miss? The conversations that need you, since a given point.',
     arguments: [
-      { name: 'project', description: 'Project name or key.', required: true },
+      { name: 'since', description: 'e.g. "yesterday", "Friday 5pm".', required: false },
+      { name: 'channel', description: 'Narrow to one channel, e.g. "#eng".', required: false },
+    ],
+    build: (args) =>
+      [
+        `Catch me up on ${args.channel ?? 'my channels and direct messages'} since ${args.since ?? 'I was last here'}.`,
+        '',
+        'Start with my inbox: mentions, direct messages and replies in threads I am in. Then read the channels with the most activity.',
+        '',
+        'Three short sections: what needs my answer or decision, what changed that I should know, and what I can safely skip. Put the first section first even when it is short.',
+        '',
+        'Report what people said. Do not guess at what they meant or how they felt.',
+        '',
+        CITE,
+      ].join('\n'),
+  },
+  {
+    name: 'channel_digest',
+    description: 'A digest of one channel over a period: topics, decisions and open questions.',
+    arguments: [
+      { name: 'channel', description: 'Channel name, e.g. "#general".', required: true },
+      { name: 'period', description: 'e.g. "this week", "the last 3 days".', required: false },
+    ],
+    build: (args) =>
+      [
+        `Write a digest of ${args.channel} for ${args.period ?? 'the last 7 days'}.`,
+        '',
+        'Group the conversation by topic rather than by time. For each topic: one or two sentences on what was discussed, any decision that was reached, and any question that is still open.',
+        '',
+        'Keep it short enough to read in a minute. Leave out greetings and chatter.',
+        '',
+        CITE,
+      ].join('\n'),
+  },
+  {
+    name: 'find_decision',
+    description: 'Find where something was decided, who decided it, and the reasoning given.',
+    arguments: [
       {
-        name: 'capacity',
-        description: 'Rough capacity, e.g. "2 weeks, 4 people".',
+        name: 'topic',
+        description: 'What the decision was about, e.g. "the pricing change".',
+        required: true,
+      },
+    ],
+    build: (args) =>
+      [
+        `Find where we decided ${args.topic}.`,
+        '',
+        'Search messages and documents. Read the thread around each match, not only the matching line — a decision is often a reply that says "ok, let\u2019s do that".',
+        '',
+        'Answer with: what was decided, who decided it, when, and the reasons they gave, quoting the messages. If it was discussed but never settled, say that. If you find nothing, say that instead of inferring one.',
+        '',
+        CITE,
+      ].join('\n'),
+  },
+  {
+    name: 'draft_reply',
+    description: 'Draft a reply to a message or thread, for me to edit and send myself.',
+    arguments: [
+      {
+        name: 'message',
+        description: 'The message id or link to reply to.',
+        required: true,
+      },
+      {
+        name: 'intent',
+        description: 'What the reply should do, e.g. "agree, but push the date a week".',
         required: false,
       },
     ],
     build: (args) =>
       [
-        `Plan the next cycle for ${args.project}.`,
+        `Draft a reply to ${args.message}.`,
         '',
-        'Start by reading the current cycle and the open backlog. Look at what is unfinished, what is blocked, and what has been sitting untouched.',
-        args.capacity
-          ? `Assume roughly ${args.capacity}.`
-          : 'Ask what the capacity is before proposing a scope.',
+        'Read the whole thread first, and anything it links to that you can reach.',
+        args.intent
+          ? `The reply should: ${args.intent}.`
+          : 'Ask what I want the reply to say if it is not clear from the thread.',
         '',
-        'Propose a set of items to pull in, ordered, with a sentence each on why. Name anything that depends on something outside the set. Do not create or move anything until I have said yes to the list.',
-        '',
-        CITE,
-      ].join('\n'),
-  },
-  {
-    name: 'standup',
-    description: 'What moved, what is stuck, and what needs a decision — since a given point.',
-    arguments: [
-      { name: 'since', description: 'e.g. "yesterday", "last Friday".', required: false },
-      { name: 'project', description: 'Narrow to one project.', required: false },
-    ],
-    build: (args) =>
-      [
-        `Summarise activity${args.project ? ` in ${args.project}` : ''} since ${args.since ?? 'yesterday'}.`,
-        '',
-        'Three short sections: what moved, what is stuck, and what needs a decision from a person. Under "stuck", say how long — an item blocked for a day and one blocked for three weeks are different problems.',
-        '',
-        'Do not editorialise about individuals. Report what the items say.',
-        '',
-        CITE,
-      ].join('\n'),
-  },
-  {
-    name: 'triage_backlog',
-    description: 'Find duplicates, items with no owner, and items nobody has touched.',
-    arguments: [{ name: 'project', description: 'Project name or key.', required: true }],
-    build: (args) =>
-      [
-        `Triage the backlog for ${args.project}.`,
-        '',
-        'Look for: items that appear to be the same thing written twice, items with no assignee, items with no state change in a long time, and items whose description is too thin to act on.',
-        '',
-        'Group them and propose one action per group. Propose — do not close, merge or reassign anything. Each change will come back to me to approve, so make the list worth approving.',
-        '',
-        CITE,
-      ].join('\n'),
-  },
-  {
-    name: 'retro',
-    description: 'Synthesise a finished cycle from what actually happened in it.',
-    arguments: [
-      {
-        name: 'cycle',
-        description: 'Cycle name, or leave blank for the most recent completed one.',
-        required: false,
-      },
-    ],
-    build: (args) =>
-      [
-        `Write a retrospective for ${args.cycle ?? 'the most recently completed cycle'}.`,
-        '',
-        'Use the work items and the conversation around them: what was planned, what shipped, what was added mid-cycle, what carried over. Where the chat explains why something slipped, quote it.',
-        '',
-        'Be specific and unflattering where the evidence is unflattering. A retrospective that reads well and says nothing is worse than none.',
+        'Match the tone of the thread. Keep it as short as the point allows. Show me the draft — do not send anything.',
         '',
         CITE,
       ].join('\n'),

@@ -1,5 +1,5 @@
 {
-  "name": "@sprintwire/api",
+  "name": "@stoop/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -33,10 +33,10 @@
     "build": "tsc --build"
   },
   "dependencies": {
-    "@sprintwire/auth": "workspace:*",
-    "@sprintwire/db": "workspace:*",
-    "@sprintwire/realtime": "workspace:*",
-    "@sprintwire/shared": "workspace:*",
+    "@stoop/auth": "workspace:*",
+    "@stoop/db": "workspace:*",
+    "@stoop/realtime": "workspace:*",
+    "@stoop/shared": "workspace:*",
     "@trpc/server": "^11.0.0",
     "superjson": "^2.2.2",
     "zod": "^4.0.0"

@@ -16,10 +16,10 @@ import { RESOURCES } from './resources.js';
 import { callTool, descriptionFor, schemaFor } from './tools.js';
 
 /**
- * SprintWire over MCP (PROJECT.md §8).
+ * Stoop over MCP (PROJECT.md §8).
  *
  * Claude Desktop spawns this on the person's own machine and speaks to it over
- * stdin and stdout. It reaches a SprintWire instance over HTTP with an API
+ * stdin and stdout. It reaches a Stoop instance over HTTP with an API
  * token, which means every capability it has arrives through the same procedure
  * layer the web app uses — an agent here is bounded by `agentCan` and by
  * confirm-before-write without a line of either being restated in this app.
@@ -41,7 +41,7 @@ import { callTool, descriptionFor, schemaFor } from './tools.js';
  * to stderr, which is where Claude Desktop's logs read from.
  */
 
-const NAME = 'sprintwire';
+const NAME = 'stoop';
 const VERSION = '0.1.0';
 
 interface Config {
@@ -59,35 +59,35 @@ interface Config {
  * than a message at startup.
  */
 function readConfig(): Config {
-  const baseUrl = process.env.SPRINTWIRE_URL;
-  const token = process.env.SPRINTWIRE_TOKEN;
-  const workspaceId = process.env.SPRINTWIRE_WORKSPACE_ID;
+  const baseUrl = process.env.STOOP_URL;
+  const token = process.env.STOOP_TOKEN;
+  const workspaceId = process.env.STOOP_WORKSPACE_ID;
 
   const missing = [
-    !baseUrl && 'SPRINTWIRE_URL',
-    !token && 'SPRINTWIRE_TOKEN',
-    !workspaceId && 'SPRINTWIRE_WORKSPACE_ID',
+    !baseUrl && 'STOOP_URL',
+    !token && 'STOOP_TOKEN',
+    !workspaceId && 'STOOP_WORKSPACE_ID',
   ].filter(Boolean);
 
   if (missing.length > 0 || !baseUrl || !token || !workspaceId) {
     process.stderr.write(
       [
-        `sprintwire-mcp: missing ${missing.join(', ')}.`,
+        `stoop-mcp: missing ${missing.join(', ')}.`,
         '',
         'Add this to claude_desktop_config.json under "mcpServers":',
         '',
-        '  "sprintwire": {',
+        '  "stoop": {',
         '    "command": "npx",',
-        '    "args": ["-y", "@sprintwire/mcp"],',
+        '    "args": ["-y", "@stoop/mcp"],',
         '    "env": {',
-        '      "SPRINTWIRE_URL": "https://sprintwire.example.com",',
-        '      "SPRINTWIRE_TOKEN": "swk_live_…",',
-        '      "SPRINTWIRE_WORKSPACE_ID": "…"',
+        '      "STOOP_URL": "https://stoop.example.com",',
+        '      "STOOP_TOKEN": "stp_live_…",',
+        '      "STOOP_WORKSPACE_ID": "…"',
         '    }',
         '  }',
         '',
         'To run a local build instead, point "command" at "node" and "args" at',
-        'your checkout: ["/path/to/sprintwire/apps/mcp/dist/index.js"].',
+        'your checkout: ["/path/to/stoop/apps/mcp/dist/index.js"].',
         '',
         'Create the token in Settings → API tokens. It carries your own permissions,',
         'narrowed further because it acts as an agent.',
@@ -102,7 +102,7 @@ function readConfig(): Config {
 
 async function main(): Promise<void> {
   const config = readConfig();
-  process.stderr.write(`sprintwire-mcp: starting against ${config.baseUrl}
+  process.stderr.write(`stoop-mcp: starting against ${config.baseUrl}
 `);
   const instance = createInstance(config);
 
@@ -118,11 +118,11 @@ async function main(): Promise<void> {
     tools = listed.tools;
     workspaceName = listed.workspace.name;
     process.stderr.write(
-      `sprintwire-mcp: connected to ${config.baseUrl} as ${listed.workspace.slug} (${tools.length} tools)\n`,
+      `stoop-mcp: connected to ${config.baseUrl} as ${listed.workspace.slug} (${tools.length} tools)\n`,
     );
   } catch (error) {
     process.stderr.write(
-      `sprintwire-mcp: could not connect to ${config.baseUrl}. ${error instanceof Error ? error.message : String(error)}\n`,
+      `stoop-mcp: could not connect to ${config.baseUrl}. ${error instanceof Error ? error.message : String(error)}\n`,
     );
     process.exit(1);
   }
@@ -214,7 +214,7 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   // stderr, never stdout. See the note above: stdout is the protocol.
   process.stderr.write(
-    `sprintwire-mcp: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    `stoop-mcp: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );
   process.exit(1);
 });

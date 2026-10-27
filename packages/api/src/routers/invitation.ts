@@ -1,6 +1,6 @@
-import { acceptInvitation, inviteMember, revokeInvitation } from '@sprintwire/auth';
-import { and, desc, eq, invitations, sql, users } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { acceptInvitation, inviteMember, revokeInvitation } from '@stoop/auth';
+import { and, desc, eq, invitations, sql, users } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
@@ -10,7 +10,7 @@ import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
  *
  * The mechanics — a random token stored only as a digest, a seven-day life, one
  * live invitation per address, acceptance bound to the invited email — have
- * lived in `@sprintwire/auth` since the schema was written. Nothing called them,
+ * lived in `@stoop/auth` since the schema was written. Nothing called them,
  * so a workspace had no way to gain a second member except by editing the
  * database. This is that call.
  *
@@ -169,7 +169,7 @@ export const invitationRouter = router({
       if (!account) throw errors.unauthenticated();
 
       await ctx.db.execute(
-        sql`select set_config('sprintwire.workspace_id', ${input.workspaceId}, true)`,
+        sql`select set_config('stoop.workspace_id', ${input.workspaceId}, true)`,
       );
 
       const membership = await acceptInvitation(ctx.db as never, {

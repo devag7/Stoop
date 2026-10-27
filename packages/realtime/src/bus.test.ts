@@ -6,7 +6,7 @@ import { type RealtimeEvent, createEvent, topics } from './events.js';
 
 const WORKSPACE = '00000000-0000-0000-0000-000000000ff1';
 const OTHER = '00000000-0000-0000-0000-000000000ff9';
-const PROJECT = '11111111-1111-4111-8111-111111111111';
+const DOC = '11111111-1111-4111-8111-111111111111';
 
 /**
  * A Valkey stand-in that records the commands it was given.
@@ -72,12 +72,12 @@ function fakeValkey() {
   };
 }
 
-function event(topic = topics.project(WORKSPACE, PROJECT), seq = 1): RealtimeEvent {
+function event(topic = topics.document(WORKSPACE, DOC), seq = 1): RealtimeEvent {
   return createEvent({
     seq,
     workspaceId: WORKSPACE,
     topic,
-    type: 'workItem.moved',
+    type: 'document.updated',
     payload: { id: 'w1' },
   });
 }
@@ -88,7 +88,7 @@ describe('reference counting', () => {
     // one SUBSCRIBE, not hundreds.
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     await bus.subscribe(topic, () => undefined);
     await bus.subscribe(topic, () => undefined);
@@ -101,7 +101,7 @@ describe('reference counting', () => {
   it('holds the subscription until the last listener releases', async () => {
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const first = await bus.subscribe(topic, () => undefined);
     const second = await bus.subscribe(topic, () => undefined);
@@ -121,7 +121,7 @@ describe('reference counting', () => {
     // sockets are still watching — fan-out stops for everyone, silently.
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const first = await bus.subscribe(topic, () => undefined);
     await bus.subscribe(topic, () => undefined);
@@ -146,9 +146,9 @@ describe('reference counting', () => {
     };
     const bus = createValkeyBus({ publisher: valkey.publisher, subscriber: failing });
 
-    await expect(
-      bus.subscribe(topics.project(WORKSPACE, PROJECT), () => undefined),
-    ).rejects.toThrow(/connection reset/);
+    await expect(bus.subscribe(topics.document(WORKSPACE, DOC), () => undefined)).rejects.toThrow(
+      /connection reset/,
+    );
     expect(bus.size()).toBe(0);
   });
 
@@ -158,7 +158,7 @@ describe('reference counting', () => {
     // anything published in the gap and never know.
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const both = Promise.all([
       bus.subscribe(topic, () => undefined),
@@ -173,7 +173,7 @@ describe('reference counting', () => {
   it('re-subscribes when a topic is wanted again after its last release', async () => {
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const first = await bus.subscribe(topic, () => undefined);
     await first.release();
@@ -188,7 +188,7 @@ describe('delivery', () => {
   it('gives an event to every listener on its topic', async () => {
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const seen: number[] = [];
     await bus.subscribe(topic, (received) => seen.push(received.seq));
@@ -203,8 +203,8 @@ describe('delivery', () => {
     const bus = createValkeyBus(valkey);
 
     const other = vi.fn();
-    await bus.subscribe(topics.project(OTHER, PROJECT), other);
-    await bus.subscribe(topics.project(WORKSPACE, PROJECT), () => undefined);
+    await bus.subscribe(topics.document(OTHER, DOC), other);
+    await bus.subscribe(topics.document(WORKSPACE, DOC), () => undefined);
 
     await bus.publish(event());
     expect(other).not.toHaveBeenCalled();
@@ -214,7 +214,7 @@ describe('delivery', () => {
     // Valkey is shared infrastructure. Anything that can reach it can publish.
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const listener = vi.fn();
     await bus.subscribe(topic, listener);
@@ -231,7 +231,7 @@ describe('delivery', () => {
       JSON.stringify({
         ...event(topic),
         workspaceId: OTHER,
-        topic: topics.project(OTHER, PROJECT),
+        topic: topics.document(OTHER, DOC),
       }),
     );
 
@@ -243,7 +243,7 @@ describe('delivery', () => {
     const valkey = fakeValkey();
     const errors: unknown[] = [];
     const bus = createValkeyBus({ ...valkey, onListenerError: (error) => errors.push(error) });
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const survivor = vi.fn();
     await bus.subscribe(topic, () => {
@@ -262,7 +262,7 @@ describe('delivery', () => {
     // the set mid-iteration would skip whoever came after it.
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const after = vi.fn();
     const subscription = await bus.subscribe(topic, () => {
@@ -280,7 +280,7 @@ describe('close', () => {
     const valkey = fakeValkey();
     const bus = createValkeyBus(valkey);
 
-    await bus.subscribe(topics.project(WORKSPACE, PROJECT), () => undefined);
+    await bus.subscribe(topics.document(WORKSPACE, DOC), () => undefined);
     await bus.subscribe(topics.workspace(WORKSPACE), () => undefined);
     await bus.close();
 
@@ -298,12 +298,12 @@ describe('close', () => {
 describe('the in-memory bus', () => {
   it('behaves the same way for the properties that matter', async () => {
     const bus = createInMemoryBus();
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     const seen: number[] = [];
     const subscription = await bus.subscribe(topic, (received) => seen.push(received.seq));
     const elsewhere = vi.fn();
-    await bus.subscribe(topics.project(OTHER, PROJECT), elsewhere);
+    await bus.subscribe(topics.document(OTHER, DOC), elsewhere);
 
     await bus.publish(event(topic, 5));
     await subscription.release();
@@ -318,7 +318,7 @@ describe('the in-memory bus', () => {
     // Otherwise a payload that cannot survive serialisation passes every test
     // here and fails the moment a second process exists.
     const bus = createInMemoryBus();
-    const topic = topics.project(WORKSPACE, PROJECT);
+    const topic = topics.document(WORKSPACE, DOC);
 
     let received: RealtimeEvent | undefined;
     await bus.subscribe(topic, (value) => {
@@ -330,7 +330,7 @@ describe('the in-memory bus', () => {
         seq: 1,
         workspaceId: WORKSPACE,
         topic,
-        type: 'workItem.moved',
+        type: 'document.updated',
         payload: { movedAt: new Date('2026-01-01T00:00:00.000Z') },
       }),
     );

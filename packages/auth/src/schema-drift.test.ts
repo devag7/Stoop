@@ -1,5 +1,5 @@
-import type { Database } from '@sprintwire/db';
-import { accounts, sessions, users, verifications } from '@sprintwire/db';
+import type { Database } from '@stoop/db';
+import { accounts, sessions, users, verifications } from '@stoop/db';
 import { getAuthTables } from 'better-auth/db';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +8,7 @@ import { createAuth } from './auth.js';
 /**
  * better-auth's data model, against ours.
  *
- * SprintWire owns its identity tables and points better-auth at them, which
+ * Stoop owns its identity tables and points better-auth at them, which
  * means the two can disagree — and when they do, nothing shouts. Types are fine
  * (better-auth resolves columns by name at run time), the build is fine, and
  * every unit test is fine, because none of them writes a row. The failure
@@ -17,9 +17,9 @@ import { createAuth } from './auth.js';
  *
  * That is not hypothetical. better-auth 1.7.2 requires an `issuer` column on
  * `account` and keys account identity on `(issuer, accountId)`; neither the
- * Drizzle model nor migration 0001 had it, and every sign-up in the end-to-end
- * suite failed with `column "issuer" of relation "accounts" does not exist`.
- * Migration 0004 added it. This file exists so the *class* cannot recur: a
+ * Drizzle model nor the first migration had it, and every sign-up in the
+ * end-to-end suite failed with `column "issuer" of relation "accounts" does not
+ * exist`. The schema has carried it since. This file exists so the *class* cannot recur: a
  * better-auth upgrade that adds a field to a model it does not own now fails
  * here, in milliseconds, with no database, instead of in production.
  *
@@ -122,10 +122,10 @@ every write to this table fails at run time.`,
 describe('accounts', () => {
   /**
    * Pinned because the value is a wire format, not an implementation detail:
-   * migration 0004 backfills existing rows with the same strings better-auth
-   * derives (`local:credential`, `local:oauth:<provider_id>`). If better-auth
-   * ever changes that derivation, the backfill silently stops matching what new
-   * rows carry, and the two halves of a table disagree about who issued what.
+   * the development seed writes the same strings better-auth derives
+   * (`local:credential`, `local:oauth:<provider_id>`). If better-auth ever
+   * changes that derivation, seeded accounts silently stop matching what the
+   * credential provider looks up, and the seeded password reads as wrong.
    */
   it('identifies an account by issuer and account id, not by provider id', () => {
     const account = tables.account;

@@ -1,26 +1,15 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { NotificationToaster } from '@/components/NotificationToaster';
-import { ThemeSwitch } from '@/components/ThemeToggle';
 import { NewMessage } from '@/components/chat/NewMessage';
-import { CommandPalette } from '@/components/shell/CommandPalette';
-import {
-  ActivityGlyph,
-  AgentsGlyph,
-  DmsGlyph,
-  HomeGlyph,
-  type Mode,
-  ModeRail,
-  WorkGlyph,
-} from '@/components/shell/ModeRail';
+import { NotificationToaster } from '@/components/inbox/NotificationToaster';
+import { useOnlineUserIds } from '@/components/realtime/RealtimeProvider';
+import { type Mode, ModeRail } from '@/components/shell/ModeRail';
 import { Shortcuts } from '@/components/shell/Shortcuts';
 import {
   NavCount,
   NavDivider,
   NavGroup,
   NavItem,
-  NavMeta,
   NavSection,
   SubNav,
   SubNavHeader,
@@ -28,23 +17,48 @@ import {
 import { TopBar } from '@/components/shell/TopBar';
 import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
+import { Avatar } from '@/components/ui/Avatar';
+import { ThemeSwitch } from '@/components/ui/ThemeToggle';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import {
+  At,
+  Bell,
+  BookmarkSimple,
+  ChatCircleText,
+  ChatsCircle,
+  FileText,
+  GearSix,
+  Hash,
+  House,
+  LockSimple,
+  PaperPlaneTilt,
+  Plus,
+  Sparkle,
+  SquaresFour,
+  UserPlus,
+  Users,
+  UsersThree,
+} from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 /**
- * The application shell, laid out as the Figma file lays out Slack.
+ * The application shell.
  *
- * A top bar holding search, a 68px rail of sections — Home, DMs, Activity,
- * Work and Agents, with the workspace mark above and your own avatar below —
- * and a 260px sidebar on the same Aubergine colour listing what is inside the
- * section you are in. The working surface sits flush against both, white in
- * the light theme, exactly where Slack puts it.
+ * A top bar holding search, a 68px rail of sections — Home, DMs, Activity
+ * and Agents, with the workspace mark above and your own avatar below —
+ * and a 260px brownstone sidebar listing what is inside the section you are
+ * in. The working surface sits flush against both.
  *
- * It owns the workspace, project and channel queries rather than letting each
+ * Below the `md` breakpoint the rail and the sidebar leave the layout and
+ * become a drawer behind the top bar's menu button, so a phone gets the whole
+ * width for the conversation.
+ *
+ * It owns the workspace and channel queries rather than letting each
  * tier fetch them, so moving between pages does not refetch the navigation.
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
@@ -55,6 +69,14 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const inboxView = searchParams?.get('view') ?? 'all';
   const inboxTab = searchParams?.get('tab') ?? null;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Navigating closes the drawer: on a phone, picking a channel means "show me
+  // that channel", not "keep the menu open over it".
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the path is the trigger.
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
@@ -65,13 +87,15 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   // empty input was refused on every page load and the switcher never listed
   // anything.
   const workspaces = trpc.workspace.list.useQuery({ workspaceId }, { enabled });
-  const projects = trpc.project.list.useQuery({ workspaceId }, { enabled });
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
   const unread = trpc.inbox.unreadCount.useQuery({ workspaceId }, { enabled });
+  // Only the number is read here; the page itself fetches the list.
+  const scheduled = trpc.scheduledMessage.list.useQuery({ workspaceId }, { enabled });
+  const scheduledCount = scheduled.data?.items.length ?? 0;
+  const online = useOnlineUserIds(workspaceId);
 
   const base = `/w/${slug}`;
 
-  const activeProjectId = /^\/w\/[^/]+\/p\/([^/]+)/.exec(pathname)?.[1];
   const activeChannelId = /^\/w\/[^/]+\/c\/([^/]+)/.exec(pathname)?.[1];
 
   const allChannels = channels.data?.channels ?? [];
@@ -84,7 +108,6 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   // empty list is a section that teaches people the feature is broken.
   const starred = named.filter((channel) => channel.isStarred);
   const unstarred = named.filter((channel) => !channel.isStarred);
-  const allProjects = projects.data?.projects ?? [];
 
   // The path cannot tell a direct conversation from a channel — both are
   // `/c/<id>` — but the channel list can, and DMs is where one belongs.
@@ -114,9 +137,21 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
         label={label}
         icon={
           directOne ? (
-            <Avatar id={channel.participants[0]?.userId} name={label} size="xs" />
+            <Avatar
+              id={channel.participants[0]?.userId}
+              name={label}
+              presence={
+                channel.participants.some((person) => online.has(person.userId)) ? 'active' : 'away'
+              }
+              ringClassName={active ? 'ring-chrome-selected' : 'ring-chrome'}
+              size="xs"
+            />
+          ) : channel.type === 'private' ? (
+            // The lock says "private" without a word; the glyphs are hidden
+            // from assistive tech because the link's name is the channel's name.
+            <LockSimple aria-hidden="true" size={16} weight="bold" />
           ) : (
-            <span className="font-normal text-[15px] leading-none">#</span>
+            <Hash aria-hidden="true" size={16} weight="bold" />
           )
         }
         active={active}
@@ -135,7 +170,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       key: 'home',
       label: 'Home',
       href: base,
-      icon: <HomeGlyph />,
+      icon: House,
       // Mentions only, summed across channels — the same thing the rows count.
       // A badge for "unread messages" would sit permanently at some number
       // nobody can clear, which teaches people to ignore badges.
@@ -145,7 +180,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       key: 'dms',
       label: 'DMs',
       href: `${base}/dms`,
-      icon: <DmsGlyph />,
+      icon: ChatsCircle,
       // Conversations with something new. Unlike a channel, everything in a
       // direct message is addressed to you.
       badge: unreadDirect,
@@ -154,23 +189,10 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       key: 'activity',
       label: 'Activity',
       href: `${base}/inbox`,
-      icon: <ActivityGlyph />,
+      icon: Bell,
       badge: unread.data?.unread ?? 0,
     },
-    {
-      key: 'work',
-      // Work has no index route of its own — the section *is* its projects, so
-      // it opens the one you were last in, else the first, else the overview
-      // which is where a workspace with no projects offers to make one.
-      label: 'Work',
-      href: activeProjectId
-        ? `${base}/p/${activeProjectId}`
-        : allProjects[0]
-          ? `${base}/p/${allProjects[0].id}`
-          : base,
-      icon: <WorkGlyph />,
-    },
-    { key: 'agents', label: 'Agents', href: `${base}/assistant`, icon: <AgentsGlyph /> },
+    { key: 'agents', label: 'Agents', href: `${base}/assistant`, icon: Sparkle },
   ];
 
   const workspaceName = workspace.data?.name ?? '';
@@ -179,113 +201,199 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
     <div className="flex h-dvh flex-col overflow-hidden bg-topbar">
       <TopBar
         onSearch={() => setPaletteOpen(true)}
+        onMenu={() => setDrawerOpen((open) => !open)}
+        menuOpen={drawerOpen}
         searchHint={`Search ${workspaceName || 'this workspace'}`}
       />
 
-      <div className="flex min-h-0 flex-1">
-        <ModeRail
-          modes={modes}
-          active={mode}
-          header={
-            <Link
-              aria-label={`${workspaceName || 'Workspace'} overview`}
-              className={cn(
-                'flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg',
-                'font-black text-[13px] text-chrome transition-all duration-fast ease-out hover:rounded-xl',
-                workspace.data?.logoUrl ? 'bg-transparent' : 'bg-white',
-              )}
-              href={base}
-            >
-              {workspace.data?.logoUrl ? (
-                <img alt="" className="h-full w-full object-cover" src={workspace.data.logoUrl} />
-              ) : (
-                initialsOf(workspaceName)
-              )}
-            </Link>
-          }
-          footer={
-            <>
-              <ThemeSwitch />
-              <UserMenu placement="beside" workspaceId={workspaceId} workspaceSlug={slug} />
-            </>
-          }
-        />
-
-        <SubNav
-          label={`${SECTION_LABEL[mode]} navigation`}
-          header={
-            <SubNavHeader
-              title={workspaceName || ' '}
-              {...(mode === 'home' ? {} : { section: SECTION_LABEL[mode] })}
-              action={
-                <WorkspaceSwitcher
-                  compact
-                  current={workspace.data}
-                  workspaces={workspaces.data?.workspaces ?? []}
-                  canCreate={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
-                  createHref={`${base}/settings/new-workspace`}
-                />
-              }
-            />
-          }
+      <div className="relative flex min-h-0 flex-1">
+        {drawerOpen ? (
+          <button
+            aria-label="Close navigation"
+            className="absolute inset-0 z-30 bg-overlay md:hidden"
+            onClick={() => setDrawerOpen(false)}
+            type="button"
+          />
+        ) : null}
+        <div
+          className={cn(
+            'z-40 h-full shrink-0 md:static md:flex',
+            drawerOpen ? 'absolute inset-y-0 left-0 flex shadow-xl' : 'hidden',
+          )}
         >
-          {mode === 'home' ? (
-            <>
-              <NavGroup>
-                <NavItem
-                  href={`${base}/inbox?tab=threads`}
-                  label="Threads"
-                  icon={<ThreadsIcon />}
-                />
-                <NavItem
-                  href={`${base}/inbox?tab=mentions`}
-                  label="Mentions & reactions"
-                  icon={<MentionIcon />}
-                />
-                <NavItem
-                  href={`${base}/saved`}
-                  label="Saved"
-                  icon={<SavedIcon />}
-                  active={pathname.startsWith(`${base}/saved`)}
-                />
-                <NavItem
-                  href={`${base}/d`}
-                  label="Documents"
-                  icon={<DocumentIcon />}
-                  active={pathname.startsWith(`${base}/d`)}
-                />
-              </NavGroup>
-
-              <NavDivider />
-
-              {starred.length > 0 ? (
-                <NavSection label="Starred" storageKey="starred">
-                  <NavGroup>{starred.map(conversationRow)}</NavGroup>
-                </NavSection>
-              ) : null}
-
-              <NavSection
-                label="Channels"
-                storageKey="channels"
-                action={<SectionLink href={`${base}/c`} label="Browse channels" />}
-              >
-                {channels.isLoading ? (
-                  <NavPlaceholder rows={3} />
-                ) : named.length > 0 ? (
-                  <NavGroup>{unstarred.map(conversationRow)}</NavGroup>
-                ) : (
-                  <NavItem href={`${base}/c`} label="No channels yet" />
+          <ModeRail
+            modes={modes}
+            active={mode}
+            header={
+              <Link
+                aria-label={`${workspaceName || 'Workspace'} overview`}
+                className={cn(
+                  'flex h-9 w-9 items-center justify-center overflow-hidden rounded-lg',
+                  'font-black text-[13px] text-chrome transition-all duration-fast ease-out hover:rounded-xl',
+                  workspace.data?.logoUrl ? 'bg-transparent' : 'bg-white',
                 )}
-              </NavSection>
+                href={base}
+              >
+                {workspace.data?.logoUrl ? (
+                  <img alt="" className="h-full w-full object-cover" src={workspace.data.logoUrl} />
+                ) : (
+                  initialsOf(workspaceName)
+                )}
+              </Link>
+            }
+            footer={
+              <>
+                <ThemeSwitch />
+                <UserMenu placement="beside" workspaceId={workspaceId} workspaceSlug={slug} />
+              </>
+            }
+          />
 
-              {/*
+          <SubNav
+            className="flex"
+            label={`${SECTION_LABEL[mode]} navigation`}
+            header={
+              <SubNavHeader
+                title={workspaceName || ' '}
+                {...(mode === 'home' ? {} : { section: SECTION_LABEL[mode] })}
+                action={
+                  <>
+                    <WorkspaceSwitcher
+                      compact
+                      current={workspace.data}
+                      workspaces={workspaces.data?.workspaces ?? []}
+                      canCreate={
+                        workspace.data?.role === 'admin' || workspace.data?.role === 'owner'
+                      }
+                      createHref={`${base}/settings/new-workspace`}
+                    />
+                    <NewMessage variant="compose" workspaceId={workspaceId} workspaceSlug={slug} />
+                  </>
+                }
+              />
+            }
+          >
+            {mode === 'home' ? (
+              <>
+                <NavGroup>
+                  <NavItem
+                    href={`${base}/threads`}
+                    label="Threads"
+                    icon={<ChatCircleText aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/threads`)}
+                  />
+                  <NavItem
+                    href={`${base}/inbox?tab=mentions`}
+                    label="Mentions & reactions"
+                    icon={<At aria-hidden="true" size={18} />}
+                  />
+                  <NavItem
+                    href={`${base}/saved`}
+                    label="Saved"
+                    icon={<BookmarkSimple aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/saved`)}
+                  />
+                  <NavItem
+                    href={`${base}/drafts`}
+                    label="Drafts & scheduled"
+                    icon={<PaperPlaneTilt aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/drafts`)}
+                    trailing={
+                      scheduledCount > 0 ? (
+                        <NavCount
+                          value={scheduledCount}
+                          active={pathname.startsWith(`${base}/drafts`)}
+                        />
+                      ) : null
+                    }
+                  />
+                  <NavItem
+                    href={`${base}/d`}
+                    label="Documents"
+                    icon={<FileText aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/d`)}
+                  />
+                </NavGroup>
+
+                <NavDivider />
+
+                {starred.length > 0 ? (
+                  <NavSection label="Starred" storageKey="starred">
+                    <NavGroup>{starred.map(conversationRow)}</NavGroup>
+                  </NavSection>
+                ) : null}
+
+                <NavSection
+                  label="Channels"
+                  storageKey="channels"
+                  action={<SectionLink href={`${base}/c`} label="Browse channels" />}
+                >
+                  {channels.isLoading ? (
+                    <NavPlaceholder rows={3} />
+                  ) : (
+                    <NavGroup>
+                      {unstarred.map(conversationRow)}
+                      <NavItem href={`${base}/c`} label="Add channels" icon={<AddTile />} />
+                    </NavGroup>
+                  )}
+                </NavSection>
+
+                {/*
                 Always shown, even empty. The + is the only way to start a
                 conversation with a person, so hiding the section until one
                 exists hid the one control that could create it.
               */}
+                <NavSection
+                  label="Direct messages"
+                  storageKey="direct"
+                  action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
+                >
+                  <NavGroup>
+                    {direct.map(conversationRow)}
+                    <NavItem
+                      href={`${base}/settings/people`}
+                      label="Invite people"
+                      icon={
+                        <AddTile icon={<UserPlus aria-hidden="true" size={12} weight="bold" />} />
+                      }
+                    />
+                  </NavGroup>
+                </NavSection>
+
+                <NavDivider />
+
+                <NavGroup>
+                  <NavItem
+                    href={base}
+                    label="Overview"
+                    icon={<SquaresFour aria-hidden="true" size={18} />}
+                    active={pathname === base}
+                  />
+                  <NavItem
+                    href={`${base}/settings/people`}
+                    label="People"
+                    icon={<Users aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/settings/people`)}
+                  />
+                  <NavItem
+                    href={`${base}/settings/teams`}
+                    label="Teams"
+                    icon={<UsersThree aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/settings/teams`)}
+                  />
+                  <NavItem
+                    href={`${base}/settings/workspace`}
+                    label="Settings"
+                    icon={<GearSix aria-hidden="true" size={18} />}
+                    active={pathname.startsWith(`${base}/settings/workspace`)}
+                  />
+                </NavGroup>
+              </>
+            ) : null}
+
+            {mode === 'dms' ? (
               <NavSection
                 label="Direct messages"
-                storageKey="direct"
                 action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
               >
                 {direct.length > 0 ? (
@@ -296,145 +404,62 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   </p>
                 )}
               </NavSection>
+            ) : null}
 
-              <NavDivider />
-
-              <NavGroup>
-                <NavItem href={base} label="Overview" active={pathname === base} />
-                <NavItem
-                  href={`${base}/settings/people`}
-                  label="People"
-                  active={pathname.startsWith(`${base}/settings/people`)}
-                />
-                <NavItem
-                  href={`${base}/settings/teams`}
-                  label="Teams"
-                  active={pathname.startsWith(`${base}/settings/teams`)}
-                />
-                <NavItem
-                  href={`${base}/settings/workspace`}
-                  label="Settings"
-                  active={pathname.startsWith(`${base}/settings/workspace`)}
-                />
-              </NavGroup>
-            </>
-          ) : null}
-
-          {mode === 'dms' ? (
-            <NavSection
-              label="Direct messages"
-              action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
-            >
-              {direct.length > 0 ? (
-                <NavGroup>{direct.map(conversationRow)}</NavGroup>
-              ) : (
-                <p className="px-3 py-1 text-[13px] text-on-chrome-faint">No conversations yet.</p>
-              )}
-            </NavSection>
-          ) : null}
-
-          {mode === 'activity' ? (
-            <NavGroup>
-              <NavItem
-                href={`${base}/inbox`}
-                label="All"
-                active={inboxView === 'all' && !inboxTab}
-                trailing={
-                  <NavCount value={unread.data?.unread ?? 0} active={inboxView === 'all'} />
-                }
-              />
-              <NavItem
-                href={`${base}/inbox?view=unread`}
-                label="Unread"
-                active={inboxView === 'unread'}
-              />
-              <NavItem
-                href={`${base}/inbox?tab=mentions`}
-                label="Mentions"
-                active={inboxTab === 'mentions'}
-              />
-              <NavItem
-                href={`${base}/inbox?tab=threads`}
-                label="Threads"
-                active={inboxTab === 'threads'}
-              />
-              <NavItem
-                href={`${base}/inbox?view=archived`}
-                label="Archived"
-                active={inboxView === 'archived'}
-              />
-            </NavGroup>
-          ) : null}
-
-          {mode === 'work' ? (
-            <>
+            {mode === 'activity' ? (
               <NavGroup>
                 <NavItem
-                  href={`${base}/goals`}
-                  label="Goals"
-                  active={pathname.startsWith(`${base}/goals`)}
+                  href={`${base}/inbox`}
+                  label="All"
+                  active={inboxView === 'all' && !inboxTab}
+                  trailing={
+                    <NavCount value={unread.data?.unread ?? 0} active={inboxView === 'all'} />
+                  }
                 />
                 <NavItem
-                  href={`${base}/intake`}
-                  label="Intake"
-                  active={pathname.startsWith(`${base}/intake`)}
+                  href={`${base}/inbox?view=unread`}
+                  label="Unread"
+                  active={inboxView === 'unread'}
+                />
+                <NavItem
+                  href={`${base}/inbox?tab=mentions`}
+                  label="Mentions"
+                  active={inboxTab === 'mentions'}
+                />
+                <NavItem
+                  href={`${base}/inbox?tab=threads`}
+                  label="Threads"
+                  active={inboxTab === 'threads'}
+                />
+                <NavItem
+                  href={`${base}/inbox?view=archived`}
+                  label="Archived"
+                  active={inboxView === 'archived'}
                 />
               </NavGroup>
+            ) : null}
 
-              <NavDivider />
-
-              <NavSection label="Projects" storageKey="projects">
-                {projects.isLoading ? (
-                  <NavPlaceholder rows={4} />
-                ) : allProjects.length > 0 ? (
-                  <NavGroup>
-                    {allProjects.map((project) => (
-                      <NavItem
-                        key={project.id}
-                        href={`${base}/p/${project.id}`}
-                        label={project.name}
-                        icon={<ProjectGlyph name={project.key ?? project.name} />}
-                        active={project.id === activeProjectId}
-                        trailing={
-                          project.key ? <NavMeta>{project.key.toUpperCase()}</NavMeta> : undefined
-                        }
-                      />
-                    ))}
-                  </NavGroup>
-                ) : (
-                  <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
-                    No projects yet — make one from the overview.
-                  </p>
-                )}
-              </NavSection>
-            </>
-          ) : null}
-
-          {mode === 'agents' ? (
-            <NavGroup>
-              <NavItem
-                href={`${base}/assistant`}
-                label="Assistant"
-                active={pathname === `${base}/assistant`}
-              />
-              <NavItem
-                href={`${base}/settings/agents`}
-                label="Scheduled"
-                active={pathname.startsWith(`${base}/settings/agents`)}
-              />
-              <NavItem
-                href={`${base}/settings/automations`}
-                label="Automations"
-                active={pathname.startsWith(`${base}/settings/automations`)}
-              />
-              <NavItem
-                href={`${base}/settings/ai`}
-                label="Providers and keys"
-                active={pathname.startsWith(`${base}/settings/ai`)}
-              />
-            </NavGroup>
-          ) : null}
-        </SubNav>
+            {mode === 'agents' ? (
+              <NavGroup>
+                <NavItem
+                  href={`${base}/assistant`}
+                  label="Assistant"
+                  active={pathname === `${base}/assistant`}
+                />
+                <NavItem
+                  href={`${base}/settings/agents`}
+                  label="Scheduled"
+                  active={pathname.startsWith(`${base}/settings/agents`)}
+                />
+                <NavItem
+                  href={`${base}/settings/ai`}
+                  label="Providers and keys"
+                  active={pathname.startsWith(`${base}/settings/ai`)}
+                />
+              </NavGroup>
+            ) : null}
+          </SubNav>
+        </div>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
@@ -445,20 +470,23 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
 
       <Shortcuts />
 
-      <CommandPalette
-        workspaceId={workspaceId}
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-      />
+      {paletteOpen ? (
+        <CommandPalette workspaceId={workspaceId} open onClose={() => setPaletteOpen(false)} />
+      ) : null}
     </div>
   );
 }
+
+// Loaded the first time it is opened rather than with every workspace page.
+const CommandPalette = dynamic(
+  () => import('@/components/shell/CommandPalette').then((m) => m.CommandPalette),
+  { ssr: false },
+);
 
 const SECTION_LABEL: Record<ModeKey, string> = {
   home: 'Home',
   dms: 'Direct messages',
   activity: 'Activity',
-  work: 'Work',
   agents: 'Agents',
 };
 
@@ -488,7 +516,7 @@ function nameOfDirect(channel: {
 /** "Acme Product" → "AP", for the workspace mark at the top of the rail. */
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'SW';
+  if (words.length === 0) return 'ST';
   return words
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase() ?? '')
@@ -512,60 +540,20 @@ function SectionLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       aria-label={label}
-      className="flex h-5 w-5 items-center justify-center rounded text-on-chrome-faint transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
+      className="flex size-6 items-center justify-center rounded-md text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
       href={href}
       title={label}
     >
-      <svg aria-hidden="true" className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 16 16">
-        <path d="M8 2a1 1 0 011 1v4h4a1 1 0 110 2H9v4a1 1 0 11-2 0V9H3a1 1 0 110-2h4V3a1 1 0 011-1z" />
-      </svg>
+      <Plus aria-hidden="true" size={14} weight="bold" />
     </Link>
   );
 }
 
-/**
- * A project's initial, in the mono face.
- *
- * Cheaper than an icon set and more useful than a generic folder glyph: the
- * key is what people actually call the project, and it is what appears on every
- * work item identifier.
- */
-function ProjectGlyph({ name }: { name: string }) {
+/** The small square in front of "Add channels" and "Invite people". */
+function AddTile({ icon }: { icon?: ReactNode }) {
   return (
-    <span className="flex h-4 w-4 items-center justify-center rounded-sm bg-white/15 font-mono text-[10px] uppercase">
-      {name.slice(0, 1)}
+    <span className="flex size-5 items-center justify-center rounded bg-chrome-active text-on-chrome-muted">
+      {icon ?? <Plus aria-hidden="true" size={12} weight="bold" />}
     </span>
-  );
-}
-
-function ThreadsIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v6a2 2 0 01-2 2H8l-4 3v-3a2 2 0 01-2-2V5z" />
-    </svg>
-  );
-}
-
-function MentionIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M9 2a1 1 0 012 0v.586A6.002 6.002 0 0116 8v3l1.5 2H2.5L4 11V8a6.002 6.002 0 015-5.414V2z" />
-    </svg>
-  );
-}
-
-function SavedIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M5 3a2 2 0 00-2 2v12l7-3.5 7 3.5V5a2 2 0 00-2-2H5z" />
-    </svg>
-  );
-}
-
-function DocumentIcon() {
-  return (
-    <svg aria-hidden="true" className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-      <path d="M5 2a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7.414A2 2 0 0016.414 6L13 2.586A2 2 0 0011.586 2H5zm2 8a1 1 0 100 2h6a1 1 0 100-2H7zm0 3a1 1 0 100 2h4a1 1 0 100-2H7z" />
-    </svg>
   );
 }

@@ -60,7 +60,7 @@ function options(role: string): RedisOptions {
      */
     enableOfflineQueue: false,
     lazyConnect: true,
-    connectionName: `sprintwire:${role}`,
+    connectionName: `stoop:${role}`,
   };
 }
 

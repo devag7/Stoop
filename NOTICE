@@ -1,4 +1,4 @@
-SprintWire
+Stoop
 Copyright 2026 Dev Agarwalla
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -17,7 +17,7 @@ limitations under the License.
 PROVENANCE STATEMENT
 --------------------------------------------------------------------------------
 
-SprintWire is an original work. It contains no source code from any other
+Stoop is an original work. It contains no source code from any other
 project.
 
 During design, three existing open-source projects were studied as references
@@ -33,8 +33,8 @@ to architectural concepts and domain vocabulary, neither of which is subject to
 copyright.
 
 This distinction is deliberate and load-bearing. Deriving from the AGPL-licensed
-projects would make SprintWire permanently AGPL; incorporating EPL-2.0 code
-would create a license conflict. Remaining an original work keeps SprintWire
+projects would make Stoop permanently AGPL; incorporating EPL-2.0 code
+would create a license conflict. Remaining an original work keeps Stoop
 under Apache-2.0.
 
 Contributors must not copy code from these or any other copyleft-licensed
@@ -54,7 +54,7 @@ reproduced in the distributed artifacts where required.
 LGPL COMPONENT NOTICE — libvips (via sharp)
 --------------------------------------------------------------------------------
 
-SprintWire's image optimization uses `sharp`, which links the libvips image
+Stoop's image optimization uses `sharp`, which links the libvips image
 processing library.
 
   libvips — LGPL-2.1-or-later    https://github.com/libvips/libvips
@@ -67,18 +67,29 @@ In accordance with the LGPL:
   1. libvips is used UNMODIFIED. We have made no changes to it.
   2. It is linked DYNAMICALLY, as a shared library loaded at runtime by sharp's
      native addon. It is not statically linked into, or derived from, any
-     SprintWire code.
+     Stoop code.
   3. Complete corresponding source is available from the upstream project at
-     the URL above. Anyone who receives a SprintWire distribution may obtain
-     it there, or request it from the SprintWire maintainers.
+     the URL above. Anyone who receives a Stoop distribution may obtain
+     it there, or request it from the Stoop maintainers.
   4. Because the linkage is dynamic, a recipient may replace the bundled
      libvips with their own build: substitute the shared library inside the
      `@img/sharp-libvips-*` package for the target platform, or set
      SHARP_IGNORE_GLOBAL_LIBVIPS=0 and install sharp against a system libvips.
 
-These terms apply only to libvips itself. They do not extend to SprintWire,
+These terms apply only to libvips itself. They do not extend to Stoop,
 which remains licensed under Apache-2.0.
 
 If image optimization is not wanted, sharp can be removed entirely: set
 `images.unoptimized: true` in `apps/web/next.config.ts` and add sharp to
 `pnpm.ignoredOptionalDependencies`. Nothing else depends on it.
+
+--------------------------------------------------------------------------------
+Bundled font file
+--------------------------------------------------------------------------------
+
+apps/web/assets/fonts/bricolage-grotesque-latin-700-normal.woff is Bricolage
+Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors), taken
+unmodified from the Fontsource distribution and licensed under the SIL Open
+Font License 1.1, whose full text sits beside it in
+apps/web/assets/fonts/OFL-bricolage-grotesque.txt. It is used only to draw the
+link-preview images. The OFL covers the font file alone, not Stoop.

@@ -2,7 +2,7 @@
 /**
  * License policy gate.
  *
- * SprintWire ships under Apache-2.0 and owns 100% of its copyright. A single
+ * Stoop ships under Apache-2.0 and owns 100% of its copyright. A single
  * copyleft dependency in the production tree would undermine that — so this
  * fails the build rather than warning. See docs/PROJECT.md §3.
  *
@@ -29,6 +29,9 @@ const ALLOWED = new Set([
   'BlueOak-1.0.0',
   'MIT-0',
   'Zlib',
+  // Fonts. The SIL Open Font License lets a font ship inside any software;
+  // its only conditions are on selling or renaming the font file itself.
+  'OFL-1.1',
 
   /**
    * Weak, file-scoped copyleft. Permitted deliberately.
@@ -36,7 +39,7 @@ const ALLOWED = new Set([
    * MPL-2.0 §3.3 and EPL-2.0 both allow distribution as part of a Larger Work
    * under different terms. The obligation attaches to the individual licensed
    * files: modify one and you publish that file's source. It does not reach
-   * our code, and it does not affect SprintWire's Apache-2.0 licence.
+   * our code, and it does not affect Stoop's Apache-2.0 licence.
    *
    * The rule we actually care about is the next list — strong copyleft, which
    * would relicense the whole work.
@@ -70,7 +73,7 @@ const ALLOWED = new Set([
 ]);
 
 /**
- * Licences that would relicense SprintWire itself. These fail the build no
+ * Licences that would relicense Stoop itself. These fail the build no
  * matter where they appear in the tree, including build-time tooling, because
  * a build tool that ends up linked into a shipped artifact carries its terms
  * with it.
@@ -83,7 +86,9 @@ const STRONG_COPYLEFT = /^(A?GPL|SSPL|OSL|EUPL|CC-BY-SA|CC-BY-NC)/i;
  * file. Keep this short — it is a list of exceptions, not a second allowlist.
  */
 const EXCEPTIONS = new Map([
-  // e.g. ['some-pkg', 'Dual MIT/Apache-2.0; SPDX field is malformed upstream'],
+  // The package.json says "SIL OPEN FONT LICENSE" instead of the SPDX id;
+  // its LICENSE.txt is the SIL Open Font License 1.1 (checked by hand).
+  ['geist', 'OFL-1.1 (Vercel Geist fonts); non-SPDX license field'],
 ]);
 
 function normalize(license) {
@@ -170,7 +175,7 @@ for (const v of violations) {
   console.error(`  ${v.name}@${v.versions}  —  ${v.license}${flag}`);
 }
 console.error(`
-SprintWire is Apache-2.0 and must stay free of copyleft in its production tree.
+Stoop is Apache-2.0 and must stay free of copyleft in its production tree.
 
 To resolve, in order of preference:
   1. Replace the package with a permissively licensed equivalent.

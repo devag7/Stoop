@@ -104,8 +104,8 @@ export function createHuddleStore(options: HuddleStoreOptions): HuddleStore {
 
   // Same two-key shape as presence — a sorted set scored by heartbeat so expiry
   // is one range delete, and a hash holding each participant's detail.
-  const indexKey = (w: string, c: string) => `sw:huddle:${w}:${c}`;
-  const detailKey = (w: string, c: string) => `sw:huddle:${w}:${c}:detail`;
+  const indexKey = (w: string, c: string) => `stp:huddle:${w}:${c}`;
+  const detailKey = (w: string, c: string) => `stp:huddle:${w}:${c}:detail`;
   /**
    * Which channels in this workspace have a huddle.
    *
@@ -114,7 +114,7 @@ export function createHuddleStore(options: HuddleStoreOptions): HuddleStore {
    * emptied, so a read always confirms against the roster and prunes what it
    * finds — the set is a hint, never the answer.
    */
-  const activeKey = (w: string) => `sw:huddle:${w}:channels`;
+  const activeKey = (w: string) => `stp:huddle:${w}:channels`;
 
   async function readFresh(w: string, c: string): Promise<HuddleParticipant[]> {
     const cutoff = now() - ttlMs;
@@ -296,10 +296,10 @@ interface RelaySubscriber {
  * A prefix the event bus will never parse as a topic.
  *
  * Both fan-outs share one subscriber connection, so both see every message.
- * `parseTopic` requires the literal `sw`, which this is not — so the bus reads
+ * `parseTopic` requires the literal `stp`, which this is not — so the bus reads
  * one of these, fails to parse it, and drops it, which is exactly right.
  */
-const RELAY_PREFIX = 'swrtc:1';
+const RELAY_PREFIX = 'stprtc:1';
 
 /** Fan-out for signalling, scoped per workspace. */
 export function createSignalRelay(options: {

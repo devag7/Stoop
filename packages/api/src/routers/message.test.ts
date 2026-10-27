@@ -1,4 +1,4 @@
-import { type RealtimeEvent, createInMemoryBus, topics } from '@sprintwire/realtime';
+import { type RealtimeEvent, createInMemoryBus, topics } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 
 import { USER_ID, WORKSPACE_ID, createFakeDb, fakeContext, uuid } from '../testing/fake-db.js';
@@ -21,8 +21,6 @@ const MESSAGE_ID = uuid(72);
 const OTHER_USER = uuid(73);
 const TEAM_ID = uuid(78);
 const MEMBER_ROW = uuid(74);
-const WORK_ITEM_ID = uuid(76);
-const PROJECT_ID = uuid(77);
 
 function channelRow(over: Record<string, unknown> = {}) {
   return {
@@ -32,7 +30,6 @@ function channelRow(over: Record<string, unknown> = {}) {
     slug: 'engineering',
     topic: null,
     description: null,
-    projectId: null,
     isDefault: false,
     lastMessageAt: null,
     messageCount: 0,
@@ -68,6 +65,7 @@ function messageRef(over: Record<string, unknown> = {}) {
     threadId: THREAD_ID,
     channelId: CHANNEL_ID,
     authorId: USER_ID,
+    createdAt: new Date('2026-03-01T10:00:00.000Z'),
     ...over,
   };
 }
@@ -105,7 +103,6 @@ describe('reading a conversation', () => {
         [channelRow()],
         [{ id: THREAD_ID }],
         [messageRow({ authorName: 'Ada', authorImage: null })],
-        [], // linked work items, for the chips
         [], // reactions
         [], // attachments
       ],
@@ -534,157 +531,29 @@ describe('read state', () => {
   });
 });
 
-describe('the unification', () => {
-  it('links a converted message to the item rather than copying it', async () => {
-    // The edge is the whole feature. A copy would fork the discussion: the item
-    // would hold a snapshot that stops updating the moment anyone says anything
-    // else, and the thread would carry a decision nothing points at.
+describe('marking a message unread', () => {
+  it('moves the caller’s read position to just before that message', async () => {
+    // Unread is `lastMessageAt > lastReadAt`, so "unread from here" has to be a
+    // read position strictly earlier than the message — a millisecond before it.
+    const harness = makeCaller({ replies: [[messageRef()], [channelRow()], [{ id: MEMBER_ROW }]] });
+    await harness.caller.markUnread({ channelId: CHANNEL_ID, messageId: MESSAGE_ID });
+
+    const update = harness.ops.at(-1);
+    expect(update?.table).toBe('channel_members');
+    expect(update?.params).toContain(USER_ID);
+    expect(JSON.stringify(update?.set)).toContain('2026-03-01T09:59:59.999Z');
+  });
+
+  it('refuses a message that belongs to a different channel', async () => {
+    // The route carries both ids, so a mismatch is a stale link or a probe. A
+    // reply in a thread has no place on a channel's unread line either way.
     const harness = makeCaller({
-      replies: [
-        [messageRef()], // readVisibleMessage
-        [channelRow()], // its channel
-        [{ body: 'we should rewrite the importer' }], // the body a title comes from
-        [{ sequence: 7, key: 'DS' }], // sequence claim
-        [{ id: uuid(78) }], // default state
-        [], // last sortOrder
-        [{ id: WORK_ITEM_ID, sequence: 7 }], // the item
-        [], // the link
-        [], // activity
-      ],
+      replies: [[messageRef({ channelId: uuid(999) })], [channelRow()], [{ id: MEMBER_ROW }]],
     });
-    await harness.watchChannel();
 
     await expect(
-      harness.caller.convertToWorkItem({ messageId: MESSAGE_ID, projectId: PROJECT_ID }),
-    ).resolves.toMatchObject({ id: WORK_ITEM_ID, identifier: 'DS-7' });
-
-    const linkWrite = harness.ops.find((op) => op.table === 'work_item_message_links');
-    expect(linkWrite?.kind).toBe('insert');
-    expect(linkWrite?.values[0]).toMatchObject({
-      linkType: 'created_from',
-      workItemId: WORK_ITEM_ID,
-      messageId: MESSAGE_ID,
-    });
-    expect(harness.announced[0]).toMatchObject({ type: 'message.linked' });
-  });
-
-  it('takes the title from the message when none is given', async () => {
-    const harness = makeCaller({
-      replies: [
-        [messageRef()],
-        [channelRow()],
-        [{ body: 'rewrite the importer\nand the adapter too' }],
-        [{ sequence: 8, key: 'DS' }],
-        [{ id: uuid(78) }],
-        [],
-        [{ id: WORK_ITEM_ID, sequence: 8 }],
-        [],
-        [],
-      ],
-    });
-    await harness.caller.convertToWorkItem({ messageId: MESSAGE_ID, projectId: PROJECT_ID });
-
-    const insert = harness.ops.find((op) => op.table === 'work_items' && op.kind === 'insert');
-    // The first line only. A work item titled with three paragraphs is a work
-    // item nobody can scan in a list.
-    expect(insert?.values[0]).toMatchObject({ title: 'rewrite the importer' });
-  });
-
-  it('refuses a message with no text to title an item with', async () => {
-    const harness = makeCaller({ replies: [[messageRef()], [channelRow()], [{ body: '   ' }]] });
-    await expect(
-      harness.caller.convertToWorkItem({ messageId: MESSAGE_ID, projectId: PROJECT_ID }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-  });
-
-  it('will not convert a message from a channel the caller cannot see', async () => {
-    const harness = makeCaller({ replies: [[messageRef()], []] });
-    await expect(
-      harness.caller.convertToWorkItem({ messageId: MESSAGE_ID, projectId: PROJECT_ID }),
+      harness.caller.markUnread({ channelId: CHANNEL_ID, messageId: MESSAGE_ID }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  });
-
-  it('writes a backlink when a message mentions a work item', async () => {
-    const harness = makeCaller({
-      replies: [
-        [channelRow()],
-        [{ id: THREAD_ID }],
-        [{ id: MEMBER_ROW }],
-        [messageRow()],
-        [], // thread counters
-        [], // channel counters
-        [{ id: WORK_ITEM_ID }], // which mentioned ids are actually reachable
-        [], // the links
-      ],
-    });
-
-    await harness.caller.send({
-      channelId: CHANNEL_ID,
-      body: 'blocked on DS-7',
-      mentions: [{ type: 'work_item', id: WORK_ITEM_ID }],
-    });
-
-    const linkWrite = harness.ops.find((op) => op.table === 'work_item_message_links');
-    expect(linkWrite?.kind).toBe('insert');
-    // Same table as a conversion, different direction — read by work item for
-    // the item's discussions, by message for the chip in chat.
-    expect(linkWrite?.values[0]).toMatchObject({
-      linkType: 'mentioned_in',
-      workItemId: WORK_ITEM_ID,
-    });
-  });
-
-  it('ignores a mentioned id the caller cannot reach', async () => {
-    // Row-level security means the select cannot see another workspace's item,
-    // and a mention naming nothing readable should not fail the message someone
-    // just wrote.
-    const harness = makeCaller({
-      replies: [
-        [channelRow()],
-        [{ id: THREAD_ID }],
-        [{ id: MEMBER_ROW }],
-        [messageRow()],
-        [],
-        [],
-        [], // nothing reachable
-      ],
-    });
-
-    await expect(
-      harness.caller.send({
-        channelId: CHANNEL_ID,
-        body: 'blocked on something elsewhere',
-        mentions: [{ type: 'work_item', id: uuid(79) }],
-      }),
-    ).resolves.toMatchObject({ id: MESSAGE_ID });
-
-    expect(harness.ops.some((op) => op.table === 'work_item_message_links')).toBe(false);
-  });
-
-  it('creates a work item’s thread on first comment, not with the item', async () => {
-    // Most work items never get a comment. A thread per item would be a table
-    // the size of the tracker holding nothing.
-    const harness = makeCaller({
-      replies: [
-        [{ id: WORK_ITEM_ID, projectId: PROJECT_ID, title: 'x', sequence: 1, stateId: null }],
-        [], // no thread yet
-        [{ id: THREAD_ID }], // created now
-        [messageRow({ channelId: null })],
-        [], // thread counters
-        [], // assignees, for the comment notification
-      ],
-    });
-
-    await harness.caller.send({ workItemId: WORK_ITEM_ID, body: 'looking at this now' });
-
-    const threadInsert = harness.ops.find((op) => op.table === 'threads' && op.kind === 'insert');
-    expect(threadInsert?.values[0]).toMatchObject({
-      ownerType: 'work_item',
-      ownerWorkItemId: WORK_ITEM_ID,
-    });
-    // No channel means no membership gate: anyone who can see the item can
-    // comment on it.
-    expect(harness.ops.some((op) => op.table === 'channel_members')).toBe(false);
   });
 });
 
@@ -802,29 +671,6 @@ describe('who hears about a message', () => {
       userId: OTHER_USER,
       type: 'comment',
       url: `/c/${CHANNEL_ID}?thread=${MESSAGE_ID}`,
-    });
-  });
-
-  it('tells the people assigned to a task when it gets a comment', async () => {
-    const harness = makeCaller({
-      replies: [
-        [{ id: WORK_ITEM_ID, projectId: PROJECT_ID, title: 'x', sequence: 1, stateId: null }],
-        [{ id: THREAD_ID }], // the item's thread
-        [messageRow({ channelId: null })],
-        [], // thread counters
-        [{ userId: OTHER_USER }], // assignees
-        [], // notification insert
-        [], // do-not-disturb state
-      ],
-    });
-
-    await harness.caller.send({ workItemId: WORK_ITEM_ID, body: 'this is ready' });
-
-    expect(notification(harness)[0]).toMatchObject({
-      userId: OTHER_USER,
-      type: 'comment',
-      entityType: 'work_item',
-      url: `/i/${WORK_ITEM_ID}`,
     });
   });
 

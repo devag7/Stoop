@@ -5,7 +5,7 @@ import type { WebSocketLike } from './client';
 import { createFence } from './fence';
 
 const WORKSPACE = 'a0000000-0000-4000-8000-000000000ff1';
-const TOPIC = `sw:1:${WORKSPACE}:project:p1`;
+const TOPIC = `stp:1:${WORKSPACE}:document:d1`;
 
 /**
  * A socket that can be driven, and that remembers what was sent to it.
@@ -102,7 +102,7 @@ function event(seq: number, extra: Record<string, unknown> = {}) {
       seq,
       workspaceId: WORKSPACE,
       topic: TOPIC,
-      type: 'workItem.moved',
+      type: 'document.updated',
       at: new Date().toISOString(),
       payload: { id: 'w1' },
       ...extra,
@@ -155,7 +155,7 @@ describe('subscribing', () => {
     const mine = vi.fn();
     const other = vi.fn();
     client.subscribe(TOPIC, mine);
-    client.subscribe(`sw:1:${WORKSPACE}:project:p2`, other);
+    client.subscribe(`stp:1:${WORKSPACE}:document:d2`, other);
 
     transport.latest().deliver(event(1));
 
@@ -166,7 +166,7 @@ describe('subscribing', () => {
 
 describe('reconnecting', () => {
   it('re-declares every topic after the connection drops', () => {
-    // The point of holding intent rather than commands: a board that never knew
+    // The point of holding intent rather than commands: a view that never knew
     // the socket dropped must not have to re-subscribe itself.
     const { client, transport, runTimers } = makeClient();
     transport.latest().open();
@@ -198,14 +198,14 @@ describe('reconnecting', () => {
   it('re-announces where this tab is looking', () => {
     const { client, transport, runTimers } = makeClient();
     transport.latest().open();
-    client.announce(WORKSPACE, { surface: 'project', id: 'p1' });
+    client.announce(WORKSPACE, { surface: 'document', id: 'd1' });
 
     transport.latest().drop();
     runTimers();
     transport.latest().open();
 
     expect(transport.latest().ofType('presence')).toEqual([
-      { t: 'presence', workspaceId: WORKSPACE, location: { surface: 'project', id: 'p1' } },
+      { t: 'presence', workspaceId: WORKSPACE, location: { surface: 'document', id: 'd1' } },
     ]);
   });
 

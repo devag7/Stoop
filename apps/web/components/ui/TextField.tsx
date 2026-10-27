@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { type InputHTMLAttributes, useId } from 'react';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {

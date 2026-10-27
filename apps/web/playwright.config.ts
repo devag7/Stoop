@@ -25,7 +25,8 @@ import {
  * `next.config.ts`. Testing against one merged origin would be testing a
  * topology that does not exist.
  *
- * The web server runs `next dev` rather than `next start` on purpose: the suite
+ * The web server runs `next dev --turbopack` (the same command as `pnpm dev`) rather than
+ * `next start` on purpose: the suite
  * must not require a production build to have happened first, and it must not
  * be silently exercising a `.next` somebody built three commits ago.
  */
@@ -159,13 +160,13 @@ export default defineConfig({
     },
     {
       name: 'web',
-      command: `pnpm exec next dev --port ${WEB_PORT}`,
+      command: `pnpm exec next dev --turbopack --port ${WEB_PORT}`,
       url: WEB_ORIGIN,
       env: {
         ...serverEnvironment(),
         PORT: String(WEB_PORT),
         // Installs the `/api/trpc` and `/api/auth` rewrites in next.config.ts.
-        SPRINTWIRE_API_ORIGIN: API_ORIGIN,
+        STOOP_API_ORIGIN: API_ORIGIN,
         // Its own build directory, so an e2e run and a `pnpm dev` in the same
         // checkout do not overwrite each other's `.next` manifests.
         NEXT_DIST_DIR: '.next-e2e',

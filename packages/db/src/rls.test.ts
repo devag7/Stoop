@@ -8,10 +8,10 @@
  *
  * ```sh
  * docker run -d --name rlstest \
- *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \
+ *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \
  *   -p 55433:5432 pgvector/pgvector:pg17
  *
- * TEST_DATABASE_URL="postgres://sprintwire:t@localhost:55433/sprintwire" \
+ * TEST_DATABASE_URL="postgres://stoop:t@localhost:55433/stoop" \
  *   node_modules/.bin/vitest run
  * ```
  *
@@ -28,7 +28,7 @@
  * through, and the container's `POSTGRES_USER` is a superuser, for whom no
  * amount of FORCE does anything.
  *
- * So `beforeAll` creates a throwaway login role in `sprintwire_app` — not the
+ * So `beforeAll` creates a throwaway login role in `stoop_app` — not the
  * owner, not superuser, NOBYPASSRLS — and every isolation assertion runs on a
  * pool connected as that role. The first test asserts those three properties
  * before anything else, so if the setup ever regresses to "we were the owner all
@@ -52,7 +52,7 @@ import { currentWorkspaceScope, withWorkspaceScope } from './scoped.js';
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
 /** A login identity for the app role. Recreated per run, dropped afterwards. */
-const APP_ROLE = 'sprintwire_rls_test';
+const APP_ROLE = 'stoop_rls_test';
 const APP_PASSWORD = 'rls-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -83,9 +83,9 @@ if (unreachable) {
       `  reason: ${unreachable}`,
       '',
       '  docker run -d --name rlstest -e POSTGRES_PASSWORD=t \\',
-      '    -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \\',
+      '    -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \\',
       '    -p 55433:5432 pgvector/pgvector:pg17',
-      '  export TEST_DATABASE_URL=postgres://sprintwire:t@localhost:55433/sprintwire',
+      '  export TEST_DATABASE_URL=postgres://stoop:t@localhost:55433/stoop',
       '',
       '  Tenant isolation was NOT verified by this run.',
       '',
@@ -132,11 +132,8 @@ const workspaceA = randomUUID();
 const workspaceB = randomUUID();
 const orgId = randomUUID();
 const userId = randomUUID();
-const projectA = randomUUID();
-const projectB = randomUUID();
-
-/** Item counts per workspace. Different on purpose — an off-by-one that swapped
- *  the two workspaces would otherwise still produce a matching count. */
+/** Channel counts per workspace. Different on purpose — an off-by-one that
+ *  swapped the two workspaces would otherwise still produce a matching count. */
 const ITEMS_IN_A = 3;
 const ITEMS_IN_B = 5;
 
@@ -152,7 +149,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
 
-    // A login identity inside sprintwire_app. `DROP ... IF EXISTS` first so a
+    // A login identity inside stoop_app. `DROP ... IF EXISTS` first so a
     // crashed previous run cannot leave a stale password behind.
     await admin.unsafe(`
       DO $$
@@ -163,7 +160,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
           EXECUTE 'DROP ROLE ${APP_ROLE}';
         END IF;
         EXECUTE 'CREATE ROLE ${APP_ROLE} LOGIN PASSWORD ''${APP_PASSWORD}'' ' ||
-                'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT IN ROLE sprintwire_app';
+                'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT IN ROLE stoop_app';
       END
       $$;
     `);
@@ -192,20 +189,17 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     // Tenant tables: FORCE RLS applies to the owner too, so even this seeding
     // has to declare a scope. That it must is itself part of the contract.
-    for (const [ws, project, count] of [
-      [workspaceA, projectA, ITEMS_IN_A],
-      [workspaceB, projectB, ITEMS_IN_B],
+    for (const [ws, count] of [
+      [workspaceA, ITEMS_IN_A],
+      [workspaceB, ITEMS_IN_B],
     ] as const) {
       await admin.begin(async (tx) => {
-        await tx`select set_config('sprintwire.workspace_id', ${ws}, true)`;
-        await tx`
-          insert into projects (id, workspace_id, name, key)
-          values (${project}, ${ws}, 'Fixture', ${`F${ws.slice(0, 4)}`})
-        `;
+        await tx`select set_config('stoop.workspace_id', ${ws}, true)`;
         for (let i = 1; i <= count; i += 1) {
+          const name = `${ws === workspaceA ? 'a' : 'b'}-${i}`;
           await tx`
-            insert into work_items (workspace_id, project_id, sequence, title)
-            values (${ws}, ${project}, ${i}, ${`${ws === workspaceA ? 'A' : 'B'}-${i}`})
+            insert into channels (workspace_id, name, slug)
+            values (${ws}, ${name}, ${name})
           `;
         }
       });
@@ -221,9 +215,8 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       // Tear the fixtures down as the owner, in scope, then drop the role.
       for (const ws of [workspaceA, workspaceB]) {
         await admin.begin(async (tx) => {
-          await tx`select set_config('sprintwire.workspace_id', ${ws}, true)`;
-          await tx`delete from work_items where workspace_id = ${ws}`;
-          await tx`delete from projects where workspace_id = ${ws}`;
+          await tx`select set_config('stoop.workspace_id', ${ws}, true)`;
+          await tx`delete from channels where workspace_id = ${ws}`;
         });
       }
       await admin`delete from workspaces where id in (${workspaceA}, ${workspaceB})`;
@@ -261,9 +254,9 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
       const [owner] = await app.$client<{ owner: string }[]>`
         select pg_get_userbyid(relowner) as owner
-          from pg_class where oid = 'public.work_items'::regclass
+          from pg_class where oid = 'public.channels'::regclass
       `;
-      expect(owner?.owner, 'test role must not own work_items').not.toBe(role?.current_user);
+      expect(owner?.owner, 'test role must not own channels').not.toBe(role?.current_user);
     });
 
     it('has every workspace_id table enabled AND forced', async () => {
@@ -290,10 +283,10 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
   describe('isolation', () => {
     it('a query scoped to A cannot see B, and vice versa', async () => {
       const inA = await withWorkspaceScope(app, workspaceA, (tx) =>
-        tx.execute<{ workspace_id: string }>(sql`select workspace_id from work_items`),
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from channels`),
       );
       const inB = await withWorkspaceScope(app, workspaceB, (tx) =>
-        tx.execute<{ workspace_id: string }>(sql`select workspace_id from work_items`),
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from channels`),
       );
 
       expect(inA).toHaveLength(ITEMS_IN_A);
@@ -307,7 +300,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       // The policy ANDs with the query's own predicate; it is not something the
       // caller can widen by asking nicely.
       const rows = await withWorkspaceScope(app, workspaceA, (tx) =>
-        tx.execute(sql`select id from work_items where workspace_id = ${workspaceB}`),
+        tx.execute(sql`select id from channels where workspace_id = ${workspaceB}`),
       );
 
       expect(rows).toHaveLength(0);
@@ -315,22 +308,22 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     it('cannot UPDATE or DELETE another workspace rows', async () => {
       const before = await withWorkspaceScope(app, workspaceB, (tx) =>
-        tx.execute(sql`select id from work_items`),
+        tx.execute(sql`select id from channels`),
       );
 
       await withWorkspaceScope(app, workspaceA, async (tx) => {
         await tx.execute(
-          sql`update work_items set title = 'stolen' where workspace_id = ${workspaceB}`,
+          sql`update channels set name = 'stolen' where workspace_id = ${workspaceB}`,
         );
-        await tx.execute(sql`delete from work_items where workspace_id = ${workspaceB}`);
+        await tx.execute(sql`delete from channels where workspace_id = ${workspaceB}`);
       });
 
       const after = await withWorkspaceScope(app, workspaceB, (tx) =>
-        tx.execute<{ title: string }>(sql`select id, title from work_items`),
+        tx.execute<{ name: string }>(sql`select id, name from channels`),
       );
 
       expect(after).toHaveLength(before.length);
-      expect(after.every((r) => r.title !== 'stolen')).toBe(true);
+      expect(after.every((r) => r.name !== 'stolen')).toBe(true);
     });
 
     it('cannot INSERT a row into another workspace', async () => {
@@ -339,8 +332,8 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       const reason = await rejectionReason(
         withWorkspaceScope(app, workspaceA, (tx) =>
           tx.execute(sql`
-            insert into work_items (workspace_id, project_id, sequence, title)
-            values (${workspaceB}, ${projectB}, 999, 'planted')
+            insert into channels (workspace_id, name, slug)
+            values (${workspaceB}, 'planted', 'planted')
           `),
         ),
       );
@@ -353,7 +346,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
   describe('an unset scope returns nothing, rather than everything', () => {
     it('reads nothing when no scope has been set', async () => {
-      const rows = await app.execute(sql`select id from work_items`);
+      const rows = await app.execute(sql`select id from channels`);
 
       // current_setting(name, true) yields NULL; `workspace_id = NULL` is NULL;
       // NULL is not TRUE, so no row qualifies. The one-argument form would have
@@ -362,13 +355,13 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
     });
 
     it('does not raise when the setting has never been set', async () => {
-      await expect(app.execute(sql`select count(*) from work_items`)).resolves.toBeDefined();
+      await expect(app.execute(sql`select count(*) from channels`)).resolves.toBeDefined();
     });
 
     it('treats an empty-string scope as no scope', async () => {
       const rows = await app.transaction(async (tx) => {
-        await tx.execute(sql`select set_config('sprintwire.workspace_id', '', true)`);
-        return tx.execute(sql`select id from work_items`);
+        await tx.execute(sql`select set_config('stoop.workspace_id', '', true)`);
+        return tx.execute(sql`select id from channels`);
       });
 
       expect(rows).toHaveLength(0);
@@ -377,8 +370,8 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
     it('cannot INSERT with no scope set', async () => {
       const reason = await rejectionReason(
         app.execute(sql`
-          insert into work_items (workspace_id, project_id, sequence, title)
-          values (${workspaceA}, ${projectA}, 998, 'unscoped')
+          insert into channels (workspace_id, name, slug)
+          values (${workspaceA}, 'unscoped', 'unscoped')
         `),
       );
 
@@ -397,13 +390,13 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     it('sequential transactions on one connection each see only their own tenant', async () => {
       const first = await withWorkspaceScope(app, workspaceA, (tx) =>
-        tx.execute<{ workspace_id: string }>(sql`select workspace_id from work_items`),
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from channels`),
       );
       const second = await withWorkspaceScope(app, workspaceB, (tx) =>
-        tx.execute<{ workspace_id: string }>(sql`select workspace_id from work_items`),
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from channels`),
       );
       const third = await withWorkspaceScope(app, workspaceA, (tx) =>
-        tx.execute<{ workspace_id: string }>(sql`select workspace_id from work_items`),
+        tx.execute<{ workspace_id: string }>(sql`select workspace_id from channels`),
       );
 
       expect(first.map((r) => r.workspace_id)).toEqual(Array(ITEMS_IN_A).fill(workspaceA));
@@ -417,11 +410,11 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       });
 
       const [after] = await app.$client<{ scope: string | null }[]>`
-        select nullif(current_setting('sprintwire.workspace_id', true), '') as scope
+        select nullif(current_setting('stoop.workspace_id', true), '') as scope
       `;
       expect(after?.scope).toBeNull();
 
-      const rows = await app.execute(sql`select id from work_items`);
+      const rows = await app.execute(sql`select id from channels`);
       expect(rows).toHaveLength(0);
     });
 
@@ -434,7 +427,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       ).rejects.toThrow('deliberate rollback');
 
       const [after] = await app.$client<{ scope: string | null }[]>`
-        select nullif(current_setting('sprintwire.workspace_id', true), '') as scope
+        select nullif(current_setting('stoop.workspace_id', true), '') as scope
       `;
       expect(after?.scope).toBeNull();
     });

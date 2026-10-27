@@ -1,16 +1,17 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { CaretRight } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 
 /**
- * The channel sidebar, as in Slack's Aubergine theme.
+ * The channel sidebar.
  *
- * Rows are 15px on the chrome colour. The row you are on is filled blue; a row
- * with something unread is bold white; everything else is the muted lilac and
- * lightens on hover. Counts are red pills, because they are mentions and
- * direct messages — things addressed to you — and red is what says so.
+ * Rows are 15px on the brownstone frame. The row you are on is filled brick; a
+ * row with something unread is bold white; everything else is the muted warm
+ * grey and lightens on hover. Counts are red pills, because they are mentions
+ * and direct messages — things addressed to you — and red is what says so.
  */
 export function NavItem({
   href,
@@ -32,7 +33,7 @@ export function NavItem({
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group/nav flex h-7 items-center gap-2 rounded-md px-3 text-[15px]',
+        'group/nav flex h-7 items-center gap-2 rounded-md px-2.5 text-message leading-none',
         'transition-colors duration-fast ease-out',
         active
           ? 'bg-chrome-selected text-on-chrome'
@@ -44,8 +45,8 @@ export function NavItem({
       {icon ? (
         <span
           className={cn(
-            'flex h-5 w-5 shrink-0 items-center justify-center',
-            active ? 'text-on-chrome' : 'opacity-80',
+            'flex size-5 shrink-0 items-center justify-center',
+            active ? 'text-on-chrome' : 'opacity-85',
           )}
         >
           {icon}
@@ -94,7 +95,7 @@ export function NavSection({
   storageKey?: string;
 }) {
   const [open, setOpen] = useState(true);
-  const key = storageKey ? `sprintwire.nav.${storageKey}` : null;
+  const key = storageKey ? `stoop.nav.${storageKey}` : null;
 
   useEffect(() => {
     if (!key) return;
@@ -124,28 +125,20 @@ export function NavSection({
       {children ? (
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left font-bold text-[13px] text-on-chrome-faint transition-colors duration-fast ease-out hover:text-on-chrome"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left font-semibold text-[13px] text-on-chrome-muted transition-colors duration-fast ease-out hover:text-on-chrome"
           onClick={toggle}
           type="button"
         >
-          <svg
+          <CaretRight
             aria-hidden="true"
-            className={cn('h-2.5 w-2.5 shrink-0 transition-transform', open && 'rotate-90')}
-            fill="none"
-            viewBox="0 0 16 16"
-          >
-            <path
-              d="M6 12l4-4-4-4"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.8"
-            />
-          </svg>
+            className={cn('shrink-0 transition-transform duration-fast', open && 'rotate-90')}
+            size={12}
+            weight="bold"
+          />
           <span className="truncate">{label}</span>
         </button>
       ) : (
-        <span className="px-1 font-bold text-[13px] text-on-chrome-faint">{label}</span>
+        <span className="px-1 font-semibold text-[13px] text-on-chrome-muted">{label}</span>
       )}
       {action ? <span className="ml-auto flex items-center">{action}</span> : null}
     </div>
@@ -172,17 +165,22 @@ export function SubNav({
   label,
   header,
   children,
+  className,
 }: {
   label: string;
   header: ReactNode;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     // An `aside`, not a `div`: this is navigation complementary to the page,
     // and the role is how a screen reader user skips past it in one gesture.
     <aside
       aria-label={label}
-      className="hidden w-[260px] shrink-0 flex-col border-border-on-chrome border-r bg-chrome md:flex"
+      className={cn(
+        'w-[260px] shrink-0 flex-col border-border-on-chrome border-r bg-chrome',
+        className ?? 'hidden md:flex',
+      )}
     >
       <div className="flex h-[50px] shrink-0 items-center gap-1.5 border-border-on-chrome border-b pr-2 pl-4">
         {header}
@@ -204,7 +202,9 @@ export function SubNavHeader({
   return (
     <>
       <div className="min-w-0 flex-1">
-        <div className="truncate font-black text-[17px] text-on-chrome leading-tight">{title}</div>
+        <div className="truncate font-bold text-lg text-on-chrome leading-tight tracking-tight">
+          {title}
+        </div>
         {section ? (
           <div className="truncate text-[11px] text-on-chrome-muted">{section}</div>
         ) : null}

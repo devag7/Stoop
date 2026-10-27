@@ -26,8 +26,8 @@
  * ever looks worth making.
  */
 
-import { EMBEDDING_DIMENSIONS } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { EMBEDDING_DIMENSIONS } from '@stoop/db';
+import { errors } from '@stoop/shared';
 
 export { EMBEDDING_DIMENSIONS };
 

@@ -6,13 +6,13 @@
  * component would have shown.
  */
 
-export type ModeKey = 'home' | 'dms' | 'activity' | 'work' | 'agents';
+export type ModeKey = 'home' | 'dms' | 'activity' | 'agents';
 
 /**
  * The first path segment after the workspace, matched whole.
  *
- * `pathname.startsWith(`${base}/i`)` was matching `/inbox` as well as
- * `/i/<item>`, and because the work branch was tested first the Inbox rail
+ * A `startsWith(`${base}/i`)` test once matched `/inbox` as well as the route
+ * it was written for, and because that branch was tested first the Inbox rail
  * item could never light up. A prefix test on a path is a prefix test on every
  * longer path that shares it, and every route added afterwards is another
  * chance for two of them to collide in silence.
@@ -31,11 +31,6 @@ export function modeFor(pathname: string, base: string): ModeKey {
       return 'home';
     case 'dms':
       return 'dms';
-    case 'p':
-    case 'i':
-    case 'goals':
-    case 'intake':
-      return 'work';
     case 'inbox':
       return 'activity';
     case 'settings':

@@ -1,10 +1,11 @@
 'use client';
 
-import { Avatar, initials } from '@/components/Avatar';
 import type { HuddleState } from '@/components/huddle/useHuddle';
 import { useSpeaking } from '@/components/huddle/useSpeaking';
+import { Avatar, initials } from '@/components/ui/Avatar';
 import type { HuddleParticipantFrame } from '@/lib/realtime/client';
-import { cn } from '@sprintwire/ui';
+import { Microphone, MicrophoneSlash, Minus, Monitor } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -135,9 +136,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
             title="Collapse"
             type="button"
           >
-            <svg aria-hidden="true" fill="none" height="12" viewBox="0 0 16 16" width="12">
-              <path d="M3.5 8h9" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-            </svg>
+            <Minus aria-hidden="true" size={14} weight="bold" />
           </button>
         </header>
 
@@ -413,41 +412,13 @@ function collapse(roster: HuddleParticipantFrame[]): HuddleParticipantFrame[] {
 /* -------------------------------------------------------------------------- */
 
 function MicIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" height="13" viewBox="0 0 16 16" width="13">
-      <path
-        d="M8 2.5a1.75 1.75 0 0 1 1.75 1.75v3.5a1.75 1.75 0 0 1-3.5 0v-3.5A1.75 1.75 0 0 1 8 2.5ZM4 7.5a4 4 0 0 0 8 0M8 11.5v2"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
+  return <Microphone aria-hidden="true" size={15} />;
 }
 
 function MicOffIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" height="13" viewBox="0 0 16 16" width="13">
-      <path
-        d="M3 3l10 10M9.75 4.25v-.1a1.75 1.75 0 0 0-3.5.1v3.5M4 7.5a4 4 0 0 0 6.2 3.33M8 11.5v2"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
+  return <MicrophoneSlash aria-hidden="true" size={15} />;
 }
 
 function ScreenIcon() {
-  return (
-    <svg aria-hidden="true" fill="none" height="13" viewBox="0 0 16 16" width="13">
-      <path
-        d="M2.5 3.5h11v7h-11v-7ZM6 13h4"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
+  return <Monitor aria-hidden="true" size={15} />;
 }

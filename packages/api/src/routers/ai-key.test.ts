@@ -1,4 +1,4 @@
-import type { SealedSecret, SecretBinding, SecretSealer } from '@sprintwire/api';
+import type { SealedSecret, SecretBinding, SecretSealer } from '@stoop/api';
 import { describe, expect, it } from 'vitest';
 
 import { WORKSPACE_ID, createFakeDb, fakeContext, uuid } from '../testing/fake-db.js';

@@ -1,9 +1,10 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
+import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { NotePencil, Plus } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -21,9 +22,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 export function NewMessage({
   workspaceId,
   workspaceSlug,
+  variant = 'section',
 }: {
   workspaceId: string | undefined;
   workspaceSlug: string;
+  /**
+   * `section` is the small + beside "Direct messages"; `compose` is the round
+   * compose button in the sidebar header, where Slack puts "new message".
+   */
+  variant?: 'section' | 'compose';
 }) {
   const router = useRouter();
   const { data: session } = useSession();
@@ -88,8 +95,13 @@ export function NewMessage({
   return (
     <div className="relative" ref={root}>
       <button
-        aria-label="New message"
-        className="flex size-5 items-center justify-center rounded text-on-chrome-faint transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
+        aria-label={variant === 'compose' ? 'Compose a message' : 'New message'}
+        className={cn(
+          'flex items-center justify-center transition-colors duration-fast ease-out',
+          variant === 'compose'
+            ? 'size-8 rounded-lg bg-chrome-active text-on-chrome hover:bg-chrome-hover'
+            : 'size-6 rounded-md text-on-chrome-muted hover:bg-chrome-hover hover:text-on-chrome',
+        )}
         onClick={() => {
           // Positioned from the button's place on screen rather than inside the
           // sidebar. The sidebar is a scroll container narrower than this
@@ -104,12 +116,14 @@ export function NewMessage({
           setOpen((value) => !value);
         }}
         ref={trigger}
-        title="New message"
+        title={variant === 'compose' ? 'Compose a message' : 'New message'}
         type="button"
       >
-        <svg aria-hidden="true" fill="none" height="12" viewBox="0 0 16 16" width="12">
-          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
-        </svg>
+        {variant === 'compose' ? (
+          <NotePencil aria-hidden="true" size={18} />
+        ) : (
+          <Plus aria-hidden="true" size={14} weight="bold" />
+        )}
       </button>
 
       {open ? (

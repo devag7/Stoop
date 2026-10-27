@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useEffect, useState } from 'react';
 
 /**
@@ -37,16 +37,18 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
     shortcuts: [
       { keys: ['Enter'], what: 'Send' },
       { keys: ['Shift', 'Enter'], what: 'New line' },
-      { keys: ['@'], what: 'Mention a person, a team or a task' },
-      { keys: ['↑', '↓'], what: 'Move through the mention list' },
+      { keys: ['@'], what: 'Mention a person or a team' },
+      { keys: ['/'], what: 'Commands: status, dnd, shrug, topic, mute, leave' },
+      { keys: ['↑', '↓'], what: 'Move through the mention or command list' },
+      { keys: ['↑'], what: 'In an empty box: edit your last message' },
     ],
   },
   {
-    heading: 'On a board',
+    heading: 'On a message',
     shortcuts: [
-      { keys: ['Space'], what: 'Pick a card up, and put it down' },
-      { keys: ['←', '→'], what: 'Move a held card between columns' },
-      { keys: ['↑', '↓'], what: 'Move a held card within a column' },
+      { keys: ['Enter'], what: 'Save an edit' },
+      { keys: ['Esc'], what: 'Cancel an edit' },
+      { keys: ['↑', '↓'], what: 'Move through the ⋮ menu; Esc steps back' },
     ],
   },
 ];

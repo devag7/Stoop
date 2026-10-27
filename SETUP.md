@@ -1,4 +1,4 @@
-# SprintWire — Setup and What It Does
+# Stoop — Setup and What It Does
 
 Plain language. No jargon. Read the part you need.
 
@@ -13,7 +13,7 @@ Plain language. No jargon. Read the part you need.
 
 ## Part 1 — What this app can do
 
-SprintWire is three tools in one: a task tracker, a chat app, and documents. The
+Stoop is three tools in one: a task tracker, a chat app, and documents. The
 point is that they are not separate. A chat message can become a task, and that
 task keeps the conversation attached to it.
 
@@ -132,7 +132,7 @@ task keeps the conversation attached to it.
 You need **Docker Desktop** installed and running.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 This starts four containers (the app, PostgreSQL, Valkey, MinIO), generates all
@@ -145,7 +145,7 @@ the certificate is self-signed because nobody else issued it. Click through it.
 Then: open the address, create your account (the first account becomes the
 owner), and you are in.
 
-**Everyday commands**, run inside the install folder (`~/sprintwire`):
+**Everyday commands**, run inside the install folder (`~/stoop`):
 
 ```bash
 docker compose ps                 # what is running
@@ -182,9 +182,9 @@ Then edit `infra/.env` and set each of these to something random
 
 ```bash
 POSTGRES_PASSWORD=...
-SPRINTWIRE_API_PASSWORD=...
+STOOP_API_PASSWORD=...
 VALKEY_PASSWORD=...
-MINIO_ROOT_USER=sprintwire
+MINIO_ROOT_USER=stoop
 MINIO_ROOT_PASSWORD=...          # at least 8 characters
 BETTER_AUTH_SECRET=...           # openssl rand -hex 32
 ENCRYPTION_MASTER_KEY=...        # openssl rand -hex 32
@@ -212,7 +212,7 @@ This is the one the app reads when you run it from source. Use the same
 passwords you just put in `infra/.env`:
 
 ```bash
-DATABASE_URL=postgres://sprintwire:YOUR_POSTGRES_PASSWORD@127.0.0.1:5432/sprintwire
+DATABASE_URL=postgres://stoop:YOUR_POSTGRES_PASSWORD@127.0.0.1:5432/stoop
 VALKEY_URL=redis://:YOUR_VALKEY_PASSWORD@127.0.0.1:6379/0
 APP_URL=http://localhost:3001
 BETTER_AUTH_SECRET=YOUR_BETTER_AUTH_SECRET
@@ -220,13 +220,13 @@ ENCRYPTION_MASTER_KEY=YOUR_ENCRYPTION_MASTER_KEY
 S3_ENDPOINT=http://127.0.0.1:9000
 S3_ACCESS_KEY_ID=YOUR_MINIO_ROOT_USER
 S3_SECRET_ACCESS_KEY=YOUR_MINIO_ROOT_PASSWORD
-S3_BUCKET=sprintwire
+S3_BUCKET=stoop
 S3_FORCE_PATH_STYLE=true
 SIGNUP_ENABLED=true
-SPRINTWIRE_API_ORIGIN=http://localhost:3000
+STOOP_API_ORIGIN=http://localhost:3000
 ```
 
-`SPRINTWIRE_API_ORIGIN` is what lets the web app (port 3001) reach the API
+`STOOP_API_ORIGIN` is what lets the web app (port 3001) reach the API
 (port 3000) while they are two processes. Without it, sign-in, file uploads and
 profile pictures all fail with a 404.
 
@@ -243,15 +243,15 @@ you get "cannot find dist/seed.js".
 **Step 6 — add sample data (optional but useful)**
 
 ```bash
-pnpm --filter @sprintwire/db seed
+pnpm --filter @stoop/db seed
 ```
 
 This creates a workspace with a board, and two accounts to try things with:
 
 | Email | Password | Role |
 | --- | --- | --- |
-| `dev@sprintwire.local` | `sprintwire-dev` | Owner |
-| `ada@sprintwire.local` | `sprintwire-dev` | Member |
+| `dev@stoop.local` | `stoop-dev` | Owner |
+| `ada@stoop.local` | `stoop-dev` | Member |
 
 Sign in as each in two different browsers to try direct messages and huddles
 between them. The seed refuses to run in production.
@@ -313,7 +313,7 @@ You will get something like `192.168.1.42`. Use that everywhere below.
 address you configured. If your colleague opens a different address from the one
 configured, they can load the page but **cannot stay logged in**.
 
-**If you used Docker (Part 2, easy way)** — edit `.env` in `~/sprintwire`:
+**If you used Docker (Part 2, easy way)** — edit `.env` in `~/stoop`:
 
 ```bash
 BIND_ADDRESS=0.0.0.0
@@ -327,7 +327,7 @@ through the certificate warning.
 
 ```bash
 APP_URL=http://192.168.1.42:3001
-SPRINTWIRE_API_ORIGIN=http://192.168.1.42:3000
+STOOP_API_ORIGIN=http://192.168.1.42:3000
 ```
 
 Stop `pnpm dev`, start it again, and others open **http://192.168.1.42:3001**.
@@ -388,7 +388,7 @@ One EC2 machine running the same four containers. Roughly $15–30 a month on a
 small instance.
 
 > **The long version, with an end-to-end test checklist, is in
-> [`DEPLOY-AWS.md`](DEPLOY-AWS.md).** It covers a private repository and a
+> [`docs/deploy/aws.md`](docs/deploy/aws.md).** It covers a private repository and a
 > private image, which is what this one is, and it explains why Amplify cannot
 > host this app without losing huddles, live updates and documents. What
 > follows here is the short version.
@@ -418,11 +418,11 @@ exit
 
 Log in again so the group change takes effect.
 
-### Step 3 — install SprintWire
+### Step 3 — install Stoop
 
 ```bash
 ssh -i your-key.pem ubuntu@YOUR_SERVER_IP
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 ### Step 4 — point a domain at it
@@ -435,7 +435,7 @@ at the server's public IP.
 Self-signed certificates are fine on your laptop and wrong on the internet.
 Caddy gets a real certificate automatically.
 
-In `~/sprintwire/.env`:
+In `~/stoop/.env`:
 
 ```bash
 APP_URL=https://work.yourdomain.com
@@ -444,7 +444,7 @@ TRUST_PROXY=true
 BIND_ADDRESS=127.0.0.1
 ```
 
-Create `~/sprintwire/Caddyfile`:
+Create `~/stoop/Caddyfile`:
 
 ```
 work.yourdomain.com {
@@ -456,9 +456,9 @@ Install and start Caddy:
 
 ```bash
 sudo apt install -y caddy
-sudo cp ~/sprintwire/Caddyfile /etc/caddy/Caddyfile
+sudo cp ~/stoop/Caddyfile /etc/caddy/Caddyfile
 sudo systemctl restart caddy
-cd ~/sprintwire && docker compose up -d
+cd ~/stoop && docker compose up -d
 ```
 
 Open `https://work.yourdomain.com`.
@@ -471,13 +471,13 @@ After everyone has an account, set `SIGNUP_ENABLED=false` in `.env` and run
 ### Step 7 — backups
 
 ```bash
-cd ~/sprintwire && ./backup.sh
+cd ~/stoop && ./backup.sh
 ```
 
 Add it to `crontab -e` to run nightly:
 
 ```
-0 3 * * * cd /home/ubuntu/sprintwire && ./backup.sh
+0 3 * * * cd /home/ubuntu/stoop && ./backup.sh
 ```
 
 Copy the backups off the machine (S3, or your own computer). **Back up `.env`
@@ -508,18 +508,18 @@ These live in `.env`. The installer writes most of them for you.
 | `HTTP_PORT` / `HTTPS_PORT` | `3000` / `8443` | Ports on the host. |
 | `TRUST_PROXY` | `false` | Set `true` only when something like Caddy sits in front. |
 | `TLS_ENABLED` | `true` | The app serves HTTPS itself. Set `false` behind a proxy. |
-| `SPRINTWIRE_API_ORIGIN` | `http://127.0.0.1:3000` | Development only: where the web app finds the API. |
+| `STOOP_API_ORIGIN` | `http://127.0.0.1:3000` | Development only: where the web app finds the API. |
 
 ### Database, cache, storage
 
 | Setting | Default | What it is |
 | --- | --- | --- |
-| `POSTGRES_USER` / `POSTGRES_DB` | `sprintwire` | Database name and owner. |
+| `POSTGRES_USER` / `POSTGRES_DB` | `stoop` | Database name and owner. |
 | `POSTGRES_PASSWORD` | generated | Database password. |
 | `DATABASE_POOL_MAX` | `20` | Maximum database connections. |
 | `VALKEY_URL` / `VALKEY_PASSWORD` | — | Cache and queues. |
 | `S3_ENDPOINT` | `http://minio:9000` | File storage address. |
-| `S3_BUCKET` | `sprintwire` | Bucket for files, avatars and logos. |
+| `S3_BUCKET` | `stoop` | Bucket for files, avatars and logos. |
 | `S3_FORCE_PATH_STYLE` | `true` | Leave as-is for MinIO. |
 
 ### Behaviour
@@ -530,7 +530,7 @@ These live in `.env`. The installer writes most of them for you.
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`. |
 | `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Sign-in attempts per address per minute. |
 | `AGENT_SCHEDULER_ENABLED` | on | Whether this machine runs scheduled agents. |
-| `SPRINTWIRE_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |
+| `STOOP_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |
 | `SMTP_URL`, `SMTP_FROM` | empty | Email. Without it, invitations give you a link to copy. |
 | `BACKUP_KEEP` | `14` | How many backups to keep. |
 
@@ -565,7 +565,7 @@ kill <the pid it prints>
 For the Docker install, change `HTTP_PORT` / `HTTPS_PORT` in `.env` instead, or
 stop whatever else is on those ports.
 
-**"SprintWire cannot start — the environment is not valid"**
+**"Stoop cannot start — the environment is not valid"**
 
 It lists the variables it wanted. Either `.env` is missing from the project root
 (Step 4), or it is there but does not have those lines in it. The message names
@@ -595,7 +595,7 @@ other machine (`curl http://YOUR_IP:3000/api/health`) and is not firewalled.
 **A huddle connects but there is no sound**
 
 The browser blocked the microphone. Check the padlock in the address bar. On a
-restrictive network you may need `SPRINTWIRE_ICE_SERVERS`.
+restrictive network you may need `STOOP_ICE_SERVERS`.
 
 **I forgot my password and there is no email set up**
 

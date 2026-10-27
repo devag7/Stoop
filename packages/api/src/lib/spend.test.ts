@@ -1,4 +1,4 @@
-import { AppError } from '@sprintwire/shared';
+import { AppError } from '@stoop/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkspaceContext } from '../context.js';

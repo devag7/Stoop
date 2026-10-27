@@ -3,6 +3,7 @@ dist/
 build/
 .next/
 .next-e2e/
+.next-*/
 out/
 coverage/
 
@@ -51,3 +52,7 @@ PHASE4-PROMPT.md
 # Local scratch — machine-specific run notes
 README_LOCAL.md
 run.sh
+
+# Wrangler local state
+.wrangler/
+.dev.vars

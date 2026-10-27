@@ -136,8 +136,8 @@ describe('presence', () => {
     clock = 50_000;
     await presence.list(WORKSPACE);
 
-    expect(zsets.get(`sw:presence:${WORKSPACE}`)?.size).toBe(0);
-    expect(hashes.get(`sw:presence:${WORKSPACE}:detail`)?.size).toBe(0);
+    expect(zsets.get(`stp:presence:${WORKSPACE}`)?.size).toBe(0);
+    expect(hashes.get(`stp:presence:${WORKSPACE}:detail`)?.size).toBe(0);
   });
 
   it('drops an entry indexed but never written', async () => {
@@ -145,16 +145,16 @@ describe('presence', () => {
     // this behind. Reporting a present user we know nothing about would put a
     // nameless avatar on the board.
     const { store: presence, client, zsets } = store(() => 1_000);
-    await client.zadd(`sw:presence:${WORKSPACE}`, 1_000, 'orphan');
+    await client.zadd(`stp:presence:${WORKSPACE}`, 1_000, 'orphan');
 
     await expect(presence.list(WORKSPACE)).resolves.toEqual([]);
-    expect(zsets.get(`sw:presence:${WORKSPACE}`)?.has('orphan')).toBe(false);
+    expect(zsets.get(`stp:presence:${WORKSPACE}`)?.has('orphan')).toBe(false);
   });
 
   it('drops an entry whose detail will not parse', async () => {
     const { store: presence, client } = store(() => 1_000);
-    await client.zadd(`sw:presence:${WORKSPACE}`, 1_000, 'c1');
-    await client.hset(`sw:presence:${WORKSPACE}:detail`, 'c1', 'not json');
+    await client.zadd(`stp:presence:${WORKSPACE}`, 1_000, 'c1');
+    await client.hset(`stp:presence:${WORKSPACE}:detail`, 'c1', 'not json');
 
     await expect(presence.list(WORKSPACE)).resolves.toEqual([]);
   });
@@ -165,8 +165,8 @@ describe('presence', () => {
     const { store: presence, expiries } = store(() => 1_000, 30_000);
     await presence.heartbeat(WORKSPACE, { connectionId: 'c1', userId: 'u1' });
 
-    expect(expiries.get(`sw:presence:${WORKSPACE}`)).toBe(300_000);
-    expect(expiries.get(`sw:presence:${WORKSPACE}:detail`)).toBe(300_000);
+    expect(expiries.get(`stp:presence:${WORKSPACE}`)).toBe(300_000);
+    expect(expiries.get(`stp:presence:${WORKSPACE}:detail`)).toBe(300_000);
   });
 
   it('keeps workspaces apart', async () => {

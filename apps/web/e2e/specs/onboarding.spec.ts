@@ -29,15 +29,15 @@ test.describe('first-run onboarding', () => {
 
     await expect(page).toHaveURL(`/w/${slug}`);
     await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
-    // Brand new: no projects, and the screen offers the next step rather than
-    // just reporting emptiness.
-    //
-    // Scoped to `main`, because the shell's sidebar lists projects too and says
-    // so when there are none. Both are correct; an unscoped match resolves to
-    // two elements and fails on strict mode.
-    const content = page.getByRole('main');
-    await expect(content.getByText('No projects yet')).toBeVisible();
-    await expect(content.getByRole('button', { name: 'Create your first project' })).toBeVisible();
+    // Brand new, and already somewhere to speak: the workspace starts with
+    // #general, it is in the sidebar, and it opens. A first workspace with no
+    // channel was a blank screen with nowhere to start.
+    const general = page.getByRole('link', { name: 'general', exact: true });
+    await expect(general).toBeVisible();
+    await general.click();
+    await expect(page).toHaveURL(new RegExp(`/w/${slug}/c/`));
+    await expect(page.getByRole('heading', { name: 'general' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /Message general/ })).toBeEnabled();
   });
 
   test('a member with exactly one workspace is sent straight into it', async ({

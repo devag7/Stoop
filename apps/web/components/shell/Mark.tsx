@@ -1,39 +1,42 @@
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 /**
- * The wordmark.
+ * The Stoop mark: three front steps on a brick tile.
  *
- * A single trace crossing a schematic ground — the same figure the accent is
- * named for. Lives here rather than in the auth layout because the shell, the
- * sign-in screen and the workspace picker all need it, and three hand-copied
- * SVGs drift the first time the path changes.
+ * A stoop is the set of steps in front of a city house where neighbours stop
+ * and talk; the mark is those steps, drawn as one rising line. It is the only
+ * hand-drawn shape in the product — every interface icon comes from Phosphor —
+ * because a logo is a brand asset, not an icon. Lives here so the shell, the
+ * auth screens, the workspace picker and the landing page share one path.
  */
-export function Mark({ size = 22, className }: { size?: number; className?: string }) {
+export function Mark({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
       aria-hidden="true"
       className={cn('shrink-0', className)}
+      fill="none"
+      height={size}
+      viewBox="0 0 32 32"
+      width={size}
     >
+      <rect fill="var(--stp-brand)" height="32" rx="8" width="32" />
       <path
-        d="M2 12h5l2.5-7 5 14L17 12h5"
-        stroke="var(--sw-accent)"
-        strokeWidth="2"
+        d="M7 24h6v-5h6v-5h6V9"
+        stroke="#fff"
         strokeLinecap="round"
         strokeLinejoin="round"
+        strokeWidth="3"
       />
     </svg>
   );
 }
 
-export function Wordmark({ className }: { className?: string }) {
+/** The mark and the name together, for anywhere the product introduces itself. */
+export function Wordmark({ className, size = 24 }: { className?: string; size?: number }) {
   return (
     <span className={cn('flex items-center gap-2', className)}>
-      <Mark />
-      <span className="font-display font-bold text-lg text-primary tracking-tight">SprintWire</span>
+      <Mark size={size} />
+      <span className="font-brand font-bold text-primary text-xl tracking-tight">Stoop</span>
     </span>
   );
 }

@@ -1,14 +1,14 @@
 /**
- * `@sprintwire/db` — the SprintWire data layer.
+ * `@stoop/db` — the Stoop data layer.
  *
  * ```ts
- * import { createDb, workItems, insertWorkItemSchema, type WorkItem } from '@sprintwire/db';
+ * import { createDb, channels, type Channel } from '@stoop/db';
  * ```
  *
- * Tables, enums, inferred row types, and the drizzle-zod schemas are all
- * re-exported from here. `@sprintwire/db/schema` is the same surface without
- * the client, for consumers (drizzle-kit, the AI tool registry) that must not
- * pull in a database connection.
+ * Tables, enums and inferred row types are all re-exported from here.
+ * `@stoop/db/schema` is the same surface without the client, for consumers
+ * (drizzle-kit, the AI tool registry) that must not pull in a database
+ * connection.
  */
 
 export {
@@ -32,6 +32,12 @@ export {
   WORKSPACE_SCOPE_SETTING,
   withWorkspaceScope,
 } from './scoped.js';
+export { bumpWorkspaceEventSeq, readWorkspaceEventSeq } from './event-seq.js';
+export {
+  GENERAL_CHANNEL,
+  createGeneralChannel,
+  joinDefaultChannels,
+} from './default-channels.js';
 
 export * from './schema/index.js';
 

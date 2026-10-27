@@ -1,4 +1,4 @@
-import { errors } from '@sprintwire/shared';
+import { errors } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeDb, fakeContext } from './testing/fake-db.js';
@@ -15,7 +15,7 @@ import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
 const testRouter = router({
   crashes: workspaceProcedure.meta({ permission: 'workspace:read' }).query(() => {
     throw new Error(
-      'Failed query: insert into "work_items" ("title") values ($1)\\nparams: the secret title',
+      'Failed query: insert into "messages" ("body") values ($1)\\nparams: the secret title',
     );
   }),
   refuses: workspaceProcedure.meta({ permission: 'workspace:read' }).query(() => {

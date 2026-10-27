@@ -1,0 +1,164 @@
+# Stoop — Helm values.
+#
+# This chart deploys the application only. Postgres, Valkey and object storage
+# are expected to already exist and are configured below.
+#
+# That is deliberate. The compose file bundles all four because a single-server
+# install should be one command; a Kubernetes install almost always has a
+# managed Postgres, and a chart that ships its own would either be ignored or,
+# worse, used — putting a database with real data inside a chart whose upgrade
+# path is `helm upgrade`.
+
+# Overrides the chart name in generated resource names. Rarely needed; here
+# because the name helper reads it and an undeclared value is one nobody finds.
+nameOverride: ""
+
+image:
+  repository: ghcr.io/devag7/stoop
+  # Pin this. `latest` on a cluster means an upgrade happens whenever a pod is
+  # rescheduled, which is not a moment anybody chose.
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+replicaCount: 2
+
+# The public URL people reach this at. Used for auth callbacks and links in
+# notifications, so a wrong value produces sign-in loops rather than 404s.
+publicUrl: ""
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls:
+    enabled: false
+    secretName: ""
+
+service:
+  type: ClusterIP
+  port: 80
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+# ---------------------------------------------------------------------------
+# Secrets
+#
+# Every value here is required and none has a default. A default that works is
+# a default nobody changes, and two of these are unrecoverable if lost or
+# rotated carelessly — see the notes.
+#
+# Either fill these in (Helm writes a Secret) or set `existingSecret` to the
+# name of one you manage yourself, which is what you want with sealed-secrets,
+# External Secrets, or a vault.
+# ---------------------------------------------------------------------------
+existingSecret: ""
+
+secrets:
+  # The app connects as a role that is NOT the table owner and NOT a superuser.
+  # This is what makes row-level security apply at all: an owner connection
+  # bypasses FORCE, and a superuser bypasses everything. See migration 0002.
+  databaseUrl: ""
+
+  # Migrations need DDL, which the app role deliberately lacks. This one is the
+  # owner. Used by the pre-upgrade job and by nothing at runtime.
+  migrationDatabaseUrl: ""
+
+  valkeyUrl: ""
+
+  s3AccessKeyId: ""
+  s3SecretAccessKey: ""
+
+  # Signs session cookies. Rotating it signs everybody out; losing it is
+  # survivable.
+  betterAuthSecret: ""
+
+  # Envelope-encrypts every workspace's AI provider keys at rest. Losing this
+  # makes every stored provider key permanently undecryptable — they cannot be
+  # recovered from a database backup, only re-entered by hand. Back it up
+  # separately from the database, and never regenerate it on upgrade.
+  encryptionMasterKey: ""
+
+storage:
+  endpoint: ""
+  region: us-east-1
+  bucket: stoop
+  # `true` for MinIO and most S3-compatible endpoints; `false` for AWS S3.
+  forcePathStyle: true
+
+database:
+  poolMax: 20
+
+app:
+  signupEnabled: true
+  logLevel: info
+  # Behind an ingress the client address arrives in a header, and auth rate
+  # limiting keys on it. Off means every request looks like it came from the
+  # ingress controller; on without a trusted proxy in front means a caller can
+  # choose their own address.
+  trustProxy: true
+  # STUN/TURN for huddles.
+  #
+  # Huddle audio is peer to peer and never passes through these pods, so the two
+  # browsers have to find a route to each other. Inside one office network they
+  # will. Across the internet, behind symmetric NAT, they will not without a
+  # relay — and in Kubernetes that is the common case, because the people in a
+  # call are usually not on the same network as each other either.
+  #
+  # A list of RTCIceServer objects, rendered into the pod as JSON:
+  #
+  #   iceServers:
+  #     - urls: stun:stun.example.com:3478
+  #     - urls: turn:turn.example.com:3478
+  #       username: stoop
+  #       credential: CHANGE_ME
+  #
+  # Empty by default: pointing this at a public STUN service would send every
+  # install's addresses to a third party without anyone asking for it.
+  #
+  # Note that TURN credentials placed here land in the Deployment's env, which
+  # is readable by anyone with `get pods`. Use short-lived credentials from your
+  # TURN server if that matters to you.
+  iceServers: []
+
+# ---------------------------------------------------------------------------
+# Scheduled agents
+#
+# They run inside the app process, and the claim is atomic — an agent is taken
+# exactly once however many replicas are running. So this is a cost switch, not
+# a correctness one: leaving it on everywhere is safe, and confining it to one
+# replica keeps model spend on one machine.
+#
+# `dedicatedReplica` runs a second Deployment of one pod with the scheduler on
+# and the web replicas with it off.
+# ---------------------------------------------------------------------------
+scheduler:
+  enabled: true
+  dedicatedReplica: false
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  fsGroup: 1001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]

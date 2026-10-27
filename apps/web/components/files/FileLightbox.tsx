@@ -9,7 +9,7 @@ import {
   textShape,
 } from '@/lib/files';
 import { RichText } from '@/lib/rich-text';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 export interface PreviewFile {

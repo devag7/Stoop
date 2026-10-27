@@ -33,9 +33,9 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { Hocuspocus } from '@hocuspocus/server';
-import { type AppRouter, type Context, createCallerFactory } from '@sprintwire/api';
-import type { Actor, Session } from '@sprintwire/api';
-import type { Database } from '@sprintwire/db';
+import { type AppRouter, type Context, createCallerFactory } from '@stoop/api';
+import type { Actor, Session } from '@stoop/api';
+import type { Database } from '@stoop/db';
 import { type WebSocket, WebSocketServer } from 'ws';
 import * as Y from 'yjs';
 
@@ -92,7 +92,7 @@ export function createCollabServer(options: CollabOptions): Collab {
     } satisfies Context);
 
   const hocuspocus = new Hocuspocus({
-    name: 'sprintwire',
+    name: 'stoop',
     debounce: DEBOUNCE_MS,
     maxDebounce: MAX_DEBOUNCE_MS,
     // Hocuspocus would otherwise keep an empty room alive after the last editor

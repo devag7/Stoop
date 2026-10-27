@@ -1,26 +1,32 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-
-import { StateDot } from '@/components/StateDot';
-import { EmojiPicker } from '@/components/chat/EmojiPicker';
+import { MessageMenu } from '@/components/chat/MessageMenu';
 import { FileAttachments } from '@/components/files/FileAttachments';
-import { glyphFor } from '@/lib/emoji';
-import { RichText } from '@/lib/rich-text';
-import type { StateGroup } from '@/lib/work-items';
-import { cn } from '@sprintwire/ui';
+import { Avatar } from '@/components/ui/Avatar';
+import { IconButton } from '@/components/ui/IconButton';
+import { glyphFor } from '@/lib/chat/emoji';
+import { quickReactions, useRecentEmoji } from '@/lib/chat/emoji-recents';
+import { relativeTime } from '@/lib/dates';
+import { type Mentioned, RichText } from '@/lib/rich-text';
+import {
+  BookmarkSimple,
+  CaretRight,
+  ChatCircleDots,
+  ChatCircleText,
+  PushPin,
+  Smiley,
+} from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-export interface MessageLink {
-  messageId: string;
-  linkType: 'created_from' | 'mentioned_in';
-  workItemId: string;
-  title: string;
-  sequence: number;
-  projectKey: string;
-  stateName: string | null;
-  stateGroup: StateGroup | null;
-}
+// Opens on a click, so it loads on a click.
+const EmojiPicker = dynamic(
+  () => import('@/components/chat/EmojiPicker').then((m) => m.EmojiPicker),
+  {
+    ssr: false,
+  },
+);
 
 export interface ChatMessage {
   id: string;
@@ -33,6 +39,15 @@ export interface ChatMessage {
   pinnedAt?: Date | string | null;
   replyCount: number;
   createdAt: Date | string;
+  /** Who the message mentions, as resolved when it was sent. */
+  mentions?: { type: string; id?: string }[] | null;
+}
+
+/** Who replied to a root message, and when — from `message.list`. */
+export interface ThreadSummaryData {
+  rootMessageId: string;
+  participantIds: string[];
+  lastReplyAt: Date | string;
 }
 
 /** Consecutive messages from one person, close together in time. */
@@ -62,34 +77,34 @@ const GROUP_WINDOW_MS = 5 * 60 * 1000;
  */
 export function MessageList({
   messages,
-  links = [],
   lastReadAt,
   currentUserId,
-  onConvert,
   onReact,
   onOpenThread,
   onPin,
   onSave,
   onEdit,
   onDelete,
+  onCopyLink,
+  onMarkUnread,
+  onRemind,
+  editRequest = null,
+  highlightId = null,
   canPin = false,
   canDeleteAny = false,
   reactions = [],
   attachments = [],
+  threads = [],
+  dayDividers = true,
   fileUrls,
   onRenameFile,
   onRemoveFile,
-  workspaceSlug,
   names,
 }: {
   messages: ChatMessage[];
-  /** Work items these messages point at, for the chips. */
-  links?: MessageLink[];
   /** Where the unread divider goes. */
   lastReadAt?: Date | string | null;
   currentUserId?: string;
-  /** Offered on hover. Omitted where there is nowhere to file a task. */
-  onConvert?: (messageId: string) => void;
   onReact?: (messageId: string, emoji: string) => void;
   onOpenThread?: (messageId: string) => void;
   /** Pin or unpin — the caller is told which, from the message's own state. */
@@ -103,11 +118,27 @@ export function MessageList({
   /** Save an edit. The in-place editor is this component's; the write is not. */
   onEdit?: (messageId: string, body: string) => void;
   onDelete?: (messageId: string) => void;
+  /** Copies a permalink to the message. */
+  onCopyLink?: (messageId: string) => void;
+  /** Moves the channel's unread line to this message. Omitted in a thread. */
+  onMarkUnread?: (messageId: string) => void;
+  onRemind?: (messageId: string, at: Date) => void;
+  /**
+   * Ask for a message to be opened for editing — Up arrow in an empty composer.
+   * `tick` changes on every request, so asking twice for the same message works.
+   */
+  editRequest?: { id: string; tick: number } | null;
+  /** The message a link pointed at; it is scrolled to and briefly highlighted. */
+  highlightId?: string | null;
   /** `channel:manage`. A pin anybody can set is a pin nobody trusts. */
   canPin?: boolean;
   /** `message:delete_any` — moderating, as against deleting your own. */
   canDeleteAny?: boolean;
   reactions?: { messageId: string; emoji: string; userId: string }[];
+  /** Reply avatars and "last reply" for the messages that have threads. */
+  threads?: ThreadSummaryData[];
+  /** Off for a single message shown on its own, such as a thread's root. */
+  dayDividers?: boolean;
   /** userId → name, so a reaction can say who, not only how many. */
   names?: Map<string, string>;
   attachments?: {
@@ -123,9 +154,12 @@ export function MessageList({
   /** Offered on the reader's own files. Absent in a read-only timeline. */
   onRenameFile?: (id: string, fileName: string) => void;
   onRemoveFile?: (id: string) => void;
-  workspaceSlug?: string;
 }) {
   const bottom = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  // The three reactions on the hover row are the ones this person actually uses.
+  const { recents, record } = useRecentEmoji();
+  const quick = useMemo(() => quickReactions(recents), [recents]);
   const ordered = useMemo(() => [...messages].reverse(), [messages]);
   // Editing state lives here rather than in the parent: it is a property of
   // this list's rendering, and lifting it would make every channel view carry
@@ -135,6 +169,18 @@ export function MessageList({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `editRequest.tick` is the trigger; the messages are read at the moment it fires.
+  useEffect(() => {
+    if (!editRequest) return;
+    const target = messages.find((message) => message.id === editRequest.id);
+    if (!target || !onEdit) return;
+    setDraft(target.body);
+    setEditingId(target.id);
+    document
+      .querySelector(`[data-message-id="${target.id}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [editRequest?.tick]);
 
   useEffect(() => {
     if (!editingId) return;
@@ -166,15 +212,11 @@ export function MessageList({
     return map;
   }, [attachments]);
 
-  const linksByMessage = useMemo(() => {
-    const map = new Map<string, MessageLink[]>();
-    for (const link of links) {
-      const list = map.get(link.messageId) ?? [];
-      list.push(link);
-      map.set(link.messageId, list);
-    }
-    return map;
-  }, [links]);
+  const threadsByRoot = useMemo(
+    () => new Map(threads.map((summary) => [summary.rootMessageId, summary])),
+    [threads],
+  );
+
   const firstUnreadId = useMemo(
     () => findFirstUnread(ordered, lastReadAt, currentUserId),
     [ordered, lastReadAt, currentUserId],
@@ -183,107 +225,154 @@ export function MessageList({
   // Chat is read from the bottom. Jumping there on arrival — and on each new
   // message — is the behaviour that makes it feel live rather than archival.
   const newest = ordered.at(-1)?.id;
+  const hasMessages = ordered.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` is the trigger, not an input — the effect scrolls *because* the last message changed, and it does not read the id
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
   }, [newest]);
+
+  /**
+   * Stay at the bottom when the layout changes under the reader.
+   *
+   * Opening a thread narrows the timeline, lines rewrap, and the content grows
+   * taller — which left the newest message half under the composer for someone
+   * who had been reading the end of the conversation. If the reader was at the
+   * bottom before a resize, they are put back there after it; someone scrolled
+   * up into history is left exactly where they were.
+   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `hasMessages` is the trigger — the list element exists only once there are messages, so the observer is attached then.
+  useEffect(() => {
+    const list = root.current;
+    const scroller = list?.parentElement;
+    if (!list || !scroller) return;
+    let pinned = true;
+    const onScroll = () => {
+      pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+    };
+    const observer = new ResizeObserver(() => {
+      if (pinned) scroller.scrollTop = scroller.scrollHeight;
+    });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    observer.observe(list);
+    observer.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      observer.disconnect();
+    };
+  }, [hasMessages]);
 
   if (ordered.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <span
           aria-hidden="true"
-          className="flex size-11 items-center justify-center rounded-full bg-accent-subtle text-accent-subtle-text"
+          className="flex size-12 items-center justify-center rounded-xl bg-accent-subtle text-accent-subtle-text"
         >
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="20"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.5"
-            viewBox="0 0 20 20"
-            width="20"
-          >
-            <path d="M16.8 11.4a1.9 1.9 0 0 1-1.9 1.9H7.4L4 16.3V5.4a1.9 1.9 0 0 1 1.9-1.9h9a1.9 1.9 0 0 1 1.9 1.9v6Z" />
-          </svg>
+          <ChatCircleDots size={24} />
         </span>
-        <p className="font-medium text-primary text-sm">This is the beginning</p>
-        <p className="max-w-xs text-secondary text-xs">
-          Say something to start it off. Anything said here can become a work item without leaving
-          the conversation.
-        </p>
+        <p className="font-semibold text-md text-primary">This is the beginning</p>
+        <p className="max-w-xs text-secondary text-sm">Say something to start it off.</p>
       </div>
     );
   }
 
+  const mentionedIn = (message: ChatMessage): Mentioned[] =>
+    (message.mentions ?? [])
+      .filter((mention) => mention.type === 'user' && mention.id)
+      .map((mention) => {
+        const full = (mention.id && names?.get(mention.id)) || '';
+        const first = full.split(/\s+/)[0] ?? '';
+        return { labels: [full, first], self: mention.id === currentUserId };
+      });
+
   return (
-    <div className="flex flex-1 flex-col justify-end gap-1 px-5 py-4">
+    <div className="flex flex-1 flex-col justify-end pt-4 pb-2" ref={root}>
       {groups.map((group, index) => (
-        <div key={group.key}>
+        <section
+          key={group.key}
+          aria-label={`${group.authorName ?? 'Someone'}, ${formatTime(group.at)}`}
+        >
           {/*
-            A divider where the day changes, as in Slack — "Today", "Yesterday",
-            then the date. A long channel read without one is a wall of times
-            that do not say which day they belong to.
+            A divider where the day changes — "Today", "Yesterday", then the
+            date. Sticky, so a long scroll always says which day it is in.
           */}
-          {index === 0 || !sameDay(groups[index - 1]?.at, group.at) ? (
+          {dayDividers && (index === 0 || !sameDay(groups[index - 1]?.at, group.at)) ? (
             <DayDivider at={group.at} />
           ) : null}
-          <article className="-mx-2 flex gap-2.5 rounded-md px-2 py-1 transition-colors duration-fast ease-out hover:bg-hover">
-            <Avatar
-              className="mt-0.5 rounded-md"
-              id={group.authorId}
-              image={group.authorImage}
-              name={group.authorName}
-              size="lg"
-            />
-
-            <div className="min-w-0 flex-1">
-              <header className="flex items-baseline gap-2">
-                <span className="font-black text-[15px] text-primary">
-                  {group.authorName ?? 'Someone'}
-                </span>
-                <time
-                  dateTime={group.at.toISOString()}
-                  className="text-[11px] text-tertiary"
-                  title={group.at.toLocaleString()}
+          {group.messages.map((message, position) => {
+            const first = position === 0;
+            const at = new Date(message.createdAt);
+            const mentions = mentionedIn(message);
+            const mentionsMe = mentions.some((mention) => mention.self);
+            const summary = threadsByRoot.get(message.id);
+            return (
+              <div key={message.id}>
+                {message.id === firstUnreadId ? <UnreadDivider /> : null}
+                <article
+                  data-message-id={message.id}
+                  className={cn(
+                    'group/message relative flex gap-2 px-5 transition-colors duration-slow ease-out',
+                    first ? 'pt-2 pb-1' : 'py-0.5',
+                    message.id === highlightId
+                      ? 'bg-warning-bg'
+                      : mentionsMe
+                        ? 'bg-mention-row hover:bg-hover'
+                        : 'hover:bg-hover',
+                    message.pinnedAt && 'bg-accent-subtle/40',
+                  )}
                 >
-                  {formatTime(group.at)}
-                </time>
-              </header>
+                  {/* The gutter: a face on the first message of a run, the time on hover after that. */}
+                  <div className="flex w-9 shrink-0 justify-center">
+                    {first ? (
+                      <Avatar
+                        className="mt-0.5"
+                        id={group.authorId}
+                        image={group.authorImage}
+                        name={group.authorName}
+                        size="lg"
+                      />
+                    ) : (
+                      <time
+                        className="mt-[3px] select-none text-[11px] text-tertiary leading-[22px] opacity-0 group-hover/message:opacity-100"
+                        dateTime={at.toISOString()}
+                        title={at.toLocaleString()}
+                      >
+                        {formatShortTime(at)}
+                      </time>
+                    )}
+                  </div>
 
-              <div className="flex flex-col gap-0.5">
-                {group.messages.map((message) => (
-                  <div key={message.id} className="group/message relative">
-                    {message.id === firstUnreadId ? <UnreadDivider /> : null}
-                    {/*
-                    A pin is a property of the message, so it is stated on the
-                    message. Only the hover row's label would otherwise say so,
-                    and a hover row is invisible on touch and to anybody
-                    scanning.
-                  */}
-                    {message.pinnedAt ? (
-                      <p className="mb-0.5 flex items-center gap-1 font-medium text-2xs text-accent">
-                        <svg
-                          aria-hidden="true"
-                          fill="none"
-                          height="11"
-                          stroke="currentColor"
-                          strokeLinejoin="round"
-                          strokeWidth="1.5"
-                          viewBox="0 0 16 16"
-                          width="11"
+                  <div className="min-w-0 flex-1">
+                    {first ? (
+                      <header className="flex items-baseline gap-2">
+                        <span className="font-bold text-message text-primary">
+                          {group.authorName ?? 'Someone'}
+                        </span>
+                        <time
+                          dateTime={group.at.toISOString()}
+                          className="text-tertiary text-xs hover:underline"
+                          title={group.at.toLocaleString()}
                         >
-                          <path d="M6 2h4l-.5 4 2.2 2.2H4.3L6.5 6 6 2Z" />
-                          <path d="M8 8.2V14" strokeLinecap="round" />
-                        </svg>
+                          {formatTime(group.at)}
+                        </time>
+                      </header>
+                    ) : null}
+
+                    {/*
+                      A pin is a property of the message, so it is stated on the
+                      message — a hover row is invisible on touch and to anybody
+                      scanning.
+                    */}
+                    {message.pinnedAt ? (
+                      <p className="mb-0.5 flex items-center gap-1 font-medium text-accent-subtle-text text-xs">
+                        <PushPin aria-hidden="true" size={12} weight="fill" />
                         Pinned
                       </p>
                     ) : null}
+
                     {editingId === message.id && onEdit ? (
                       <form
-                        className="flex flex-col gap-1.5"
+                        className="my-1 flex flex-col gap-1.5"
                         onSubmit={(event) => {
                           event.preventDefault();
                           const next = draft.trim();
@@ -297,49 +386,51 @@ export function MessageList({
                         <textarea
                           // Focused through a ref rather than `autoFocus`: the
                           // attribute steals focus on mount wherever it renders,
-                          // and this box mounts inside a scrolled list. Moving
-                          // the caret is right; yanking the viewport is not.
+                          // and this box mounts inside a scrolled list.
                           ref={editor}
                           className={cn(
-                            'w-full resize-y rounded-md border border-border-default bg-surface p-2',
-                            'text-primary text-sm leading-relaxed',
+                            'w-full resize-y rounded-lg border border-border-strong bg-surface px-3 py-2',
+                            'text-message text-primary leading-message focus:border-border-accent focus:outline-none',
                           )}
                           onChange={(event) => setDraft(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === 'Escape') setEditingId(null);
+                            // Enter saves and Shift+Enter breaks the line, as in the composer.
+                            if (event.key === 'Enter' && !event.shiftKey) {
+                              event.preventDefault();
+                              event.currentTarget.form?.requestSubmit();
+                            }
                           }}
                           rows={2}
                           value={draft}
                         />
                         <div className="flex items-center gap-2">
                           <button
-                            className="rounded-md bg-accent px-2 py-1 font-medium text-2xs text-on-accent"
-                            type="submit"
-                          >
-                            Save
-                          </button>
-                          <button
-                            className="rounded-md px-2 py-1 font-medium text-2xs text-tertiary hover:text-secondary"
+                            className="rounded-md border border-border-default px-3 py-1 font-medium text-primary text-sm hover:bg-hover"
                             onClick={() => setEditingId(null)}
                             type="button"
                           >
                             Cancel
                           </button>
-                          <span className="text-2xs text-tertiary">Escape to cancel</span>
+                          <button
+                            className="rounded-md bg-accent px-3 py-1 font-semibold text-on-accent text-sm hover:bg-accent-hover"
+                            type="submit"
+                          >
+                            Save
+                          </button>
+                          <span className="text-tertiary text-xs">
+                            Enter to save · Escape to cancel
+                          </span>
                         </div>
                       </form>
                     ) : (
-                      <div className="text-[15px] text-primary leading-relaxed">
-                        <RichText body={message.body} />
+                      <div className="text-message text-primary leading-message [overflow-wrap:anywhere]">
+                        <RichText body={message.body} mentions={mentions} />
                         {message.editedAt ? (
-                          <span className="ml-1.5 text-[11px] text-tertiary">(edited)</span>
+                          <span className="ml-1 text-tertiary text-xs">(edited)</span>
                         ) : null}
                       </div>
                     )}
-
-                    {(linksByMessage.get(message.id) ?? []).map((link) => (
-                      <WorkItemChip key={link.workItemId} link={link} slug={workspaceSlug} />
-                    ))}
 
                     <FileAttachments
                       currentUserId={currentUserId}
@@ -354,160 +445,179 @@ export function MessageList({
                       currentUserId={currentUserId}
                       names={names}
                       {...(onReact ? { onToggle: (emoji) => onReact(message.id, emoji) } : {})}
-                    />
-
-                    {message.replyCount > 0 ? (
-                      <button
-                        type="button"
-                        disabled={!onOpenThread}
-                        onClick={() => onOpenThread?.(message.id)}
-                        className="mt-1 font-bold text-link text-xs transition-colors duration-fast ease-out hover:underline disabled:no-underline"
-                      >
-                        {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
-                      </button>
-                    ) : null}
-
-                    {/*
-                    One hover row, not three overlapping absolutely-positioned
-                    controls. Two of them at the same corner is how the convert
-                    button ended up under the reaction buttons and unclickable.
-                  */}
-                    <div
-                      className={cn(
-                        'absolute top-0 right-0 flex items-center gap-0.5 rounded-md border',
-                        'border-border-subtle bg-surface-raised px-1 py-0.5 opacity-0 shadow-sm',
-                        'transition-opacity duration-fast ease-out',
-                        'group-hover/message:opacity-100 focus-within:opacity-100',
-                      )}
-                    >
-                      {onReact
-                        ? QUICK_REACTIONS.map((emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              onClick={() => onReact(message.id, emoji)}
-                              aria-label={`React with ${emoji}`}
-                              className="rounded px-1 py-0.5 text-2xs transition-colors duration-fast ease-out hover:bg-hover"
-                            >
-                              {glyphFor(emoji)}
-                            </button>
-                          ))
-                        : null}
-                      {onReact ? (
-                        <div className="relative">
-                          <button
-                            aria-label="React with any emoji"
-                            className="rounded px-1 py-0.5 text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary"
-                            onClick={(event) => {
-                              setPickerAnchor(event.currentTarget);
+                      {...(onReact
+                        ? {
+                            onAdd: (anchor: HTMLElement) => {
+                              setPickerAnchor(anchor);
                               setPickerFor((current) =>
                                 current === message.id ? null : message.id,
                               );
-                            }}
-                            title="React with any emoji"
-                            type="button"
-                          >
-                            <svg
-                              aria-hidden="true"
-                              fill="none"
-                              height="13"
-                              stroke="currentColor"
-                              strokeLinecap="round"
-                              strokeWidth="1.4"
-                              viewBox="0 0 16 16"
-                              width="13"
-                            >
-                              <circle cx="8" cy="8" r="6" />
-                              <path d="M5.6 9.4a3 3 0 0 0 4.8 0M6 6.2v.01M10 6.2v.01" />
-                            </svg>
-                          </button>
-                          {pickerFor === message.id ? (
-                            <EmojiPicker
-                              anchor={pickerAnchor}
-                              onClose={() => setPickerFor(null)}
-                              onPick={(shortcode) => {
-                                onReact(message.id, shortcode);
-                                setPickerFor(null);
-                              }}
-                            />
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {onOpenThread ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenThread(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Reply
-                        </button>
-                      ) : null}
-                      {onConvert ? (
-                        <button
-                          type="button"
-                          onClick={() => onConvert(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Turn into task
-                        </button>
-                      ) : null}
-                      {onSave ? (
-                        <button
-                          type="button"
-                          onClick={() => onSave(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Save
-                        </button>
-                      ) : null}
-                      {onPin && canPin ? (
-                        <button
-                          type="button"
-                          onClick={() => onPin(message.id, message.pinnedAt === null)}
-                          className={cn(
-                            'rounded px-1.5 py-0.5 font-medium text-2xs transition-colors duration-fast ease-out hover:bg-hover',
-                            message.pinnedAt ? 'text-accent' : 'text-secondary hover:text-primary',
-                          )}
-                        >
-                          {message.pinnedAt ? 'Unpin' : 'Pin'}
-                        </button>
-                      ) : null}
-                      {/*
-                      Editing is the author's alone at every role — deleting
-                      someone's message is moderation, rewriting one is putting
-                      words in their mouth, and the API refuses it too.
-                    */}
-                      {onEdit && message.authorId === currentUserId ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraft(message.body);
-                            setEditingId(message.id);
-                          }}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-                        >
-                          Edit
-                        </button>
-                      ) : null}
-                      {onDelete && (message.authorId === currentUserId || canDeleteAny) ? (
-                        <button
-                          type="button"
-                          onClick={() => onDelete(message.id)}
-                          className="rounded px-1.5 py-0.5 font-medium text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-danger-bg hover:text-danger"
-                        >
-                          Delete
-                        </button>
-                      ) : null}
-                    </div>
+                            },
+                          }
+                        : {})}
+                    />
+
+                    {message.replyCount > 0 ? (
+                      <ThreadSummary
+                        count={message.replyCount}
+                        names={names}
+                        onOpen={onOpenThread ? () => onOpenThread(message.id) : undefined}
+                        summary={summary}
+                      />
+                    ) : null}
                   </div>
-                ))}
+
+                  {/*
+                    One floating toolbar above the message's top-right corner,
+                    never over its text: three quick reactions, any emoji, reply,
+                    save, and everything else behind the ⋮.
+                  */}
+                  <div
+                    className={cn(
+                      'absolute -top-4 right-5 z-10 flex items-center gap-0.5 rounded-lg border',
+                      'border-border-default bg-surface-raised p-0.5 opacity-0 shadow-md',
+                      'pointer-events-none transition-opacity duration-fast ease-out',
+                      'group-hover/message:pointer-events-auto group-hover/message:opacity-100',
+                      'focus-within:pointer-events-auto focus-within:opacity-100',
+                      pickerFor === message.id && 'pointer-events-auto opacity-100',
+                    )}
+                  >
+                    {onReact
+                      ? quick.map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => {
+                              record(emoji);
+                              onReact(message.id, emoji);
+                            }}
+                            aria-label={`React with ${emoji}`}
+                            title={`React with :${emoji}:`}
+                            className="flex size-8 items-center justify-center rounded-md text-lg leading-none transition-colors duration-fast ease-out hover:bg-hover"
+                          >
+                            <span aria-hidden="true">{glyphFor(emoji)}</span>
+                          </button>
+                        ))
+                      : null}
+                    {onReact ? (
+                      <IconButton
+                        icon={<Smiley size={18} />}
+                        label="React with any emoji"
+                        onClick={(event) => {
+                          setPickerAnchor(event.currentTarget);
+                          setPickerFor((current) => (current === message.id ? null : message.id));
+                        }}
+                      />
+                    ) : null}
+                    {onOpenThread ? (
+                      <IconButton
+                        icon={<ChatCircleText size={18} />}
+                        label="Reply in thread"
+                        onClick={() => onOpenThread(message.id)}
+                      />
+                    ) : null}
+                    {onSave ? (
+                      <IconButton
+                        icon={<BookmarkSimple size={18} />}
+                        label="Save for later"
+                        onClick={() => onSave(message.id)}
+                      />
+                    ) : null}
+                    <MessageMenu
+                      {...(onCopyLink ? { onCopyLink: () => onCopyLink(message.id) } : {})}
+                      {...(onMarkUnread ? { onMarkUnread: () => onMarkUnread(message.id) } : {})}
+                      {...(onRemind
+                        ? { onRemind: (when: Date) => onRemind(message.id, when) }
+                        : {})}
+                      {...(onPin && canPin
+                        ? { onPin: () => onPin(message.id, message.pinnedAt === null) }
+                        : {})}
+                      pinned={message.pinnedAt !== null}
+                      {...(onEdit && message.authorId === currentUserId
+                        ? {
+                            onEdit: () => {
+                              setDraft(message.body);
+                              setEditingId(message.id);
+                            },
+                          }
+                        : {})}
+                      {...(onDelete && (message.authorId === currentUserId || canDeleteAny)
+                        ? { onDelete: () => onDelete(message.id) }
+                        : {})}
+                    />
+                  </div>
+                  {pickerFor === message.id && onReact ? (
+                    <EmojiPicker
+                      anchor={pickerAnchor}
+                      onClose={() => setPickerFor(null)}
+                      onPick={(shortcode) => {
+                        onReact(message.id, shortcode);
+                        setPickerFor(null);
+                      }}
+                    />
+                  ) : null}
+                </article>
               </div>
-            </div>
-          </article>
-        </div>
+            );
+          })}
+        </section>
       ))}
       <div ref={bottom} />
     </div>
+  );
+}
+
+/**
+ * The line under a message that has replies: who replied, how many, and when
+ * the last one was — the three things that decide whether to open it.
+ */
+function ThreadSummary({
+  count,
+  summary,
+  names,
+  onOpen,
+}: {
+  count: number;
+  summary: ThreadSummaryData | undefined;
+  names: Map<string, string> | undefined;
+  onOpen: (() => void) | undefined;
+}) {
+  const people = summary?.participantIds ?? [];
+  return (
+    <button
+      type="button"
+      disabled={!onOpen}
+      onClick={onOpen}
+      className={cn(
+        'group/thread -ml-1 mt-1 flex max-w-md items-center gap-2 rounded-lg border border-transparent p-1 pr-2 text-left',
+        'transition-colors duration-fast ease-out hover:border-border-default hover:bg-surface',
+      )}
+    >
+      {people.length > 0 ? (
+        <span aria-hidden="true" className="flex -space-x-1">
+          {people.map((id) => (
+            <Avatar
+              key={id}
+              className="ring-2 ring-surface"
+              id={id}
+              name={names?.get(id)}
+              size="sm"
+            />
+          ))}
+        </span>
+      ) : null}
+      <span className="font-semibold text-link text-sm">
+        {count} {count === 1 ? 'reply' : 'replies'}
+      </span>
+      {summary ? (
+        <span className="truncate text-tertiary text-xs group-hover/thread:hidden">
+          Last reply {relativeTime(new Date(summary.lastReplyAt))}
+        </span>
+      ) : null}
+      <span className="hidden items-center gap-0.5 text-secondary text-xs group-hover/thread:flex">
+        View thread <CaretRight aria-hidden="true" size={12} />
+      </span>
+    </button>
   );
 }
 
@@ -520,22 +630,14 @@ export function MessageList({
  */
 function UnreadDivider() {
   return (
-    <div className="flex items-center gap-2 py-1.5">
-      <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
-      <span className="font-bold text-[11px] text-badge">New</span>
-      <span aria-hidden="true" className="h-px flex-1 bg-danger/40" />
+    <div className="relative my-1 flex items-center px-5">
+      <span aria-hidden="true" className="h-px flex-1 bg-badge" />
+      <span className="ml-2 rounded-sm bg-badge px-1.5 py-px font-bold text-[11px] text-white uppercase tracking-wide">
+        New
+      </span>
     </div>
   );
 }
-
-/**
- * The handful of reactions worth one keystroke.
- *
- * A full emoji picker is a search field and a grid of two thousand glyphs, and
- * the overwhelming majority of reactions in any chat tool are one of these.
- * The rest are reachable through the API; the hover row is for the common case.
- */
-const QUICK_REACTIONS = ['thumbsup', 'eyes', 'tada'] as const;
 
 /**
  * Reactions already on a message.
@@ -549,16 +651,19 @@ function Reactions({
   currentUserId,
   names,
   onToggle,
+  onAdd,
 }: {
   counts: Map<string, string[]> | undefined;
   currentUserId: string | undefined;
   names: Map<string, string> | undefined;
   onToggle?: (emoji: string) => void;
+  /** Opens the emoji picker from the trailing + pill. */
+  onAdd?: (anchor: HTMLElement) => void;
 }) {
   if (!counts || counts.size === 0) return null;
 
   return (
-    <div className="mt-1 flex flex-wrap gap-1">
+    <div className="mt-1.5 flex flex-wrap items-center gap-1">
       {[...counts.entries()].map(([emoji, userIds]) => {
         const mine = currentUserId ? userIds.includes(currentUserId) : false;
         // Who, not only how many. Three thumbs under a proposal mean something
@@ -580,18 +685,31 @@ function Reactions({
             }: ${who.join(', ')}`}
             title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
             className={cn(
-              'flex items-center gap-1 rounded-full border px-1.5 py-px text-2xs',
+              'flex h-6 items-center gap-1 rounded-full border px-2',
               'transition-colors duration-fast ease-out',
               mine
-                ? 'border-border-accent bg-selected text-primary'
-                : 'border-border-subtle bg-surface text-secondary hover:bg-hover',
+                ? 'border-border-accent bg-mention-bg text-mention'
+                : 'border-border-subtle bg-sunken text-secondary hover:border-border-strong hover:bg-surface',
             )}
           >
-            <span aria-hidden="true">{glyphFor(emoji)}</span>
-            <span className="font-bold text-[11px]">{userIds.length}</span>
+            <span aria-hidden="true" className="text-base leading-none">
+              {glyphFor(emoji)}
+            </span>
+            <span className="font-semibold text-xs tabular-nums">{userIds.length}</span>
           </button>
         );
       })}
+      {onAdd ? (
+        <button
+          aria-label="Add reaction"
+          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100"
+          onClick={(event) => onAdd(event.currentTarget)}
+          title="Add reaction"
+          type="button"
+        >
+          <Smiley aria-hidden="true" size={16} />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -600,50 +718,6 @@ function Reactions({
 function listOf(people: string[]): string {
   if (people.length <= 1) return people[0] ?? '';
   return `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`;
-}
-
-/**
- * A work item, as it appears inside a conversation.
- *
- * The state is read live rather than stored on the link, which is the point: a
- * mention written last week shows what the item is now. A chip that froze at
- * write time would be a screenshot of a status, and the reason to have one at
- * all is that it does not go stale.
- */
-function WorkItemChip({ link, slug }: { link: MessageLink; slug: string | undefined }) {
-  const identifier = `${link.projectKey}-${link.sequence}`;
-  const label = link.linkType === 'created_from' ? 'Created' : 'Mentioned';
-
-  const body = (
-    <>
-      <span className="font-mono text-2xs text-tertiary">{identifier}</span>
-      <span className="truncate text-primary">{link.title}</span>
-      {link.stateGroup ? (
-        <span className="ml-auto flex shrink-0 items-center gap-1 text-tertiary">
-          <StateDot group={link.stateGroup} />
-          {link.stateName}
-        </span>
-      ) : null}
-    </>
-  );
-
-  const className = cn(
-    'mt-1 flex max-w-md items-center gap-1.5 rounded-md border border-border-subtle bg-surface',
-    'px-2 py-1 text-xs shadow-xs transition-colors duration-fast ease-out',
-  );
-
-  return (
-    <div className="mt-1 flex flex-col gap-0.5">
-      <span className="label-caps">{label}</span>
-      {slug ? (
-        <a href={`/w/${slug}/i/${link.workItemId}`} className={cn(className, 'hover:bg-hover')}>
-          {body}
-        </a>
-      ) : (
-        <span className={className}>{body}</span>
-      )}
-    </div>
-  );
 }
 
 function groupMessages(ordered: ChatMessage[]): Group[] {
@@ -693,6 +767,11 @@ function formatTime(at: Date): string {
   return at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
+/** "2:49" without the AM/PM, for the gutter beside a follow-up message. */
+function formatShortTime(at: Date): string {
+  return formatTime(at).replace(/\s?[AP]M$/i, '');
+}
+
 function sameDay(a: Date | undefined, b: Date): boolean {
   return Boolean(a) && a?.toDateString() === b.toDateString();
 }
@@ -708,12 +787,11 @@ function DayDivider({ at }: { at: Date }) {
       : at.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
-    <div className="my-2 flex items-center gap-3">
-      <span className="h-px flex-1 bg-border-subtle" />
-      <span className="rounded-full border border-border-subtle bg-surface px-3 py-0.5 font-bold text-[11px] text-secondary">
+    <div className="sticky top-0 z-20 my-2 flex items-center">
+      <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px bg-border-subtle" />
+      <span className="relative mx-auto rounded-full border border-border-default bg-surface px-3.5 py-1 font-semibold text-primary text-xs shadow-xs">
         {label}
       </span>
-      <span className="h-px flex-1 bg-border-subtle" />
     </div>
   );
 }

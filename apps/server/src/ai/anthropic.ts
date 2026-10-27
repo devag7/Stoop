@@ -4,8 +4,8 @@ import type {
   AiContent,
   AiCredential,
   AiProviderClient,
-} from '@sprintwire/api';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/api';
+import { errors } from '@stoop/shared';
 
 import { type Fetch, baseUrlFrom, callProvider } from './http.js';
 

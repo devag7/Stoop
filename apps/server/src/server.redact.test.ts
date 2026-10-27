@@ -34,9 +34,9 @@ describe('what must never reach the log', () => {
     expect(paths).toContain('*.credential');
   });
 
-  it('does not censor a project key, which is the most useful thing in a log line', () => {
-    // The reason the entry above is `*.credential` and not `*.key`. `PLT-318`
-    // in a log line is how somebody finds the request they are looking for.
+  it('does not censor a plain `key`, which is often how a log line is found', () => {
+    // The reason the entry above is `*.credential` and not `*.key`. A storage
+    // object's key in a log line is how somebody finds the upload that failed.
     expect(paths).not.toContain('*.key');
   });
 

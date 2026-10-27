@@ -19,10 +19,11 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Database, closeDb, createDb } from './client.js';
+import { runMigrations } from './migrate.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
-const APP_ROLE = 'sprintwire_sched_test';
+const APP_ROLE = 'stoop_sched_test';
 const APP_PASSWORD = 'sched-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -54,7 +55,7 @@ if (unreachable) {
   );
 }
 
-describe.skipIf(unreachable !== null)('sprintwire_claim_due_agents', () => {
+describe.skipIf(unreachable !== null)('stoop_claim_due_agents', () => {
   // biome-ignore lint/style/noNonNullAssertion: describe.skipIf guarantees this ran only when set.
   const adminUrl = ADMIN_URL!;
   let admin: Database;
@@ -79,15 +80,20 @@ describe.skipIf(unreachable !== null)('sprintwire_claim_due_agents', () => {
 
   function claim(db: Database, at: Date, limit = 10) {
     return db.execute<{ id: string }>(
-      `select id from public.sprintwire_claim_due_agents('${at.toISOString()}'::timestamptz, interval '15 minutes', ${limit})`,
+      `select id from public.stoop_claim_due_agents('${at.toISOString()}'::timestamptz, interval '15 minutes', ${limit})`,
     );
   }
 
   beforeAll(async () => {
+    // Its own migration run rather than relying on another file's: on a fresh
+    // database the files run in parallel, and this one used to reach the
+    // tables before `rls.test.ts` had created them. The runner takes an
+    // advisory lock, so concurrent runs are safe.
+    await runMigrations(adminUrl);
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(
-      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role sprintwire_app`,
+      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role stoop_app`,
     );
 
     await admin.execute(
@@ -206,7 +212,7 @@ describe.skipIf(unreachable !== null)('sprintwire_claim_due_agents', () => {
 
     const next = new Date(at.getTime() + 86_400_000);
     await asAppRole.execute(
-      `select public.sprintwire_finish_agent_run('${id}'::uuid, '${next.toISOString()}'::timestamptz, 'success'::run_status, null)`,
+      `select public.stoop_finish_agent_run('${id}'::uuid, '${next.toISOString()}'::timestamptz, 'success'::run_status, null)`,
     );
 
     const [row] = await admin.execute<{

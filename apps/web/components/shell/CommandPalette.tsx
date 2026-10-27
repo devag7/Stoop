@@ -1,12 +1,13 @@
 'use client';
 
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { MagnifyingGlass } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Hit = {
-  kind: 'work_item' | 'document' | 'project' | 'message' | 'channel';
+  kind: 'document' | 'message' | 'channel';
   id: string;
   title: string;
   detail: string | null;
@@ -14,9 +15,7 @@ type Hit = {
 };
 
 const KIND_LABEL: Record<Hit['kind'], string> = {
-  work_item: 'Task',
   document: 'Doc',
-  project: 'Project',
   message: 'Message',
   channel: 'Channel',
 };
@@ -24,10 +23,9 @@ const KIND_LABEL: Record<Hit['kind'], string> = {
 /**
  * One field for the whole product.
  *
- * The palette is where a unified graph stops being an architecture argument
- * and becomes something a person can feel: one query reaches tasks, documents,
- * projects, channels and chat at once, ranked together. A product whose chat
- * is a separate service cannot put that behind one keystroke.
+ * One query reaches channels, messages and documents at once, ranked
+ * together. A product whose docs are a separate service cannot put that behind
+ * one keystroke.
  *
  * Navigation-only, deliberately. A palette that also *acts* — creates, deletes,
  * assigns — needs a confirmation story for every verb it grows, and a
@@ -154,7 +152,7 @@ export function CommandPalette({
                 go(hits[active]);
               }
             }}
-            placeholder="Search tasks, docs, channels and messages"
+            placeholder="Search messages, channels and docs"
             aria-label="Search"
             className="h-11 flex-1 bg-transparent text-primary text-sm placeholder:text-tertiary focus:outline-none"
           />
@@ -162,9 +160,30 @@ export function CommandPalette({
 
         <div className="max-h-80 overflow-y-auto p-1">
           {debounced.length === 0 ? (
-            <p className="px-3 py-6 text-center text-tertiary text-xs">
-              Type to search across everything in this workspace.
-            </p>
+            <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
+              <p className="text-tertiary text-xs">
+                Type to search across everything in this workspace.
+              </p>
+              <div className="flex flex-col items-center gap-1.5">
+                <p className="text-[11px] text-tertiary">Narrow to messages</p>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {MODIFIER_EXAMPLES.map((example) => (
+                    <button
+                      className="rounded-md border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[11px] text-secondary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+                      key={example}
+                      // Typed in for you, ready to finish — `from:@` and a name.
+                      onClick={() => {
+                        setQuery(`${example} `);
+                        field.current?.focus();
+                      }}
+                      type="button"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : askedMeaning && meaning.isPending ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">Searching by meaning…</p>
           ) : askedMeaning && meaning.error ? (
@@ -185,6 +204,22 @@ export function CommandPalette({
             </p>
           ) : (
             <ul>
+              {!showingMeaning && (results.data?.filters.length ?? 0) > 0 ? (
+                <li
+                  aria-label="Understood as"
+                  className="flex flex-wrap items-center gap-1.5 px-2 pt-1 pb-2 text-[11px] text-tertiary"
+                >
+                  <span>Messages</span>
+                  {results.data?.filters.map((filter) => (
+                    <span
+                      className="rounded-full bg-muted px-2 py-0.5 font-medium text-secondary"
+                      key={`${filter.key}:${filter.value}`}
+                    >
+                      {describeFilter(filter)}
+                    </span>
+                  ))}
+                </li>
+              ) : null}
               {hits.map((hit, index) => (
                 <li key={`${hit.kind}:${hit.id}`}>
                   <button
@@ -238,20 +273,16 @@ export function CommandPalette({
 }
 
 function SearchIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="shrink-0 text-tertiary"
-    >
-      <circle cx="6.25" cy="6.25" r="4.25" />
-      <path d="m9.5 9.5 2.5 2.5" />
-    </svg>
-  );
+  return <MagnifyingGlass aria-hidden="true" className="shrink-0 text-tertiary" size={16} />;
+}
+
+/** Shown in the empty palette; each one is typed into the box when clicked. */
+const MODIFIER_EXAMPLES = ['from:@', 'in:#', 'has:link', 'has:file', 'before:', 'after:'];
+
+/** "from ada", "in #engineering", "has a link", "after 2026-09-01". */
+function describeFilter(filter: { key: string; value: string }): string {
+  if (filter.key === 'from') return `from ${filter.value}`;
+  if (filter.key === 'in') return `in #${filter.value}`;
+  if (filter.key === 'has') return filter.value === 'link' ? 'has a link' : 'has a file';
+  return `${filter.key} ${filter.value}`;
 }

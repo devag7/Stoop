@@ -1,19 +1,9 @@
-import {
-  type SQL,
-  and,
-  asc,
-  desc,
-  documentLinks,
-  documents,
-  eq,
-  isNull,
-  projects,
-  sql,
-  workItems,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
-import { errors } from '@sprintwire/shared';
+import { type SQL, and, asc, desc, documentLinks, documents, eq, isNull, sql } from '@stoop/db';
+import { topics } from '@stoop/realtime';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
+import { readVisibleChannel } from '../lib/channel-access.js';
+import { readVisibleMessage } from '../lib/message/thread.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -45,22 +35,13 @@ import { router, workspaceProcedure } from '../trpc.js';
 
 const uuid = z.string().uuid();
 
-const linkTarget = z.enum([
-  'document',
-  'work_item',
-  'message',
-  'channel',
-  'project',
-  'cycle',
-  'goal',
-]);
+const linkTarget = z.enum(['document', 'message', 'channel']);
 
 /** Columns safe to return on a list. Deliberately not `ydocState`. */
 const summary = {
   id: documents.id,
   title: documents.title,
   icon: documents.icon,
-  projectId: documents.projectId,
   parentId: documents.parentId,
   sortOrder: documents.sortOrder,
   ydocVersion: documents.ydocVersion,
@@ -79,7 +60,7 @@ export const documentRouter = router({
       ai: {
         expose: true,
         description:
-          'List documents as a flat array with their parent ids, newest first. Pass a projectId for one project’s documents, or omit it for the workspace wiki. Use this to find a document id before reading or editing it.',
+          'List documents as a flat array with their parent ids, newest first. Use this to find a document id before reading or editing it.',
         mutation: false,
         risk: 'low',
       },
@@ -87,9 +68,6 @@ export const documentRouter = router({
     .input(
       z.object({
         workspaceId: uuid.optional(),
-        projectId: uuid.optional(),
-        /** Workspace-level pages only — the wiki, rather than a project's docs. */
-        workspaceOnly: z.boolean().default(false),
         includeArchived: z.boolean().default(false),
         limit: z.number().int().min(1).max(200).default(100),
       }),
@@ -100,8 +78,6 @@ export const documentRouter = router({
         isNull(documents.deletedAt),
       ];
 
-      if (input.workspaceOnly) where.push(isNull(documents.projectId));
-      else if (input.projectId) where.push(eq(documents.projectId, input.projectId));
       if (!input.includeArchived) where.push(isNull(documents.archivedAt));
 
       const rows = await ctx.db
@@ -165,7 +141,7 @@ export const documentRouter = router({
       ai: {
         expose: true,
         description:
-          'Create an empty document. Pass a parentId to nest it under another, or a projectId to file it under a project. The body is written collaboratively afterwards, so this returns a document with no content.',
+          'Create an empty document. Pass a parentId to nest it under another. The body is written collaboratively afterwards, so this returns a document with no content.',
         mutation: true,
         risk: 'low',
       },
@@ -174,7 +150,6 @@ export const documentRouter = router({
       z.object({
         workspaceId: uuid.optional(),
         title: z.string().trim().min(1).max(200).default('Untitled'),
-        projectId: uuid.optional(),
         parentId: uuid.optional(),
         icon: z.string().trim().max(16).optional(),
       }),
@@ -184,14 +159,12 @@ export const documentRouter = router({
       // tenants. The policy would refuse the read, so this is the error the
       // caller should actually see.
       if (input.parentId) await assertDocumentExists(ctx, input.parentId);
-      if (input.projectId) await assertProjectExists(ctx, input.projectId);
 
       const [created] = await ctx.db
         .insert(documents)
         .values({
           workspaceId: ctx.workspace.id,
           title: input.title,
-          ...(input.projectId ? { projectId: input.projectId } : {}),
           ...(input.parentId ? { parentId: input.parentId } : {}),
           ...(input.icon ? { icon: input.icon } : {}),
           createdById: ctx.actor.userId,
@@ -203,7 +176,7 @@ export const documentRouter = router({
       ctx.emit({
         topic: topics.workspace(ctx.workspace.id),
         type: 'document.created',
-        payload: { id: created.id, title: created.title, projectId: input.projectId ?? null },
+        payload: { id: created.id, title: created.title },
       });
 
       return created;
@@ -446,7 +419,7 @@ export const documentRouter = router({
       ai: {
         expose: true,
         description:
-          'Link a document to a work item or another entity. The link is readable from both ends, so the work item shows the document too. Use this after mentioning something in a document.',
+          'Link a document to a message, a channel or another document. The link is readable from both ends. Use this after mentioning something in a document.',
         mutation: true,
         risk: 'low',
       },
@@ -464,12 +437,13 @@ export const documentRouter = router({
     .mutation(async ({ ctx, input }) => {
       await assertDocumentExists(ctx, input.documentId);
       // `target_id` is polymorphic and therefore carries no foreign key. Which
-      // means nothing stops a link to another tenant's work item except this —
-      // and a backlink is a read of the target's side, so an unchecked link is a
-      // row that surfaces on someone else's screen.
-      if (input.targetType === 'work_item') await assertWorkItemExists(ctx, input.targetId);
+      // means nothing stops a link to another tenant's row, or to a private
+      // conversation the caller is not in, except this — and a backlink is a
+      // read of the target's side, so an unchecked link is a row that surfaces
+      // on someone else's screen.
       if (input.targetType === 'document') await assertDocumentExists(ctx, input.targetId);
-      if (input.targetType === 'project') await assertProjectExists(ctx, input.targetId);
+      if (input.targetType === 'channel') await readVisibleChannel(ctx, input.targetId);
+      if (input.targetType === 'message') await readVisibleMessage(ctx, input.targetId);
 
       const [created] = await ctx.db
         .insert(documentLinks)
@@ -557,7 +531,7 @@ export const documentRouter = router({
       ai: {
         expose: true,
         description:
-          'List the documents that link to a work item or other entity. Use this to answer "what have we written about this" without searching.',
+          'List the documents that link to a message, a channel or another document. Use this to answer "what have we written about this" without searching.',
         mutation: false,
         risk: 'low',
       },
@@ -615,36 +589,6 @@ async function assertDocumentExists(ctx: Ctx, id: string): Promise<void> {
     )
     .limit(1);
   if (!found) throw errors.notFound('document');
-}
-
-async function assertProjectExists(ctx: Ctx, id: string): Promise<void> {
-  const [found] = await ctx.db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(
-      and(
-        eq(projects.id, id),
-        eq(projects.workspaceId, ctx.workspace.id),
-        isNull(projects.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!found) throw errors.notFound('project');
-}
-
-async function assertWorkItemExists(ctx: Ctx, id: string): Promise<void> {
-  const [found] = await ctx.db
-    .select({ id: workItems.id })
-    .from(workItems)
-    .where(
-      and(
-        eq(workItems.id, id),
-        eq(workItems.workspaceId, ctx.workspace.id),
-        isNull(workItems.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!found) throw errors.notFound('work item');
 }
 
 /**

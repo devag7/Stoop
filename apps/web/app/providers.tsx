@@ -1,10 +1,14 @@
 'use client';
 
-import { RealtimeProvider } from '@/components/RealtimeProvider';
+import { RealtimeProvider } from '@/components/realtime/RealtimeProvider';
+import { ToastProvider } from '@/components/ui/Toast';
 import { createTrpcClient, trpc } from '@/lib/trpc';
+import { IconContext } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+
+const ICONS = { size: 18, weight: 'regular', color: 'currentColor' } as const;
 
 /**
  * One QueryClient per browser session, created inside a `useState` initialiser
@@ -16,8 +20,8 @@ export function Providers({ children }: { children: ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            // A board is a shared surface; refetching on every window focus is
-            // noise once Phase 2 pushes changes over the socket.
+            // Changes arrive over the socket, so refetching on every window
+            // focus is noise.
             refetchOnWindowFocus: false,
             staleTime: 15_000,
             retry: 1,
@@ -35,7 +39,16 @@ export function Providers({ children }: { children: ReactNode }) {
           a query — the socket has to be able to reach the cache that events are
           about.
         */}
-        <RealtimeProvider>{children}</RealtimeProvider>
+        <RealtimeProvider>
+          {/*
+            One icon set, one default: 18px, regular weight, the current text
+            colour. Components override the size where a surface needs it and
+            switch to `fill` for the active state, never to another library.
+          */}
+          <IconContext.Provider value={ICONS}>
+            <ToastProvider>{children}</ToastProvider>
+          </IconContext.Provider>
+        </RealtimeProvider>
       </QueryClientProvider>
     </trpc.Provider>
   );

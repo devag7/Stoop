@@ -28,8 +28,6 @@ import { bytea, primaryId, softDelete, timestamps } from './_shared.js';
 import { channels } from './chat.js';
 import { agentDeliveryTargetEnum, aiProviderEnum, runStatusEnum } from './enums.js';
 import { users, workspaces } from './identity.js';
-import { projects } from './projects.js';
-import { workItems } from './work-items.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Scheduled agents                                                           */
@@ -42,9 +40,6 @@ export const agents = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    /** Optional scope narrowing: the agent only sees this project's data. */
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
-
     name: text('name').notNull(),
     description: text('description'),
     avatarUrl: text('avatar_url'),
@@ -63,7 +58,7 @@ export const agents = pgTable(
 
     /**
      * Allowlist of tRPC procedure paths this agent may call, e.g.
-     * `["workItem.list", "cycle.get", "message.send"]`. Empty = read-only
+     * `["message.list", "search.query", "message.send"]`. Empty = read-only
      * nothing; the runtime intersects this with the run-as user's permissions.
      */
     toolAllowlist: jsonb('tool_allowlist').$type<string[]>().notNull().default([]),
@@ -75,9 +70,6 @@ export const agents = pgTable(
       onDelete: 'set null',
     }),
     deliveryUserId: uuid('delivery_user_id').references(() => users.id, { onDelete: 'set null' }),
-    deliveryWorkItemId: uuid('delivery_work_item_id').references(() => workItems.id, {
-      onDelete: 'set null',
-    }),
     deliveryEmail: text('delivery_email'),
     deliveryWebhookUrl: text('delivery_webhook_url'),
 
@@ -102,17 +94,14 @@ export const agents = pgTable(
     index('agents_workspace_enabled_idx').on(table.workspaceId, table.isEnabled),
     // The scheduler's only query.
     index('agents_due_idx').on(table.isEnabled, table.nextRunAt),
-    index('agents_project_idx').on(table.projectId),
     index('agents_delivery_channel_idx').on(table.deliveryChannelId),
     index('agents_delivery_user_idx').on(table.deliveryUserId),
-    index('agents_delivery_work_item_idx').on(table.deliveryWorkItemId),
     index('agents_run_as_idx').on(table.runAsUserId),
     index('agents_created_by_idx').on(table.createdById),
     check(
       'agents_delivery_target_ck',
       sql`(${table.deliveryTarget} <> 'channel'   OR ${table.deliveryChannelId}  IS NOT NULL)
       AND (${table.deliveryTarget} <> 'direct_message' OR ${table.deliveryUserId} IS NOT NULL)
-      AND (${table.deliveryTarget} <> 'work_item_comment' OR ${table.deliveryWorkItemId} IS NOT NULL)
       AND (${table.deliveryTarget} <> 'email'     OR ${table.deliveryEmail}      IS NOT NULL)
       AND (${table.deliveryTarget} <> 'webhook'   OR ${table.deliveryWebhookUrl} IS NOT NULL)`,
     ),
@@ -356,7 +345,6 @@ export const aiApprovals = pgTable(
 
 export const agentsRelations = relations(agents, ({ one, many }) => ({
   workspace: one(workspaces, { fields: [agents.workspaceId], references: [workspaces.id] }),
-  project: one(projects, { fields: [agents.projectId], references: [projects.id] }),
   runAs: one(users, { fields: [agents.runAsUserId], references: [users.id] }),
   deliveryChannel: one(channels, {
     fields: [agents.deliveryChannelId],

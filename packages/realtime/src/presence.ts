@@ -44,7 +44,7 @@ export interface PresenceClient {
 
 /** Where someone is looking. Free-form so a new surface needs no change here. */
 export interface PresenceLocation {
-  /** `project`, `document`, `inbox`, … */
+  /** `channel`, `document`, `inbox`, … */
   surface: string;
   /** The id of that surface, when it has one. */
   id?: string;
@@ -109,8 +109,8 @@ export function createPresenceStore(options: PresenceStoreOptions): PresenceStor
    * query on the index rather than reading and filtering every payload, and the
    * sweep is a single `ZREMRANGEBYSCORE` instead of a scan.
    */
-  const indexKey = (workspaceId: string) => `sw:presence:${workspaceId}`;
-  const detailKey = (workspaceId: string) => `sw:presence:${workspaceId}:detail`;
+  const indexKey = (workspaceId: string) => `stp:presence:${workspaceId}`;
+  const detailKey = (workspaceId: string) => `stp:presence:${workspaceId}:detail`;
 
   async function readFresh(workspaceId: string): Promise<PresenceEntry[]> {
     const at = now();

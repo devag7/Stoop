@@ -1,5 +1,5 @@
 {
-  "name": "@sprintwire/shared",
+  "name": "@stoop/shared",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -24,6 +24,11 @@
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js",
       "default": "./dist/errors.js"
+    },
+    "./plans": {
+      "types": "./dist/plans.d.ts",
+      "import": "./dist/plans.js",
+      "default": "./dist/plans.js"
     }
   },
   "scripts": {
@@ -31,9 +36,6 @@
     "test": "vitest run",
     "clean": "rm -rf dist .turbo *.tsbuildinfo",
     "build": "tsc --build"
-  },
-  "dependencies": {
-    "zod": "^4.0.0"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

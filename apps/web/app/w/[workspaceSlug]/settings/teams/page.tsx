@@ -1,4 +1,4 @@
-import { Teams } from '@/components/Teams';
+import { Teams } from '@/components/workspace/Teams';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

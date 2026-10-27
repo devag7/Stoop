@@ -11,12 +11,12 @@
  *
  * A caller says "I want this topic for as long as I exist". The client holds
  * that intent and re-sends it after every reconnect, so a dropped connection is
- * invisible to a board that never knew it happened. The alternative — every
+ * invisible to a component that never knew it happened. The alternative — every
  * component re-subscribing on reconnect — makes every consumer responsible for
  * a failure mode most of them will never think about.
  *
  * Interest is reference counted for the same reason the server's bus is: two
- * components watching one board is one subscription, and the last one leaving
+ * components watching one channel is one subscription, and the last one leaving
  * is what releases it.
  */
 
@@ -228,7 +228,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       attempts = 0;
       setState('open');
 
-      // Re-declare everything this tab was watching. A board that never learned
+      // Re-declare everything this tab was watching. A view that never learned
       // the connection dropped must not have to.
       for (const topic of wanted.keys()) send({ t: 'subscribe', topic });
       for (const [workspaceId, location] of announced) {

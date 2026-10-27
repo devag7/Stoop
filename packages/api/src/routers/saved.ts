@@ -11,10 +11,8 @@ import {
   messages,
   or,
   savedItems,
-  threads,
-  workItems,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { visibleTo } from '../lib/channel-access.js';
@@ -47,16 +45,16 @@ import { router, workspaceProcedure } from '../trpc.js';
 const uuid = z.string().uuid();
 
 /**
- * A saved message is readable if its channel is — or if it hangs off something
- * that is not a channel at all.
+ * A saved message is readable if its channel is — or if it is a document
+ * comment, which has no channel and is decided by the workspace policy alone.
  *
- * A work item's comments live in a thread owned by the work item, so
- * `ownerChannelId` is null and the workspace policy is the whole answer. Only
- * a channel thread needs `visibleTo`, and the LEFT JOIN makes the null case
- * explicit rather than accidentally excluding every comment in the product.
+ * Joined on the message's own `channel_id`, not its thread's owner. A reply
+ * lives in a thread owned by its root *message*, so the thread's
+ * `owner_channel_id` is null for every reply; keyed on that, a reply in a
+ * private channel was readable — and savable — by anyone in the workspace.
  */
 function readableMessage(userId: string): SQL {
-  const predicate = or(isNull(threads.ownerChannelId), visibleTo(userId));
+  const predicate = or(isNull(messages.channelId), visibleTo(userId));
   if (!predicate) throw errors.internal('saved message visibility predicate collapsed');
   return predicate;
 }
@@ -64,7 +62,6 @@ function readableMessage(userId: string): SQL {
 const SAVED_COLUMNS = {
   id: savedItems.id,
   messageId: savedItems.messageId,
-  workItemId: savedItems.workItemId,
   documentId: savedItems.documentId,
   note: savedItems.note,
   remindAt: savedItems.remindAt,
@@ -76,13 +73,11 @@ const SAVED_COLUMNS = {
 const target = z
   .object({
     messageId: uuid.optional(),
-    workItemId: uuid.optional(),
     documentId: uuid.optional(),
   })
-  .refine(
-    (value) => [value.messageId, value.workItemId, value.documentId].filter(Boolean).length === 1,
-    { message: 'Save exactly one of a message, a work item or a document.' },
-  );
+  .refine((value) => [value.messageId, value.documentId].filter(Boolean).length === 1, {
+    message: 'Save exactly one of a message or a document.',
+  });
 
 export const savedRouter = router({
   list: workspaceProcedure
@@ -91,7 +86,7 @@ export const savedRouter = router({
       ai: {
         expose: true,
         description:
-          'List what the caller has saved for later — messages, work items and documents they marked to come back to. Returns the caller’s own saved items only; there is no way to read anybody else’s.',
+          'List what the caller has saved for later — messages and documents they marked to come back to. Returns the caller’s own saved items only; there is no way to read anybody else’s.',
         mutation: false,
         risk: 'low',
       },
@@ -126,25 +121,10 @@ export const savedRouter = router({
 
       if (rows.length === 0) return { items: [], titles: {} as Record<string, string> };
 
-      // Titles are joined in on the read, not stored on the row. A work item
-      // renamed after it was saved must show its current name, and a copy taken
+      // Titles are joined in on the read, not stored on the row. A message
+      // edited after it was saved must show its current words, and a copy taken
       // at save time is a copy that goes stale immediately.
       const titles: Record<string, string> = {};
-
-      const itemIds = rows.map((row) => row.workItemId).filter((id): id is string => Boolean(id));
-      if (itemIds.length > 0) {
-        const found = await ctx.db
-          .select({ id: workItems.id, title: workItems.title })
-          .from(workItems)
-          .where(
-            and(
-              eq(workItems.workspaceId, ctx.workspace.id),
-              isNull(workItems.deletedAt),
-              inArray(workItems.id, itemIds),
-            ),
-          );
-        for (const item of found) titles[item.id] = item.title;
-      }
 
       const messageIds = rows.map((row) => row.messageId).filter((id): id is string => Boolean(id));
       if (messageIds.length > 0) {
@@ -155,8 +135,7 @@ export const savedRouter = router({
         const found = await ctx.db
           .select({ id: messages.id, body: messages.body })
           .from(messages)
-          .innerJoin(threads, eq(threads.id, messages.threadId))
-          .leftJoin(channels, eq(channels.id, threads.ownerChannelId))
+          .leftJoin(channels, eq(channels.id, messages.channelId))
           .where(
             and(
               eq(messages.workspaceId, ctx.workspace.id),
@@ -178,7 +157,7 @@ export const savedRouter = router({
       ai: {
         expose: true,
         description:
-          'Save a message, work item or document for the caller to come back to, optionally with a reminder time and a private note. Saving is idempotent — saving the same thing twice updates the existing entry rather than making a second one.',
+          'Save a message or document for the caller to come back to, optionally with a reminder time and a private note. Saving is idempotent — saving the same thing twice updates the existing entry rather than making a second one.',
         mutation: true,
         risk: 'low',
       },
@@ -195,27 +174,11 @@ export const savedRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Saving something you cannot read would let an id be used to discover
       // that it exists, and would put a row in a list that can never render.
-      if (input.workItemId) {
-        const [item] = await ctx.db
-          .select({ id: workItems.id })
-          .from(workItems)
-          .where(
-            and(
-              eq(workItems.id, input.workItemId),
-              eq(workItems.workspaceId, ctx.workspace.id),
-              isNull(workItems.deletedAt),
-            ),
-          )
-          .limit(1);
-        if (!item) throw errors.notFound('work item');
-      }
-
       if (input.messageId) {
         const [message] = await ctx.db
           .select({ id: messages.id })
           .from(messages)
-          .innerJoin(threads, eq(threads.id, messages.threadId))
-          .leftJoin(channels, eq(channels.id, threads.ownerChannelId))
+          .leftJoin(channels, eq(channels.id, messages.channelId))
           .where(
             and(
               eq(messages.id, input.messageId),
@@ -237,18 +200,13 @@ export const savedRouter = router({
         // call that saves something into a colleague's list.
         userId: ctx.actor.userId,
         ...(input.messageId ? { messageId: input.messageId } : {}),
-        ...(input.workItemId ? { workItemId: input.workItemId } : {}),
         ...(input.documentId ? { documentId: input.documentId } : {}),
         ...(input.note ? { note: input.note } : {}),
         ...(input.remindAt ? { remindAt: input.remindAt } : {}),
       };
 
-      const column = input.messageId
-        ? savedItems.messageId
-        : input.workItemId
-          ? savedItems.workItemId
-          : savedItems.documentId;
-      const value = (input.messageId ?? input.workItemId ?? input.documentId) as string;
+      const column = input.messageId ? savedItems.messageId : savedItems.documentId;
+      const value = (input.messageId ?? input.documentId) as string;
 
       // Idempotent by hand rather than by `onConflictDoUpdate`: the unique
       // indexes are partial (one per target column), and a partial index is not
@@ -270,7 +228,9 @@ export const savedRouter = router({
           .update(savedItems)
           .set({
             ...(input.note === undefined ? {} : { note: input.note }),
-            ...(input.remindAt === undefined ? {} : { remindAt: input.remindAt }),
+            // A new time re-arms the reminder: `remindedAt` is what says one was
+            // already delivered, and it is for the old time.
+            ...(input.remindAt === undefined ? {} : { remindAt: input.remindAt, remindedAt: null }),
             // Saving again un-completes it. "Save this" on something already
             // ticked off means you want it back, not that nothing happened.
             completedAt: null,

@@ -1,33 +1,41 @@
 'use client';
 
-import { Avatar } from '@/components/Avatar';
-import { EmptyState } from '@/components/EmptyState';
-import { PresenceBar } from '@/components/PresenceBar';
-import { usePresence, useRealtime, useTopic } from '@/components/RealtimeProvider';
-import { ChannelSkeleton, Skeleton } from '@/components/Skeleton';
 import { BookmarkBar } from '@/components/chat/BookmarkBar';
 import { ChannelDetails } from '@/components/chat/ChannelDetails';
 import { ChannelMenu } from '@/components/chat/ChannelMenu';
 import { Composer } from '@/components/chat/Composer';
+import { LoadOlder } from '@/components/chat/LoadOlder';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
-import { MessageList } from '@/components/chat/MessageList';
+import { type ChatMessage, MessageList } from '@/components/chat/MessageList';
+import { useChannelCommands } from '@/components/chat/useChannelCommands';
+import { useMessageActions } from '@/components/chat/useMessageActions';
+import { useHistoryAnchor, useMessageHistory } from '@/components/chat/useMessageHistory';
 import { HuddleDock } from '@/components/huddle/HuddleDock';
 import { HuddleButton } from '@/components/huddle/HuddlePanel';
 import { useHuddle } from '@/components/huddle/useHuddle';
+import { PresenceBar } from '@/components/realtime/PresenceBar';
+import { usePresence, useRealtime, useTopic } from '@/components/realtime/RealtimeProvider';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { IconButton } from '@/components/ui/IconButton';
+import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
+import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
-import { topics } from '@sprintwire/realtime';
-import { cn } from '@sprintwire/ui';
-import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChatCircleText, Hash, LockSimple, PushPin, UserPlus, X } from '@phosphor-icons/react';
+import { topics } from '@stoop/realtime';
+import { cn } from '@stoop/ui';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * One channel.
  *
  * The timeline is a query and the socket only ever says "something changed" —
- * it never carries a message body. That is the same discipline the board uses:
- * an event travels to a tab whose access may have changed a moment ago, so the
+ * it never carries a message body. An event travels to a tab whose access may have changed a moment ago, so the
  * content comes back through a procedure where visibility is checked again.
  *
  * Typing is a `signal`, not a row. It is true for three seconds and worthless
@@ -51,7 +59,10 @@ export function ChannelView({
 
   const channel = trpc.channel.byId.useQuery({ workspaceId, id: channelId }, { enabled: ready });
   const listInput = useMemo(() => ({ workspaceId, channelId }), [workspaceId, channelId]);
-  const messages = trpc.message.list.useQuery(listInput, { enabled: ready });
+  const messages = useMessageHistory(listInput, ready);
+  const toast = useToast();
+  const router = useRouter();
+  const actions = useMessageActions({ workspaceId, channelId, messages });
 
   const [typists, setTypists] = useState<string[]>([]);
 
@@ -68,6 +79,7 @@ export function ChannelView({
 
   useTopic(workspaceId ? topics.channel(workspaceId, channelId) : undefined, () => {
     void utils.message.list.invalidate(listInput);
+    void messages.reload();
   });
 
   // Typing arrives on the same topic as the events but through a different
@@ -125,17 +137,11 @@ export function ChannelView({
 
   const refreshMessages = () => {
     void utils.message.list.invalidate({ workspaceId, channelId });
+    void messages.reload();
   };
 
   const setPinned = trpc.message.setPinned.useMutation({ onSuccess: refreshMessages });
 
-  // Saving is the caller's own list, so nothing about the channel changes and
-  // there is nothing here to refetch.
-  const save = trpc.saved.add.useMutation({
-    onSuccess: () => {
-      void utils.saved.list.invalidate();
-    },
-  });
   const editMessage = trpc.message.edit.useMutation({ onSuccess: refreshMessages });
   const removeMessage = trpc.message.remove.useMutation({ onSuccess: refreshMessages });
 
@@ -185,7 +191,7 @@ export function ChannelView({
    *
    * The bytes go straight to storage with a signed URL — they never pass
    * through the API, which is what keeps a 50MB video off the same event loop
-   * as every board query.
+   * as every message read.
    */
   const uploadAll = useCallback(
     async (messageId: string, files: File[]) => {
@@ -230,6 +236,7 @@ export function ChannelView({
   // a dialog hides the conversation it belongs to, which is the context the
   // reply is being written against.
   const [threadRoot, setThreadRoot] = useState<string | null>(null);
+  const [view, setView] = useState<'messages' | 'pins'>('messages');
   // A notification about a reply links here with `?thread=`, so the reply is
   // what opens rather than the top of the channel.
   const requestedThread = useSearchParams()?.get('thread') ?? null;
@@ -237,18 +244,12 @@ export function ChannelView({
     if (requestedThread) setThreadRoot(requestedThread);
   }, [requestedThread]);
 
-  // What `@` offers. People come from the workspace; tasks come from the same
-  // search the palette uses, so a mention finds an item by any word in it
-  // rather than only by its identifier.
+  // What `@` offers: the people in the workspace and its teams.
   const [mentionQuery, setMentionQuery] = useState('');
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
   // Teams are the workspace's user groups. Small and stable, so the whole list
   // is fetched once and filtered here rather than searched per keystroke.
   const teams = trpc.team.list.useQuery({ workspaceId }, { enabled: ready });
-  const mentionable = trpc.search.query.useQuery(
-    { workspaceId, q: mentionQuery, kinds: ['work_item'], limit: 5 },
-    { enabled: ready && mentionQuery.trim().length > 0 },
-  );
 
   /**
    * userId → name, for anything that has an id and needs a person.
@@ -285,35 +286,26 @@ export function ChannelView({
         detail: `${team.memberCount} ${team.memberCount === 1 ? 'person' : 'people'}`,
       }));
 
-    const items = (mentionable.data?.hits ?? []).map((hit) => ({
-      type: 'work_item' as const,
-      id: hit.id,
-      label: hit.title,
-      detail: hit.detail,
-    }));
+    // People first, then teams. Naming one person is the common case by a
+    // wide margin, and a team pushed above them costs a keystroke every time.
+    return [...users, ...groups];
+  }, [people.data, teams.data, mentionQuery]);
 
-    // People first, then teams, then tasks. Naming one person is the common
-    // case by a wide margin, and a team pushed above them costs a keystroke
-    // every time.
-    return [...users, ...groups, ...items];
-  }, [people.data, teams.data, mentionable.data, mentionQuery]);
+  // Up arrow in an empty composer opens the caller's own latest message for editing.
+  const [editRequest, setEditRequest] = useState<{ id: string; tick: number } | null>(null);
+  const editLast = () => {
+    // Newest first, so the first of the caller's own is the last they wrote.
+    const mine = messages.data?.messages.find((message) => message.authorId === session?.user?.id);
+    if (mine) setEditRequest({ id: mine.id, tick: Date.now() });
+  };
 
-  // Only offered when there is somewhere to file a task. A "turn into task"
-  // action that opens an empty picker teaches people the feature is broken.
-  const projects = trpc.project.list.useQuery({ workspaceId }, { enabled: ready });
-  const [converting, setConverting] = useState<string | null>(null);
-
-  const convert = trpc.message.convertToWorkItem.useMutation({
-    onSuccess() {
-      // Closed first, and the refetch is not awaited. Returning the promise
-      // here keeps the mutation "pending" until the refetch lands, which leaves
-      // the bar on screen with every button disabled for as long as the network
-      // takes — filing a second task in a row means waiting on a row of
-      // controls that look broken.
-      setConverting(null);
-      void utils.message.list.invalidate(listInput);
+  const schedule = trpc.scheduledMessage.create.useMutation({
+    onSuccess: () => {
+      void utils.scheduledMessage.list.invalidate();
     },
   });
+
+  const { scroller, loadEarlier } = useHistoryAnchor(messages);
 
   // Arriving in a channel is reading it. Sent once per channel per mount
   // rather than on every render or every message, which would be a write per
@@ -336,26 +328,9 @@ export function ChannelView({
     client.signal(topics.channel(workspaceId, channelId), 'typing');
   }, [client, workspaceId, channelId]);
 
-  if (workspace.isLoading || channel.isLoading) {
-    return (
-      <div className="flex flex-col gap-3 p-4">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-20 w-full" />
-      </div>
-    );
-  }
-
-  if (channel.error) {
-    return (
-      <div className="p-6">
-        <EmptyState
-          title="Channel not found"
-          description="It may have been archived, or it may be private and you are not in it."
-        />
-      </div>
-    );
-  }
-
+  // Everything below up to the early returns is derived from the two queries and calls hooks,
+  // so it has to run on every render — a hook after a `return` changes the hook order the
+  // moment the loading state ends.
   const isMember = Boolean(channel.data?.membership);
   // A DM carries no name — the constraint allows the null precisely for these —
   // so it is named after whoever else is in it.
@@ -377,200 +352,370 @@ export function ChannelView({
     (channel.data?.participants ?? []).map((person) => person.name).join(', ') ??
     'channel';
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/*
-        The channel's name is the heading of the screen and was set two steps
-        below the size of a card title on the board — so the most important
-        word on the page read as a caption. The topic sits under it rather than
-        beside it: on the same line it competes with the name for the same
-        glance, and it is the thing you read second.
-      */}
-      <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-5">
-        <div className="flex min-w-0 items-baseline gap-1.5">
-          {/* A person's face for a direct message, as in the Figma file; a # for a channel. */}
-          {isDirect ? (
-            <Avatar
-              className="self-center rounded-md"
-              id={channel.data?.participants?.[0]?.userId}
-              name={name}
-              size="xs"
-            />
-          ) : (
-            <span aria-hidden="true" className="text-[15px] text-tertiary">
-              #
-            </span>
-          )}
-          <h1 className="truncate font-black text-[15px] text-primary">{name}</h1>
-          {channel.data?.topic ? (
-            <span className="hidden min-w-0 truncate border-border-subtle border-l pl-2 text-tertiary text-xs sm:block">
-              {channel.data.topic}
-            </span>
-          ) : null}
-        </div>
+  const { commands, runCommand } = useChannelCommands({
+    workspaceId,
+    workspaceSlug,
+    channelId,
+    name,
+    isDirect,
+    isMember,
+    canManageChannel,
+    muted: Boolean(channel.data?.membership?.isMuted),
+  });
 
-        <div className="flex items-center gap-2">
-          <PresenceBar names={memberNames} users={present} />
-          {channel.data ? (
-            <ChannelDetails
-              channelId={channelId}
-              channelName={name}
-              isDirect={isDirect}
-              isMember={isMember}
-              workspaceId={workspaceId}
-              workspaceSlug={workspaceSlug}
-            />
-          ) : null}
-          {channel.data && isMember ? <HuddleButton disabled={!ready} huddle={huddle} /> : null}
-          {channel.data && !isDirect ? (
-            <ChannelMenu
-              // `channel:manage` belongs to admin and owner, and a channel's
-              // own owner holds it for their channel. Mirrored here so the
-              // menu does not offer a control the API will refuse — the API
-              // is still what decides.
-              canManage={canManageChannel}
-              channel={channel.data}
-              workspaceId={workspaceId}
-            />
-          ) : null}
-          {!isMember ? (
-            <Button
-              size="sm"
-              loading={join.isPending}
-              onClick={() => join.mutate({ workspaceId, id: channelId })}
-            >
-              Join
-            </Button>
-          ) : null}
-        </div>
-      </header>
+  if (workspace.isLoading || channel.isLoading) {
+    return (
+      <div className="flex flex-col gap-3 p-4">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    );
+  }
 
-      <BookmarkBar canEdit={isMember} channelId={channelId} workspaceId={workspaceId} />
-
-      {/*
-        A window over the corner rather than a strip in the flow. The strip was
-        reasoned from "a huddle belongs to its conversation", which is true of
-        where the call lives and wrong about its controls: it pushed the whole
-        timeline down whenever somebody joined, and a shared screen inside a row
-        of the conversation is one nobody can read.
-      */}
-      {isMember ? (
-        <HuddleDock
-          channelName={name}
-          huddle={huddle}
-          meId={session?.user?.id}
-          names={memberNames}
-          ready={ready}
+  if (channel.error) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          title="Channel not found"
+          description="It may have been archived, or it may be private and you are not in it."
         />
-      ) : null}
+      </div>
+    );
+  }
 
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {/*
-            The channel's intro, as in the Figma file. Only when everything the
-            conversation holds has loaded: fewer messages came back than a page,
-            so "the very beginning" is true. An empty channel keeps the message
-            list's own first-message prompt instead, so the page does not say it
-            twice. Not a heading — the header already names the channel.
-          */}
-          {!messages.isLoading &&
-          channel.data &&
-          (messages.data?.messages.length ?? 0) > 0 &&
-          (messages.data?.messages.length ?? 0) < 50 ? (
-            <div className="border-border-subtle border-b px-5 pt-6 pb-4">
-              {isDirect ? (
-                <Avatar
-                  className="mb-3 rounded-xl"
-                  id={channel.data.participants?.[0]?.userId}
-                  name={name}
-                  size="lg"
-                />
-              ) : (
-                <span className="mb-3 flex size-12 items-center justify-center rounded-xl bg-brand font-black text-white text-xl">
-                  #
-                </span>
-              )}
-              <p className="font-black text-primary text-xl">{isDirect ? name : `#${name}`}</p>
-              <p className="mt-1 text-secondary text-sm">
-                {isDirect
-                  ? `This is the beginning of your direct message history with ${name}.`
-                  : (channel.data.topic ?? `This is the very beginning of the #${name} channel.`)}
-              </p>
+  const rootMessage = threadRoot
+    ? messages.data?.messages.find((message) => message.id === threadRoot)
+    : undefined;
+
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            {/* A person's face for a direct message; # or a lock for a channel. */}
+            {isDirect ? (
+              <Avatar
+                id={channel.data?.participants?.[0]?.userId}
+                name={name}
+                presence={
+                  present.some((person) =>
+                    channel.data?.participants?.some((p) => p.userId === person.userId),
+                  )
+                    ? 'active'
+                    : 'away'
+                }
+                size="sm"
+              />
+            ) : channel.data?.type === 'private' ? (
+              <LockSimple aria-hidden="true" className="text-secondary" size={18} weight="bold" />
+            ) : (
+              <Hash aria-hidden="true" className="text-secondary" size={18} weight="bold" />
+            )}
+            <h1 className="truncate font-bold text-lg text-primary tracking-tight">{name}</h1>
+            {channel.data?.topic && !threadRoot ? (
+              <span className="hidden min-w-0 truncate border-border-default border-l pl-2.5 text-secondary text-sm lg:block">
+                {channel.data.topic}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div className={cn('hidden', threadRoot ? '2xl:block' : 'lg:block')}>
+              <PresenceBar names={memberNames} users={present} />
             </div>
-          ) : null}
-          {messages.isLoading ? (
-            <ChannelSkeleton />
-          ) : (
-            <MessageList
-              messages={messages.data?.messages ?? []}
-              links={messages.data?.links ?? []}
-              reactions={messages.data?.reactions ?? []}
-              attachments={messages.data?.attachments ?? []}
-              fileUrls={fileUrls}
-              onRemoveFile={(id) => workspaceId && removeFile.mutate({ workspaceId, id })}
-              onRenameFile={(id, fileName) =>
-                workspaceId && renameFile.mutate({ workspaceId, id, fileName })
-              }
-              workspaceSlug={workspaceSlug}
-              names={memberNames}
-              onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
-              onOpenThread={setThreadRoot}
-              lastReadAt={channel.data?.membership?.lastReadAt ?? null}
-              {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
-              {...(isMember && (projects.data?.projects.length ?? 0) > 0
-                ? { onConvert: setConverting }
-                : {})}
-              canPin={canManageChannel}
-              canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
-              onPin={(messageId, pinned) =>
-                workspaceId && setPinned.mutate({ workspaceId, id: messageId, pinned })
-              }
-              onSave={(messageId) => workspaceId && save.mutate({ workspaceId, messageId })}
-              onEdit={(messageId, body) =>
-                workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
-              }
-              onDelete={(messageId) =>
-                workspaceId && removeMessage.mutate({ workspaceId, id: messageId })
-              }
-            />
-          )}
-        </div>
+            {channel.data ? (
+              <ChannelDetails
+                channelId={channelId}
+                channelName={name}
+                isDirect={isDirect}
+                isMember={isMember}
+                workspaceId={workspaceId}
+                workspaceSlug={workspaceSlug}
+              />
+            ) : null}
+            {channel.data && isMember ? <HuddleButton disabled={!ready} huddle={huddle} /> : null}
+            {channel.data && !isDirect ? (
+              <ChannelMenu
+                // `channel:manage` belongs to admin and owner, and a channel's
+                // own owner holds it for their channel. Mirrored here so the
+                // menu does not offer a control the API will refuse — the API
+                // is still what decides.
+                canManage={canManageChannel}
+                channel={channel.data}
+                workspaceId={workspaceId}
+              />
+            ) : null}
+            {!isMember ? (
+              <Button
+                size="sm"
+                loading={join.isPending}
+                onClick={() => join.mutate({ workspaceId, id: channelId })}
+              >
+                Join
+              </Button>
+            ) : null}
+          </div>
+        </header>
 
-        {threadRoot ? (
-          <ThreadPanel
-            workspaceId={workspaceId}
-            rootMessageId={threadRoot}
-            onClose={() => setThreadRoot(null)}
+        {/*
+          The tab row: the conversation, its pins, and the channel's links. One
+          line instead of a second bar of small type under the header.
+        */}
+        <nav
+          aria-label="Channel views"
+          className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-border-subtle border-b px-4"
+        >
+          <ViewTab
+            active={view === 'messages'}
+            icon={<ChatCircleText size={16} weight={view === 'messages' ? 'fill' : 'regular'} />}
+            label="Messages"
+            onClick={() => setView('messages')}
+          />
+          {!isDirect ? (
+            <ViewTab
+              active={view === 'pins'}
+              icon={<PushPin size={16} weight={view === 'pins' ? 'fill' : 'regular'} />}
+              label="Pins"
+              onClick={() => setView('pins')}
+            />
+          ) : null}
+          {!isDirect ? (
+            <>
+              <span aria-hidden="true" className="mx-1.5 h-4 w-px shrink-0 bg-border-default" />
+              <BookmarkBar canEdit={isMember} channelId={channelId} workspaceId={workspaceId} />
+            </>
+          ) : null}
+        </nav>
+
+        {/*
+          A window over the corner rather than a strip in the flow: a strip
+          pushed the whole timeline down whenever somebody joined.
+        */}
+        {isMember ? (
+          <HuddleDock
+            channelName={name}
+            huddle={huddle}
+            meId={session?.user?.id}
+            names={memberNames}
+            ready={ready}
           />
         ) : null}
+
+        {view === 'pins' ? (
+          <PinnedView channelId={channelId} names={memberNames} workspaceId={workspaceId} />
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" ref={scroller}>
+            {messages.hasOlder ? (
+              <LoadOlder loading={messages.loadingOlder} onLoad={loadEarlier} />
+            ) : null}
+            {/*
+              The channel's intro. Only when everything the conversation holds
+              has loaded, so "the very beginning" is true. Not a heading — the
+              header already names the channel.
+            */}
+            {!messages.isLoading &&
+            channel.data &&
+            (messages.data?.messages.length ?? 0) > 0 &&
+            !messages.hasOlder ? (
+              <div className="px-5 pt-8 pb-4">
+                {isDirect ? (
+                  <Avatar
+                    className="mb-3"
+                    id={channel.data.participants?.[0]?.userId}
+                    name={name}
+                    size="2xl"
+                  />
+                ) : (
+                  <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-accent-subtle text-accent-subtle-text">
+                    {channel.data.type === 'private' ? (
+                      <LockSimple aria-hidden="true" size={28} weight="bold" />
+                    ) : (
+                      <Hash aria-hidden="true" size={28} weight="bold" />
+                    )}
+                  </span>
+                )}
+                <p className="font-bold text-2xl text-primary tracking-tight">
+                  {isDirect ? name : `#${name}`}
+                </p>
+                <p className="mt-1.5 max-w-2xl text-md text-secondary">
+                  {isDirect
+                    ? `This is the beginning of your direct message history with ${name}.`
+                    : (channel.data.description ??
+                      channel.data.topic ??
+                      `This is the very beginning of the #${name} channel.`)}
+                </p>
+                {!isDirect && isMember ? (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Link
+                      className="flex h-8 items-center gap-1.5 rounded-lg border border-border-default px-3 font-semibold text-primary text-sm transition-colors duration-fast hover:bg-hover"
+                      href={`/w/${workspaceSlug}/settings/people`}
+                    >
+                      <UserPlus aria-hidden="true" size={16} />
+                      Add people
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {messages.isLoading ? (
+              <ChannelSkeleton />
+            ) : (
+              <MessageList
+                messages={messages.data?.messages ?? []}
+                reactions={messages.data?.reactions ?? []}
+                attachments={messages.data?.attachments ?? []}
+                threads={messages.data?.threads ?? []}
+                fileUrls={fileUrls}
+                onRemoveFile={(id) => workspaceId && removeFile.mutate({ workspaceId, id })}
+                onRenameFile={(id, fileName) =>
+                  workspaceId && renameFile.mutate({ workspaceId, id, fileName })
+                }
+                names={memberNames}
+                onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
+                onOpenThread={setThreadRoot}
+                lastReadAt={channel.data?.membership?.lastReadAt ?? null}
+                {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
+                canPin={canManageChannel}
+                canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
+                onPin={(messageId, pinned) =>
+                  workspaceId && setPinned.mutate({ workspaceId, id: messageId, pinned })
+                }
+                onSave={actions.save}
+                onCopyLink={(messageId) => void actions.copyLink(messageId)}
+                onMarkUnread={actions.markUnread}
+                onRemind={actions.remind}
+                editRequest={editRequest}
+                highlightId={actions.highlightId}
+                onEdit={(messageId, body) =>
+                  workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
+                }
+                onDelete={(messageId) =>
+                  workspaceId && removeMessage.mutate({ workspaceId, id: messageId })
+                }
+              />
+            )}
+          </div>
+        )}
+
+        <Composer
+          onEditLast={editLast}
+          slashCommands={commands}
+          onCommand={runCommand}
+          draftKey={`channel:${channelId}`}
+          channelName={name}
+          disabled={!isMember}
+          onTyping={onTyping}
+          mentionCandidates={mentionCandidates}
+          onMentionQuery={setMentionQuery}
+          onSchedule={async (at, body, mentions) => {
+            await schedule.mutateAsync({ workspaceId, channelId, body, mentions, sendAt: at });
+            toast(`Message scheduled for ${describeReminder(at, new Date())}`, {
+              action: { label: 'View', onClick: () => router.push(`/w/${workspaceSlug}/drafts`) },
+            });
+          }}
+          onSend={async (body, mentions, files) => {
+            const created = await send.mutateAsync({ workspaceId, channelId, body, mentions });
+            if (files.length > 0) {
+              await uploadAll(created.id, files);
+              await utils.message.list.invalidate(listInput);
+            }
+          }}
+        />
+
+        <TypingLine names={typists.map((id) => memberNames.get(id) ?? 'Someone')} />
       </div>
 
-      {converting ? (
-        <ConvertBar
-          projects={projects.data?.projects ?? []}
-          pending={convert.isPending}
-          error={convert.error?.message ?? null}
-          onCancel={() => setConverting(null)}
-          onPick={(projectId) => convert.mutate({ workspaceId, messageId: converting, projectId })}
+      {threadRoot ? (
+        <ThreadPanel
+          channelName={name}
+          isDirect={isDirect}
+          mentionCandidates={mentionCandidates}
+          names={memberNames}
+          onClose={() => setThreadRoot(null)}
+          onMentionQuery={setMentionQuery}
+          root={rootMessage}
+          rootMessageId={threadRoot}
+          {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
+          workspaceId={workspaceId}
         />
       ) : null}
+    </div>
+  );
+}
 
-      <TypingLine count={typists.length} />
+/** One tab in the row under the header. */
+function ViewTab({
+  label,
+  icon,
+  active,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex h-10 shrink-0 items-center gap-1.5 px-2 font-semibold text-sm transition-colors duration-fast',
+        active ? 'text-primary' : 'text-secondary hover:text-primary',
+      )}
+      onClick={onClick}
+      type="button"
+    >
+      <span aria-hidden="true" className="flex">
+        {icon}
+      </span>
+      {label}
+      {active ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-accent"
+        />
+      ) : null}
+    </button>
+  );
+}
 
-      <Composer
-        draftKey={`channel:${channelId}`}
-        channelName={name}
-        disabled={!isMember}
-        onTyping={onTyping}
-        mentionCandidates={mentionCandidates}
-        onMentionQuery={setMentionQuery}
-        onSend={async (body, mentions, files) => {
-          const created = await send.mutateAsync({ workspaceId, channelId, body, mentions });
-          if (files.length > 0) {
-            await uploadAll(created.id, files);
-            await utils.message.list.invalidate(listInput);
-          }
-        }}
+/** The channel's pinned messages, as a tab of their own. */
+function PinnedView({
+  workspaceId,
+  channelId,
+  names,
+}: {
+  workspaceId: string | undefined;
+  channelId: string;
+  names: Map<string, string>;
+}) {
+  const pinned = trpc.message.pinned.useQuery(
+    { workspaceId, channelId },
+    { enabled: Boolean(workspaceId) },
+  );
+  if (pinned.isLoading) return <ChannelSkeleton />;
+  const rows = pinned.data?.messages ?? [];
+  if (rows.length === 0) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState
+          description="Pin a message from its ⋮ menu to keep it here for everyone in the channel."
+          icon={<PushPin size={24} />}
+          title="Nothing pinned yet"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <MessageList
+        messages={rows.map((message) => ({
+          ...message,
+          authorName: (message.authorId && names.get(message.authorId)) || null,
+          authorImage: null,
+          replyCount: 0,
+        }))}
+        names={names}
       />
     </div>
   );
@@ -587,10 +732,25 @@ export function ChannelView({
 function ThreadPanel({
   workspaceId,
   rootMessageId,
+  root,
+  channelName,
+  isDirect,
+  names,
+  currentUserId,
+  mentionCandidates,
+  onMentionQuery,
   onClose,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
+  /** The message the thread hangs off, when the timeline has it loaded. */
+  root: ChatMessage | undefined;
+  channelName: string;
+  isDirect: boolean;
+  names: Map<string, string>;
+  currentUserId?: string;
+  mentionCandidates: MentionCandidate[];
+  onMentionQuery: (query: string) => void;
   onClose: () => void;
 }) {
   const utils = trpc.useUtils();
@@ -601,28 +761,51 @@ function ThreadPanel({
   });
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-border-subtle border-l bg-sunken">
-      <header className="flex h-11 shrink-0 items-center justify-between border-border-subtle border-b px-3">
-        <h2 className="font-medium text-primary text-sm">Thread</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close thread"
-          className="rounded-md px-1.5 py-0.5 text-tertiary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
-        >
-          Close
-        </button>
+    <aside
+      aria-label="Thread"
+      className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface md:static md:w-[400px] md:shrink-0 md:border-l xl:w-[440px]"
+    >
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-border-subtle border-b px-4">
+        <div className="min-w-0">
+          <h2 className="font-bold text-lg text-primary tracking-tight">Thread</h2>
+        </div>
+        <div className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-secondary text-sm">
+            {isDirect ? channelName : `#${channelName}`}
+          </span>
+          <IconButton
+            icon={<X size={18} />}
+            label="Close thread"
+            onClick={onClose}
+            tooltip="bottom"
+          />
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <ThreadMessages workspaceId={workspaceId} rootMessageId={rootMessageId} />
+        {root ? (
+          <MessageList
+            dayDividers={false}
+            messages={[{ ...root, replyCount: 0 }]}
+            names={names}
+            {...(currentUserId ? { currentUserId } : {})}
+          />
+        ) : null}
+        <ThreadMessages
+          workspaceId={workspaceId}
+          rootMessageId={rootMessageId}
+          {...(currentUserId ? { currentUserId } : {})}
+        />
       </div>
 
       <Composer
         channelName="thread"
+        placeholder="Reply…"
         draftKey={`thread:${rootMessageId}`}
-        onSend={async (body) => {
-          await send.mutateAsync({ workspaceId, replyToMessageId: rootMessageId, body });
+        mentionCandidates={mentionCandidates}
+        onMentionQuery={onMentionQuery}
+        onSend={async (body, mentions) => {
+          await send.mutateAsync({ workspaceId, replyToMessageId: rootMessageId, body, mentions });
         }}
       />
     </aside>
@@ -639,9 +822,11 @@ function ThreadPanel({
 function ThreadMessages({
   workspaceId,
   rootMessageId,
+  currentUserId,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
+  currentUserId?: string;
 }) {
   // Asked for by root message rather than by thread id, because the thread does
   // not exist until the first reply and reading must not be what creates it.
@@ -675,83 +860,31 @@ function ThreadMessages({
   );
 
   if (replies.isLoading) {
-    return <p className="px-3 py-4 text-tertiary text-xs">Loading…</p>;
+    return <ChannelSkeleton />;
   }
 
-  if (!replies.data || replies.data.messages.length === 0) {
-    return (
-      <p className="px-3 py-4 text-tertiary text-xs">
-        No replies yet. Write one below to start the thread.
-      </p>
-    );
-  }
-
+  const count = replies.data?.messages.length ?? 0;
   return (
-    <MessageList
-      attachments={replies.data.attachments}
-      fileUrls={fileUrls}
-      messages={replies.data.messages}
-      names={names}
-      reactions={replies.data.reactions}
-    />
-  );
-}
-
-/**
- * Choosing where a task goes, without leaving the conversation.
- *
- * A bar rather than a dialog. The exit criterion for this whole phase is that a
- * discussion produces tasks *without leaving the channel*, and a modal is a
- * small way of leaving it: it covers the messages the decision is being made
- * from.
- */
-function ConvertBar({
-  projects,
-  pending,
-  error,
-  onCancel,
-  onPick,
-}: {
-  projects: { id: string; name: string; key: string }[];
-  pending: boolean;
-  error: string | null;
-  onCancel: () => void;
-  onPick: (projectId: string) => void;
-}) {
-  return (
-    <div className="shrink-0 border-border-subtle border-t bg-sunken px-4 py-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-secondary text-xs">File this in</span>
-        {projects.map((project) => (
-          <button
-            key={project.id}
-            type="button"
-            disabled={pending}
-            onClick={() => onPick(project.id)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-md border border-border-default bg-surface px-2 py-1',
-              'text-xs transition-colors duration-fast ease-out hover:bg-hover',
-              'disabled:cursor-not-allowed disabled:opacity-60',
-            )}
-          >
-            <span className="font-mono text-2xs text-tertiary">{project.key}</span>
-            <span className="text-primary">{project.name}</span>
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={onCancel}
-          className="ml-auto text-tertiary text-xs transition-colors duration-fast ease-out hover:text-secondary"
-        >
-          Cancel
-        </button>
+    <>
+      <div className="flex items-center gap-3 px-5 py-1">
+        <span className="font-medium text-secondary text-sm">
+          {count === 0 ? 'No replies yet' : `${count} ${count === 1 ? 'reply' : 'replies'}`}
+        </span>
+        <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
       </div>
-      {error ? (
-        <p className="mt-1 text-danger text-xs" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
+      {count === 0 || !replies.data ? (
+        <p className="px-5 pb-4 text-secondary text-sm">Write the first reply below.</p>
+      ) : (
+        <MessageList
+          attachments={replies.data.attachments}
+          fileUrls={fileUrls}
+          messages={replies.data.messages}
+          names={names}
+          reactions={replies.data.reactions}
+          {...(currentUserId ? { currentUserId } : {})}
+        />
+      )}
+    </>
   );
 }
 
@@ -762,14 +895,23 @@ function ConvertBar({
  * down by its own height every few seconds, which is worse than the indicator
  * is useful.
  */
-function TypingLine({ count }: { count: number }) {
+function TypingLine({ names }: { names: string[] }) {
+  const [first, second] = names;
+  const text =
+    names.length === 0
+      ? ' '
+      : names.length === 1
+        ? `${first} is typing…`
+        : names.length === 2
+          ? `${first} and ${second} are typing…`
+          : 'Several people are typing…';
   return (
     <p
       aria-live="polite"
-      className="h-4 shrink-0 px-4 text-2xs text-tertiary transition-opacity duration-fast ease-out"
-      style={{ opacity: count > 0 ? 1 : 0 }}
+      className="h-6 shrink-0 truncate px-5 font-medium text-secondary text-xs leading-6 transition-opacity duration-fast ease-out"
+      style={{ opacity: names.length > 0 ? 1 : 0 }}
     >
-      {count === 1 ? 'Someone is typing…' : count > 1 ? `${count} people are typing…` : ' '}
+      {text}
     </p>
   );
 }

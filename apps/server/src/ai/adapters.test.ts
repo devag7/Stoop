@@ -1,4 +1,4 @@
-import type { AiCompletionRequest, AiCredential } from '@sprintwire/api';
+import type { AiCompletionRequest, AiCredential } from '@stoop/api';
 import { describe, expect, it } from 'vitest';
 
 import { createAiGateway } from './index.js';
@@ -50,7 +50,7 @@ const credential: AiCredential = { key: KEY, config: null };
 function request(over: Partial<AiCompletionRequest> = {}): AiCompletionRequest {
   return {
     model: 'test-model',
-    messages: [{ role: 'user', content: [{ type: 'text', text: 'plan the sprint' }] }],
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'summarise #general' }] }],
     maxTokens: 1024,
     ...over,
   };
@@ -58,7 +58,7 @@ function request(over: Partial<AiCompletionRequest> = {}): AiCompletionRequest {
 
 const TOOLS = [
   {
-    name: 'workItem_update',
+    name: 'message_edit',
     description: 'Update a work item.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
   },
@@ -71,7 +71,7 @@ describe('Anthropic', () => {
     model: 'claude-x',
     content: [
       { type: 'text', text: 'Doing it.' },
-      { type: 'tool_use', id: 'toolu_1', name: 'workItem_update', input: { id: 'abc' } },
+      { type: 'tool_use', id: 'toolu_1', name: 'message_edit', input: { id: 'abc' } },
     ],
     stop_reason: 'tool_use',
     usage: { input_tokens: 11, output_tokens: 22 },
@@ -108,7 +108,7 @@ describe('Anthropic', () => {
     expect(completion.content).toContainEqual({
       type: 'tool_use',
       id: 'toolu_1',
-      name: 'workItem_update',
+      name: 'message_edit',
       input: { id: 'abc' },
     });
     expect(completion.usage).toEqual({ inputTokens: 11, outputTokens: 22 });
@@ -151,7 +151,7 @@ describe('the OpenAI-shaped providers', () => {
         message: {
           content: 'Doing it.',
           tool_calls: [
-            { id: 'call_1', function: { name: 'workItem_update', arguments: '{"id":"abc"}' } },
+            { id: 'call_1', function: { name: 'message_edit', arguments: '{"id":"abc"}' } },
           ],
         },
         finish_reason: 'tool_calls',
@@ -181,7 +181,7 @@ describe('the OpenAI-shaped providers', () => {
     expect((calls[0]?.body.tools as unknown[])[0]).toEqual({
       type: 'function',
       function: {
-        name: 'workItem_update',
+        name: 'message_edit',
         description: 'Update a work item.',
         parameters: TOOLS[0]?.inputSchema,
       },
@@ -194,7 +194,7 @@ describe('the OpenAI-shaped providers', () => {
     expect(completion.content).toContainEqual({
       type: 'tool_use',
       id: 'call_1',
-      name: 'workItem_update',
+      name: 'message_edit',
       input: { id: 'abc' },
     });
   });
@@ -246,7 +246,7 @@ describe('the OpenAI-shaped providers', () => {
           role: 'assistant',
           content: [
             { type: 'text', text: 'Doing it.' },
-            { type: 'tool_use', id: 'call_1', name: 'workItem_update', input: { id: 'abc' } },
+            { type: 'tool_use', id: 'call_1', name: 'message_edit', input: { id: 'abc' } },
           ],
         },
       ],
@@ -259,7 +259,7 @@ describe('the OpenAI-shaped providers', () => {
       {
         id: 'call_1',
         type: 'function',
-        function: { name: 'workItem_update', arguments: '{"id":"abc"}' },
+        function: { name: 'message_edit', arguments: '{"id":"abc"}' },
       },
     ]);
   });
@@ -352,14 +352,14 @@ describe('Google', () => {
     // single-shot call that drops every tool the model asked for — and the
     // assistant simply answers without doing anything.
     const { impl } = stubFetch(
-      replyWith([{ functionCall: { name: 'workItem_update', args: { id: 'abc' } } }], 'STOP'),
+      replyWith([{ functionCall: { name: 'message_edit', args: { id: 'abc' } } }], 'STOP'),
     );
     const completion = await createAiGateway(impl)
       .client('google', credential)
       .complete(request({ tools: TOOLS }));
 
     expect(completion.stopReason).toBe('tool_use');
-    expect(completion.content[0]).toMatchObject({ name: 'workItem_update', input: { id: 'abc' } });
+    expect(completion.content[0]).toMatchObject({ name: 'message_edit', input: { id: 'abc' } });
   });
 
   it('still reports a plain answer as finished', async () => {
@@ -379,9 +379,7 @@ describe('Google', () => {
           messages: [
             {
               role: 'user',
-              content: [
-                { type: 'tool_result', toolUseId: 'google:workItem_update', content: 'done' },
-              ],
+              content: [{ type: 'tool_result', toolUseId: 'google:message_edit', content: 'done' }],
             },
           ],
         }),
@@ -389,7 +387,7 @@ describe('Google', () => {
 
     const part = (calls[0]?.body.contents as Array<{ parts: Array<Record<string, never>> }>)[0]
       ?.parts[0];
-    expect(part).toMatchObject({ functionResponse: { name: 'workItem_update' } });
+    expect(part).toMatchObject({ functionResponse: { name: 'message_edit' } });
   });
 });
 

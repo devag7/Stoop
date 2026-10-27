@@ -1,0 +1,18 @@
+apiVersion: v2
+name: stoop
+description: Self-hosted work platform — tasks, chat and docs as one object graph, operable by Claude over MCP.
+type: application
+# The chart's own version. `appVersion` tracks the image and moves independently.
+version: 0.1.0
+appVersion: "latest"
+home: https://github.com/devag7/stoop
+sources:
+  - https://github.com/devag7/stoop
+keywords:
+  - project-management
+  - chat
+  - self-hosted
+  - mcp
+maintainers:
+  - name: devag7
+    url: https://github.com/devag7

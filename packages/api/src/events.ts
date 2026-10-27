@@ -20,12 +20,7 @@
  * symptom, which is an occasional stale card on somebody else's screen.
  */
 
-import {
-  type RealtimeBus,
-  type RealtimeEvent,
-  type Topic,
-  createEvent,
-} from '@sprintwire/realtime';
+import { type RealtimeBus, type RealtimeEvent, type Topic, createEvent } from '@stoop/realtime';
 
 /** What a router says. Everything else is filled in for it. */
 export interface PendingEvent<TPayload = unknown> {

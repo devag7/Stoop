@@ -1,10 +1,18 @@
 'use client';
 
-import { FileLightbox, type PreviewFile } from '@/components/files/FileLightbox';
+import type { PreviewFile } from '@/components/files/FileLightbox';
 import { fileBadge, fileKind, formatBytes } from '@/lib/files';
-import { cn } from '@sprintwire/ui';
+import { DotsThreeVertical } from '@phosphor-icons/react';
+import { cn } from '@stoop/ui';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+// The viewer opens on a click, so it loads on a click.
+const FileLightbox = dynamic(
+  () => import('@/components/files/FileLightbox').then((m) => m.FileLightbox),
+  { ssr: false },
+);
 
 export interface AttachedFile {
   id: string;
@@ -19,7 +27,7 @@ export interface FileAttachmentsProps {
   /** id → signed URL, fetched once for everything on screen. */
   urls?: Map<string, string>;
   currentUserId?: string | undefined;
-  /** Omitted where renaming is not offered — a task's file list, say. */
+  /** Omitted where renaming is not offered — a read-only thread view, say. */
   onRename?: (id: string, fileName: string) => void;
   onRemove?: (id: string) => void;
   className?: string;
@@ -313,11 +321,7 @@ function FileActions({
         ref={trigger}
         type="button"
       >
-        <svg aria-hidden="true" fill="currentColor" height="14" viewBox="0 0 16 16" width="14">
-          <circle cx="8" cy="3.5" r="1.3" />
-          <circle cx="8" cy="8" r="1.3" />
-          <circle cx="8" cy="12.5" r="1.3" />
-        </svg>
+        <DotsThreeVertical aria-hidden="true" size={16} weight="bold" />
       </button>
 
       {open && at

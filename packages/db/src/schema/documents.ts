@@ -36,7 +36,6 @@ import {
 } from './_shared.js';
 import { linkTargetTypeEnum } from './enums.js';
 import { users, workspaces } from './identity.js';
-import { projects } from './projects.js';
 
 export const documents = pgTable(
   'documents',
@@ -45,8 +44,6 @@ export const documents = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    /** `NULL` = a workspace-level wiki page rather than a project document. */
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     /** Documents nest into a tree, like a wiki sidebar. */
     parentId: uuid('parent_id').references((): AnyPgColumn => documents.id, {
       onDelete: 'set null',
@@ -87,8 +84,6 @@ export const documents = pgTable(
     uniqueIndex('documents_public_slug_uq').on(table.publicSlug),
     index('documents_workspace_idx').on(table.workspaceId),
     index('documents_workspace_updated_idx').on(table.workspaceId, table.updatedAt),
-    index('documents_workspace_project_idx').on(table.workspaceId, table.projectId),
-    index('documents_project_idx').on(table.projectId),
     index('documents_parent_idx').on(table.parentId),
     index('documents_created_by_idx').on(table.createdById),
     index('documents_last_edited_by_idx').on(table.lastEditedById),
@@ -150,7 +145,6 @@ export const documentLinks = pgTable(
 
 export const documentsRelations = relations(documents, ({ one, many }) => ({
   workspace: one(workspaces, { fields: [documents.workspaceId], references: [workspaces.id] }),
-  project: one(projects, { fields: [documents.projectId], references: [projects.id] }),
   parent: one(documents, {
     relationName: 'documentTree',
     fields: [documents.parentId],

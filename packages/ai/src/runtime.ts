@@ -1,10 +1,4 @@
-import type {
-  AiCompletion,
-  AiCompletionRequest,
-  AiContent,
-  AiMessage,
-  AiUsage,
-} from '@sprintwire/api';
+import type { AiCompletion, AiCompletionRequest, AiContent, AiMessage, AiUsage } from '@stoop/api';
 
 import type { AiTool } from './registry.js';
 
@@ -110,7 +104,7 @@ export interface AgentTurnResult {
 /**
  * How much of a tool's result the model is shown.
  *
- * A `list` over a busy project answers with far more than the turn can afford,
+ * A `list` over a busy channel answers with far more than the turn can afford,
  * and a context window spent on one result is a turn that cannot finish. The
  * truncation says so in the text rather than silently ending mid-JSON, because
  * a model shown a truncated array with no marker will reason about it as if it

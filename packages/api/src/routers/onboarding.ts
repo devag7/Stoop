@@ -1,5 +1,15 @@
-import { and, count, eq, isNull, members, organizations, sql, workspaces } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import {
+  and,
+  count,
+  createGeneralChannel,
+  eq,
+  isNull,
+  members,
+  organizations,
+  sql,
+  workspaces,
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import { protectedProcedure, router } from '../trpc.js';
 
@@ -149,7 +159,7 @@ export const onboardingRouter = router({
         //
         // Transaction-local, like everywhere else, so it cannot outlive the
         // request on a pooled connection.
-        await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspace.id}, true)`);
+        await tx.execute(sql`select set_config('stoop.workspace_id', ${workspace.id}, true)`);
 
         // The creator owns it. Same transaction as the workspace itself, so a
         // failure here can never leave an ownerless workspace behind — which
@@ -159,6 +169,10 @@ export const onboardingRouter = router({
           userId,
           role: 'owner',
         });
+
+        // A first workspace with no channel is a blank screen. #general is
+        // where the creator lands, and where everyone they invite will be.
+        await createGeneralChannel(tx, { workspaceId: workspace.id, ownerId: userId });
 
         return workspace;
       });

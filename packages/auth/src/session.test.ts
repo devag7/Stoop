@@ -1,5 +1,5 @@
-import type { Database } from '@sprintwire/db';
-import { AppError } from '@sprintwire/shared';
+import type { Database } from '@stoop/db';
+import { AppError } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 
 import { type StoredApiToken, generateApiToken, hashApiToken } from './api-tokens.js';
@@ -33,7 +33,7 @@ function makeTokenDb(
   const db = {
     // The token lookup and the touch both go through `db.execute`, because both
     // run before a workspace scope exists and `api_tokens` is under a FORCE'd
-    // workspace policy — see migration 0007. The owning user is read normally,
+    // workspace policy — see migration 0002. The owning user is read normally,
     // after the caller is known.
     execute: async (statement: unknown) => {
       const text = JSON.stringify((statement as { queryChunks?: unknown[] })?.queryChunks ?? []);
@@ -73,7 +73,7 @@ function storedToken(tokenHash: string, overrides: Partial<StoredApiToken> = {})
     workspaceId: WORKSPACE_ID,
     userId: USER_ID,
     name: 'Claude Code',
-    prefix: 'swk_live',
+    prefix: 'stp_live',
     tokenHash,
     scopes: [],
     maxRole: null,

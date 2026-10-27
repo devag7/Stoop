@@ -1,6 +1,6 @@
-import { appRouter, createCallerFactory } from '@sprintwire/api';
-import type { Context } from '@sprintwire/api';
-import { type Database, sql } from '@sprintwire/db';
+import { appRouter, createCallerFactory } from '@stoop/api';
+import type { Context } from '@stoop/api';
+import { type Database, sql } from '@stoop/db';
 import { CronExpressionParser } from 'cron-parser';
 import type { FastifyBaseLogger } from 'fastify';
 
@@ -206,7 +206,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     // not ours — and hand-escaping it correctly today says nothing about the
     // next person who adds a field.
     await db.execute(sql`
-      select public.sprintwire_finish_agent_run(
+      select public.stoop_finish_agent_run(
         ${due.id}::uuid,
         ${nextAt ? nextAt.toISOString() : null}::timestamptz,
         ${status}::run_status,
@@ -218,7 +218,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
   return {
     async tick(now = new Date()) {
       const due = await db.execute<DueAgent>(sql`
-        select * from public.sprintwire_claim_due_agents(
+        select * from public.stoop_claim_due_agents(
           ${now.toISOString()}::timestamptz,
           make_interval(mins => ${LEASE_MINUTES}),
           ${BATCH}

@@ -6,7 +6,7 @@ import type {
   AiEmbeddingRequest,
   AiEmbeddingResult,
   AiProviderClient,
-} from '@sprintwire/api';
+} from '@stoop/api';
 
 import { type Fetch, baseUrlFrom, callProvider } from './http.js';
 

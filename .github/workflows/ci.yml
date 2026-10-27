@@ -21,7 +21,7 @@ jobs:
         image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: sprintwire_test
+          POSTGRES_DB: stoop_test
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
@@ -48,11 +48,15 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm db:migrate
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/stoop_test
       - run: pnpm test
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/sprintwire_test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/stoop_test
           VALKEY_URL: redis://localhost:6379
+      # The hosted-mode edge in the real Workers runtime (wrangler dev → workerd),
+      # against a stand-in app that checks every signature. Self-host never runs
+      # this code; the cores are unit-tested above, this proves the glue.
+      - run: pnpm --filter @stoop/edge test:workerd
 
   e2e:
     name: End to end
@@ -70,7 +74,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The API server runs from `dist`, so the suite needs a build first.
       - run: pnpm build
-      - run: pnpm --filter @sprintwire/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @stoop/web exec playwright install --with-deps chromium
       # `globalSetup` brings up Postgres, Valkey and MinIO through
       # `e2e/docker-compose.e2e.yml` and applies the migrations. Docker is
       # already on the runner, so this needs no services block of its own.
@@ -93,14 +97,14 @@ jobs:
       # every template. A chart that lints and fails to render is a chart that
       # breaks at `helm install` on somebody else's cluster, which is the worst
       # possible place to find out.
-      - run: helm lint infra/helm/sprintwire
+      - run: helm lint infra/helm/stoop
       - name: Render with the defaults a real install needs
         run: |
-          helm template sprintwire infra/helm/sprintwire \
-            --set publicUrl=https://sprintwire.example.com \
+          helm template stoop infra/helm/stoop \
+            --set publicUrl=https://stoop.example.com \
             --set storage.endpoint=http://minio:9000 \
-            --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
-            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/sprintwire \
+            --set secrets.databaseUrl=postgres://u:p@postgres:5432/stoop \
+            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/stoop \
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
@@ -110,24 +114,24 @@ jobs:
           # Rendering to something Kubernetes would reject is still a failure,
           # so the output is parsed rather than merely produced.
           python3 -c "import sys, yaml; list(yaml.safe_load_all(open('/tmp/rendered.yaml')))"
-          grep -q 'SPRINTWIRE_ICE_SERVERS' /tmp/rendered.yaml
+          grep -q 'STOOP_ICE_SERVERS' /tmp/rendered.yaml
       - name: Render the TURN and scheduler options too
         run: |
-          helm template sprintwire infra/helm/sprintwire \
-            --set publicUrl=https://sprintwire.example.com \
+          helm template stoop infra/helm/stoop \
+            --set publicUrl=https://stoop.example.com \
             --set storage.endpoint=http://minio:9000 \
-            --set secrets.databaseUrl=postgres://u:p@postgres:5432/sprintwire \
-            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/sprintwire \
+            --set secrets.databaseUrl=postgres://u:p@postgres:5432/stoop \
+            --set secrets.migrationDatabaseUrl=postgres://owner:p@postgres:5432/stoop \
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
             --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
             --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
             --set 'app.iceServers[0].urls=turn:turn.example.com:3478' \
-            --set 'app.iceServers[0].username=sprintwire' \
+            --set 'app.iceServers[0].username=stoop' \
             --set 'app.iceServers[0].credential=change-me' \
             --set ingress.enabled=true \
-            --set ingress.host=sprintwire.example.com \
+            --set ingress.host=stoop.example.com \
             > /tmp/rendered-turn.yaml
           python3 -c "import sys, yaml; list(yaml.safe_load_all(open('/tmp/rendered-turn.yaml')))"
           grep -q 'turn.example.com' /tmp/rendered-turn.yaml

@@ -1,9 +1,9 @@
 'use client';
 
-import { CreateWorkspaceForm } from '@/components/CreateWorkspaceForm';
-import { Skeleton } from '@/components/Skeleton';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { Wordmark } from '@/components/shell/Mark';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { CreateWorkspaceForm } from '@/components/workspace/CreateWorkspaceForm';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
 import Link from 'next/link';
@@ -60,8 +60,8 @@ export default function WorkspacesPage() {
             Create your workspace
           </h1>
           <p className="max-w-prose text-secondary leading-body">
-            A workspace holds your projects, your team and your conversations. Most instances need
-            exactly one.
+            A workspace holds your team, your channels and your documents. It starts with #general,
+            where everyone you invite will land.
           </p>
         </div>
         <CreateWorkspaceForm onCreated={(slug) => router.push(`/w/${slug}`)} />

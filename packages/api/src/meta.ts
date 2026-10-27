@@ -1,10 +1,10 @@
-import type { Permission } from '@sprintwire/shared';
+import type { Permission } from '@stoop/shared';
 
 /**
  * Procedure metadata.
  *
  * The `ai` block is what turns a tRPC procedure into an AI tool. The tool
- * registry in @sprintwire/ai walks the router, reads this metadata, and derives
+ * registry in @stoop/ai walks the router, reads this metadata, and derives
  * the JSON Schema from the procedure's Zod input.
  *
  * Nothing about a tool is written twice. That is the point: the AI cannot drift
@@ -22,7 +22,7 @@ export interface AiToolMeta {
   /**
    * What this tool does, written for a model deciding whether to call it.
    * Say what it operates on and when to prefer it over a neighbour
-   * ("Update fields on a work item. Prefer over delete-then-create.").
+   * ("Edit a message you wrote. Prefer over delete-then-send.").
    * Vague descriptions are the single largest cause of wrong tool selection.
    */
   description: string;

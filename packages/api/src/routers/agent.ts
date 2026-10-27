@@ -1,5 +1,5 @@
-import { agents, and, desc, eq, isNull } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { agents, and, desc, eq, isNull } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { router, workspaceProcedure } from '../trpc.js';
@@ -44,7 +44,6 @@ const deliveryTarget = z.enum([
   'none',
   'channel',
   'direct_message',
-  'work_item_comment',
   'document',
   'email',
   'webhook',
@@ -65,7 +64,6 @@ const AGENT_COLUMNS = {
   autoApproveTools: agents.autoApproveTools,
   deliveryTarget: agents.deliveryTarget,
   deliveryChannelId: agents.deliveryChannelId,
-  projectId: agents.projectId,
   runAsUserId: agents.runAsUserId,
   lastRunAt: agents.lastRunAt,
   lastRunStatus: agents.lastRunStatus,
@@ -126,7 +124,6 @@ export const agentRouter = router({
         autoApproveTools: z.array(z.string().min(1)).max(200).default([]),
         deliveryTarget: deliveryTarget.default('none'),
         deliveryChannelId: uuid.optional(),
-        projectId: uuid.optional(),
         isEnabled: z.boolean().default(true),
       }),
     )
@@ -153,7 +150,6 @@ export const agentRouter = router({
           autoApproveTools: input.autoApproveTools,
           deliveryTarget: input.deliveryTarget,
           ...(input.deliveryChannelId ? { deliveryChannelId: input.deliveryChannelId } : {}),
-          ...(input.projectId ? { projectId: input.projectId } : {}),
           isEnabled: input.isEnabled,
           // Always the caller. There is no service account, so an agent can
           // never exceed the permissions of whoever created it.

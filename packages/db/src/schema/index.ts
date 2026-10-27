@@ -10,16 +10,8 @@ export * from './_shared.js';
 export * from './enums.js';
 
 export * from './identity.js';
-export * from './projects.js';
-export * from './work-items.js';
-export * from './custom-fields.js';
-export * from './intake.js';
-export * from './tracking.js';
 export * from './chat.js';
 export * from './documents.js';
-export * from './goals.js';
-export * from './forms.js';
+export * from './files.js';
 export * from './ai.js';
 export * from './system.js';
-
-export * from './zod.js';

@@ -6,7 +6,7 @@ import { API_ORIGIN } from '../env';
 import { expect, test } from '../fixtures';
 
 /**
- * SprintWire over MCP, driven the way Claude Desktop drives it.
+ * Stoop over MCP, driven the way Claude Desktop drives it.
  *
  * The binary is spawned as a child process and spoken to over stdin and stdout
  * in real JSON-RPC — no in-process shortcut, because the two things most likely
@@ -99,12 +99,12 @@ test.describe('mcp', () => {
     });
     expect(minted.ok()).toBe(true);
     const token = (await minted.json()).result.data.json.token as string;
-    expect(token).toMatch(/^swk_live_/);
+    expect(token).toMatch(/^stp_live_/);
 
     const mcp = startMcp({
-      SPRINTWIRE_URL: API_ORIGIN,
-      SPRINTWIRE_TOKEN: token,
-      SPRINTWIRE_WORKSPACE_ID: workspace.id,
+      STOOP_URL: API_ORIGIN,
+      STOOP_TOKEN: token,
+      STOOP_WORKSPACE_ID: workspace.id,
     });
 
     try {
@@ -113,16 +113,16 @@ test.describe('mcp', () => {
         capabilities: {},
         clientInfo: { name: 'e2e', version: '0' },
       });
-      expect(initialized.serverInfo).toMatchObject({ name: 'sprintwire' });
+      expect(initialized.serverInfo).toMatchObject({ name: 'stoop' });
 
       // The tool list comes from the instance, not from this binary's build, so
       // it is the server's own registry every time.
       const listed = (await mcp.send('tools/list')) as {
         tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
       };
-      expect(listed.tools.length).toBeGreaterThan(30);
+      expect(listed.tools.length).toBeGreaterThan(20);
 
-      const create = listed.tools.find((tool) => tool.name === 'workItem_create');
+      const create = listed.tools.find((tool) => tool.name === 'channel_create');
       expect(create).toBeTruthy();
       // A change says so up front, so the model can tell the person before it
       // makes the call rather than reporting a failure afterwards.
@@ -132,18 +132,18 @@ test.describe('mcp', () => {
       expect(Object.keys(create?.inputSchema.properties as object)).not.toContain('workspaceId');
 
       // A read runs straight through.
-      const projects = (await mcp.send('tools/call', {
-        name: 'project_list',
+      const channels = (await mcp.send('tools/call', {
+        name: 'channel_list',
         arguments: {},
       })) as { isError?: boolean; content: Array<{ text: string }> };
-      expect(projects.isError).toBeFalsy();
-      expect(() => JSON.parse(projects.content[0]?.text ?? '')).not.toThrow();
+      expect(channels.isError).toBeFalsy();
+      expect(() => JSON.parse(channels.content[0]?.text ?? '')).not.toThrow();
 
       // A write stops and asks, which is §7 rule 3 reaching a surface that has
       // no UI to render a diff into.
       const attempted = (await mcp.send('tools/call', {
-        name: 'project_create',
-        arguments: { name: 'Invented by a model', key: 'MDL' },
+        name: 'channel_create',
+        arguments: { name: 'invented-by-a-model' },
       })) as { isError?: boolean; content: Array<{ text: string }> };
 
       expect(attempted.isError).toBe(true);
@@ -152,23 +152,23 @@ test.describe('mcp', () => {
 
       // Resources and prompts are advertised.
       const resources = (await mcp.send('resources/list')) as { resources: Array<{ uri: string }> };
-      expect(resources.resources.map((entry) => entry.uri)).toContain('sprintwire://projects');
+      expect(resources.resources.map((entry) => entry.uri)).toContain('stoop://channels');
 
-      const read = (await mcp.send('resources/read', { uri: 'sprintwire://projects' })) as {
+      const read = (await mcp.send('resources/read', { uri: 'stoop://channels' })) as {
         contents: Array<{ text: string }>;
       };
       expect(() => JSON.parse(read.contents[0]?.text ?? '')).not.toThrow();
 
       const prompts = (await mcp.send('prompts/list')) as { prompts: Array<{ name: string }> };
       expect(prompts.prompts.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(['plan_sprint', 'standup', 'triage_backlog', 'retro']),
+        expect.arrayContaining(['catch_up', 'channel_digest', 'find_decision', 'draft_reply']),
       );
 
       const prompt = (await mcp.send('prompts/get', {
-        name: 'plan_sprint',
-        arguments: { project: 'Platform' },
+        name: 'channel_digest',
+        arguments: { channel: '#general' },
       })) as { messages: Array<{ content: { text: string } }> };
-      expect(prompt.messages[0]?.content.text).toContain('Platform');
+      expect(prompt.messages[0]?.content.text).toContain('#general');
 
       // Nothing wrote to stdout that was not the protocol — every line parsed
       // as JSON above, or this test would have thrown on the first one.
@@ -183,13 +183,13 @@ test.describe('mcp', () => {
     // than a message when the process starts, and Claude Desktop shows the
     // former as nothing at all.
     const mcp = startMcp({
-      SPRINTWIRE_URL: '',
-      SPRINTWIRE_TOKEN: '',
-      SPRINTWIRE_WORKSPACE_ID: '',
+      STOOP_URL: '',
+      STOOP_TOKEN: '',
+      STOOP_WORKSPACE_ID: '',
     });
 
     await new Promise((done) => setTimeout(done, 1_500));
-    expect(mcp.stderr()).toContain('SPRINTWIRE_URL');
+    expect(mcp.stderr()).toContain('STOOP_URL');
     expect(mcp.stderr()).toContain('claude_desktop_config.json');
     mcp.close();
   });

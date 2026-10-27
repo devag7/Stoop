@@ -1,5 +1,5 @@
-import { and, eq, isNull, users } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, eq, isNull, users } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { protectedProcedure, router } from '../trpc.js';

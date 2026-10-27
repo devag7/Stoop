@@ -1,5 +1,5 @@
-import { appRouter, createCallerFactory } from '@sprintwire/api';
-import type { Context, RateLimiter, StorageSigner } from '@sprintwire/api';
+import { appRouter, createCallerFactory } from '@stoop/api';
+import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
 import {
   AuthAttemptLimiter,
   type RedeemAuthContext,
@@ -9,18 +9,18 @@ import {
   readClientIp,
   redeemInvitation,
   resolveActor,
-} from '@sprintwire/auth';
-import type { Database } from '@sprintwire/db';
-import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@sprintwire/realtime';
-import { AppError } from '@sprintwire/shared';
+} from '@stoop/auth';
+import type { Database } from '@stoop/db';
+import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
+import { AppError } from '@stoop/shared';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { createAutomationEngine, withAutomations } from './ai/automations.js';
 import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
 import { createAiGateway } from './ai/index.js';
 import { startScheduler } from './ai/scheduler.js';
 import type { Env } from './env.js';
+import { startJobs } from './jobs/index.js';
 import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
@@ -90,9 +90,9 @@ export interface BuildServerOptions {
  *
  * `*.credential` rather than `*.key`, deliberately. The plaintext provider key
  * is reached as `credential.key` (`ResolvedProviderKey`), while `key` on its
- * own is also a project's short code — `PLT-318` — which is one of the more
- * useful things a log line can carry. Censoring the container keeps the
- * credential out without blinding the log.
+ * own is also an object-storage key or an idempotency key — the very things a
+ * log line needs to find the request it describes. Censoring the container
+ * keeps the credential out without blinding the log.
  *
  * `server.redact.test.ts` pins this list to those field names, so renaming the
  * field or trimming an entry fails rather than quietly widening what prints.
@@ -169,13 +169,13 @@ export async function buildServer({
      *
      * Fastify defaults to 100 characters, and a batched tRPC query puts every
      * procedure name into one parameter: `/api/trpc/a.b,c.d,e.f`. Seven
-     * procedures is 102 characters, so the work-item page — the item, its
-     * thread, its links, and the four the shell needs — was answered `414 URI
-     * Too Long` while a three-procedure board page at 43 characters was fine.
+     * procedures is 102 characters, so a page that asked for seven things at
+     * once was answered `414 URI Too Long` while a three-procedure page at 43
+     * characters was fine.
      *
      * The failure is the worst shape available. The *whole batch* fails, so
-     * the page renders "work item not found" beside an empty project list,
-     * neither of which is true, and the 414 never reaches a log because it is
+     * the page renders "not found" beside an empty sidebar, neither of which
+     * is true, and the 414 never reaches a log because it is
      * refused by the router before any handler runs. It survives a reload,
      * which rules out the first three things anybody would suspect.
      *
@@ -437,19 +437,7 @@ export async function buildServer({
     },
   });
 
-  /**
-   * Automation rules.
-   *
-   * Wraps the bus rather than subscribing to it — see `withAutomations`. Absent
-   * when realtime is, which is honest: with no bus there is no publish, and a
-   * rules engine with nothing to react to would be a timer nobody asked for.
-   */
-  const automations = realtime
-    ? createAutomationEngine({ db, bus: realtime.bus, log: app.log })
-    : undefined;
-
-  const bus =
-    realtime && automations ? withAutomations(realtime.bus, automations, app.log) : realtime?.bus;
+  const bus = realtime?.bus;
 
   /**
    * Scheduled agents, on a timer in this process.
@@ -466,8 +454,15 @@ export async function buildServer({
     enabled: env.AGENT_SCHEDULER_ENABLED,
   });
 
+  /**
+   * Reminders coming due and scheduled messages going out — see `jobs/`. Given
+   * the same bus the requests use, so what they write reaches open tabs.
+   */
+  const jobs = startJobs({ db, bus, log: app.log, enabled: env.DUE_JOBS_ENABLED });
+
   app.addHook('onClose', async () => {
     scheduler.stop();
+    jobs.stop();
   });
 
   await app.register(fastifyTRPCPlugin, {
@@ -514,7 +509,7 @@ export async function buildServer({
       responseMeta({ ctx }: { ctx?: Context }) {
         const seq = ctx?.observed?.seq;
         if (seq === undefined) return {};
-        return { headers: { 'x-sprintwire-seq': String(seq) } };
+        return { headers: { 'x-stoop-seq': String(seq) } };
       },
       onError({ error, path }: { error: TRPCError; path?: string }) {
         // Only genuine faults are worth waking someone for. A FORBIDDEN or a
@@ -555,7 +550,7 @@ export async function buildServer({
       presence: realtime.presence,
       ...(realtime.huddles ? { huddles: realtime.huddles } : {}),
       ...(realtime.relay ? { relay: realtime.relay } : {}),
-      iceServers: env.SPRINTWIRE_ICE_SERVERS,
+      iceServers: env.STOOP_ICE_SERVERS,
       // The check that stops any page on the internet opening an authenticated
       // socket to this server with the user's cookies. A WebSocket handshake is
       // not subject to the same-origin policy, so nothing else would.

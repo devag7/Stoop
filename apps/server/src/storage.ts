@@ -6,7 +6,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { StorageSigner } from '@sprintwire/api';
+import type { StorageSigner } from '@stoop/api';
 import type { Env } from './env.js';
 
 /**

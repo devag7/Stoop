@@ -1,5 +1,5 @@
 /**
- * SprintWire design tokens
+ * Stoop design tokens
  * ============================================================================
  *
  * Three layers, and the rule that makes them worth having:
@@ -12,15 +12,11 @@
  * It will look correct in one theme and wrong in the other, and it will not
  * follow when the palette changes. Reviewers should reject it.
  *
- * Color space is OKLCH: perceptually uniform, so a step from 500 to 600 is the
- * same visual distance everywhere on the wheel, and interpolation between two
- * tokens never passes through grey.
- *
- * Neutrals carry a slight blue bias (hue 250) rather than sitting at zero
- * chroma. Pure grey reads as unconsidered next to a coloured accent; a
- * neutral that carries a trace of its own hue reads as chosen. These lean
- * blue at 250–260, which sits close enough to the teal accent to feel of a
- * piece and far enough not to be mistaken for it.
+ * The look is "brownstone stoop": a deep brownstone frame, a warm paper
+ * canvas, brick for the one thing to click, and a plain blue for links and
+ * focus so a link is never mistaken for a button. DESIGN.md at the repository
+ * root is the written spec; every value here is listed there with its role,
+ * and the contrast of each text/background pair was checked against WCAG AA.
  */
 
 /* ========================================================================== */
@@ -28,177 +24,152 @@
 /* ========================================================================== */
 
 :root {
-  /* -- Neutral. Blue-biased slate. The workhorse. --------------------------- */
-  --sw-neutral-0: oklch(1 0 0);
-  --sw-neutral-25: oklch(0.991 0.002 250);
-  --sw-neutral-50: oklch(0.981 0.003 250);
-  --sw-neutral-100: oklch(0.962 0.005 250);
-  --sw-neutral-200: oklch(0.926 0.008 250);
-  --sw-neutral-300: oklch(0.878 0.011 250);
-  --sw-neutral-400: oklch(0.755 0.015 250);
-  --sw-neutral-500: oklch(0.634 0.017 250);
-  --sw-neutral-600: oklch(0.524 0.018 250);
-  --sw-neutral-700: oklch(0.432 0.019 250);
-  --sw-neutral-800: oklch(0.328 0.019 250);
-  --sw-neutral-850: oklch(0.272 0.019 252);
-  --sw-neutral-900: oklch(0.224 0.019 254);
-  --sw-neutral-950: oklch(0.176 0.018 256);
-  --sw-neutral-975: oklch(0.142 0.017 258);
-  --sw-neutral-1000: oklch(0.112 0.016 260);
+  /* -- Neutral. Warm grey, hue 60 at low chroma: paper, not concrete. ------ */
+  --stp-neutral-0: oklch(1 0 0);
+  --stp-neutral-50: oklch(0.977 0.006 70);
+  --stp-neutral-100: oklch(0.952 0.008 70);
+  --stp-neutral-200: oklch(0.912 0.01 65);
+  --stp-neutral-300: oklch(0.856 0.012 60);
+  --stp-neutral-400: oklch(0.74 0.014 55);
+  --stp-neutral-500: oklch(0.62 0.016 55);
+  --stp-neutral-600: oklch(0.52 0.016 55);
+  --stp-neutral-700: oklch(0.43 0.016 50);
+  --stp-neutral-800: oklch(0.33 0.016 45);
+  --stp-neutral-900: oklch(0.23 0.014 45);
+  --stp-neutral-950: oklch(0.18 0.012 45);
 
-  /* -- Accent. Slack blue, hue 223. ----------------------------------------
-   *
-   * `#36C5F0` is the anchor and it sits at L 0.768 — a *light* blue, which is
-   * why it appears here as 300 rather than as 600. A button that has to carry
-   * white text needs L around 0.5, so the primary action uses 600: the same
-   * hue, the lightness the job requires. Slack does exactly this in its own
-   * product, where the logo blue and the button blue are different values of
-   * one colour.
-   *
-   * The four hues in this file are Slack's, mapped to the four roles a token
-   * system needs — blue for action, green for success, yellow for warning,
-   * red for danger. Colour as UI vocabulary. The logo and the wordmark are
-   * theirs and appear nowhere in this repository.
-   *
-   * The lightness ladder is unchanged again, so every contrast pairing tuned
-   * against it still holds and this stays a hue change.
-   */
-  --sw-accent-50: oklch(0.972 0.016 226);
-  --sw-accent-100: oklch(0.938 0.036 225);
-  --sw-accent-200: oklch(0.878 0.068 224);
-  --sw-accent-300: oklch(0.802 0.108 223); /* ~#36C5F0, the brand blue itself */
-  --sw-accent-400: oklch(0.716 0.13 223);
-  --sw-accent-500: oklch(0.638 0.142 235);
-  --sw-accent-600: oklch(0.556 0.145 243);
-  --sw-accent-700: oklch(0.468 0.132 245);
-  --sw-accent-800: oklch(0.386 0.108 247);
-  --sw-accent-900: oklch(0.312 0.082 249);
-  --sw-accent-950: oklch(0.218 0.055 251);
+  /* -- Brick. The accent: primary buttons, the selected sidebar row, the ---- */
+  /*    brand mark. 600 carries white text at 5.7:1. ------------------------ */
+  --stp-brick-50: #fdf3ee;
+  --stp-brick-100: #fbe6dc;
+  --stp-brick-200: #f5c9b5;
+  --stp-brick-300: #eda283;
+  --stp-brick-400: #e07a55;
+  --stp-brick-500: #c9552f;
+  --stp-brick-600: #b3401f;
+  --stp-brick-700: #9e3618;
+  --stp-brick-800: #8a2f15;
+  --stp-brick-900: #5a1f10;
+  --stp-brick-950: #3a221a;
 
-  /* -- Status. Slack's other three hues, one per role. --------------------- */
-  /*    Green 160, yellow 83, red 11 — far enough from the blue accent that -- */
-  /*    severity is never mistaken for "this is the thing to click". --------- */
-  --sw-success-100: oklch(0.945 0.042 160);
-  --sw-success-400: oklch(0.762 0.132 160);
-  --sw-success-600: oklch(0.606 0.132 160); /* ~#2EB67D at button lightness */
-  --sw-success-900: oklch(0.32 0.066 160);
+  /* -- Status. Fixed hues, far enough from brick that a warning is never --- */
+  /*    mistaken for "this is the thing to click". ------------------------- */
+  --stp-success-100: oklch(0.95 0.04 155);
+  --stp-success-400: oklch(0.74 0.14 155);
+  --stp-success-600: oklch(0.55 0.13 155);
+  --stp-success-900: oklch(0.3 0.06 155);
 
-  --sw-warning-100: oklch(0.958 0.048 83);
-  --sw-warning-400: oklch(0.831 0.152 83); /* ~#ECB22E */
-  --sw-warning-600: oklch(0.662 0.132 80);
-  --sw-warning-900: oklch(0.35 0.064 80);
+  --stp-warning-100: oklch(0.96 0.05 85);
+  --stp-warning-400: oklch(0.84 0.15 85);
+  --stp-warning-600: oklch(0.6 0.12 75);
+  --stp-warning-900: oklch(0.34 0.06 75);
 
-  --sw-danger-100: oklch(0.942 0.038 11);
-  --sw-danger-400: oklch(0.706 0.176 11);
-  --sw-danger-600: oklch(0.588 0.222 11); /* ~#E01E5A exactly */
-  --sw-danger-900: oklch(0.322 0.108 11);
+  --stp-danger-100: oklch(0.95 0.035 25);
+  --stp-danger-400: oklch(0.7 0.17 25);
+  --stp-danger-600: oklch(0.56 0.2 25);
+  --stp-danger-900: oklch(0.32 0.1 25);
 
-  /* Info shares the accent hue on purpose: an informational note and a
-     primary action are the same colour family in Slack, and inventing a
-     fifth hue to distinguish them would be a colour nobody recognises. */
-  --sw-info-100: oklch(0.938 0.036 225);
-  --sw-info-400: oklch(0.716 0.13 223);
-  --sw-info-600: oklch(0.556 0.145 243);
-  --sw-info-900: oklch(0.312 0.082 249);
+  /* Info is the link blue's family: an informational note is not an action. */
+  --stp-info-100: oklch(0.95 0.025 250);
+  --stp-info-400: oklch(0.72 0.12 250);
+  --stp-info-600: oklch(0.5 0.14 252);
+  --stp-info-900: oklch(0.3 0.08 252);
 
-  /* -- Work item state groups. Fixed hues so a board is readable at a -------- */
-  /*    glance and colour-consistent across every view. ---------------------- */
-  --sw-state-backlog: oklch(0.634 0.017 250);
-  --sw-state-unstarted: oklch(0.716 0.13 223); /* Slack blue */
-  --sw-state-started: oklch(0.831 0.152 83); /* Slack yellow */
-  --sw-state-completed: oklch(0.691 0.142 160); /* Slack green */
-  --sw-state-cancelled: oklch(0.56 0.06 250);
+  /* -- Typography -----------------------------------------------------------
+     Geist for the product: neutral, compact, legible at 13–15px, and a real
+     variable font, so every weight from 400 to 800 exists (the old Lato setup
+     had no 500 or 600, and every `font-medium` silently rendered at 400).
+     Bricolage Grotesque is the brand face: marketing headlines and the
+     wordmark only, never inside the product. All three are self-hosted from
+     npm, so a build needs no network. */
+  --stp-font-sans: var(--font-geist-sans, "Geist"), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --stp-font-display: var(--stp-font-sans);
+  --stp-font-brand: "Bricolage Grotesque Variable", var(--stp-font-sans);
+  --stp-font-mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, SFMono-Regular, Menlo,
+    Consolas, monospace;
 
-  /* -- Priority ------------------------------------------------------------- */
-  --sw-priority-urgent: oklch(0.588 0.222 11); /* Slack red */
-  --sw-priority-high: oklch(0.7 0.18 32);
-  --sw-priority-medium: oklch(0.831 0.152 83); /* Slack yellow */
-  --sw-priority-low: oklch(0.716 0.09 223);
-  --sw-priority-none: oklch(0.634 0.017 250);
+  /* Type scale. 15px is the message body, as in every serious chat client:
+     14 reads cramped across a long thread, 16 wastes a third of a line. */
+  --stp-text-2xs: 0.6875rem; /* 11px — badges, micro-labels only           */
+  --stp-text-xs: 0.75rem; /* 12px — timestamps, captions                  */
+  --stp-text-sm: 0.8125rem; /* 13px — secondary UI, menus, chips            */
+  --stp-text-base: 0.875rem; /* 14px — the product UI default                */
+  --stp-text-message: 0.9375rem; /* 15px — message bodies and sidebar rows   */
+  --stp-text-md: 1rem; /* 16px — long-form reading, docs                      */
+  --stp-text-lg: 1.125rem; /* 18px — channel names in headers              */
+  --stp-text-xl: 1.375rem; /* 22px — page titles                           */
+  --stp-text-2xl: 1.75rem;
+  --stp-text-3xl: 2.25rem;
+  --stp-text-4xl: 3rem;
+  --stp-text-5xl: 4rem; /* marketing hero only                              */
 
-  /* -- Typography ----------------------------------------------------------- */
-  --sw-font-sans: "Lato", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --sw-font-display: "Lato", var(--sw-font-sans);
-  --sw-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --stp-leading-none: 1;
+  --stp-leading-tight: 1.2;
+  --stp-leading-snug: 1.4;
+  --stp-leading-message: 1.4667; /* 22px on a 15px body */
+  --stp-leading-body: 1.6;
 
-  /* Type scale — 1.125 minor second below body, 1.2 above. Tight enough for a
-     dense product UI, with room to breathe in marketing surfaces. */
-  --sw-text-2xs: 0.6875rem; /* 11px — dense metadata, table micro-labels */
-  --sw-text-xs: 0.75rem; /* 12px — labels, chips, timestamps          */
-  --sw-text-sm: 0.8125rem; /* 13px — secondary UI, table cells          */
-  --sw-text-base: 0.875rem; /* 14px — the product UI default             */
-  --sw-text-md: 1rem; /* 16px — long-form reading, docs            */
-  --sw-text-lg: 1.125rem;
-  --sw-text-xl: 1.375rem;
-  --sw-text-2xl: 1.75rem;
-  --sw-text-3xl: 2.25rem;
-  --sw-text-4xl: 3rem;
+  --stp-tracking-tighter: -0.035em; /* brand display sizes only */
+  --stp-tracking-tight: -0.015em;
+  --stp-tracking-normal: 0;
+  --stp-tracking-wide: 0.02em;
+  --stp-tracking-caps: 0.06em;
 
-  --sw-leading-none: 1;
-  --sw-leading-tight: 1.25;
-  --sw-leading-snug: 1.4;
-  --sw-leading-body: 1.6;
-  --sw-leading-loose: 1.75;
-
-  --sw-tracking-tighter: -0.03em; /* display sizes only */
-  --sw-tracking-tight: -0.015em;
-  --sw-tracking-normal: 0;
-  --sw-tracking-wide: 0.02em;
-  --sw-tracking-caps: 0.08em; /* uppercase labels need the air */
-
-  --sw-weight-regular: 400;
-  --sw-weight-medium: 500;
-  --sw-weight-semibold: 600;
-  --sw-weight-bold: 700;
+  --stp-weight-regular: 400;
+  --stp-weight-medium: 500;
+  --stp-weight-semibold: 600;
+  --stp-weight-bold: 700;
+  --stp-weight-heavy: 800;
 
   /* -- Space. 4px grid; the half-step exists for icon/text optical alignment - */
-  --sw-space-0: 0;
-  --sw-space-px: 1px;
-  --sw-space-0-5: 0.125rem;
-  --sw-space-1: 0.25rem;
-  --sw-space-1-5: 0.375rem;
-  --sw-space-2: 0.5rem;
-  --sw-space-3: 0.75rem;
-  --sw-space-4: 1rem;
-  --sw-space-5: 1.25rem;
-  --sw-space-6: 1.5rem;
-  --sw-space-8: 2rem;
-  --sw-space-10: 2.5rem;
-  --sw-space-12: 3rem;
-  --sw-space-16: 4rem;
-  --sw-space-20: 5rem;
-  --sw-space-24: 6rem;
+  --stp-space-0: 0;
+  --stp-space-px: 1px;
+  --stp-space-0-5: 0.125rem;
+  --stp-space-1: 0.25rem;
+  --stp-space-1-5: 0.375rem;
+  --stp-space-2: 0.5rem;
+  --stp-space-3: 0.75rem;
+  --stp-space-4: 1rem;
+  --stp-space-5: 1.25rem;
+  --stp-space-6: 1.5rem;
+  --stp-space-8: 2rem;
+  --stp-space-10: 2.5rem;
+  --stp-space-12: 3rem;
+  --stp-space-16: 4rem;
+  --stp-space-20: 5rem;
+  --stp-space-24: 6rem;
 
   /* -- Radius --------------------------------------------------------------- */
-  --sw-radius-none: 0;
-  --sw-radius-sm: 0.25rem;
-  --sw-radius-md: 0.375rem;
-  --sw-radius-lg: 0.5rem;
-  --sw-radius-xl: 0.75rem;
-  --sw-radius-2xl: 1rem;
-  --sw-radius-full: 9999px;
+  --stp-radius-none: 0;
+  --stp-radius-sm: 0.25rem; /* 4  — chips, mention pills          */
+  --stp-radius-md: 0.375rem; /* 6  — rows, icon buttons            */
+  --stp-radius-lg: 0.5rem; /* 8  — avatars, inputs, the composer */
+  --stp-radius-xl: 0.75rem; /* 12 — menus, popovers, cards        */
+  --stp-radius-2xl: 1rem; /* 16 — dialogs, marketing tiles      */
+  --stp-radius-full: 9999px;
 
   /* -- Motion. Durations short enough that the UI never feels like it is ----- */
   /*    waiting on itself. --------------------------------------------------- */
-  --sw-duration-instant: 50ms;
-  --sw-duration-fast: 120ms;
-  --sw-duration-normal: 180ms;
-  --sw-duration-slow: 280ms;
+  --stp-duration-instant: 50ms;
+  --stp-duration-fast: 120ms;
+  --stp-duration-normal: 180ms;
+  --stp-duration-slow: 280ms;
 
-  --sw-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --sw-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --sw-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --stp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --stp-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --stp-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* -- Z-index. Named, so nobody ever writes z-index: 9999 again. ------------ */
-  --sw-z-base: 0;
-  --sw-z-raised: 10;
-  --sw-z-sticky: 100;
-  --sw-z-drawer: 200;
-  --sw-z-overlay: 300;
-  --sw-z-modal: 400;
-  --sw-z-popover: 500;
-  --sw-z-toast: 600;
-  --sw-z-tooltip: 700;
+  --stp-z-base: 0;
+  --stp-z-raised: 10;
+  --stp-z-sticky: 100;
+  --stp-z-drawer: 200;
+  --stp-z-overlay: 300;
+  --stp-z-modal: 400;
+  --stp-z-popover: 500;
+  --stp-z-toast: 600;
+  --stp-z-tooltip: 700;
 }
 
 /* ========================================================================== */
@@ -209,103 +180,108 @@
 /* ========================================================================== */
 
 :root {
-  /* Surfaces, from furthest back to nearest front */
-  --sw-bg-canvas: #f8f8f8;
-  --sw-bg-surface: #ffffff;
-  --sw-bg-surface-raised: #ffffff;
-  --sw-bg-sunken: #f8f8f8;
-  --sw-bg-overlay: rgb(29 28 29 / 0.45);
+  /* Surfaces, from furthest back to nearest front. The reading surface is
+     white; everything around it carries the paper warmth. */
+  --stp-bg-canvas: #faf7f2;
+  --stp-bg-surface: #ffffff;
+  --stp-bg-surface-raised: #ffffff;
+  --stp-bg-sunken: #f7f3ee;
+  --stp-bg-overlay: rgb(31 26 23 / 0.45);
 
-  --sw-bg-subtle: #f8f8f8;
-  --sw-bg-muted: #efefef;
-  --sw-bg-hover: #f6f6f6;
-  --sw-bg-active: #ebebeb;
-  --sw-bg-selected: #e8f5fa;
-  --sw-bg-disabled: #f2f2f2;
+  --stp-bg-subtle: #f7f3ee;
+  --stp-bg-muted: #efe9e2;
+  --stp-bg-hover: #f6f2ec;
+  --stp-bg-active: #ece6dd;
+  --stp-bg-selected: #fdf0e9;
+  --stp-bg-disabled: #f2eee8;
 
-  /* Chrome — the persistent navigation frame.
-     Dark in both themes, deliberately: the frame is furniture, it stays
-     put while the working surface changes, and that is what makes it read
-     as the edge of the app rather than as one more panel. Anything sitting
-     on it needs the `on-chrome` foregrounds below — the surface text
-     tokens have the wrong contrast there. */
-  /* A deep indigo, not near-black. The frame carries the accent's hue at low
-     chroma, which is what makes a dark sidebar read as designed rather than
-     as an absence of colour — and it is the difference between "dark theme"
-     and "this product has a look". */
-  --sw-bg-chrome: #3f0e40;
-  --sw-bg-chrome-raised: #4a154b;
-  --sw-bg-chrome-hover: rgb(255 255 255 / 0.08);
-  --sw-bg-chrome-active: rgb(255 255 255 / 0.15);
-  /* The outer rail, one step darker than the rest of the frame.
-     Two navigation tiers painted the same colour read as one tier with a
-     gutter — the separation has to be in the surface, not in the spacing,
-     because the spacing is already carrying the row rhythm. */
-  --sw-bg-rail: #3f0e40;
+  /* Chrome — the persistent navigation frame. Dark in both themes,
+     deliberately: the frame is furniture. It stays put while the working
+     surface changes, and that is what makes it read as the edge of the app
+     rather than as one more panel. Anything on it needs the `on-chrome`
+     foregrounds below. Brownstone, not black: the frame carries the brand's
+     warmth at low chroma, which is the difference between "dark sidebar" and
+     "this product has a look". */
+  --stp-bg-chrome: #3a231e;
+  --stp-bg-chrome-raised: #472c25;
+  --stp-bg-chrome-hover: rgb(255 255 255 / 0.08);
+  --stp-bg-chrome-active: rgb(255 255 255 / 0.14);
+  /* The outer rail and the top bar, one step darker than the sidebar: two
+     navigation tiers painted the same colour read as one tier with a gutter. */
+  --stp-bg-rail: #2a1915;
+  --stp-bg-topbar: #2a1915;
+  --stp-bg-chrome-selected: #b3401f;
 
   /* Text */
-  --sw-text-primary: #1d1c1d;
-  --sw-text-secondary: #616061;
-  --sw-text-tertiary: #868686;
-  --sw-text-disabled: #b7b7b7;
-  --sw-text-inverse: #ffffff;
-  --sw-text-link: #1264a3;
-  --sw-text-on-accent: #ffffff;
+  --stp-text-primary: #1f1a17;
+  --stp-text-secondary: #5e5550;
+  --stp-text-tertiary: #74695f;
+  --stp-text-disabled: #b4aaa2;
+  --stp-text-inverse: #ffffff;
+  --stp-text-link: #1d5fa8;
+  --stp-text-on-accent: #ffffff;
 
   /* Foregrounds for the chrome surface */
-  --sw-text-on-chrome: #ffffff;
-  --sw-text-on-chrome-muted: #bcabbc;
-  --sw-text-on-chrome-faint: #a48fa4;
-  --sw-border-on-chrome: rgb(255 255 255 / 0.12);
+  --stp-text-on-chrome: #ffffff;
+  --stp-text-on-chrome-muted: #d9c5bd;
+  --stp-text-on-chrome-faint: #b79e94;
+  --stp-border-on-chrome: rgb(255 255 255 / 0.12);
 
   /* Borders */
-  --sw-border-subtle: #e2e2e2;
-  --sw-border-default: #dddddd;
-  --sw-border-strong: #bbbbbb;
-  --sw-border-accent: #1264a3;
+  --stp-border-subtle: #ece6df;
+  --stp-border-default: #e0d8cf;
+  --stp-border-strong: #c3b8ad;
+  --stp-border-accent: #1d5fa8;
 
-  /* Accent */
-  --sw-accent: #007a5a;
-  --sw-accent-hover: #148567;
-  --sw-accent-active: #006a4e;
-  --sw-accent-subtle: #e6f4ef;
-  --sw-accent-subtle-text: #00553f;
+  /* Accent: brick. One per screen region, at most. */
+  --stp-accent: #b3401f;
+  --stp-accent-hover: #9e3618;
+  --stp-accent-active: #8a2f15;
+  --stp-accent-subtle: #fbeae3;
+  --stp-accent-subtle-text: #8a2f15;
 
   /* Status — a surface, a foreground, and a border for each */
-  --sw-success-bg: var(--sw-success-100);
-  --sw-success-fg: var(--sw-success-600);
-  --sw-success-border: var(--sw-success-400);
-  --sw-warning-bg: var(--sw-warning-100);
-  --sw-warning-fg: var(--sw-warning-600);
-  --sw-warning-border: var(--sw-warning-400);
-  --sw-danger-bg: var(--sw-danger-100);
-  --sw-danger-fg: var(--sw-danger-600);
-  --sw-danger-border: var(--sw-danger-400);
-  --sw-info-bg: #e8f5fa;
-  --sw-info-fg: #1264a3;
-  --sw-info-border: #1d9bd1;
+  --stp-success-bg: var(--stp-success-100);
+  --stp-success-fg: var(--stp-success-600);
+  --stp-success-border: var(--stp-success-400);
+  --stp-warning-bg: var(--stp-warning-100);
+  --stp-warning-fg: var(--stp-warning-600);
+  --stp-warning-border: var(--stp-warning-400);
+  --stp-danger-bg: var(--stp-danger-100);
+  --stp-danger-fg: var(--stp-danger-600);
+  --stp-danger-border: var(--stp-danger-400);
+  --stp-info-bg: #eaf2fb;
+  --stp-info-fg: #1d5fa8;
+  --stp-info-border: #8db6e3;
+
+  /* Mentions. A pill for every @name; the warm one when it is you, with a
+     tint on the whole row so a mention of you is findable in a long scroll. */
+  --stp-mention-bg: #e8f0fa;
+  --stp-mention-fg: #1d5fa8;
+  --stp-mention-self-bg: #fdecb8;
+  --stp-mention-self-fg: #6b4a00;
+  --stp-mention-row: #fff8e6;
 
   /* Focus. One ring everywhere — an inconsistent focus state is an
      accessibility failure, not a style choice. */
-  --sw-focus-ring: #1264a3;
-  --sw-focus-ring-offset: var(--sw-bg-surface);
+  --stp-focus-ring: #1d5fa8;
+  --stp-focus-ring-offset: var(--stp-bg-surface);
 
-  /* Elevation. Layered rather than single-blur, so cards read as lifted
-     instead of smudged. */
-  --sw-shadow-xs: 0 1px 2px oklch(0.176 0.018 256 / 0.05);
-  --sw-shadow-sm: 0 1px 2px oklch(0.176 0.018 256 / 0.06), 0 1px 3px oklch(0.176 0.018 256 / 0.06);
-  --sw-shadow-md: 0 2px 4px oklch(0.176 0.018 256 / 0.05), 0 4px 12px oklch(0.176 0.018 256 / 0.08);
-  --sw-shadow-lg: 0 4px 8px oklch(0.176 0.018 256 / 0.05), 0 12px 32px oklch(0.176 0.018 256 / 0.1);
-  --sw-shadow-xl: 0 8px 16px oklch(0.176 0.018 256 / 0.06), 0 24px 64px
-    oklch(0.176 0.018 256 / 0.14);
+  /* Elevation. Layered rather than single-blur, so a menu reads as lifted
+     instead of smudged. Warm-tinted, like everything else. */
+  --stp-shadow-xs: 0 1px 2px rgb(58 35 30 / 0.06);
+  --stp-shadow-sm: 0 1px 2px rgb(58 35 30 / 0.06), 0 1px 3px rgb(58 35 30 / 0.08);
+  --stp-shadow-md: 0 2px 4px rgb(58 35 30 / 0.05), 0 4px 12px rgb(58 35 30 / 0.1);
+  --stp-shadow-lg: 0 4px 8px rgb(58 35 30 / 0.06), 0 12px 32px rgb(58 35 30 / 0.14);
+  --stp-shadow-xl: 0 8px 16px rgb(58 35 30 / 0.08), 0 24px 64px rgb(58 35 30 / 0.18);
 
-  /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
-     sidebar row, unread badges, the brand purple and the online dot. */
-  --sw-bg-topbar: #3f0e40;
-  --sw-bg-chrome-selected: #1164a3;
-  --sw-badge: #cd2553;
-  --sw-brand: #611f69;
-  --sw-presence: #007a5a;
+  /* Tooltips invert the theme so they read as a label, not a panel. */
+  --stp-bg-tooltip: #1f1a17;
+  --stp-text-on-tooltip: #ffffff;
+
+  --stp-badge: #d3311f;
+  --stp-brand: #b3401f;
+  --stp-presence: #2e9e5b;
 }
 
 /* ========================================================================== */
@@ -313,7 +289,8 @@
 /*                                                                            */
 /* Two selectors, deliberately. The media query serves viewers on the default  */
 /* "system" setting, guarded so an explicit light choice still wins. The       */
-/* attribute selector serves the in-app toggle.                                */
+/* attribute selector serves the in-app toggle. Both blocks are generated from */
+/* one list and must stay identical.                                           */
 /*                                                                            */
 /* Only tokens are redefined here. Never a component rule — a colour whose     */
 /* only definition lives inside one of these blocks is invisible in the        */
@@ -322,178 +299,172 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    /* The content plane is LIGHTER than the frame, in both themes.
-       It was darker here, and that one relationship is what made the dark
-       theme look like a hole cut in a panel rather than a card resting on
-       one: every cue that says "this is the thing you are reading" —
-       lightness, the hairline, the shadow — was pointing the wrong way.
-       Light mode already had it right (white on a deep frame); these values
-       are that same arrangement, moved down the ramp rather than inverted. */
-    --sw-bg-canvas: #121016;
-    --sw-bg-surface: #1a1d21;
-    --sw-bg-surface-raised: #222529;
-    --sw-bg-sunken: #19171d;
-    --sw-bg-overlay: rgb(0 0 0 / 0.6);
+    --stp-bg-canvas: #141110;
+    --stp-bg-surface: #1c1816;
+    --stp-bg-surface-raised: #24201d;
+    --stp-bg-sunken: #181412;
+    --stp-bg-overlay: rgb(0 0 0 / 0.6);
 
-    --sw-bg-subtle: #222529;
-    --sw-bg-muted: #2c2f33;
-    --sw-bg-hover: #25282c;
-    --sw-bg-active: #2e3135;
-    --sw-bg-selected: #1b2b36;
-    --sw-bg-disabled: #222529;
+    --stp-bg-subtle: #24201d;
+    --stp-bg-muted: #2d2724;
+    --stp-bg-hover: #26211e;
+    --stp-bg-active: #2f2925;
+    --stp-bg-selected: #33221c;
+    --stp-bg-disabled: #24201d;
 
-    --sw-bg-chrome: #1a1d21;
-    --sw-bg-chrome-raised: #222529;
-    --sw-bg-chrome-hover: rgb(255 255 255 / 0.06);
-    --sw-bg-chrome-active: rgb(255 255 255 / 0.1);
-    --sw-bg-rail: #19171d;
+    --stp-bg-chrome: #1a1513;
+    --stp-bg-chrome-raised: #24201d;
+    --stp-bg-chrome-hover: rgb(255 255 255 / 0.06);
+    --stp-bg-chrome-active: rgb(255 255 255 / 0.1);
+    --stp-bg-rail: #120e0d;
+    --stp-bg-topbar: #120e0d;
+    --stp-bg-chrome-selected: #b84724;
 
-    --sw-text-primary: #d1d2d3;
-    --sw-text-secondary: #ababad;
-    --sw-text-tertiary: #8b8d90;
-    --sw-text-disabled: #5e6166;
-    --sw-text-inverse: #1d1c1d;
-    --sw-text-link: #1d9bd1;
-    --sw-text-on-accent: #ffffff;
+    --stp-text-primary: #e8e1dc;
+    --stp-text-secondary: #b9aea7;
+    --stp-text-tertiary: #94897f;
+    --stp-text-disabled: #5f5751;
+    --stp-text-inverse: #1f1a17;
+    --stp-text-link: #6ca8f0;
+    --stp-text-on-accent: #ffffff;
 
-    /* Foregrounds for the chrome surface */
-    --sw-text-on-chrome: #ffffff;
-    --sw-text-on-chrome-muted: #a0a0a0;
-    --sw-text-on-chrome-faint: #8b8b8b;
-    --sw-border-on-chrome: rgb(255 255 255 / 0.1);
+    --stp-text-on-chrome: #ffffff;
+    --stp-text-on-chrome-muted: #c9bab2;
+    --stp-text-on-chrome-faint: #9c8d85;
+    --stp-border-on-chrome: rgb(255 255 255 / 0.09);
 
-    /* Borders move up with the surface they sit on. A hairline defined
-       against the old near-black surface is invisible against this one. */
-    --sw-border-subtle: #2e3135;
-    --sw-border-default: #383b40;
-    --sw-border-strong: #4a4d52;
-    --sw-border-accent: #1d9bd1;
+    /* Borders move up with the surface they sit on. */
+    --stp-border-subtle: #2a2421;
+    --stp-border-default: #362f2b;
+    --stp-border-strong: #4a413c;
+    --stp-border-accent: #6ca8f0;
 
-    --sw-accent: #007a5a;
-    --sw-accent-hover: #148567;
-    --sw-accent-active: #006a4e;
-    --sw-accent-subtle: #0d2a22;
-    --sw-accent-subtle-text: #2bac76;
+    --stp-accent: #b84724;
+    --stp-accent-hover: #c9552f;
+    --stp-accent-active: #a33e1f;
+    --stp-accent-subtle: #3a221a;
+    --stp-accent-subtle-text: #f0a07f;
 
-    --sw-success-bg: var(--sw-success-900);
-    --sw-success-fg: var(--sw-success-400);
-    --sw-success-border: var(--sw-success-600);
-    --sw-warning-bg: var(--sw-warning-900);
-    --sw-warning-fg: var(--sw-warning-400);
-    --sw-warning-border: var(--sw-warning-600);
-    --sw-danger-bg: var(--sw-danger-900);
-    --sw-danger-fg: var(--sw-danger-400);
-    --sw-danger-border: var(--sw-danger-600);
-    --sw-info-bg: #1b2b36;
-    --sw-info-fg: #1d9bd1;
-    --sw-info-border: #1264a3;
+    --stp-success-bg: var(--stp-success-900);
+    --stp-success-fg: var(--stp-success-400);
+    --stp-success-border: var(--stp-success-600);
+    --stp-warning-bg: var(--stp-warning-900);
+    --stp-warning-fg: var(--stp-warning-400);
+    --stp-warning-border: var(--stp-warning-600);
+    --stp-danger-bg: var(--stp-danger-900);
+    --stp-danger-fg: var(--stp-danger-400);
+    --stp-danger-border: var(--stp-danger-600);
+    --stp-info-bg: #18263a;
+    --stp-info-fg: #6ca8f0;
+    --stp-info-border: #2f5d92;
 
-    --sw-focus-ring: #1d9bd1;
-    --sw-focus-ring-offset: var(--sw-bg-surface);
+    --stp-mention-bg: #1d2d42;
+    --stp-mention-fg: #8dbcf5;
+    --stp-mention-self-bg: #4a3a12;
+    --stp-mention-self-fg: #f5d27a;
+    --stp-mention-row: #2a2316;
+
+    --stp-focus-ring: #6ca8f0;
+    --stp-focus-ring-offset: var(--stp-bg-surface);
 
     /* Shadows carry almost no weight on a dark ground — separation comes from
-       the raised surface token instead. Reusing the light values here is what
-       makes dark UIs look muddy. */
-    --sw-shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
-    --sw-shadow-sm: 0 1px 3px oklch(0 0 0 / 0.4);
-    --sw-shadow-md: 0 4px 12px oklch(0 0 0 / 0.45);
-    --sw-shadow-lg: 0 12px 32px oklch(0 0 0 / 0.55);
-    --sw-shadow-xl: 0 24px 64px oklch(0 0 0 / 0.65);
+       the raised surface token instead. */
+    --stp-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+    --stp-shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4);
+    --stp-shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+    --stp-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+    --stp-shadow-xl: 0 24px 64px rgb(0 0 0 / 0.65);
 
-    --sw-state-unstarted: oklch(0.7 0.09 265);
-    --sw-state-started: oklch(0.76 0.14 75);
-    --sw-state-completed: oklch(0.7 0.13 155);
+    --stp-bg-tooltip: #f2ece6;
+    --stp-text-on-tooltip: #1f1a17;
 
-    /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
-       sidebar row, unread badges, the brand purple and the online dot. */
-    --sw-bg-topbar: #121016;
-    --sw-bg-chrome-selected: #1164a3;
-    --sw-badge: #e01e5a;
-    --sw-brand: #a78bfa;
-    --sw-presence: #2bac76;
+    --stp-badge: #d63a2c;
+    --stp-brand: #e07a55;
+    --stp-presence: #3fbf75;
   }
 }
 
 [data-theme="dark"] {
-  /* Kept identical to the media-query block above. Two copies is the price of
-     an in-app toggle that has to beat `prefers-color-scheme` in both
-     directions; the alternative is a colour whose only definition lives inside
-     a media query, invisible in the un-stamped state. */
-  --sw-bg-canvas: #121016;
-  --sw-bg-surface: #1a1d21;
-  --sw-bg-surface-raised: #222529;
-  --sw-bg-sunken: #19171d;
-  --sw-bg-overlay: rgb(0 0 0 / 0.6);
+  --stp-bg-canvas: #141110;
+  --stp-bg-surface: #1c1816;
+  --stp-bg-surface-raised: #24201d;
+  --stp-bg-sunken: #181412;
+  --stp-bg-overlay: rgb(0 0 0 / 0.6);
 
-  --sw-bg-subtle: #222529;
-  --sw-bg-muted: #2c2f33;
-  --sw-bg-hover: #25282c;
-  --sw-bg-active: #2e3135;
-  --sw-bg-selected: #1b2b36;
-  --sw-bg-disabled: #222529;
+  --stp-bg-subtle: #24201d;
+  --stp-bg-muted: #2d2724;
+  --stp-bg-hover: #26211e;
+  --stp-bg-active: #2f2925;
+  --stp-bg-selected: #33221c;
+  --stp-bg-disabled: #24201d;
 
-  --sw-bg-chrome: #1a1d21;
-  --sw-bg-chrome-raised: #222529;
-  --sw-bg-chrome-hover: rgb(255 255 255 / 0.06);
-  --sw-bg-chrome-active: rgb(255 255 255 / 0.1);
-  --sw-bg-rail: #19171d;
+  --stp-bg-chrome: #1a1513;
+  --stp-bg-chrome-raised: #24201d;
+  --stp-bg-chrome-hover: rgb(255 255 255 / 0.06);
+  --stp-bg-chrome-active: rgb(255 255 255 / 0.1);
+  --stp-bg-rail: #120e0d;
+  --stp-bg-topbar: #120e0d;
+  --stp-bg-chrome-selected: #b84724;
 
-  --sw-text-primary: #d1d2d3;
-  --sw-text-secondary: #ababad;
-  --sw-text-tertiary: #8b8d90;
-  --sw-text-disabled: #5e6166;
-  --sw-text-inverse: #1d1c1d;
-  --sw-text-link: #1d9bd1;
-  --sw-text-on-accent: #ffffff;
+  --stp-text-primary: #e8e1dc;
+  --stp-text-secondary: #b9aea7;
+  --stp-text-tertiary: #94897f;
+  --stp-text-disabled: #5f5751;
+  --stp-text-inverse: #1f1a17;
+  --stp-text-link: #6ca8f0;
+  --stp-text-on-accent: #ffffff;
 
-  /* Foregrounds for the chrome surface */
-  --sw-text-on-chrome: #ffffff;
-  --sw-text-on-chrome-muted: #a0a0a0;
-  --sw-text-on-chrome-faint: #8b8b8b;
-  --sw-border-on-chrome: rgb(255 255 255 / 0.1);
+  --stp-text-on-chrome: #ffffff;
+  --stp-text-on-chrome-muted: #c9bab2;
+  --stp-text-on-chrome-faint: #9c8d85;
+  --stp-border-on-chrome: rgb(255 255 255 / 0.09);
 
-  --sw-border-subtle: #2e3135;
-  --sw-border-default: #383b40;
-  --sw-border-strong: #4a4d52;
-  --sw-border-accent: #1d9bd1;
+  /* Borders move up with the surface they sit on. */
+  --stp-border-subtle: #2a2421;
+  --stp-border-default: #362f2b;
+  --stp-border-strong: #4a413c;
+  --stp-border-accent: #6ca8f0;
 
-  --sw-accent: #007a5a;
-  --sw-accent-hover: #148567;
-  --sw-accent-active: #006a4e;
-  --sw-accent-subtle: #0d2a22;
-  --sw-accent-subtle-text: #2bac76;
+  --stp-accent: #b84724;
+  --stp-accent-hover: #c9552f;
+  --stp-accent-active: #a33e1f;
+  --stp-accent-subtle: #3a221a;
+  --stp-accent-subtle-text: #f0a07f;
 
-  --sw-success-bg: var(--sw-success-900);
-  --sw-success-fg: var(--sw-success-400);
-  --sw-success-border: var(--sw-success-600);
-  --sw-warning-bg: var(--sw-warning-900);
-  --sw-warning-fg: var(--sw-warning-400);
-  --sw-warning-border: var(--sw-warning-600);
-  --sw-danger-bg: var(--sw-danger-900);
-  --sw-danger-fg: var(--sw-danger-400);
-  --sw-danger-border: var(--sw-danger-600);
-  --sw-info-bg: #1b2b36;
-  --sw-info-fg: #1d9bd1;
-  --sw-info-border: #1264a3;
+  --stp-success-bg: var(--stp-success-900);
+  --stp-success-fg: var(--stp-success-400);
+  --stp-success-border: var(--stp-success-600);
+  --stp-warning-bg: var(--stp-warning-900);
+  --stp-warning-fg: var(--stp-warning-400);
+  --stp-warning-border: var(--stp-warning-600);
+  --stp-danger-bg: var(--stp-danger-900);
+  --stp-danger-fg: var(--stp-danger-400);
+  --stp-danger-border: var(--stp-danger-600);
+  --stp-info-bg: #18263a;
+  --stp-info-fg: #6ca8f0;
+  --stp-info-border: #2f5d92;
 
-  --sw-focus-ring: #1d9bd1;
-  --sw-focus-ring-offset: var(--sw-bg-surface);
+  --stp-mention-bg: #1d2d42;
+  --stp-mention-fg: #8dbcf5;
+  --stp-mention-self-bg: #4a3a12;
+  --stp-mention-self-fg: #f5d27a;
+  --stp-mention-row: #2a2316;
 
-  --sw-shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
-  --sw-shadow-sm: 0 1px 3px oklch(0 0 0 / 0.4);
-  --sw-shadow-md: 0 4px 12px oklch(0 0 0 / 0.45);
-  --sw-shadow-lg: 0 12px 32px oklch(0 0 0 / 0.55);
-  --sw-shadow-xl: 0 24px 64px oklch(0 0 0 / 0.65);
+  --stp-focus-ring: #6ca8f0;
+  --stp-focus-ring-offset: var(--stp-bg-surface);
 
-  --sw-state-unstarted: oklch(0.7 0.09 265);
-  --sw-state-started: oklch(0.76 0.14 75);
-  --sw-state-completed: oklch(0.7 0.13 155);
+  /* Shadows carry almost no weight on a dark ground — separation comes from
+     the raised surface token instead. */
+  --stp-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --stp-shadow-sm: 0 1px 3px rgb(0 0 0 / 0.4);
+  --stp-shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+  --stp-shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+  --stp-shadow-xl: 0 24px 64px rgb(0 0 0 / 0.65);
 
-  /* Slack's Aubergine theme, from the Figma file: the top bar, the selected
-     sidebar row, unread badges, the brand purple and the online dot. */
-  --sw-bg-topbar: #121016;
-  --sw-bg-chrome-selected: #1164a3;
-  --sw-badge: #e01e5a;
-  --sw-brand: #a78bfa;
-  --sw-presence: #2bac76;
+  --stp-bg-tooltip: #f2ece6;
+  --stp-text-on-tooltip: #1f1a17;
+
+  --stp-badge: #d63a2c;
+  --stp-brand: #e07a55;
+  --stp-presence: #3fbf75;
 }

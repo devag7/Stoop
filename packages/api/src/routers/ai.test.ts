@@ -47,7 +47,7 @@ describe('approving', () => {
     // the agent acts for may approve — anyone else approving would launder a
     // permission the first one does not have.
     const { caller, ops } = makeCaller({
-      replies: [[{ id: APPROVAL_ID, path: 'workItem.remove' }]],
+      replies: [[{ id: APPROVAL_ID, path: 'message.delete' }]],
     });
     await caller.approve({ approvalId: APPROVAL_ID });
 
@@ -83,10 +83,10 @@ describe('proposing', () => {
       replies: [[{ id: APPROVAL_ID, expiresAt: new Date() }]],
     });
 
-    await caller.propose({ path: 'workItem.remove', args, risk: 'destructive' });
+    await caller.propose({ path: 'message.delete', args, risk: 'destructive' });
 
     expect(ops[0]?.values[0]?.fingerprint).toBe(fingerprintArgs(args));
-    expect(ops[0]?.values[0]?.procedurePath).toBe('workItem.remove');
+    expect(ops[0]?.values[0]?.procedurePath).toBe('message.delete');
   });
 
   it('records the person the call will run as', async () => {
@@ -94,7 +94,7 @@ describe('proposing', () => {
       { replies: [[{ id: APPROVAL_ID, expiresAt: new Date() }]] },
       true,
     );
-    await caller.propose({ path: 'workItem.remove', args: {}, risk: 'low' });
+    await caller.propose({ path: 'message.delete', args: {}, risk: 'low' });
 
     // Not the agent, and not nobody: the member whose permissions bound it.
     expect(ops[0]?.values[0]?.userId).toBe(USER_ID);
@@ -105,7 +105,7 @@ describe('proposing', () => {
     const { caller, ops } = makeCaller({
       replies: [[{ id: APPROVAL_ID, expiresAt: new Date() }]],
     });
-    await caller.propose({ path: 'workItem.remove', args: {}, risk: 'low' });
+    await caller.propose({ path: 'message.delete', args: {}, risk: 'low' });
 
     const expiresAt = ops[0]?.values[0]?.expiresAt as Date;
     const minutes = (expiresAt.getTime() - Date.now()) / 60_000;
@@ -118,7 +118,7 @@ describe('proposing', () => {
     const { caller } = makeCaller({ replies: [[]] });
     await expect(
       // @ts-expect-error deliberately outside the enum
-      caller.propose({ path: 'workItem.remove', args: {}, risk: 'catastrophic' }),
+      caller.propose({ path: 'message.delete', args: {}, risk: 'catastrophic' }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
@@ -229,7 +229,7 @@ describe('the audit row', () => {
   }
 
   const run = {
-    prompt: 'plan the sprint',
+    prompt: 'summarise #general',
     surface: 'web' as const,
     status: 'success' as const,
   };
@@ -251,8 +251,8 @@ describe('the audit row', () => {
     await caller.recordRun({
       ...run,
       toolsCalled: [
-        { name: 'workItem_list', ok: true, durationMs: 12 },
-        { name: 'workItem_delete', ok: false, error: 'needs approval' },
+        { name: 'message_list', ok: true, durationMs: 12 },
+        { name: 'message_delete', ok: false, error: 'needs approval' },
       ],
     });
 
@@ -290,10 +290,10 @@ describe('indexing for semantic search', () => {
     // The backfill has to be resumable: re-embedding what is already indexed
     // would spend the workspace's budget on work already paid for.
     const { caller, ops } = makeCaller([[]]);
-    await caller.pendingEmbeddings({ kind: 'work_item' });
+    await caller.pendingEmbeddings({ kind: 'document' });
 
-    expect(ops[0]?.where).toContain('"work_items"."embedding" is null');
-    expect(ops[0]?.where).toContain('"work_items"."deleted_at" is null');
+    expect(ops[0]?.where).toContain('"documents"."embedding" is null');
+    expect(ops[0]?.where).toContain('"documents"."deleted_at" is null');
     expect(ops[0]?.params).toContain(WORKSPACE_ID);
   });
 
@@ -301,14 +301,14 @@ describe('indexing for semantic search', () => {
     const { caller } = makeCaller([
       [{ id: uuid(65), a: 'Fix the importer', b: 'It drops the last row.' }],
     ]);
-    const pending = await caller.pendingEmbeddings({ kind: 'work_item' });
+    const pending = await caller.pendingEmbeddings({ kind: 'document' });
 
     expect(pending[0]?.text).toBe('Fix the importer\n\nIt drops the last row.');
   });
 
   it('leaves out a part that is not there, rather than embedding a blank line', async () => {
     const { caller } = makeCaller([[{ id: uuid(65), a: 'Just a title', b: null }]]);
-    const pending = await caller.pendingEmbeddings({ kind: 'work_item' });
+    const pending = await caller.pendingEmbeddings({ kind: 'document' });
     expect(pending[0]?.text).toBe('Just a title');
   });
 
@@ -318,7 +318,7 @@ describe('indexing for semantic search', () => {
     // thing standing there.
     const { caller, ops } = makeCaller([[]]);
     await caller.storeEmbeddings({
-      kind: 'work_item',
+      kind: 'document',
       model: 'text-embedding-3-small',
       entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
     });
@@ -332,7 +332,7 @@ describe('indexing for semantic search', () => {
     // re-index after a model change has to be detectable, and this is where.
     const { caller, ops } = makeCaller([[]]);
     await caller.storeEmbeddings({
-      kind: 'work_item',
+      kind: 'document',
       model: 'text-embedding-3-small',
       entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
     });
@@ -346,7 +346,7 @@ describe('indexing for semantic search', () => {
     // and a re-index held a transaction open for all of it.
     const { caller, ops } = makeCaller([[{ id: uuid(65) }, { id: uuid(66) }, { id: uuid(67) }]]);
     await caller.storeEmbeddings({
-      kind: 'work_item',
+      kind: 'document',
       model: 'text-embedding-3-small',
       entries: [uuid(65), uuid(66), uuid(67)].map((id) => ({
         id,
@@ -363,7 +363,7 @@ describe('indexing for semantic search', () => {
     // whose docstring says exactly that call must write nothing.
     const { caller } = makeCaller([[{ id: uuid(65) }]]);
     const result = await caller.storeEmbeddings({
-      kind: 'work_item',
+      kind: 'document',
       model: 'text-embedding-3-small',
       entries: [uuid(65), uuid(66)].map((id) => ({ id, embedding: Array(1536).fill(0.1) })),
     });
@@ -376,7 +376,7 @@ describe('indexing for semantic search', () => {
     // unreachable findable.
     const { caller, ops } = makeCaller([[]]);
     await caller.storeEmbeddings({
-      kind: 'work_item',
+      kind: 'document',
       model: 'text-embedding-3-small',
       entries: [{ id: uuid(65), embedding: Array(1536).fill(0.1) }],
     });
@@ -390,7 +390,7 @@ describe('indexing for semantic search', () => {
     const { caller } = makeCaller([[]]);
     await expect(
       caller.storeEmbeddings({
-        kind: 'work_item',
+        kind: 'document',
         model: 'nomic-embed-text',
         entries: [{ id: uuid(65), embedding: Array(768).fill(0.1) }],
       }),
@@ -464,7 +464,7 @@ describe('indexing and searching by meaning, on the server', () => {
       [{ id: uuid(65) }], // the vectors written
     ]);
 
-    const result = await caller.indexBatch({ kind: 'work_item' });
+    const result = await caller.indexBatch({ kind: 'document' });
 
     expect(result).toEqual({ indexed: 1, skipped: 1, more: false });
     expect(embeds).toEqual([
@@ -476,7 +476,7 @@ describe('indexing and searching by meaning, on the server', () => {
   it('refuses to index when no key can make embeddings, before reading any rows', async () => {
     const { caller, queriesRun, embeds } = callerWith([[{ provider: 'anthropic', config: null }]]);
 
-    await expect(caller.indexBatch({ kind: 'work_item' })).rejects.toMatchObject({
+    await expect(caller.indexBatch({ kind: 'document' })).rejects.toMatchObject({
       cause: { code: 'CONFLICT' },
     });
     expect(queriesRun()).toBe(1);
@@ -492,7 +492,7 @@ describe('indexing and searching by meaning, on the server', () => {
       [{ id: uuid(65) }],
     ]);
 
-    await caller.indexBatch({ kind: 'work_item' });
+    await caller.indexBatch({ kind: 'document' });
 
     expect(embeds[0]).toMatchObject({ provider: 'ollama', model: 'mxbai-embed-large' });
   });
@@ -524,9 +524,7 @@ describe('indexing and searching by meaning, on the server', () => {
       [{ provider: 'openai', config: null }],
       [OPENAI_KEY],
       [], // the key marked used
-      [], // work items
       [], // documents
-      [], // projects
       [], // messages
     ]);
 

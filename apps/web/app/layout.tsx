@@ -1,17 +1,53 @@
-import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ThemeToggle';
+import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
+import { siteUrl } from '@/lib/edition';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
+import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './globals.css';
 
-export const metadata: Metadata = {
-  title: {
-    default: 'SprintWire',
-    template: '%s · SprintWire',
-  },
-  description:
-    'Self-hosted work platform — tasks, chat and docs as one graph, operable by Claude over MCP.',
-};
+/*
+ * Geist, self-hosted from the `geist` package through `next/font/local`: no
+ * request to a font CDN at build time or at run time, so an offline build works
+ * and a self-hosted install tells nobody who visits it. It is a variable font,
+ * so every weight the design uses exists. The variables feed `--stp-font-sans`
+ * and `--stp-font-mono` in the UI package's tokens.
+ *
+ * Bricolage Grotesque, the brand face, comes from Fontsource as plain
+ * @font-face rules: the browser fetches it only on a page that sets text in it
+ * (the wordmark, the landing page), never on a chat screen.
+ */
+
+/**
+ * Defaults for every page. Only the public pages of the hosted product may be
+ * indexed — each opts in through `pageMetadata()` in `lib/site.ts` — so the
+ * default here is `noindex`: sign-in, invitations, the app itself and anything
+ * on a self-hosted install stay out of search results.
+ *
+ * `metadataBase` turns the relative link-preview image paths into absolute
+ * URLs on the configured address. Without it they pointed at localhost.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  let metadataBase: URL | null = null;
+  try {
+    metadataBase = new URL(siteUrl());
+  } catch {
+    // A malformed APP_URL must not take every page down with it.
+  }
+  return {
+    metadataBase,
+    applicationName: 'Stoop',
+    title: {
+      default: 'Stoop',
+      template: '%s · Stoop',
+    },
+    description:
+      'Open-source team chat: channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
+    robots: { index: false, follow: false },
+  };
+}
 
 /*
  * No `themeColor` export: it would mean writing a hex literal here, duplicating
@@ -22,20 +58,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
-        {/*
-          Google Fonts. `preconnect` to both hosts before the stylesheet is
-          requested — the CSS names a second origin for the font files, and
-          discovering that only after the CSS parses costs a round trip on the
-          critical path.
-        */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Lato:wght@400;700;900&display=swap"
-        />
         {/*
           Stamps `data-theme` before the first paint. `dangerouslySetInnerHTML`
           is the documented way to inline a blocking script in the App Router;

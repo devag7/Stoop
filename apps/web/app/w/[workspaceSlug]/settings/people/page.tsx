@@ -1,4 +1,4 @@
-import { People } from '@/components/People';
+import { People } from '@/components/workspace/People';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

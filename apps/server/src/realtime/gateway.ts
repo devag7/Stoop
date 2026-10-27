@@ -3,7 +3,7 @@
  *
  * ## The design problem, and the answer
  *
- * Row-level security needs `sprintwire.workspace_id` set on the transaction
+ * Row-level security needs `stoop.workspace_id` set on the transaction
  * running each query. A request has a transaction to hang that on. A socket
  * that lives for hours does not.
  *
@@ -43,9 +43,9 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 
-import { type AppRouter, type Context, createCallerFactory } from '@sprintwire/api';
-import type { Actor, Session } from '@sprintwire/api';
-import type { Database } from '@sprintwire/db';
+import { type AppRouter, type Context, createCallerFactory } from '@stoop/api';
+import type { Actor, Session } from '@stoop/api';
+import type { Database } from '@stoop/db';
 import {
   type HuddleParticipant,
   type HuddleSignal,
@@ -59,7 +59,7 @@ import {
   type Topic,
   parseTopic,
   topics,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { type ServerFrame, encode, readClientFrame } from './protocol.js';
@@ -138,7 +138,7 @@ export interface GatewayOptions {
    * STUN/TURN servers, handed to the client in the `ready` frame.
    *
    * An operator's setting: none on a LAN, a TURN server with credentials behind
-   * symmetric NAT. See `SPRINTWIRE_ICE_SERVERS`.
+   * symmetric NAT. See `STOOP_ICE_SERVERS`.
    */
   iceServers?: unknown[];
   /**
@@ -155,7 +155,7 @@ export interface GatewayOptions {
    * Load-bearing, and the reason is easy to miss: a WebSocket upgrade is not
    * subject to the same-origin policy. The browser sends our cookies with a
    * handshake initiated by *any* page, so without this check a link the user
-   * clicks could open an authenticated socket to their SprintWire and read
+   * clicks could open an authenticated socket to their Stoop and read
    * everything on it. `fetch` cannot do that; `new WebSocket` can.
    */
   allowedOrigins: string[];

@@ -27,8 +27,8 @@
  * skips only the switch, not the scheme.
  */
 
-import { type Database, and, eq, invitations, users, withWorkspaceScope } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { type Database, and, eq, invitations, users, withWorkspaceScope } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { acceptInvitation, hashInvitationToken } from './organization.js';

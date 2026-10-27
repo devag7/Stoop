@@ -1,19 +1,16 @@
 /**
- * Platform plumbing: the unified inbox, the activity feed, outbound webhooks,
- * and API tokens.
+ * Platform plumbing: the unified inbox, the activity feed, and API tokens.
  *
- * `notifications` is deliberately one table across chat mentions, assignments
- * and review requests — the unified inbox is a read of this table ordered by
- * `created_at`, not a merge of three sources at query time.
+ * `notifications` is deliberately one table across mentions, direct messages,
+ * thread replies and reminders — the inbox is a read of this table ordered by
+ * `created_at`, not a merge of several sources at query time.
  */
 
 import { relations, sql } from 'drizzle-orm';
 import {
   bigint,
-  boolean,
   check,
   index,
-  integer,
   jsonb,
   pgTable,
   text,
@@ -25,7 +22,6 @@ import {
 import { polymorphicId, primaryId, timestamps } from './_shared.js';
 import { actorTypeEnum, entityTypeEnum, notificationTypeEnum, workspaceRoleEnum } from './enums.js';
 import { users, workspaces } from './identity.js';
-import { projects } from './projects.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Notifications — the unified inbox                                          */
@@ -88,8 +84,8 @@ export const notifications = pgTable(
 /* -------------------------------------------------------------------------- */
 
 /**
- * Append-only change feed. One row per field change, which is what makes a work
- * item's history renderable without diffing snapshots.
+ * Append-only change feed. One row per change, which is what makes an entity's
+ * history renderable without diffing snapshots.
  */
 export const activityLog = pgTable(
   'activity_log',
@@ -98,15 +94,13 @@ export const activityLog = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
-
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
     actorType: actorTypeEnum('actor_type').notNull().default('user'),
 
     entityType: entityTypeEnum('entity_type').notNull(),
     entityId: polymorphicId('entity_id').notNull(),
 
-    /** Verb in `<entity>.<action>` form, e.g. `work_item.state_changed`. */
+    /** Verb in `<entity>.<action>` form, e.g. `channel.renamed`. */
     action: text('action').notNull(),
     /** Column that changed, when the action is a field update. */
     field: text('field'),
@@ -120,47 +114,7 @@ export const activityLog = pgTable(
     index('activity_log_entity_created_idx').on(table.entityType, table.entityId, table.createdAt),
     index('activity_log_workspace_created_idx').on(table.workspaceId, table.createdAt),
     index('activity_log_workspace_idx').on(table.workspaceId),
-    index('activity_log_project_created_idx').on(table.projectId, table.createdAt),
     index('activity_log_actor_idx').on(table.actorId),
-  ],
-);
-
-/* -------------------------------------------------------------------------- */
-/*  Webhooks                                                                   */
-/* -------------------------------------------------------------------------- */
-
-export const webhooks = pgTable(
-  'webhooks',
-  {
-    id: primaryId(),
-    workspaceId: uuid('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
-
-    name: text('name').notNull(),
-    url: text('url').notNull(),
-    /** Event names, e.g. `["work_item.created", "cycle.completed"]`. */
-    events: jsonb('events').$type<string[]>().notNull().default([]),
-    /** HMAC signing secret, stored encrypted by the API layer before write. */
-    secret: text('secret').notNull(),
-
-    isActive: boolean('is_active').notNull().default(true),
-    lastDeliveryAt: timestamp('last_delivery_at', { withTimezone: true, mode: 'date' }),
-    lastResponseStatus: integer('last_response_status'),
-    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-    /** Set when the delivery worker gives up; requires a manual re-enable. */
-    disabledAt: timestamp('disabled_at', { withTimezone: true, mode: 'date' }),
-
-    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
-    ...timestamps(),
-  },
-  (table) => [
-    index('webhooks_workspace_idx').on(table.workspaceId),
-    index('webhooks_workspace_active_idx').on(table.workspaceId, table.isActive),
-    index('webhooks_project_idx').on(table.projectId),
-    index('webhooks_created_by_idx').on(table.createdById),
-    index('webhooks_events_idx').using('gin', table.events),
   ],
 );
 
@@ -187,7 +141,7 @@ export const apiTokens = pgTable(
     name: text('name').notNull(),
     /** SHA-256 of the presented token. */
     tokenHash: text('token_hash').notNull(),
-    /** First 8 characters of the token, e.g. `swk_live`. */
+    /** First 8 characters of the token, e.g. `stp_live`. */
     prefix: text('prefix').notNull(),
 
     /**
@@ -231,13 +185,7 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
 
 export const activityLogRelations = relations(activityLog, ({ one }) => ({
   workspace: one(workspaces, { fields: [activityLog.workspaceId], references: [workspaces.id] }),
-  project: one(projects, { fields: [activityLog.projectId], references: [projects.id] }),
   actor: one(users, { fields: [activityLog.actorId], references: [users.id] }),
-}));
-
-export const webhooksRelations = relations(webhooks, ({ one }) => ({
-  workspace: one(workspaces, { fields: [webhooks.workspaceId], references: [workspaces.id] }),
-  project: one(projects, { fields: [webhooks.projectId], references: [projects.id] }),
 }));
 
 export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
@@ -304,8 +252,6 @@ export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
 export type ActivityLogEntry = typeof activityLog.$inferSelect;
 export type NewActivityLogEntry = typeof activityLog.$inferInsert;
-export type Webhook = typeof webhooks.$inferSelect;
-export type NewWebhook = typeof webhooks.$inferInsert;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type NewApiToken = typeof apiTokens.$inferInsert;
 export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];

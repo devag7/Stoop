@@ -11,9 +11,9 @@ import {
   members,
   threads,
   users,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { topics } from '@stoop/realtime';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';
@@ -175,7 +175,6 @@ export const channelRouter = router({
         type: z.enum(['public', 'private']).default('public'),
         topic: z.string().trim().max(280).optional(),
         description: z.string().trim().max(2000).optional(),
-        projectId: uuid.optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -205,7 +204,6 @@ export const channelRouter = router({
           slug,
           ...(input.topic ? { topic: input.topic } : {}),
           ...(input.description ? { description: input.description } : {}),
-          ...(input.projectId ? { projectId: input.projectId } : {}),
           createdById: ctx.actor.userId,
         })
         .returning(channelColumns);

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# SprintWire installer.
+# Stoop installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 #
 # What it does:
 #   1. checks Docker is installed, running, and usable by you
@@ -19,21 +19,21 @@
 # leaves your configuration and data alone.
 #
 # Knobs (all optional):
-#   SPRINTWIRE_DIR=/opt/sprintwire      where to install     (default ~/sprintwire)
-#   SPRINTWIRE_REF=v1.2.3               git ref to install from       (default main)
-#   SPRINTWIRE_ALLOW_ROOT=1             bypass the root refusal   (read §root first)
-#   SPRINTWIRE_NO_START=1               set everything up but do not start
+#   STOOP_DIR=/opt/stoop      where to install     (default ~/stoop)
+#   STOOP_REF=v1.2.3               git ref to install from       (default main)
+#   STOOP_ALLOW_ROOT=1             bypass the root refusal   (read §root first)
+#   STOOP_NO_START=1               set everything up but do not start
 #
 # Tested on Ubuntu, Debian and macOS. Written for bash 3.2 (what macOS ships)
 # and BSD userland — no GNU-only flags, no bash 4 features.
 
 set -euo pipefail
 
-readonly REPO="devag7/sprintwire"
-readonly REF="${SPRINTWIRE_REF:-main}"
+readonly REPO="devag7/stoop"
+readonly REF="${STOOP_REF:-main}"
 readonly RAW_BASE="https://raw.githubusercontent.com/${REPO}/${REF}/infra"
 
-INSTALL_DIR="${SPRINTWIRE_DIR:-$HOME/sprintwire}"
+INSTALL_DIR="${STOOP_DIR:-$HOME/stoop}"
 SOURCE_DIR=""
 NEW_INSTALL="no"
 
@@ -99,7 +99,7 @@ detect_platform() {
       ;;
     *)
       die "unsupported operating system: ${OS_KERNEL}." \
-          "SprintWire's installer supports Linux and macOS." \
+          "Stoop's installer supports Linux and macOS." \
           "On Windows, install Docker Desktop with the WSL2 backend and run" \
           "this script from inside your WSL distribution."
       ;;
@@ -128,8 +128,8 @@ check_not_root() {
   if [ "$(id -u)" -ne 0 ]; then
     return 0
   fi
-  if [ -n "${SPRINTWIRE_ALLOW_ROOT:-}" ]; then
-    warn "Running as root because SPRINTWIRE_ALLOW_ROOT is set."
+  if [ -n "${STOOP_ALLOW_ROOT:-}" ]; then
+    warn "Running as root because STOOP_ALLOW_ROOT is set."
     warn "Your .env, backups and TLS key will be owned by root."
     return 0
   fi
@@ -141,13 +141,13 @@ check_not_root() {
       "still runs as root — you do not need to." \
       "" \
       "Create a normal user and add it to the docker group:" \
-      "  adduser sprintwire" \
-      "  usermod -aG docker sprintwire" \
-      "  su - sprintwire" \
+      "  adduser stoop" \
+      "  usermod -aG docker stoop" \
+      "  su - stoop" \
       "  curl -fsSL https://raw.githubusercontent.com/${REPO}/${REF}/infra/install.sh | bash" \
       "" \
       "If you have genuinely considered this and still want root:" \
-      "  SPRINTWIRE_ALLOW_ROOT=1 <the command above>"
+      "  STOOP_ALLOW_ROOT=1 <the command above>"
 }
 
 check_docker() {
@@ -189,7 +189,7 @@ check_docker() {
 
   if ! docker compose version >/dev/null 2>&1; then
     if have docker-compose; then
-      die "only the standalone docker-compose v1 is available, which SprintWire does not support." \
+      die "only the standalone docker-compose v1 is available, which Stoop does not support." \
           "v1 reached end of life in 2023 and cannot read this compose file." \
           "Install the Compose v2 plugin:" \
           "  Debian/Ubuntu:  sudo apt-get install -y docker-compose-plugin" \
@@ -224,7 +224,7 @@ check_tools() {
         "  Debian/Ubuntu:  sudo apt-get install -y curl" \
         "  macOS:          curl ships with the system; check your PATH" \
         "Alternatively, clone the repository and run infra/install.sh from it:" \
-        "  git clone https://github.com/${REPO}.git && ./sprintwire/infra/install.sh"
+        "  git clone https://github.com/${REPO}.git && ./stoop/infra/install.sh"
   fi
 }
 
@@ -249,7 +249,7 @@ check_resources() {
     mem_mb=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null || printf 0) / 1024 ))
   fi
   if [ -n "$mem_mb" ] && [ "$mem_mb" -gt 0 ] && [ "$mem_mb" -lt 3600 ]; then
-    warn "This host reports ${mem_mb} MB of RAM. SprintWire wants 4 GB."
+    warn "This host reports ${mem_mb} MB of RAM. Stoop wants 4 GB."
     warn "It may start and then get OOM-killed under load. Lower the limits in"
     warn ".env (APP_MEMORY_LIMIT, POSTGRES_MEMORY_LIMIT) if you must run smaller."
   fi
@@ -268,7 +268,7 @@ fetch() {
           "Check that this machine has internet access and can reach GitHub:" \
           "  curl -I https://raw.githubusercontent.com" \
           "If you are behind a proxy, export https_proxy before re-running." \
-          "If SPRINTWIRE_REF is set to '${REF}', make sure that ref exists."
+          "If STOOP_REF is set to '${REF}', make sure that ref exists."
     fi
   else
     if ! wget -q -T 20 -t 3 -O "$tmp" "$url"; then
@@ -282,7 +282,7 @@ fetch() {
     rm -f "$tmp"
     die "downloaded an empty file from ${url}" \
         "That usually means the ref '${REF}' does not contain this file." \
-        "Re-run without SPRINTWIRE_REF to install from the main branch."
+        "Re-run without STOOP_REF to install from the main branch."
   fi
   mv "$tmp" "$dest"
 }
@@ -358,7 +358,7 @@ env_has_secret() {
 
 env_is_complete() {
   local key
-  for key in POSTGRES_PASSWORD SPRINTWIRE_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
+  for key in POSTGRES_PASSWORD STOOP_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
              MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
     env_has_secret "$key" || return 1
   done
@@ -372,7 +372,7 @@ write_env() {
   pg_pw=$(rand_hex 24)
   api_pw=$(rand_hex 24)
   valkey_pw=$(rand_hex 24)
-  minio_user="sprintwire_$(rand_hex 4)"
+  minio_user="stoop_$(rand_hex 4)"
   minio_pw=$(rand_hex 24)
   auth_secret=$(rand_hex 32)
   master_key=$(rand_hex 32)
@@ -381,15 +381,15 @@ write_env() {
   (
     umask 077
     cat > "$dest" <<ENVFILE
-# SprintWire configuration — generated by install.sh on $(date -u '+%Y-%m-%dT%H:%M:%SZ')
+# Stoop configuration — generated by install.sh on $(date -u '+%Y-%m-%dT%H:%M:%SZ')
 #
 # This file contains every secret for this install. Mode 0600. Do not commit it,
 # do not paste it into an issue, and back it up somewhere other than this host.
 # See .env.example in this directory for what each variable does.
 
-SPRINTWIRE_IMAGE=ghcr.io/${REPO}
-SPRINTWIRE_VERSION=latest
-MINIO_IMAGE=quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+STOOP_IMAGE=ghcr.io/${REPO}
+STOOP_VERSION=latest
+MINIO_IMAGE=cgr.dev/chainguard/minio@sha256:113218d9c3d1030eb74b91facc799365d06b6a427a3b842b168163ddd07113fe
 
 # --- networking -------------------------------------------------------------
 # 127.0.0.1 means "this machine only". See README.md to expose it properly.
@@ -401,12 +401,12 @@ TRUST_PROXY=false
 TLS_ENABLED=true
 
 # --- postgres ---------------------------------------------------------------
-POSTGRES_USER=sprintwire
-POSTGRES_DB=sprintwire
+POSTGRES_USER=stoop
+POSTGRES_DB=stoop
 POSTGRES_PASSWORD=${pg_pw}
 # The app connects as this role, not as POSTGRES_USER. POSTGRES_USER is a
 # superuser and owns every table, and both of those bypass row-level security.
-SPRINTWIRE_API_PASSWORD=${api_pw}
+STOOP_API_PASSWORD=${api_pw}
 POSTGRES_SHARED_BUFFERS=256MB
 POSTGRES_EFFECTIVE_CACHE_SIZE=768MB
 POSTGRES_MAINTENANCE_WORK_MEM=128MB
@@ -421,7 +421,7 @@ VALKEY_MAXMEMORY=256mb
 # --- minio ------------------------------------------------------------------
 MINIO_ROOT_USER=${minio_user}
 MINIO_ROOT_PASSWORD=${minio_pw}
-S3_BUCKET=sprintwire
+S3_BUCKET=stoop
 S3_REGION=us-east-1
 MINIO_BROWSER=on
 
@@ -440,10 +440,10 @@ LOG_LEVEL=info
 
 # --- email (optional; leave empty to run without it) ------------------------
 SMTP_URL=
-SMTP_FROM=SprintWire <no-reply@localhost>
+SMTP_FROM=Stoop <no-reply@localhost>
 
 # --- telemetry (optional) ---------------------------------------------------
-SPRINTWIRE_TELEMETRY=off
+STOOP_TELEMETRY=off
 OTEL_EXPORTER_OTLP_ENDPOINT=
 
 # --- resource limits (see README.md) ----------------------------------------
@@ -534,7 +534,7 @@ x509_extensions    = v3_req
 
 [dn]
 CN = localhost
-O  = SprintWire
+O  = Stoop
 OU = Self-hosted
 
 [v3_req]
@@ -629,13 +629,13 @@ pull_images() {
       die "could not pull the container images." \
           "Common causes:" \
           "  * no internet access, or a proxy that blocks ghcr.io / docker.io" \
-          "  * the tag in SPRINTWIRE_VERSION does not exist" \
+          "  * the tag in STOOP_VERSION does not exist" \
           "  * a rate limit on Docker Hub (log in with: docker login)" \
           "Test connectivity with:" \
           "  docker pull ghcr.io/${REPO}:latest" \
           "To build the app image from source instead:" \
           "  git clone https://github.com/${REPO}.git" \
-          "  docker build -t ghcr.io/${REPO}:latest ./sprintwire" \
+          "  docker build -t ghcr.io/${REPO}:latest ./stoop" \
           "  then re-run this script."
     fi
   fi
@@ -714,7 +714,7 @@ print_success() {
   url=$(env_get APP_URL "https://localhost:${https}")
 
   printf '\n'
-  printf '%s%s  SprintWire is running.%s\n\n' "$C_GREEN" "$C_BOLD" "$C_RESET"
+  printf '%s%s  Stoop is running.%s\n\n' "$C_GREEN" "$C_BOLD" "$C_RESET"
   printf '    %sOpen:%s   %s%s%s\n' "$C_BOLD" "$C_RESET" "$C_BOLD" "$url" "$C_RESET"
   printf '            %shttp://localhost:%s%s (no TLS)\n' "$C_DIM" "$http" "$C_RESET"
   printf '\n'
@@ -753,7 +753,7 @@ print_success() {
 # main
 # -----------------------------------------------------------------------------
 main() {
-  printf '\n%s%sSprintWire installer%s\n' "$C_BOLD" "$C_BLUE" "$C_RESET"
+  printf '\n%s%sStoop installer%s\n' "$C_BOLD" "$C_BLUE" "$C_RESET"
   printf '%sSelf-hosted work platform — 4 containers, no accounts, no config.%s\n\n' "$C_DIM" "$C_RESET"
 
   detect_platform
@@ -772,9 +772,9 @@ main() {
   setup_tls
   check_ports
 
-  if [ -n "${SPRINTWIRE_NO_START:-}" ]; then
+  if [ -n "${STOOP_NO_START:-}" ]; then
     printf '\n'
-    ok "SPRINTWIRE_NO_START is set — everything is configured but nothing was started."
+    ok "STOOP_NO_START is set — everything is configured but nothing was started."
     info "Start it whenever you are ready:"
     info "  cd ${INSTALL_DIR} && docker compose up -d"
     printf '\n'

@@ -1,5 +1,5 @@
-import { createInMemoryBus, topics } from '@sprintwire/realtime';
-import type { RealtimeEvent } from '@sprintwire/realtime';
+import { createInMemoryBus, topics } from '@stoop/realtime';
+import type { RealtimeEvent } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -20,7 +20,7 @@ import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
 
 const WORKSPACE_ID = '00000000-0000-0000-0000-000000000ff1';
 const USER_ID = '00000000-0000-0000-0000-000000000ff2';
-const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
+const DOC_ID = '11111111-1111-4111-8111-111111111111';
 
 /**
  * A database fake that models the counter and the commit boundary.
@@ -118,7 +118,7 @@ async function watch(
   received: RealtimeEvent[],
   database: { state: { seq: number }; publishedAt: number[] },
 ) {
-  await bus.subscribe(topics.project(WORKSPACE_ID, PROJECT_ID), (event) => {
+  await bus.subscribe(topics.document(WORKSPACE_ID, DOC_ID), (event) => {
     received.push(event);
     database.publishedAt.push(database.state.seq);
   });
@@ -129,13 +129,13 @@ const scoped = z.object({ workspaceId: z.string() });
 const appRouter = router({
   /** Writes a row, then announces it. The ordinary shape. */
   move: workspaceProcedure
-    .meta({ permission: 'work_item:update' })
+    .meta({ permission: 'document:update' })
     .input(scoped)
     .mutation(({ ctx }) => {
       (ctx.db as unknown as { write: () => void }).write();
       ctx.emit({
-        topic: topics.project(WORKSPACE_ID, PROJECT_ID),
-        type: 'workItem.moved',
+        topic: topics.document(WORKSPACE_ID, DOC_ID),
+        type: 'document.updated',
         payload: { id: 'w1' },
       });
       return 'moved';
@@ -143,13 +143,13 @@ const appRouter = router({
 
   /** Announces two changes in one call. They must share a sequence number. */
   moveTwo: workspaceProcedure
-    .meta({ permission: 'work_item:update' })
+    .meta({ permission: 'document:update' })
     .input(scoped)
     .mutation(({ ctx }) => {
       for (const id of ['w1', 'w2']) {
         ctx.emit({
-          topic: topics.project(WORKSPACE_ID, PROJECT_ID),
-          type: 'workItem.moved',
+          topic: topics.document(WORKSPACE_ID, DOC_ID),
+          type: 'document.updated',
           payload: { id },
         });
       }
@@ -158,13 +158,13 @@ const appRouter = router({
 
   /** Writes, announces, then fails. */
   moveThenFail: workspaceProcedure
-    .meta({ permission: 'work_item:update' })
+    .meta({ permission: 'document:update' })
     .input(scoped)
     .mutation(({ ctx }) => {
       (ctx.db as unknown as { write: () => void }).write();
       ctx.emit({
-        topic: topics.project(WORKSPACE_ID, PROJECT_ID),
-        type: 'workItem.moved',
+        topic: topics.document(WORKSPACE_ID, DOC_ID),
+        type: 'document.updated',
         payload: { id: 'w1' },
       });
       throw new Error('and then it went wrong');
@@ -172,7 +172,7 @@ const appRouter = router({
 
   /** A read. Announces nothing. */
   list: workspaceProcedure
-    .meta({ permission: 'work_item:read' })
+    .meta({ permission: 'document:read' })
     .input(scoped)
     .query(() => 'listed'),
 });

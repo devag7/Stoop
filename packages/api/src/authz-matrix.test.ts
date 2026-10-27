@@ -1,4 +1,4 @@
-import { PERMISSIONS, type Permission, agentCan } from '@sprintwire/shared';
+import { PERMISSIONS, type Permission, agentCan } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 
 import type { ProcedureMeta } from './meta.js';
@@ -14,7 +14,7 @@ import { appRouter } from './routers/index.js';
  * through by the choke point looking exactly like one that was meant to be
  * open. Nothing failed when that happened; the surface just quietly widened.
  *
- * `@sprintwire/ai`'s registry catches this for procedures exposed to the model.
+ * `@stoop/ai`'s registry catches this for procedures exposed to the model.
  * These tests cover the other ~70% — everything the web app calls.
  *
  * Reading `_def` is internal API. It is the same bargain the tool registry

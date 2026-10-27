@@ -1,15 +1,11 @@
-import { and, asc, count, eq, inArray, isNull, teamMembers, teams, users } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, asc, count, eq, inArray, isNull, teamMembers, teams, users } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
  * Teams — a name for a group of people, and who is in it.
- *
- * Tier A parity. `teams` and `team_members` have been in the schema since
- * migration 0001 with nothing able to write a row, so a project's `team_id`
- * could only ever be null.
  *
  * A team here is an *organisational* grouping, not an access one. It does not
  * grant or withhold anything — permissions come from the workspace role and,
@@ -107,7 +103,7 @@ export const teamRouter = router({
       ai: {
         expose: true,
         description:
-          'Create a team. Organisational only — it groups people and can lead a project, and grants no access by itself.',
+          'Create a team. Organisational only — it groups people so they can be @-mentioned together, and grants no access by itself.',
         mutation: true,
         risk: 'low',
       },

@@ -15,7 +15,7 @@ export default defineConfig({
   schema: './src/schema/*.ts',
   out: './drizzle',
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? 'postgres://sprintwire:sprintwire@localhost:5432/sprintwire',
+    url: process.env.DATABASE_URL ?? 'postgres://stoop:stoop@localhost:5432/stoop',
   },
   // Emit the extension types drizzle-kit must not try to manage itself.
   extensionsFilters: ['postgis'],

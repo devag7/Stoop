@@ -8,8 +8,8 @@
  * outlive that call.
  */
 
-import { type AiProvider, aiKeys, and, desc, eq, isNull } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { type AiProvider, aiKeys, and, desc, eq, isNull } from '@stoop/db';
+import { errors } from '@stoop/shared';
 
 import type { WorkspaceContext } from '../context.js';
 import { DEFAULT_EMBEDDING_MODEL } from './embeddings.js';

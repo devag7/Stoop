@@ -1,4 +1,4 @@
-import { Assistant } from '@/components/Assistant';
+import { Assistant } from '@/components/ai/Assistant';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

@@ -60,13 +60,9 @@ function SignInForm() {
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="flex flex-col gap-5 rounded-xl border border-border-subtle bg-surface p-6 shadow-sm"
-      noValidate
-    >
+    <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-1">
-        <h1 className="font-display font-semibold text-primary text-xl tracking-tight">Sign in</h1>
+        <h1 className="font-bold text-3xl text-primary tracking-tight">Sign in</h1>
         <p className="text-secondary text-sm">Welcome back.</p>
       </div>
 

@@ -1,4 +1,4 @@
-import { type RealtimeEvent, createInMemoryBus, topics } from '@sprintwire/realtime';
+import { type RealtimeEvent, createInMemoryBus, topics } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 
 import { USER_ID, WORKSPACE_ID, createFakeDb, fakeContext, uuid } from '../testing/fake-db.js';

@@ -18,7 +18,6 @@
 import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
-  doublePrecision,
   index,
   jsonb,
   pgTable,
@@ -44,7 +43,7 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
 
-    // SprintWire additions (declared to better-auth via `user.additionalFields`).
+    // Stoop additions (declared to better-auth via `user.additionalFields`).
     displayName: text('display_name'),
     timezone: text('timezone').notNull().default('UTC'),
     locale: text('locale').notNull().default('en'),
@@ -176,7 +175,7 @@ export const workspaces = pgTable(
     description: text('description'),
     logoUrl: text('logo_url'),
     timezone: text('timezone').notNull().default('UTC'),
-    /** Feature toggles, default project settings, AI spend caps. */
+    /** Feature toggles and AI spend caps. */
     settings: jsonb('settings').$type<Record<string, unknown>>(),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps(),
@@ -189,7 +188,7 @@ export const workspaces = pgTable(
   ],
 );
 
-/** A user's membership of a workspace: their role and their planning capacity. */
+/** A user's membership of a workspace: their role, title and status. */
 export const members = pgTable(
   'members',
   {
@@ -201,8 +200,6 @@ export const members = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: workspaceRoleEnum('role').notNull().default('member'),
-    /** Weekly planning capacity in hours — drives sprint load and burndown. */
-    capacityHours: doublePrecision('capacity_hours').notNull().default(40),
     jobTitle: text('job_title'),
 
     /**

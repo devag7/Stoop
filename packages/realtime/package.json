@@ -1,7 +1,7 @@
 {
-  "name": "@sprintwire/realtime",
+  "name": "@stoop/realtime",
   "version": "0.1.0",
-  "description": "SprintWire realtime core \u2014 event envelope, topic algebra, reference-counted pub/sub, presence.",
+  "description": "Stoop realtime core — event envelope, topic algebra, reference-counted pub/sub, presence.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -28,6 +28,31 @@
       "types": "./dist/presence.d.ts",
       "import": "./dist/presence.js",
       "default": "./dist/presence.js"
+    },
+    "./ticket": {
+      "types": "./dist/ticket.d.ts",
+      "import": "./dist/ticket.js",
+      "default": "./dist/ticket.js"
+    },
+    "./internal-auth": {
+      "types": "./dist/internal-auth.d.ts",
+      "import": "./dist/internal-auth.js",
+      "default": "./dist/internal-auth.js"
+    },
+    "./http-bus": {
+      "types": "./dist/http-bus.d.ts",
+      "import": "./dist/http-bus.js",
+      "default": "./dist/http-bus.js"
+    },
+    "./protocol": {
+      "types": "./dist/protocol.d.ts",
+      "import": "./dist/protocol.js",
+      "default": "./dist/protocol.js"
+    },
+    "./edge-contract": {
+      "types": "./dist/edge-contract.d.ts",
+      "import": "./dist/edge-contract.js",
+      "default": "./dist/edge-contract.js"
     }
   },
   "scripts": {

@@ -15,13 +15,13 @@
  * assertion about the test's own fixture.
  *
  * Rendering is done by walking drizzle's `SQL` chunks directly rather than by
- * importing its dialect: `drizzle-orm` is a dependency of `@sprintwire/db`, not
+ * importing its dialect: `drizzle-orm` is a dependency of `@stoop/db`, not
  * of this package, and it should stay that way. The shapes walked here
  * (`queryChunks`, `Param.value`, `Column.name`) are the same ones
  * `SQL.buildQueryFromSourceParams` walks.
  */
 
-import type { Role } from '@sprintwire/shared';
+import type { Role } from '@stoop/shared';
 import type { Actor, Context } from '../context.js';
 
 const ENTITY_KIND = Symbol.for('drizzle:entityKind');

@@ -4,7 +4,7 @@
  * Migration `0002_row_level_security.sql` puts a policy on every tenant-scoped
  * table reading:
  *
- *   workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
+ *   workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid
  *
  * Something has to set that. This module is the only supported way to, and it
  * is deliberately the *only* way — a bare `SET` scattered through the codebase
@@ -24,7 +24,7 @@ import type { Database, Transaction } from './client.js';
  * with an extension's namespace. Changing this string is a breaking change: it
  * has to move in lockstep with every policy in the database.
  */
-export const WORKSPACE_SCOPE_SETTING = 'sprintwire.workspace_id';
+export const WORKSPACE_SCOPE_SETTING = 'stoop.workspace_id';
 
 /**
  * Postgres will happily store any text in a custom setting; the policy only
@@ -38,12 +38,12 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * Run `fn` inside a transaction scoped to one workspace.
  *
  * ```ts
- * const board = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
- *   tx.select().from(workItems).where(eq(workItems.projectId, projectId)),
+ * const open = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
+ *   tx.select().from(channels).where(eq(channels.type, 'public')),
  * );
  * ```
  *
- * Note what the example does *not* say: `eq(workItems.workspaceId, …)`. The
+ * Note what the example does *not* say: `eq(channels.workspaceId, …)`. The
  * policy applies that. Application filtering stays in the hot paths anyway so
  * the planner can use a composite index led by `workspace_id` — see README —
  * but forgetting it is now a performance bug rather than a cross-tenant leak.

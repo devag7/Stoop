@@ -4,10 +4,10 @@
  * Two credentials reach the same shape. A browser presents a better-auth cookie
  * session; Claude Desktop, Claude Code and the REST facade present a personal
  * API token as a bearer header (docs/PROJECT.md §8). Both resolve to the
- * `Actor` / `Session` pair that `@sprintwire/api`'s `Context` expects, and from
+ * `Actor` / `Session` pair that `@stoop/api`'s `Context` expects, and from
  * that point on nothing downstream can tell which door the caller came through.
  *
- * The types are imported from `@sprintwire/shared` rather than restated, so a
+ * The types are imported from `@stoop/shared` rather than restated, so a
  * change to the choke point's context is a compile error here rather than a
  * silent shape drift. The import is type-only and erased at build time — the
  * dependency is one-directional and carries no runtime coupling.
@@ -18,9 +18,9 @@
  * session, not a separate identity (§7 rule 4).
  */
 
-import { type Database, and, eq, isNull, users } from '@sprintwire/db';
-import type { Actor, RequestInfo, Session } from '@sprintwire/shared';
-import { AppError, RATE_LIMITS, errors } from '@sprintwire/shared';
+import { type Database, and, eq, isNull, users } from '@stoop/db';
+import type { Actor, RequestInfo, Session } from '@stoop/shared';
+import { AppError, RATE_LIMITS, errors } from '@stoop/shared';
 
 import {
   type ApiTokenRejection,
@@ -132,7 +132,7 @@ export function betterAuthSessionResolver(auth: {
 /* -------------------------------------------------------------------------- */
 
 /** Header carrying the approval token from a confirm-before-write preview (§7). */
-export const APPROVAL_HEADER = 'x-sprintwire-approval';
+export const APPROVAL_HEADER = 'x-stoop-approval';
 
 const IP_HEADERS = ['cf-connecting-ip', 'x-real-ip', 'x-forwarded-for'] as const;
 

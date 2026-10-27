@@ -1,4 +1,4 @@
-import { DocumentView } from '@/components/DocumentView';
+import { DocumentView } from '@/components/documents/DocumentView';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {

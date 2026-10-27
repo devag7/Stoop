@@ -1,4 +1,4 @@
-import { Inbox, type InboxView } from '@/components/Inbox';
+import { Inbox, type InboxView } from '@/components/inbox/Inbox';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
