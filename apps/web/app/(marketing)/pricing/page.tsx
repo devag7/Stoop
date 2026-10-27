@@ -1,18 +1,20 @@
 import { Faq } from '@/components/marketing/Faq';
+import { JsonLd } from '@/components/marketing/JsonLd';
 import { PricingPlans } from '@/components/marketing/PricingPlans';
 import { PricingToggle } from '@/components/marketing/PricingToggle';
+import { PLANS_PASSAGE, PRICING_ANSWER, PRICING_FAQ } from '@/lib/content/pricing';
 import { PLANS } from '@/lib/marketing';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
 import { Check, Minus } from '@phosphor-icons/react/dist/ssr';
 import type { Entitlements, PlanId } from '@stoop/shared/plans';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-export const metadata: Metadata = {
-  title: 'Pricing',
-  description:
-    'Free, Pro at $4 (₹349) and Business at $8 (₹699) per person per month. Free forever when you host it yourself.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/pricing', { ownImage: true });
+}
 
 const ORDER: PlanId[] = ['free', 'pro', 'business'];
 const GB = 1024 ** 3;
@@ -53,20 +55,26 @@ export default async function PricingPage() {
   await requireCloud();
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-20 px-4 py-16 sm:px-6">
-      <header className="flex max-w-3xl flex-col gap-4">
+      <JsonLd faq={PRICING_FAQ} path="/pricing" />
+      <div className="flex max-w-3xl flex-col gap-4">
         <h1 className="font-brand font-bold text-5xl text-primary tracking-tighter sm:text-6xl">
-          Pricing
+          Stoop pricing
         </h1>
-        <p className="text-lg text-secondary leading-body">
-          Per person, per month. Pay in rupees or dollars. Every plan includes channels, threads,
-          DMs, huddles, docs, search, the AI assistant with your own key, and Claude over MCP.
-        </p>
-      </header>
+        <p className="text-lg text-secondary leading-body">{PRICING_ANSWER}</p>
+      </div>
 
-      <PricingToggle monthly={<PricingPlans />} yearly={<PricingPlans yearly />} />
+      <section aria-labelledby="plans" className="flex flex-col gap-6">
+        <h2 className="sr-only" id="plans">
+          Plans
+        </h2>
+        <PricingToggle monthly={<PricingPlans />} yearly={<PricingPlans yearly />} />
+      </section>
 
       <section className="flex flex-col gap-6">
-        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">Compare plans</h2>
+        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">
+          What does each plan include?
+        </h2>
+        <p className="max-w-3xl text-md text-secondary leading-body">{PLANS_PASSAGE}</p>
         <div className="overflow-x-auto rounded-2xl border border-border-default bg-surface">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead>
@@ -108,8 +116,10 @@ export default async function PricingPage() {
       </section>
 
       <section className="grid gap-10 lg:grid-cols-[1fr_2fr]">
-        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">Questions</h2>
-        <Faq />
+        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">
+          Questions about pricing
+        </h2>
+        <Faq items={PRICING_FAQ} />
       </section>
     </div>
   );

@@ -1,14 +1,19 @@
 import { LegalPage } from '@/components/marketing/LegalPage';
 import { CONTACT_EMAIL, OPERATOR } from '@/lib/marketing';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Privacy policy' };
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/legal/privacy');
+}
 
 export default async function PrivacyPage() {
   await requireCloud();
   return (
     <LegalPage
+      path="/legal/privacy"
       intro={
         <p>
           This policy explains what the hosted Stoop service, run by {OPERATOR}, collects and why. A
@@ -93,7 +98,6 @@ export default async function PrivacyPage() {
           ),
         },
       ]}
-      title="Privacy policy"
     />
   );
 }

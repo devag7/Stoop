@@ -82,3 +82,14 @@ which remains licensed under Apache-2.0.
 If image optimization is not wanted, sharp can be removed entirely: set
 `images.unoptimized: true` in `apps/web/next.config.ts` and add sharp to
 `pnpm.ignoredOptionalDependencies`. Nothing else depends on it.
+
+--------------------------------------------------------------------------------
+Bundled font file
+--------------------------------------------------------------------------------
+
+apps/web/assets/fonts/bricolage-grotesque-latin-700-normal.woff is Bricolage
+Grotesque (Copyright 2022 The Bricolage Grotesque Project Authors), taken
+unmodified from the Fontsource distribution and licensed under the SIL Open
+Font License 1.1, whose full text sits beside it in
+apps/web/assets/fonts/OFL-bricolage-grotesque.txt. It is used only to draw the
+link-preview images. The OFL covers the font file alone, not Stoop.

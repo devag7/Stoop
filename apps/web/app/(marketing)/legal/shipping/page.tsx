@@ -1,14 +1,19 @@
 import { LegalPage } from '@/components/marketing/LegalPage';
 import { CONTACT_EMAIL } from '@/lib/marketing';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Delivery policy' };
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/legal/shipping');
+}
 
 export default async function ShippingPage() {
   await requireCloud();
   return (
     <LegalPage
+      path="/legal/shipping"
       intro={<p>Stoop is software used online. Nothing physical is shipped.</p>}
       sections={[
         {
@@ -33,7 +38,6 @@ export default async function ShippingPage() {
           ),
         },
       ]}
-      title="Delivery policy"
     />
   );
 }

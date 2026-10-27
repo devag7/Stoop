@@ -1,4 +1,6 @@
-import { CONTACT_EMAIL, SLACK_PRICES, perPersonMonthly } from '@/lib/marketing';
+import { FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from '@/lib/content/home';
+import { INSTALL_COMMAND } from '@/lib/content/self-host';
+import { CONTACT_EMAIL, SLACK_PRICES, perPersonMonthly, savingAgainstSlack } from '@/lib/marketing';
 import {
   ArrowRight,
   At,
@@ -17,9 +19,6 @@ import { PricingPlans } from './PricingPlans';
 import { ProductShot } from './ProductShot';
 import { button } from './button';
 
-const INSTALL =
-  'curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash';
-
 /**
  * The home page of the hosted product.
  *
@@ -27,6 +26,10 @@ const INSTALL =
  * cost against what I pay now, what does it do, can I run it myself, how much,
  * and the questions left over. Every picture of the product is a screenshot of
  * the product.
+ *
+ * Section headings are the questions people type into a search box or ask an
+ * assistant, each answered in the paragraph right under it; the words live in
+ * `lib/content/home.ts` so the Markdown version for AI agents says the same.
  */
 export function Landing() {
   return (
@@ -38,11 +41,7 @@ export function Landing() {
             <h1 className="font-brand font-bold text-5xl text-primary leading-[1.02] tracking-tighter sm:text-6xl lg:text-7xl">
               Team chat, without the Slack bill.
             </h1>
-            <p className="max-w-2xl text-lg text-secondary leading-body">
-              Channels, threads, huddles, docs and an assistant that knows your conversations. From{' '}
-              {perPersonMonthly('pro', 'USD', false)} a person, or free forever if you host it
-              yourself.
-            </p>
+            <p className="max-w-2xl text-lg text-secondary leading-body">{HOME_ANSWER}</p>
             <div className="flex flex-wrap items-center gap-3">
               <Link className={button('primary', 'lg')} href="/sign-up">
                 Start free
@@ -74,10 +73,20 @@ export function Landing() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.4fr] lg:items-center">
           <div className="flex flex-col gap-3">
             <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
-              Less than half of what you pay now.
+              How much cheaper than Slack is Stoop?
             </h2>
             <p className="text-md text-secondary leading-body">
-              The same everyday features at a price a growing team does not have to think about.
+              Less than half, on both paid plans: {savingAgainstSlack('pro')}% less on Pro and{' '}
+              {savingAgainstSlack('business')}% less on Business, for the same everyday features.
+            </p>
+            <p>
+              <Link
+                className="inline-flex items-center gap-1.5 font-semibold text-link text-md hover:underline"
+                href="/slack-alternative"
+              >
+                Stoop and Slack, side by side
+                <ArrowRight aria-hidden="true" size={16} />
+              </Link>
             </p>
           </div>
           <div className="grid gap-px overflow-hidden rounded-2xl border border-border-default bg-border-default sm:grid-cols-2">
@@ -103,25 +112,25 @@ export function Landing() {
       {/* What it does: one large picture, then the rest as a dense grid. */}
       <section className="scroll-mt-20 py-24" id="features">
         <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 sm:px-6">
-          <div className="max-w-2xl">
+          <div className="flex max-w-2xl flex-col gap-3">
             <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
-              Everything a team says, in one place.
+              What can a team do in Stoop?
             </h2>
+            <p className="text-lg text-secondary leading-body">
+              Everything a team says, in one place: conversations, calls, documents, routines and an
+              assistant that has read all of it.
+            </p>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-6">
             <Tile
               className="lg:col-span-4 lg:row-span-2"
               icon={<ChatCircleText size={22} />}
-              title="Conversations that stay organised"
+              title={FEATURES.chat.title}
             >
               <div className="grid flex-1 gap-8 sm:grid-cols-[1fr_200px]">
                 <div className="flex flex-col gap-6">
-                  <p>
-                    Channels for every team and topic, threads so side conversations do not bury the
-                    main one, and DMs for everything else. Reactions, pins, drafts that survive
-                    closing the tab, and messages you can schedule.
-                  </p>
+                  <p>{FEATURES.chat.body}</p>
                   <ul className="mt-auto flex flex-col gap-3 text-sm">
                     <Point icon={<At size={18} />}>
                       Mentions highlighted, yours in a warmer colour
@@ -146,40 +155,33 @@ export function Landing() {
                 </div>
               </div>
             </Tile>
-            <Tile className="lg:col-span-2" icon={<Headphones size={22} />} title="Huddles">
-              <p>
-                Talk and share a screen in one click, right from the channel. Audio goes between
-                browsers directly, not through our servers.
-              </p>
+            <Tile
+              className="lg:col-span-2"
+              icon={<Headphones size={22} />}
+              title={FEATURES.huddles.title}
+            >
+              <p>{FEATURES.huddles.body}</p>
             </Tile>
             <Tile
               className="lg:col-span-2"
               icon={<Sparkle size={22} />}
-              title="An assistant that reads the room"
+              title={FEATURES.assistant.title}
             >
-              <p>
-                Ask what you missed, find the decision, draft the reply. It never changes anything
-                without your yes, and Claude can work in your workspace over MCP.
-              </p>
+              <p>{FEATURES.assistant.body}</p>
             </Tile>
             <Tile
               className="lg:col-span-3"
               icon={<FileText size={22} />}
-              title="Docs, written together"
+              title={FEATURES.docs.title}
             >
-              <p>
-                Notes, specs and runbooks next to the conversation, edited live by everyone at once.
-              </p>
+              <p>{FEATURES.docs.body}</p>
             </Tile>
             <Tile
               className="lg:col-span-3"
               icon={<FlowArrow size={22} />}
-              title="Workflows and Later"
+              title={FEATURES.workflows.title}
             >
-              <p>
-                Simple automations for the things you do by hand every week, and a to-do list made
-                of the messages you mean to come back to.
-              </p>
+              <p>{FEATURES.workflows.body}</p>
             </Tile>
           </div>
         </div>
@@ -190,11 +192,10 @@ export function Landing() {
         <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center">
           <div className="flex flex-col gap-5">
             <h2 className="font-brand font-bold text-4xl leading-tight tracking-tight sm:text-5xl">
-              Or run it yourself, free.
+              Can I run Stoop myself, for free?
             </h2>
-            <p className="max-w-lg text-lg text-on-chrome-muted leading-body">
-              Every feature, no seat limits, your server, your data. Four containers on any Linux
-              box with Docker: the app, Postgres, Valkey and file storage.
+            <p className="max-w-xl text-md text-on-chrome-muted leading-body">
+              {SELF_HOST_PASSAGE}
             </p>
             <div>
               <Link className={button('secondary')} href="/self-host">
@@ -207,7 +208,7 @@ export function Landing() {
               One command
             </p>
             <pre className="whitespace-pre-wrap break-all px-5 py-5 font-mono text-on-chrome text-sm leading-relaxed">
-              <code>{INSTALL}</code>
+              <code>{INSTALL_COMMAND}</code>
             </pre>
           </div>
         </div>
@@ -218,7 +219,7 @@ export function Landing() {
         <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 sm:px-6">
           <div className="flex flex-col gap-3">
             <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
-              Simple pricing.
+              How much does Stoop cost?
             </h2>
             <p className="text-md text-secondary">
               Pay per person, monthly or yearly with 20% off.{' '}
@@ -236,7 +237,7 @@ export function Landing() {
         <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_2fr]">
           <div className="flex flex-col gap-3">
             <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
-              Questions
+              Frequently asked questions
             </h2>
             <p className="text-md text-secondary">
               Something else?{' '}
@@ -248,7 +249,7 @@ export function Landing() {
               </a>
             </p>
           </div>
-          <Faq />
+          <Faq items={HOME_FAQ} />
         </div>
       </section>
 

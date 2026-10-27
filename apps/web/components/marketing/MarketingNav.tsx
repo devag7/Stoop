@@ -5,6 +5,7 @@ import { NavActions } from './NavActions';
 const LINKS = [
   { href: '/#features', label: 'Features' },
   { href: '/pricing', label: 'Pricing' },
+  { href: '/slack-alternative', label: 'Stoop vs Slack' },
   { href: '/self-host', label: 'Self-host' },
 ];
 

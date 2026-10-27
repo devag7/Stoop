@@ -1,25 +1,15 @@
-import { edition, siteUrl } from '@/lib/edition';
+import { edition } from '@/lib/edition';
+import { PUBLIC_PAGES, absoluteUrl } from '@/lib/site';
 import type { MetadataRoute } from 'next';
 
 export const dynamic = 'force-dynamic';
 
-const PAGES = [
-  '',
-  '/pricing',
-  '/self-host',
-  '/contact',
-  '/legal/terms',
-  '/legal/privacy',
-  '/legal/refunds',
-  '/legal/shipping',
-];
-
+/** Every public page of the hosted product, from `PUBLIC_PAGES`. Empty on self-host. */
 export default function sitemap(): MetadataRoute.Sitemap {
   if (edition() === 'self-host') return [];
-  const base = siteUrl();
-  return PAGES.map((path) => ({
-    url: `${base}${path}`,
-    changeFrequency: path === '' ? 'weekly' : 'monthly',
-    priority: path === '' ? 1 : path === '/pricing' ? 0.8 : 0.4,
+  return PUBLIC_PAGES.map((page) => ({
+    url: absoluteUrl(page.path),
+    changeFrequency: page.changeFrequency,
+    priority: page.priority,
   }));
 }

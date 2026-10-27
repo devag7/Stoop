@@ -8,6 +8,7 @@ const COLUMNS = [
     links: [
       { href: '/#features', label: 'Features' },
       { href: '/pricing', label: 'Pricing' },
+      { href: '/slack-alternative', label: 'Stoop vs Slack' },
       { href: '/self-host', label: 'Self-host' },
       { href: '/sign-up', label: 'Start free' },
     ],

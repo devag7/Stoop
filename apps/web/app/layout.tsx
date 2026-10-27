@@ -1,4 +1,5 @@
 import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
+import { siteUrl } from '@/lib/edition';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
@@ -19,14 +20,34 @@ import './globals.css';
  * (the wordmark, the landing page), never on a chat screen.
  */
 
-export const metadata: Metadata = {
-  title: {
-    default: 'Stoop',
-    template: '%s · Stoop',
-  },
-  description:
-    'Open-source team chat: channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
-};
+/**
+ * Defaults for every page. Only the public pages of the hosted product may be
+ * indexed — each opts in through `pageMetadata()` in `lib/site.ts` — so the
+ * default here is `noindex`: sign-in, invitations, the app itself and anything
+ * on a self-hosted install stay out of search results.
+ *
+ * `metadataBase` turns the relative link-preview image paths into absolute
+ * URLs on the configured address. Without it they pointed at localhost.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  let metadataBase: URL | null = null;
+  try {
+    metadataBase = new URL(siteUrl());
+  } catch {
+    // A malformed APP_URL must not take every page down with it.
+  }
+  return {
+    metadataBase,
+    applicationName: 'Stoop',
+    title: {
+      default: 'Stoop',
+      template: '%s · Stoop',
+    },
+    description:
+      'Open-source team chat: channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
+    robots: { index: false, follow: false },
+  };
+}
 
 /*
  * No `themeColor` export: it would mean writing a hex literal here, duplicating

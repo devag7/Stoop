@@ -1,14 +1,19 @@
 import { LegalPage } from '@/components/marketing/LegalPage';
 import { CONTACT_EMAIL } from '@/lib/marketing';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Cancellation and refund policy' };
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/legal/refunds');
+}
 
 export default async function RefundsPage() {
   await requireCloud();
   return (
     <LegalPage
+      path="/legal/refunds"
       intro={<p>How to cancel a paid Stoop plan, and when money is returned.</p>}
       sections={[
         {
@@ -58,7 +63,6 @@ export default async function RefundsPage() {
           ),
         },
       ]}
-      title="Cancellation and refund policy"
     />
   );
 }

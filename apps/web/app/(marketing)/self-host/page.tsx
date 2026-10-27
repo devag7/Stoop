@@ -1,61 +1,76 @@
+import { Faq } from '@/components/marketing/Faq';
+import { JsonLd } from '@/components/marketing/JsonLd';
+import {
+  INSTALL_COMMAND,
+  INSTALL_STEPS,
+  PARTS,
+  SELF_HOST_ANSWER,
+  SELF_HOST_FAQ,
+  SELF_HOST_PASSAGE,
+} from '@/lib/content/self-host';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
+import type { Icon } from '@phosphor-icons/react';
 import { Database, HardDrives, Lightning, Package } from '@phosphor-icons/react/dist/ssr';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-export const metadata: Metadata = {
-  title: 'Self-host',
-  description: 'Run Stoop on your own server for free, with every feature and no limits.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/self-host');
+}
 
-const INSTALL =
-  'curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash';
+/** One icon per container, in the order `PARTS` lists them. */
+const PART_ICONS: Icon[] = [Package, Database, HardDrives, Lightning];
 
 export default async function SelfHostPage() {
   await requireCloud();
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-16 px-4 py-16 sm:px-6">
-      <header className="flex flex-col gap-4">
+      <JsonLd faq={SELF_HOST_FAQ} path="/self-host" />
+      <div className="flex flex-col gap-4">
         <h1 className="font-brand font-bold text-5xl text-primary tracking-tighter sm:text-6xl">
           Run Stoop yourself.
         </h1>
-        <p className="max-w-2xl text-lg text-secondary leading-body">
-          The same code as the hosted service, Apache-2.0 licensed, with every feature and no seat
-          limits. You keep the server and the data; nothing is sent to us.
-        </p>
-      </header>
+        <p className="max-w-2xl text-lg text-secondary leading-body">{SELF_HOST_ANSWER}</p>
+      </div>
 
       <section className="flex flex-col gap-4">
-        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">Install</h2>
-        <p className="text-md text-secondary leading-body">
-          On a Linux server with Docker, or a Mac for trying it out. The installer writes a
-          configuration with fresh secrets, starts the containers and runs the database migrations.
-        </p>
+        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">
+          How do I install it?
+        </h2>
         <pre className="whitespace-pre-wrap break-all rounded-2xl bg-rail p-5 font-mono text-on-chrome text-sm leading-relaxed">
-          <code>{INSTALL}</code>
+          <code>{INSTALL_COMMAND}</code>
         </pre>
+        <ol className="flex list-decimal flex-col gap-2 pl-5 text-md text-secondary leading-body marker:font-semibold marker:text-primary">
+          {INSTALL_STEPS.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
       </section>
 
       <section className="flex flex-col gap-6">
-        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">What runs</h2>
+        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">
+          What runs on the server?
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Part icon={<Package size={22} />} title="The app">
-            Web interface, API, realtime and documents in one process.
-          </Part>
-          <Part icon={<Database size={22} />} title="Postgres">
-            Every message and document, with row-level security per workspace.
-          </Part>
-          <Part icon={<HardDrives size={22} />} title="File storage">
-            S3-compatible storage for uploads, MinIO by default.
-          </Part>
-          <Part icon={<Lightning size={22} />} title="Valkey">
-            Presence, typing indicators, huddle signalling and rate limits.
-          </Part>
+          {PARTS.map((part, index) => {
+            const PartIcon = PART_ICONS[index] ?? Package;
+            return (
+              <Part icon={<PartIcon size={22} />} key={part.title} title={part.title}>
+                {part.body}
+              </Part>
+            );
+          })}
         </div>
-        <p className="text-sm text-tertiary">
-          A small team fits comfortably on a 2 GB server. Backups are a single command that writes
-          the database and the files to one archive.
-        </p>
+        <p className="text-md text-secondary leading-body">{SELF_HOST_PASSAGE}</p>
+      </section>
+
+      <section className="flex flex-col gap-6">
+        <h2 className="font-brand font-bold text-3xl text-primary tracking-tight">
+          Questions about self-hosting
+        </h2>
+        <Faq items={SELF_HOST_FAQ} />
       </section>
     </div>
   );

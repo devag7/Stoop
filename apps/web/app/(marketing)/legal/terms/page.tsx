@@ -1,14 +1,19 @@
 import { LegalPage } from '@/components/marketing/LegalPage';
 import { CONTACT_EMAIL, OPERATOR } from '@/lib/marketing';
 import { requireCloud } from '@/lib/require-cloud';
+import { pageMetadata } from '@/lib/site';
 import type { Metadata } from 'next';
 
-export const metadata: Metadata = { title: 'Terms of service' };
+export async function generateMetadata(): Promise<Metadata> {
+  await requireCloud();
+  return pageMetadata('/legal/terms');
+}
 
 export default async function TermsPage() {
   await requireCloud();
   return (
     <LegalPage
+      path="/legal/terms"
       intro={
         <p>
           These terms cover the hosted Stoop service at stoop.devshipit.com, run by {OPERATOR}. By
@@ -108,7 +113,6 @@ export default async function TermsPage() {
           ),
         },
       ]}
-      title="Terms of service"
     />
   );
 }

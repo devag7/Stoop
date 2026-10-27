@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
+import { MARKDOWN_PAGES, markdownName } from './lib/markdown-pages';
 
 /**
  * Fill in anything missing from the repository's `.env`.
@@ -64,6 +65,54 @@ const storageOrigin = (() => {
   }
 })();
 
+/**
+ * Markdown versions of the public pages, for AI agents (`lib/content/markdown.ts`).
+ *
+ * Two ways in, both answered by `app/agent-markdown/[name]`: the address
+ * `/pricing.md` (what `llms.txt` links to), and `/pricing` itself when the
+ * request says `Accept: text/markdown`, which is how agents that negotiate ask.
+ * A browser never sends that header, so people always get the page.
+ */
+const markdownRewrites = MARKDOWN_PAGES.flatMap((path) => {
+  const destination = `/agent-markdown/${markdownName(path)}`;
+  return [
+    { source: `/${markdownName(path)}.md`, destination },
+    {
+      source: path,
+      has: [{ type: 'header' as const, key: 'accept', value: '(.*)text/markdown(.*)' }],
+      destination,
+    },
+  ];
+});
+
+/**
+ * Headers on every response.
+ *
+ * - `frame-ancestors 'self'` (and the older `X-Frame-Options`): nobody else can
+ *   put Stoop in a frame and trick a click. `'self'` rather than `'none'` so
+ *   the app's own PDF preview keeps working if files are ever served from the
+ *   app's origin.
+ * - No `script-src` rules: the app relies on inline scripts (the theme stamp,
+ *   JSON-LD, Next's own bootstrap), and a policy that allowed them all would
+ *   protect nothing. `base-uri`, `form-action` and `object-src` close the
+ *   injection routes that do not need nonces.
+ * - The microphone, camera and screen are allowed for this origin only, because
+ *   huddles use them; location and USB are refused outright.
+ */
+const SECURITY_HEADERS = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), usb=()',
+  },
+];
+
 const nextConfig: NextConfig = {
   // Off: the badge sat over the rail's avatar, then over the top bar, and it
   // shows up in every product screenshot taken from a dev server. Build errors
@@ -71,6 +120,15 @@ const nextConfig: NextConfig = {
   devIndicators: false,
 
   reactStrictMode: true,
+
+  // Metadata always in `<head>`. Next streams it into the body for browsers and
+  // only waits for crawlers it recognises; an AI agent missing from its list
+  // would read a page with no title, canonical or `noindex` in the head.
+  htmlLimitedBots: /.*/,
+
+  // The link-preview images read the brand font from disk
+  // (`components/marketing/og-image.tsx`); make sure a serverless build ships it.
+  outputFileTracingIncludes: { '/**': ['./assets/fonts/*.woff'] },
 
   /**
    * The API origin, made visible to the browser.
@@ -140,58 +198,66 @@ const nextConfig: NextConfig = {
    * dependency tree (Drizzle, pg) never reaches a bundle.
    */
 
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+  },
+
   async rewrites() {
-    if (!apiOrigin) return [];
-    return [
-      {
-        source: '/api/trpc/:path*',
-        destination: `${apiOrigin}/api/trpc/:path*`,
-      },
-      /**
-       * better-auth lives on the same separate process, and `lib/auth-client`
-       * talks to it at the relative path `/api/auth` for the same
-       * cookie-and-CORS reasons as tRPC above. Without this second rule every
-       * sign-in and sign-up POST is answered by Next with a 404, so nobody can
-       * authenticate in development at all.
-       */
-      {
-        source: '/api/auth/:path*',
-        destination: `${apiOrigin}/api/auth/:path*`,
-      },
-      /**
-       * The assistant turn, which is not a tRPC procedure — a turn is a loop of
-       * model calls and tool calls, and a procedure would hold one transaction
-       * across all of it. Without this rule the panel gets a 404 from Next in
-       * development and works only in the single-process production image,
-       * which is the worst possible place to find out.
-       */
-      {
-        source: '/api/ai/:path*',
-        destination: `${apiOrigin}/api/ai/:path*`,
-      },
-      /**
-       * Avatars and workspace logos. The database stores `/api/media/<key>`
-       * rather than a signed URL — a signature expires and the column would
-       * fill with broken pictures — and the route that mints one lives on the
-       * API process. Without this rule every picture 404s in development and
-       * in the end-to-end suite while working in the single-process production
-       * image, which is the worst possible place to discover it.
-       */
-      {
-        source: '/api/media/:path*',
-        destination: `${apiOrigin}/api/media/:path*`,
-      },
-      {
-        // Redeeming an invitation as a brand-new account is a Fastify route,
-        // not tRPC, because the person has no session for tRPC's limiter to key
-        // on. The join page posts to it relatively, so without this it 404s in
-        // any split-origin setup — dev and the end-to-end suite — while working
-        // in production, where one process serves both.
-        source: '/api/invitations/:path*',
-        destination: `${apiOrigin}/api/invitations/:path*`,
-      },
-    ];
+    return { beforeFiles: markdownRewrites, afterFiles: apiRewrites(), fallback: [] };
   },
 };
+
+function apiRewrites() {
+  if (!apiOrigin) return [];
+  return [
+    {
+      source: '/api/trpc/:path*',
+      destination: `${apiOrigin}/api/trpc/:path*`,
+    },
+    /**
+     * better-auth lives on the same separate process, and `lib/auth-client`
+     * talks to it at the relative path `/api/auth` for the same
+     * cookie-and-CORS reasons as tRPC above. Without this second rule every
+     * sign-in and sign-up POST is answered by Next with a 404, so nobody can
+     * authenticate in development at all.
+     */
+    {
+      source: '/api/auth/:path*',
+      destination: `${apiOrigin}/api/auth/:path*`,
+    },
+    /**
+     * The assistant turn, which is not a tRPC procedure — a turn is a loop of
+     * model calls and tool calls, and a procedure would hold one transaction
+     * across all of it. Without this rule the panel gets a 404 from Next in
+     * development and works only in the single-process production image,
+     * which is the worst possible place to find out.
+     */
+    {
+      source: '/api/ai/:path*',
+      destination: `${apiOrigin}/api/ai/:path*`,
+    },
+    /**
+     * Avatars and workspace logos. The database stores `/api/media/<key>`
+     * rather than a signed URL — a signature expires and the column would
+     * fill with broken pictures — and the route that mints one lives on the
+     * API process. Without this rule every picture 404s in development and
+     * in the end-to-end suite while working in the single-process production
+     * image, which is the worst possible place to discover it.
+     */
+    {
+      source: '/api/media/:path*',
+      destination: `${apiOrigin}/api/media/:path*`,
+    },
+    {
+      // Redeeming an invitation as a brand-new account is a Fastify route,
+      // not tRPC, because the person has no session for tRPC's limiter to key
+      // on. The join page posts to it relatively, so without this it 404s in
+      // any split-origin setup — dev and the end-to-end suite — while working
+      // in production, where one process serves both.
+      source: '/api/invitations/:path*',
+      destination: `${apiOrigin}/api/invitations/:path*`,
+    },
+  ];
+}
 
 export default nextConfig;

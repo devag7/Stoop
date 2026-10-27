@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPrice, perPersonMonthly } from './marketing';
+import { formatPrice, perPersonMonthly, savingAgainstSlack } from './marketing';
 
 describe('prices on the public pages', () => {
   it('prints whole amounts without decimals', () => {
@@ -22,5 +22,13 @@ describe('prices on the public pages', () => {
   it('shows the yearly price as its monthly equivalent, 20% less', () => {
     expect(perPersonMonthly('pro', 'USD', true)).toBe('$3.20');
     expect(perPersonMonthly('business', 'USD', true)).toBe('$6.40');
+  });
+});
+
+describe('savingAgainstSlack', () => {
+  it("is the share of Slack's monthly price that Stoop saves, in whole percent", () => {
+    // $4 against $8.75, and $8 against $18.
+    expect(savingAgainstSlack('pro')).toBe(54);
+    expect(savingAgainstSlack('business')).toBe(56);
   });
 });
