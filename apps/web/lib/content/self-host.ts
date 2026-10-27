@@ -27,7 +27,7 @@ export const PARTS: { title: string; body: string }[] = [
 ];
 
 export const SELF_HOST_PASSAGE =
-  'The four containers are the whole system: there is no licence server, no telemetry and no call home, so an install keeps working if Stoop the company disappears. Updating means pulling a new image; the database migrations run by themselves when it starts. A small team fits comfortably on a server with 2 GB of memory; the stack idles at around 420 MB. Backups are one command that writes the database and the uploaded files into a single archive, and restoring is another. Huddles connect browsers to each other directly, so audio and video never pass through the server; on strict office networks you may need to add a TURN server for calls to connect.';
+  'The four containers are the whole system: there is no licence server, no telemetry and no call home, so an install keeps working if Stoop the company disappears. Updating means pulling a new image; the database migrations run by themselves when it starts. A small team fits comfortably on a server with 2 GB of memory; the stack idles at around 420 MB. Backups are one command that writes the database and the uploaded files into a single archive, and restoring is another. Huddles connect browsers to each other directly, so voice and shared screens never pass through the server; on strict office networks you may need to add a TURN server for calls to connect.';
 
 export const SELF_HOST_FAQ: Faq[] = [
   {

@@ -16,7 +16,7 @@ export const FEATURES = {
   },
   huddles: {
     title: 'Huddles',
-    body: 'Talk and share a screen in one click, right from the channel, with up to six people on a paid plan. Audio and video go between browsers directly, not through our servers.',
+    body: 'Talk and share a screen in one click, right from the channel, with up to six people on a paid plan. Voice and screens go between browsers directly, not through our servers.',
   },
   assistant: {
     title: 'An assistant that reads the room',

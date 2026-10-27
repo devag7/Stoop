@@ -341,11 +341,11 @@ how to put it on a real domain.
 
 ### 1. Point DNS at the host
 
-Create an `A` record for `work.example.com` pointing at the host's public IP.
+Create an `A` record for `chat.example.com` pointing at the host's public IP.
 Wait for it to resolve:
 
 ```bash
-dig +short work.example.com
+dig +short chat.example.com
 ```
 
 ### 2. Tell Stoop its public address
@@ -353,7 +353,7 @@ dig +short work.example.com
 In `.env`:
 
 ```bash
-APP_URL=https://work.example.com   # must match what users type, exactly
+APP_URL=https://chat.example.com   # must match what users type, exactly
 TLS_ENABLED=false                  # the proxy terminates TLS now
 TRUST_PROXY=true                   # trust X-Forwarded-For / -Proto
 BIND_ADDRESS=127.0.0.1             # keep the app off the public interface
@@ -373,7 +373,7 @@ The compose file has a commented-out Caddy service. Uncomment it, add
 `~/stoop/Caddyfile`:
 
 ```caddy
-work.example.com {
+chat.example.com {
     reverse_proxy app:3000
 }
 ```
@@ -397,10 +397,10 @@ localhost (the default) and proxy to it:
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name work.example.com;
+    server_name chat.example.com;
 
-    ssl_certificate     /etc/letsencrypt/live/work.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/work.example.com/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/chat.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/chat.example.com/privkey.pem;
 
     client_max_body_size 100M;   # file attachments
 
@@ -425,15 +425,15 @@ server {
 
 server {
     listen 80;
-    server_name work.example.com;
+    server_name chat.example.com;
     return 301 https://$host$request_uri;
 }
 ```
 
-Get the certificate with `certbot --nginx -d work.example.com`.
+Get the certificate with `certbot --nginx -d chat.example.com`.
 
-The `Upgrade` / `Connection` headers are not optional. Without them, boards
-will not update live, presence will not appear, and collaborative documents
+The `Upgrade` / `Connection` headers are not optional. Without them, new
+messages will not arrive live, presence will not appear, and collaborative documents
 will not sync — while the rest of the app looks fine, which makes it a
 miserable bug to diagnose.
 
@@ -643,11 +643,11 @@ rm ~/stoop/certs/server.*
 bash install.sh          # regenerates only what is missing
 ```
 
-### Boards do not update live behind my reverse proxy
+### Messages do not arrive live behind my reverse proxy
 
 Your proxy is not forwarding WebSocket upgrades. See the nginx block above —
-the `Upgrade` and `Connection` headers are mandatory. Realtime boards,
-presence, chat and collaborative documents all depend on them.
+the `Upgrade` and `Connection` headers are mandatory. Live messages, typing,
+presence, huddles and collaborative documents all depend on them.
 
 ### File uploads fail with a 413
 

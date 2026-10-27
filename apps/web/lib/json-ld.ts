@@ -114,7 +114,7 @@ export function softwareNode(): Node {
     publisher: { '@id': ids.organization() },
     featureList: [
       'Channels, threads and direct messages',
-      'Huddles with audio, video and screen sharing',
+      'Huddles with voice and screen sharing',
       'Collaborative documents',
       'Workflows and reminders',
       'AI assistant with your own provider key',
