@@ -102,8 +102,8 @@ export const documents = pgTable(
  *
  * The row is written once, from the document side. Backlinks are a read of this
  * table by `(target_type, target_id)` — which is why that index is not optional.
- * `target_id` is polymorphic and therefore unconstrained by a foreign key;
- * dangling links are pruned by the same reconciliation job as custom field values.
+ * `target_id` is polymorphic and therefore unconstrained by a foreign key, so a
+ * link can outlive its target; readers must tolerate a target that is gone.
  */
 export const documentLinks = pgTable(
   'document_links',

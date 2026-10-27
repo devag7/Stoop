@@ -1,12 +1,11 @@
 # `@stoop/db`
 
-The Stoop data layer: the Drizzle schema, the migrations generated from it,
-and the typed client every other package uses.
+The Stoop data layer: the Drizzle schema, the migrations, and the typed client
+every other package uses.
 
-Nothing in this package knows about HTTP, sessions, or permissions. It exposes
-tables and a connection. **Authorisation is the job of `@stoop/api` — the
-single choke point described in PROJECT.md §4 — with row-level security in this
-database as the backstop.**
+Nothing in this package knows about HTTP, sessions or permissions. It exposes
+tables and a connection. **Authorisation is the job of `@stoop/api` — the single
+choke point — with row-level security in this database as the backstop.**
 
 ---
 
@@ -14,117 +13,161 @@ database as the backstop.**
 
 ```
 packages/db/
-├── drizzle/                  # generated SQL migrations (committed)
+├── drizzle/                     # migrations (committed) + drizzle-kit snapshots in meta/
 ├── drizzle.config.ts
 └── src/
-    ├── client.ts             # createDb() / createClient() / closeDb()
-    ├── index.ts              # package entry — client + schema + types
+    ├── client.ts                # createDb() / createClient() / createDbFromClient() / closeDb()
+    ├── scoped.ts                # withWorkspaceScope() — sets the RLS scope
+    ├── event-seq.ts             # per-workspace write counter (bump / read)
+    ├── default-channels.ts      # #general for a new workspace; default channels for a new member
+    ├── migrate.ts               # the migration runner the container uses
+    ├── seed.ts                  # development seed
+    ├── index.ts                 # package entry — client + helpers + schema + types
     └── schema/
-        ├── _shared.ts        # vector/tsvector/bytea custom types, id + timestamp helpers
-        ├── enums.ts          # every pgEnum in one place
-        ├── identity.ts       # orgs, workspaces, users, members, teams, invitations, better-auth
-        ├── projects.ts       # projects, states, cycles, modules, labels, estimates, views
-        ├── work-items.ts     # work items, sub-items, relations, assignees, labels
-        ├── custom-fields.ts  # field definitions + values
-        ├── intake.ts         # triage queue + automation rules
-        ├── tracking.ts       # time entries + attachments
-        ├── chat.ts           # channels, threads, messages, reactions, the unification edge
-        ├── documents.ts      # Yjs documents + bidirectional links
-        ├── goals.ts          # OKRs
-        ├── forms.ts          # public intake forms
-        ├── ai.ts             # agents, BYO keys, audit log
-        ├── system.ts         # notifications, activity log, webhooks, API tokens
-        └── index.ts          # barrel
+        ├── _shared.ts           # vector / tsvector custom types, id + timestamp helpers
+        ├── enums.ts             # every pgEnum in one place
+        ├── identity.ts          # people, sign-in, organizations, workspaces, members, teams
+        ├── chat.ts              # channels, threads, messages, reactions, saved, scheduled
+        ├── documents.ts         # Yjs documents + links
+        ├── files.ts             # attachments
+        ├── ai.ts                # agents, BYO keys, audit log, approvals
+        ├── system.ts            # notifications, activity log, API tokens, event counter
+        └── index.ts             # barrel
 ```
 
----
+### The tables
 
-## Prerequisites — Postgres extensions
+29 tables. The **RLS** column says whether the table is under a workspace
+policy (see "The tenancy rule" below).
 
-The schema **will not migrate** onto a stock Postgres. Two extensions are
-required before the first migration runs:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;    -- pgvector: the embedding column type
-CREATE EXTENSION IF NOT EXISTS pg_trgm;   -- trigram fuzzy match for the command palette
-```
-
-`pgcrypto` is not needed — `gen_random_uuid()` is built into Postgres 13+.
-
-The compose stack pins the `pgvector/pgvector:pg17` image, which ships the
-extension binary but does not enable it. Enabling it is the job of the first
-migration (below), so `infra/` only has to provide the right image. For an
-external or managed Postgres, run the two statements once as a superuser before
-`db:migrate` — a non-superuser role cannot `CREATE EXTENSION`.
-
-### What the extensions are used for
-
-| feature | requires | where |
+| file | table | RLS |
 |---|---|---|
-| `embedding vector(1536)` + HNSW cosine indexes | `vector` | `work_items`, `messages`, `documents`, `projects` |
-| `search_tsv tsvector` GENERATED columns + GIN | core Postgres | same four tables |
-| fuzzy title match in the command palette | `pg_trgm` | added in the Phase 3 migration |
+| `identity.ts` | `users`, `sessions`, `accounts`, `verifications` | no — global |
+| | `organizations`, `workspaces` | no — global |
+| | `members`, `teams`, `team_members`, `invitations` | yes |
+| `chat.ts` | `channels`, `channel_members`, `threads`, `messages`, `reactions` | yes |
+| | `channel_bookmarks`, `saved_items`, `scheduled_messages` | yes |
+| `documents.ts` | `documents`, `document_links` | yes |
+| `files.ts` | `attachments` | yes |
+| `ai.ts` | `agents`, `ai_keys`, `ai_audit_log`, `ai_approvals` | yes |
+| `system.ts` | `notifications`, `activity_log`, `api_tokens`, `workspace_event_seq` | yes |
 
-### tsvector: generated, not triggered
-
-`search_tsv` is a `GENERATED ALWAYS AS (...) STORED` column. There is no trigger
-and no application write path — Postgres recomputes it on every insert/update of
-the source columns.
-
-Two consequences worth knowing:
-
-1. **The expression must be immutable.** Always the two-argument form,
-   `to_tsvector('english', coalesce(col, ''))`. The one-argument form depends on
-   `default_text_search_config` and Postgres rejects it in a generated column.
-2. **Changing the expression is a table rewrite.** Dropping and re-adding the
-   column on a large `messages` table takes an `ACCESS EXCLUSIVE` lock. Do it in
-   a dedicated migration, never bundled with other changes.
-
-### Embeddings
-
-`embedding` is populated asynchronously by the BullMQ pipeline in
-`@stoop/ai`; it is nullable and expected to be null on write. HNSW indexes
-are declared with `vector_cosine_ops` — queries must use the `<=>` operator to
-use them.
-
-Rebuilding an HNSW index on a large table is expensive. If a bulk backfill is
-needed, drop the index, backfill, then recreate it concurrently.
+`saved_items` holds "Later" items and their reminders. `scheduled_messages`
+holds messages queued with "Send later". `workspace_event_seq` is one counter
+row per workspace; every committed change takes the next number, so a client
+that sees a gap knows to refetch.
 
 ---
 
-## Running migrations
+## Migrations
+
+```
+drizzle/
+├── 0000_extensions.sql          # custom: extensions + the stoop_english search config
+├── 0001_initial_schema.sql      # generated from src/schema
+└── 0002_row_level_security.sql  # custom: role, policies, guard, definer functions
+```
+
+This is a fresh baseline. **There is no upgrade path from the schema that
+existed before it** (the task-tracker tables). That is on purpose: no data was
+kept. A database created before the reset has to be dropped and created again.
+
+### `0000_extensions` (custom)
+
+Enables `vector`, `pg_trgm`, `pgcrypto`, `unaccent` and `btree_gin`, then
+creates the `stoop_english` text search configuration (English plus
+`unaccent`, so "Jose" matches "José"). Every statement is `IF NOT EXISTS`, so it
+is safe to re-run.
+
+`CREATE EXTENSION` needs a superuser. The compose stack uses the
+`pgvector/pgvector:pg17` image, and `infra/postgres/init.sql` creates the same
+extensions on first boot. On an external or managed Postgres, create them once
+as a superuser before migrating.
+
+### `0001_initial_schema` (generated)
+
+Every table, enum, index and foreign key, generated by drizzle-kit from
+`src/schema`. Do not edit it by hand.
+
+### `0002_row_level_security` (custom)
+
+Everything drizzle-kit cannot express, in five sections:
+
+1. **The `stoop_app` role** — `NOLOGIN`, `NOSUPERUSER`, `NOBYPASSRLS`, with
+   `SELECT, INSERT, UPDATE, DELETE` only (no `TRUNCATE`, which ignores
+   policies). Default privileges give it the same rights on future tables.
+   If a `stoop_api` login role exists, it is granted `stoop_app`. If the
+   migrating role cannot create roles, it warns and carries on.
+2. **One policy per tenant table.** The 23 tables are written out as a list.
+   Each gets `ENABLE` and `FORCE ROW LEVEL SECURITY` and a
+   `<table>_workspace_isolation` policy.
+3. **Members self-visibility.** `members` gets a wider policy: a row is visible
+   when the workspace scope matches **or** the row belongs to the caller
+   (`stoop.user_id`). That is how a person lists their own workspaces before
+   one is chosen.
+4. **The guard.** The migration fails if a listed table has no `workspace_id`,
+   if any table with `workspace_id` is missing from the list, if a table ended
+   up without `ENABLE`, `FORCE` or a policy, if a global table had RLS turned
+   on, or if the members policy is missing.
+5. **`SECURITY DEFINER` functions** for the few reads that cannot carry a
+   workspace scope (see "Reads that belong to no workspace").
+
+### Commands
 
 ```bash
-pnpm --filter @stoop/db db:generate   # diff the schema -> ./drizzle/*.sql
-pnpm --filter @stoop/db db:migrate    # apply pending migrations
-pnpm --filter @stoop/db db:check      # detect collisions between branches
-pnpm --filter @stoop/db db:studio     # browse the database
+pnpm --filter @stoop/db db:generate          # diff src/schema -> a new drizzle/*.sql
+pnpm --filter @stoop/db db:generate:custom   # an empty numbered .sql for hand-written SQL
+pnpm --filter @stoop/db db:migrate           # apply pending migrations (drizzle-kit)
+pnpm --filter @stoop/db db:check             # check the migration history for conflicts
+pnpm --filter @stoop/db db:studio            # browse the database
+pnpm --filter @stoop/db db:push              # local experiments only — never on an install
 ```
 
-`DATABASE_URL` drives all of them:
+From the repo root, `pnpm db:generate`, `pnpm db:migrate` and `pnpm db:studio`
+do the same. `DATABASE_URL` drives all of them; without it,
+`drizzle.config.ts` falls back to `postgres://stoop:stoop@localhost:5432/stoop`.
 
-```
-postgres://stoop:<password>@localhost:5432/stoop
-```
+Migrations are **generated, never hand-written**, so the snapshots in
+`drizzle/meta/` stay chained. The only exception is SQL drizzle-kit cannot
+emit (extensions, roles, policies, functions): start that file with
+`db:generate:custom`, so it is still numbered and recorded in the journal.
 
-**Generated SQL is committed.** Review it before merging — `db:generate` will
-happily emit a destructive column drop when a rename is what you meant. Rename
-columns with a hand-edited migration (`pnpm db:generate:custom`) instead.
+Review generated SQL before merging. `db:generate` will emit a column drop
+when you meant a rename.
 
-`drizzle-kit push` exists for local iteration only. It is never run against an
-installed instance; the self-host upgrade path is
-`docker compose pull && up -d`, which runs `db:migrate` on boot.
+**In the container**, `infra/docker-entrypoint.sh` runs
+`node packages/db/dist/migrate.js` before the server starts, as the database
+owner (`MIGRATION_DATABASE_URL`). That runner takes an advisory lock, so two
+replicas starting together do not both migrate. Upgrading an install is
+`docker compose pull && docker compose up -d`.
 
-### Extensions and other hand-written SQL
+---
 
-drizzle-kit does not emit `CREATE EXTENSION`, row-level security policies, or
-partitioning. Those live in custom migrations:
+## Search and embeddings
 
-```bash
-pnpm --filter @stoop/db db:generate:custom   # empty numbered .sql to fill in
-```
+`messages` and `documents` each have two search columns:
 
-Migration `0000` must be the extension migration. Nothing else applies without it.
+| column | what it is | index |
+|---|---|---|
+| `search_tsv tsvector` | `GENERATED ALWAYS AS (...) STORED` | GIN |
+| `embedding vector(1536)` | nullable, filled on request | HNSW, `vector_cosine_ops` |
+
+**`search_tsv` is generated, not written.** Postgres recomputes it on every
+insert or update. Two things follow:
+
+1. The expression must be immutable, so it uses the two-argument form,
+   `to_tsvector('english', coalesce(col, ''))`.
+2. Changing the expression rewrites the table and locks it. Do that in a
+   migration of its own.
+
+Queries use `websearch_to_tsquery('stoop_english', …)`
+(`packages/api/src/routers/search.ts`).
+
+**Embeddings are never filled in the background.** Each vector is a paid
+provider call, so indexing runs one batch at a time when a person asks for it
+(`ai.indexBatch`, started from the AI settings page). Use the `<=>` operator so
+queries hit the HNSW index. To backfill a large table, drop the index, backfill,
+and recreate it.
 
 ---
 
@@ -135,22 +178,30 @@ pnpm --filter @stoop/db build
 pnpm --filter @stoop/db seed
 ```
 
-Creates two verified accounts — the workspace owner and a member, Ada Lovelace
-(`ada@stoop.local`, same password), so there is somebody to message, call and
-assign work to — an organization, a workspace, a project with the
-default five-state workflow, labels, a Fibonacci estimate scale, 18 work items
-across those states and priorities (with sub-items and relations), and one active
-cycle — enough that opening the app shows a working board. Credentials are
-printed at the end and come from `SEED_EMAIL` / `SEED_PASSWORD`, defaulting to
-`dev@stoop.local` / `stoop-dev`.
+Creates a small chat workspace:
 
-Idempotent: every id is derived from a fixed string, so re-running updates the
-same rows rather than duplicating them, and editing the data in `src/seed.ts` and
-re-running shows the change.
+- two verified accounts — the owner (`dev@stoop.local`) and Ada Lovelace
+  (`ada@stoop.local`), same password;
+- the organization "Acme" and the workspace "Acme Product" (`acme-product`);
+- `#general` (the default channel), `#random` and `#design`, with a few days
+  of messages, a reply thread, mentions and reactions;
+- a direct message between the two people.
 
-It refuses to run when `NODE_ENV=production` unless `SEED_FORCE=1`. Writing a
-publicly-known password onto a verified owner account of a live tenant is not a
-mess to clean up, it is an open door.
+Credentials are printed at the end. They come from `SEED_EMAIL` and
+`SEED_PASSWORD`, defaulting to `dev@stoop.local` / `stoop-dev`.
+
+It is idempotent: every id is derived from a fixed string, so a second run
+updates the same rows. Edit `src/seed.ts`, re-run, and you see the change.
+
+It refuses to run when `NODE_ENV=production` unless `SEED_FORCE=1`. A known
+password on a verified owner account of a live workspace is an open door.
+
+### Default channels outside the seed
+
+`src/default-channels.ts` is used by the API, not only the seed.
+`createGeneralChannel` gives every new workspace a `#general` in the same
+transaction that creates it. `joinDefaultChannels` puts a person who accepts
+an invitation into every channel marked `is_default`.
 
 ---
 
@@ -158,228 +209,231 @@ mess to clean up, it is an open door.
 
 > **`workspace_id` is enforced by row-level security. Never by application code alone.**
 
-Every tenant-scoped table carries a `workspace_id NOT NULL` with an index, and
-every hot-path composite index leads with it. That is the performance half. The
-correctness half is RLS:
+Every tenant table carries `workspace_id NOT NULL` with an index, and hot-path
+composite indexes lead with it. That is the performance half. The correctness
+half is the policy from `0002`:
 
 ```sql
-ALTER TABLE work_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE work_items FORCE ROW LEVEL SECURITY;
+ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE messages FORCE ROW LEVEL SECURITY;
 
-CREATE POLICY work_items_tenant_isolation ON work_items
-  USING (workspace_id = current_setting('stoop.workspace_id', true)::uuid);
+CREATE POLICY messages_workspace_isolation ON messages
+  FOR ALL
+  USING      (workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid)
+  WITH CHECK (workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid);
 ```
 
-The API layer opens each request's transaction with:
+`USING` limits which rows a statement can read or touch. `WITH CHECK` limits
+which rows it can leave behind, so an `INSERT` cannot plant a row in another
+workspace.
 
-```sql
-SET LOCAL stoop.workspace_id = '<uuid>';
-```
-
-`SET LOCAL` scopes the setting to the transaction, so a pooled connection can
-never leak one tenant's scope into another request.
-
-**Why both.** A `WHERE workspace_id = $1` that a developer forgets is a silent
-cross-tenant data leak, and no code review catches every one of them forever. The
-policy makes the failure mode "returns nothing" instead of "returns someone
-else's board". Application filtering stays because RLS cannot use a composite
-index prefix the planner never sees.
-
-Three rules follow:
-
-1. **The migration that adds a tenant-scoped table adds its policy.** A table
-   without a policy is a bug, and CI asserts that every table carrying
-   `workspace_id` has RLS enabled.
-2. **The application role is not the owner and is not `BYPASSRLS`.** Migrations
-   run as the owner; the API connects as `stoop_app`. `FORCE ROW LEVEL
-   SECURITY` closes the owner-exempt hole for anything that does connect as owner.
-3. **Background jobs set the scope too.** A BullMQ worker processing an embedding
-   backfill opens its transaction the same way. There is no "trusted" path.
+**Why both.** A forgotten `WHERE workspace_id = $1` is a silent cross-tenant
+leak. With the policy, the same mistake returns nothing instead of someone
+else's messages. Application filters stay, because they let the planner use the
+composite indexes.
 
 ### Using it: `withWorkspaceScope`
 
-Policies landed in `0002_row_level_security.sql`. Something has to set the
-setting they read, and this is the only supported way:
-
 ```ts
-import { withWorkspaceScope } from '@stoop/db';
+import { eq, messages, withWorkspaceScope } from '@stoop/db';
 
-const board = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
-  tx.select().from(workItems).where(eq(workItems.projectId, projectId)),
+const timeline = await withWorkspaceScope(db, workspaceId, (tx) =>
+  tx.select().from(messages).where(eq(messages.threadId, threadId)),
 );
 ```
 
-It opens a transaction, runs `set_config('stoop.workspace_id', $1, true)`,
-and hands the transaction to the callback. Every query inside must go through
-that `tx` — one sent through the outer `db` runs on a different connection with
-no scope and sees nothing. Writes need it too: the policy carries a `WITH CHECK`,
-so an `INSERT` outside a scope fails rather than landing in the wrong tenant.
+It checks the id is a UUID, opens a transaction, runs
+`set_config('stoop.workspace_id', $1, true)`, and hands you the transaction.
+Every query inside must use that `tx`. A query sent through the outer `db` runs
+on another connection with no scope and sees nothing.
 
-### The two ways RLS silently does nothing
-
-Both are easy to ship and neither announces itself. They are why the section
-above is a helper rather than a convention.
-
-**1. The owner and superuser exemption.** RLS does not apply to a table's owner
-unless `FORCE ROW LEVEL SECURITY` is also set, and it never applies to a
-superuser or a role with `BYPASSRLS` — `FORCE` does not close that, nothing does.
-
-This is not hypothetical here. `infra/postgres/init.sql` says the application
-connects as `$POSTGRES_USER`, which owns the database, and the postgres image
-creates that account as a **superuser**. Measured on a migrated database, two
-workspaces with one work item each and no scope set:
-
-```
-owner (superuser, POSTGRES_USER)   superuser=true   bypassrls=false*  rows visible = 2
-stoop_app member (non-owner)  superuser=false  bypassrls=false   rows visible = 0
-```
-
-Same data, same policies, same query. So the migration does two things: `FORCE`
-on all 43 tables, and a `stoop_app` role (`NOLOGIN`, `NOSUPERUSER`,
-`NOBYPASSRLS`) holding only DML. Give it a login identity and point the API at it:
-
-```sql
-CREATE ROLE stoop_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS IN ROLE stoop_app;
-```
-
-Spell out `NOSUPERUSER NOBYPASSRLS` on the login role even though
-`stoop_app` already has them: those are role *attributes*, and attributes
-are not inherited through role membership — only privileges are. Migrations keep
-running as the owner, which is why `FORCE` matters.
-
-<sub>\* a superuser bypasses RLS regardless of the `rolbypassrls` flag.</sub>
-
-**2. The unset-setting raise.** `current_setting('stoop.workspace_id')` —
-one argument — *raises* when the setting was never set. Inside a policy that
-turns every unscoped query into an error instead of an empty result, and the
-reflex fix is to set a session default, which fails open. The two-argument form
-returns `NULL`, `workspace_id = NULL` is `NULL`, `NULL` is not `TRUE`, and the
-row is filtered. Unscoped means "sees nothing", which is the correct direction to
-fail.
-
-A third trap lives in the application: the third argument to `set_config` is
-`is_local`. With `true` the setting dies with the transaction. With `false` it
-sticks to the *connection*, and under a pool that is a live cross-tenant leak —
-request 1 scopes the connection to workspace A, returns it to the pool, and
-request 2 for workspace B inherits A's scope. It surfaces as one customer seeing
-another's board, intermittently, in proportion to load.
-`withWorkspaceScope` exists so nobody has to remember the third argument.
-
-`src/rls.test.ts` covers all three against a real Postgres, and asserts first
-that the role it connects as is not a superuser, not `BYPASSRLS`, and not the
-table owner — otherwise the whole suite would pass vacuously. With no database
-reachable it **skips** with a message rather than passing.
+**This is the FORCE-RLS trap.** An unscoped query on a tenant table does not
+fail. It returns zero rows. If something "finds nothing" that should exist,
+check the scope first.
 
 ### How the API uses it
 
-`workspaceScoped` in `packages/api/src/trpc.ts` runs every workspace request
-inside one transaction and sets `stoop.workspace_id` on it with
-`set_config(..., true)`; `ctx.db` for the rest of the request is that
-transaction.
+`workspaceScoped` in `packages/api/src/trpc.ts` runs each workspace request in
+one transaction. It sets `stoop.workspace_id` to the workspace the request
+claims, then checks membership; `ctx.db` for the rest of the request is that
+transaction. The order is deliberate: claiming a workspace grants nothing,
+because the membership lookup still filters on the signed-in user. The other
+order cannot work — `members` is itself under a policy, so an unscoped lookup
+finds no row.
 
-The order looks backwards and is deliberate. The scope is set to the workspace
-id the request *claims*, and only then is membership checked. Claiming a
-workspace grants nothing — the membership query still filters on the signed-in
-user, so a non-member finds no row and is refused before any procedure runs.
-The other order cannot work: `members` carries `workspace_id` and is policed, so
-an unscoped lookup returns zero rows and every request 404s.
+For authenticated requests the API also sets `stoop.user_id`, which the
+`members` self-visibility policy reads.
 
-In the shipped compose stack the API connects as `stoop_api`
-(`infra/postgres/init.sql`), a login role inside `stoop_app`, while
-migrations run as the owner through `MIGRATION_DATABASE_URL`. A local checkout
-whose `DATABASE_URL` points at the owner role is a superuser and bypasses every
-policy — that is Postgres, not a bug — so the RLS suites connect as
-`stoop_app` on purpose, and assert that they are not the owner, not a
-superuser and not `BYPASSRLS`.
+### The roles
+
+| role | login | what it is |
+|---|---|---|
+| owner (`POSTGRES_USER`) | yes | owns the tables; runs migrations. The postgres image makes it a superuser |
+| `stoop_app` | no | the DML grants, created by `0002` |
+| `stoop_api` | yes | what the app connects as; created by `infra/postgres/init.sql`, member of `stoop_app` |
+| `stoop_readonly`, `stoop_backup` | no | `SELECT`-only grants for reporting and backups, created by `init.sql` |
+
+In the compose stack `DATABASE_URL` uses `stoop_api` and
+`MIGRATION_DATABASE_URL` uses the owner.
+
+### The ways RLS silently does nothing
+
+**1. The owner and superuser exemption.** RLS skips a table's owner unless
+`FORCE` is set, and it never applies to a superuser or a `BYPASSRLS` role —
+nothing closes that. So `0002` sets `FORCE` on every tenant table, and the app
+connects as `stoop_api`, which is neither owner nor superuser.
+
+`stoop_api` is created with `NOSUPERUSER NOBYPASSRLS` spelled out, even though
+`stoop_app` has them. Those are role *attributes*, and attributes are not
+inherited through membership — only privileges are.
+
+A local checkout whose `DATABASE_URL` points at the owner is a superuser and
+bypasses every policy. That is Postgres, not a bug. It is also why the RLS
+tests connect as a separate role.
+
+**2. The unset-setting raise.** `current_setting('stoop.workspace_id')` with
+one argument *raises* when the setting was never set. The two-argument form
+returns `NULL`, `workspace_id = NULL` is not true, and the row is filtered.
+`nullif(…, '')` turns an empty string into the same `NULL`. Unscoped means
+"sees nothing", which is the safe way to fail.
+
+**3. The pooled-connection leak.** The third argument to `set_config` is
+`is_local`. With `false` the setting sticks to the connection, and the next
+request on that pooled connection inherits another workspace's scope.
+`withWorkspaceScope` always passes `true`.
+
+`src/rls.test.ts` covers these against a real Postgres. It creates a throwaway
+login role inside `stoop_app` and first asserts that role is not a superuser,
+not `BYPASSRLS` and not the table owner, so the suite cannot pass vacuously. It
+also asserts every `workspace_id` table has RLS enabled and forced. With no
+database reachable it **skips** with a message; it does not pass. Point it at
+one with `TEST_DATABASE_URL`.
 
 ### What is deliberately not protected
 
-Six tables carry no `workspace_id` and are global by design: `users`, `sessions`,
-`accounts` and `verifications` (better-auth reads them on the pre-workspace
-sign-in path — a policy there is a chicken-and-egg deadlock), `organizations`
-(the parent of `workspaces`, above the tenancy boundary), and `workspaces`
-itself. `__drizzle_migrations` is migrator bookkeeping. The migration header
-states the reasoning per table; `workspaces` is the judgement call and is argued
-there rather than assumed.
+Six tables have no `workspace_id` and are global by design:
+
+- `users`, `sessions`, `accounts`, `verifications` — better-auth reads them
+  while signing someone in, before any workspace is known.
+- `organizations` — the parent of workspaces, above the tenancy boundary.
+- `workspaces` — the workspace row *is* the tenant, and the workspace switcher
+  must list a person's workspaces before a scope exists.
+
+`__drizzle_migrations` is migrator bookkeeping; `0002` revokes the app role's
+access to it. The header of `0002` argues each case.
+
+### Reads that belong to no workspace
+
+A few questions cannot be asked with a workspace scope: finding an API token
+by its hash (that is how the caller is identified), and the timers asking
+"what is due?" across every workspace. Under `FORCE`, an unscoped read returns
+nothing, so these go through `SECURITY DEFINER` functions in `0002`:
+
+| function | does |
+|---|---|
+| `stoop_api_token_by_hash`, `stoop_touch_api_token` | look up a token; record its use |
+| `stoop_claim_due_agents`, `stoop_finish_agent_run` | claim scheduled agents with a lease; record the result |
+| `stoop_claim_due_reminders` | claim due "Later" reminders (delivered once) |
+| `stoop_claim_due_scheduled_messages`, `stoop_finish_scheduled_message` | claim due scheduled messages with a lease; record the result |
+
+Each one answers one question, pins `SET search_path = public, pg_temp`, has
+`EXECUTE` revoked from `PUBLIC`, and is granted to `stoop_app` only. Claims use
+`FOR UPDATE SKIP LOCKED`, so two replicas never take the same row. What is then
+*done* with a claimed row goes back through the API as the member concerned.
 
 ---
 
-Polymorphic columns (`custom_field_values.entity_id`, `attachments.entity_id`,
-`document_links.target_id`, `notifications.entity_id`, `activity_log.entity_id`)
-have no foreign key — the referenced table is chosen by a sibling `entity_type`
-column. They still carry `workspace_id`, so RLS covers them; referential
-integrity is the procedure layer's job, with a nightly reconciliation sweep as
-the backstop.
+## Adding a table safely
+
+1. Define it in the right `src/schema/<feature>.ts` file and make sure that
+   file is exported from `src/schema/index.ts`.
+2. Run `pnpm db:generate` and review the new SQL.
+3. **If it has `workspace_id`**, it needs a policy. Run
+   `pnpm --filter @stoop/db db:generate:custom` and, in that file, enable and
+   force RLS and create the policy in the same shape as section 2 of `0002`.
+   The guard in `0002` only runs when `0002` runs, so it will not catch a new
+   table; `rls.test.ts` will. A forced table with no policy fails closed (no
+   rows at all), not open.
+4. **If a timer must read it across workspaces**, add a narrow
+   `SECURITY DEFINER` function in that custom migration, in the pattern of
+   section 5 of `0002`: pinned `search_path`, `REVOKE ALL … FROM PUBLIC`,
+   `GRANT EXECUTE … TO stoop_app`.
+5. Grants need no work: default privileges from `0002` give `stoop_app` DML on
+   new tables created by the migrating role.
+6. Add an index on every foreign key, and lead hot-path indexes with
+   `workspace_id`.
+
+---
+
+## Polymorphic columns
+
+`attachments.entity_id`, `document_links.target_id`, `notifications.entity_id`
+and `activity_log.entity_id` have no foreign key. A sibling `entity_type` or
+`target_type` column says which table they point at. They still carry
+`workspace_id`, so RLS covers them. Checking that the target exists is the API
+layer's job.
 
 ---
 
 ## Conventions
 
-- **Primary keys** are `uuid` with `gen_random_uuid()`. uuid v7 would be
-  preferable (time-sortable, append-mostly B-tree inserts); adopting it means an
-  extension or app-side generation, so it is deferred to one change in
-  `primaryId()` in `_shared.ts`.
-- **Timestamps** are `timestamptz` everywhere. `created_at`/`updated_at` on every
-  table; `deleted_at` on everything a user can delete. Reads filter
-  `deleted_at IS NULL`.
+- **Primary keys** are `uuid` with `gen_random_uuid()` (`primaryId()` in
+  `_shared.ts`).
+- **Timestamps** are `timestamptz`. Tables a user can delete from carry
+  `deleted_at`, and reads filter `deleted_at IS NULL`.
 - **Every foreign key has an index.** Postgres does not create one, and an
-  unindexed FK turns a parent delete into a sequential scan of the child table.
-- **Hot paths get a composite index led by `workspace_id`**, then the column the
-  UI actually filters on — `(workspace_id, project_id, state_id)` for a board,
-  `(thread_id, created_at)` for a conversation.
-- **Enums are `pgEnum`.** Adding a value is online; removing one is a type
-  rewrite, so add rather than repurpose.
-- **jsonb is for shapes that change faster than migrations do** — filter specs,
-  automation triggers, form fields, AI context. Anything queried by a filter gets
-  a GIN index. Anything joined on gets a real column instead.
+  unindexed FK turns a parent delete into a full scan of the child.
+- **Hot paths get a composite index**, led by `workspace_id` or the parent id
+  the UI filters on — for example `(workspace_id, type)` on `channels` and
+  `(thread_id, created_at)` on `messages`.
+- **Enums are `pgEnum`.** Adding a value is cheap; removing one rewrites the
+  type, so add rather than repurpose.
+- **jsonb** is for shapes that change faster than migrations. Anything joined
+  on gets a real column.
 
 ---
 
-## The one thing not to refactor
+## Threads: one conversation model
 
-There is no `comments` table, and adding one is a breaking product change, not a
-schema tidy-up.
-
-A work item's comments and a channel's replies are the same rows in `messages`,
-distinguished only by which `threads` row owns them:
+There is no `comments` table. Every message lives in `messages` and belongs to
+a `threads` row. The thread's owner says what kind of conversation it is:
 
 ```
-threads.owner_type = 'channel'   -> a channel's main timeline
-threads.owner_type = 'message'   -> a reply thread under a root message
-threads.owner_type = 'work_item' -> what other trackers call "comments"
-threads.owner_type = 'document'  -> inline discussion on a doc
+threads.owner_type = 'channel'   -> a channel's main timeline (one per channel)
+threads.owner_type = 'message'   -> a reply thread under a root message (one per message)
+threads.owner_type = 'document'  -> a discussion attached to a document
 ```
 
-Exactly one owner column is non-null, enforced by `threads_single_owner_ck`.
-`work_item_message_links` then carries the graph edge in both directions —
-`created_from` for "turn this message into a task, keep the thread as context",
-`mentioned_in` for the live status chip.
-
-That shared abstraction is the differentiator (PROJECT.md §16.10). A second
-comment system would fork the object graph, and the search, inbox, and AI
-retrieval layers would all have to learn about both halves.
+Exactly one owner column is set, enforced by `threads_single_owner_ck` and
+`threads_owner_type_matches_ck`. Search, the inbox and AI retrieval all read
+one table because of this. Adding a second message store would make each of
+them handle two.
 
 ---
 
 ## Usage
 
 ```ts
-import { and, createDb, eq, workItems, type WorkItem } from '@stoop/db';
+import { createDb, eq, messages, withWorkspaceScope, type Message } from '@stoop/db';
 
 const db = createDb(process.env.DATABASE_URL!, { max: 20 });
 
-const board: WorkItem[] = await db
-  .select()
-  .from(workItems)
-  .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.projectId, projectId)));
+const timeline: Message[] = await withWorkspaceScope(db, workspaceId, (tx) =>
+  tx.select().from(messages).where(eq(messages.threadId, threadId)),
+);
 
-// Relational reads are fully inferred from the schema.
-const item = await db.query.workItems.findFirst({
-  where: eq(workItems.id, id),
-  with: { assignees: true, labels: true, state: true },
-});
+// Relational reads are inferred from the schema.
+const message = await withWorkspaceScope(db, workspaceId, (tx) =>
+  tx.query.messages.findFirst({
+    where: eq(messages.id, id),
+    with: { author: true, reactions: true },
+  }),
+);
 ```
 
+`@stoop/db/schema` exports the same tables without the client, for code that
+must not open a connection.
+
 Input validation is not generated from these tables. Each procedure in
-`@stoop/api` declares its own zod input, so a column added here does not
-silently become writable through the API.
+`@stoop/api` declares its own Zod input, so a new column here does not silently
+become writable through the API.

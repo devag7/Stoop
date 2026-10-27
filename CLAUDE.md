@@ -405,5 +405,9 @@ pnpm dev                         # web :3001, API :3000
 - `workspace.removeMember` never publishes on `topics.membership`, so a removed
   person's open socket is not cut off (both gateways handle the event; nothing
   sends it).
-- Self sign-up cannot complete anywhere: `requireEmailVerification: true` and no
-  mailer is wired (`SMTP_*` parsed, unused). People join by invitation.
+- **A fresh self-hosted install cannot create its first account.**
+  `requireEmailVerification: true` is hard-coded in `packages/auth/src/auth.ts`
+  and `apps/server/src/server.ts` never passes a mailer, so sign-up sends no
+  verification mail and sign-in is refused; `install.sh`'s "create the first
+  account" step dead-ends. The seed and e2e hide it (they create users
+  directly). Phase 2 must fix it (first owner works with no SMTP set).
