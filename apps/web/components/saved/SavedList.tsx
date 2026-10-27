@@ -1,9 +1,11 @@
 'use client';
 
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
+import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { BookmarkSimple, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -48,121 +50,110 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
   const titles = saved.data?.titles ?? {};
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-10">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <p className="label-caps">Workspace</p>
-          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">Saved</h1>
-        </div>
-
-        <label className="flex cursor-pointer items-center gap-1.5 text-tertiary text-xs">
-          <input
-            checked={showDone}
-            className="accent-accent"
-            onChange={(event) => setShowDone(event.target.checked)}
-            type="checkbox"
+    <Page>
+      <PageHeader
+        actions={
+          <label className="flex cursor-pointer items-center gap-1.5 text-secondary text-sm">
+            <input
+              checked={showDone}
+              className="accent-accent"
+              onChange={(event) => setShowDone(event.target.checked)}
+              type="checkbox"
+            />
+            Show what I have finished with
+          </label>
+        }
+        icon={<BookmarkSimple size={20} />}
+        subtitle={items.length > 0 ? `${items.length} saved` : undefined}
+        title="Saved"
+      />
+      <PageBody>
+        {workspace.isPending || saved.isPending ? (
+          <ChannelSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<BookmarkSimple size={24} />}
+            title="Nothing saved"
+            description="Save a message to come back to it — there is a Save action on every message, and it can carry a time to remind you."
           />
-          Show what I have finished with
-        </label>
-      </header>
+        ) : (
+          <ul>
+            {items.map((item) => {
+              const text = titles[item.messageId ?? item.documentId ?? ''];
+              const due = item.remindAt ? new Date(item.remindAt) <= new Date() : false;
+              const done = Boolean(item.completedAt);
 
-      {workspace.isPending || saved.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="Nothing saved"
-          description="Save a message to come back to it — there is a Save action on every message, and it can carry a time to remind you."
-        />
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {items.map((item) => {
-            const text = titles[item.messageId ?? item.documentId ?? ''];
-            const due = item.remindAt ? new Date(item.remindAt) <= new Date() : false;
-            const done = Boolean(item.completedAt);
+              return (
+                <li className={cn(ROW, due && !done && 'bg-accent-subtle')} key={item.id}>
+                  <input
+                    aria-label={done ? 'Put this back on the list' : 'Finished with this'}
+                    checked={done}
+                    className="mt-1 size-4 shrink-0 accent-accent"
+                    disabled={!workspaceId}
+                    onChange={() =>
+                      workspaceId &&
+                      setCompleted.mutate({ workspaceId, id: item.id, completed: !done })
+                    }
+                    type="checkbox"
+                  />
 
-            return (
-              <li
-                className={cn(
-                  'flex items-start gap-3 rounded-lg border bg-surface px-3.5 py-3 transition-colors duration-fast ease-out',
-                  due && !done ? 'border-accent-300' : 'border-border-subtle',
-                  done && 'opacity-55',
-                )}
-                key={item.id}
-              >
-                <input
-                  aria-label={done ? 'Put this back on the list' : 'Finished with this'}
-                  checked={done}
-                  className="mt-0.5 size-4 shrink-0 accent-accent"
-                  disabled={!workspaceId}
-                  onChange={() =>
-                    workspaceId &&
-                    setCompleted.mutate({ workspaceId, id: item.id, completed: !done })
-                  }
-                  type="checkbox"
-                />
-
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2">
-                    <Kind item={item} />
-                    {item.remindAt ? (
-                      <span
-                        className={cn(
-                          'font-mono text-2xs tracking-caps',
-                          due && !done ? 'text-accent' : 'text-tertiary',
-                        )}
-                      >
-                        {due ? 'due' : 'in'} {relativeTime(new Date(item.remindAt))}
+                  <div className={cn('flex min-w-0 flex-1 flex-col gap-0.5', done && 'opacity-55')}>
+                    <span className="flex items-baseline gap-2">
+                      <span className="font-semibold text-secondary text-xs">
+                        {item.messageId ? 'Message' : 'Document'}
                       </span>
-                    ) : null}
-                  </span>
+                      {item.remindAt ? (
+                        <span
+                          className={cn(
+                            'ml-auto shrink-0 text-xs',
+                            due && !done
+                              ? 'font-semibold text-accent-subtle-text'
+                              : 'text-tertiary',
+                          )}
+                        >
+                          {due ? 'due' : 'in'} {relativeTime(new Date(item.remindAt))}
+                        </span>
+                      ) : null}
+                    </span>
 
-                  {text ? (
-                    item.documentId ? (
-                      <Link
-                        className="truncate font-medium text-primary text-sm hover:underline"
-                        href={`/w/${workspaceSlug}/d/${item.documentId}`}
-                      >
-                        {text}
-                      </Link>
+                    {text ? (
+                      item.documentId ? (
+                        <Link
+                          className="truncate font-semibold text-message text-primary hover:underline"
+                          href={`/w/${workspaceSlug}/d/${item.documentId}`}
+                        >
+                          {text}
+                        </Link>
+                      ) : (
+                        <p className="line-clamp-2 text-message text-primary leading-message">
+                          {text}
+                        </p>
+                      )
                     ) : (
-                      <p className="line-clamp-2 text-primary text-sm">{text}</p>
-                    )
-                  ) : (
-                    // Not an error, and not blank: the row is yours, the thing
-                    // it points at is no longer readable by you.
-                    <p className="text-tertiary text-sm italic">
-                      You no longer have access to this.
-                    </p>
-                  )}
+                      // Not an error, and not blank: the row is yours, the thing
+                      // it points at is no longer readable by you.
+                      <p className="text-message text-tertiary italic">
+                        You no longer have access to this.
+                      </p>
+                    )}
 
-                  {item.note ? <p className="text-secondary text-xs">{item.note}</p> : null}
-                </div>
+                    {item.note ? <p className="text-secondary text-sm">{item.note}</p> : null}
+                  </div>
 
-                <button
-                  aria-label="Remove from saved"
-                  className="shrink-0 rounded px-1 text-tertiary text-xs transition-colors duration-fast ease-out hover:text-danger"
-                  onClick={() => workspaceId && remove.mutate({ workspaceId, id: item.id })}
-                  type="button"
-                >
-                  ×
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+                  <button
+                    aria-label="Remove from saved"
+                    className="flex size-7 shrink-0 items-center justify-center rounded-md text-tertiary transition-colors duration-fast ease-out hover:bg-danger-bg hover:text-danger"
+                    onClick={() => workspaceId && remove.mutate({ workspaceId, id: item.id })}
+                    type="button"
+                  >
+                    <X aria-hidden="true" size={14} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </PageBody>
+    </Page>
   );
-}
-
-function Kind({
-  item,
-}: {
-  item: { messageId: string | null; documentId: string | null };
-}) {
-  const label = item.messageId ? 'Message' : 'Document';
-  return <span className="label-caps">{label}</span>;
 }

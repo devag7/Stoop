@@ -15,19 +15,19 @@ import { cn } from '@stoop/ui';
  * nothing to migrate and no column to keep in sync — and it makes a wall of
  * avatars scannable, which a wall of identical grey squares is not.
  *
- * The six are the product's own palette, at a lightness that carries white
- * text at every size here. Deliberately not a random hue: two thirds of the
+ * The six are warm, earthy hues that sit with the brownstone palette, at a
+ * lightness that carries white text at every size here. Deliberately not a random hue: two thirds of the
  * colour wheel fails contrast against white, and "pick any hue" is how an
  * interface ends up with unreadable initials for one unlucky person.
  */
 
 const HUES = [
-  'oklch(0.556 0.145 243)', // the accent blue
-  'oklch(0.556 0.132 160)', // green
-  'oklch(0.556 0.148 11)', // red
-  'oklch(0.556 0.126 83)', // amber
-  'oklch(0.556 0.148 300)', // violet
-  'oklch(0.556 0.118 200)', // teal
+  'oklch(0.52 0.13 38)', // brick
+  'oklch(0.5 0.1 165)', // moss
+  'oklch(0.5 0.12 250)', // slate blue
+  'oklch(0.53 0.11 70)', // ochre
+  'oklch(0.5 0.12 340)', // plum
+  'oklch(0.5 0.08 210)', // teal
 ] as const;
 
 const SIZES = {
@@ -35,6 +35,18 @@ const SIZES = {
   sm: 'size-6 text-[10px] rounded-[5px]',
   md: 'size-7 text-[11px] rounded-md',
   lg: 'size-9 text-[13px] rounded-lg',
+  xl: 'size-12 text-base rounded-xl',
+  '2xl': 'size-18 text-xl rounded-2xl',
+} as const;
+
+/** The presence dot, sized to the avatar it sits on. */
+const DOT = {
+  xs: 'size-2 -right-0.5 -bottom-0.5 ring-[1.5px]',
+  sm: 'size-2.5 -right-0.5 -bottom-0.5 ring-2',
+  md: 'size-2.5 -right-0.5 -bottom-0.5 ring-2',
+  lg: 'size-3 -right-0.5 -bottom-0.5 ring-2',
+  xl: 'size-3.5 -right-0.5 -bottom-0.5 ring-[2.5px]',
+  '2xl': 'size-4 right-0 bottom-0 ring-[3px]',
 } as const;
 
 export interface AvatarProps {
@@ -47,10 +59,56 @@ export interface AvatarProps {
   id?: string | null;
   image?: string | null;
   size?: keyof typeof SIZES;
+  /**
+   * Draws the presence dot. `active` is a filled green dot, `away` a hollow
+   * ring, so the difference never rests on colour alone. Omit it where
+   * presence is unknown rather than guessing.
+   */
+  presence?: 'active' | 'away';
+  /**
+   * The colour of whatever the avatar sits on, so the dot's ring cuts it out
+   * cleanly — `ring-chrome` in the sidebar, `ring-surface` in content.
+   */
+  ringClassName?: string;
   className?: string;
 }
 
-export function Avatar({ name, id, image, size = 'md', className }: AvatarProps) {
+export function Avatar({
+  name,
+  id,
+  image,
+  size = 'md',
+  presence,
+  ringClassName = 'ring-surface',
+  className,
+}: AvatarProps) {
+  const face = <Face className={className} id={id} image={image} name={name} size={size} />;
+  if (!presence) return face;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {face}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'absolute rounded-full',
+          DOT[size],
+          ringClassName,
+          presence === 'active'
+            ? 'bg-presence'
+            : 'bg-transparent shadow-[inset_0_0_0_1.5px_var(--stp-text-tertiary)]',
+        )}
+      />
+    </span>
+  );
+}
+
+function Face({
+  name,
+  id,
+  image,
+  size,
+  className,
+}: Pick<AvatarProps, 'name' | 'id' | 'image' | 'className'> & { size: keyof typeof SIZES }) {
   const label = name?.trim() || 'Unknown';
 
   if (image) {

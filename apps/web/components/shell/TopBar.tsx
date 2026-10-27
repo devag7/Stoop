@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrowLeft, ArrowRight, List, MagnifyingGlass, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -19,10 +20,15 @@ import { type ReactNode, useEffect, useState } from 'react';
  */
 export function TopBar({
   onSearch,
+  onMenu,
+  menuOpen = false,
   searchHint,
   right,
 }: {
   onSearch?: () => void;
+  /** Opens the navigation drawer. Only shown below the `md` breakpoint. */
+  onMenu?: () => void;
+  menuOpen?: boolean;
   /** What search covers here — it names the workspace so the scope is visible. */
   searchHint: string;
   right?: ReactNode;
@@ -48,12 +54,21 @@ export function TopBar({
 
   return (
     <header className="flex h-11 shrink-0 select-none items-center gap-2 bg-topbar px-3">
-      <div className="flex w-[160px] shrink-0 items-center gap-1">
-        <BarButton label="Back" onClick={() => router.back()}>
-          <path d="M12 5.2 7.2 10l4.8 4.8" />
+      <div className="flex shrink-0 items-center gap-1 md:w-[160px]">
+        {onMenu ? (
+          <BarButton
+            className="md:hidden"
+            label={menuOpen ? 'Close navigation' : 'Open navigation'}
+            onClick={onMenu}
+          >
+            {menuOpen ? <X size={18} /> : <List size={18} />}
+          </BarButton>
+        ) : null}
+        <BarButton className="hidden md:flex" label="Back" onClick={() => router.back()}>
+          <ArrowLeft size={16} />
         </BarButton>
-        <BarButton label="Forward" onClick={() => router.forward()}>
-          <path d="m8 5.2 4.8 4.8L8 14.8" />
+        <BarButton className="hidden md:flex" label="Forward" onClick={() => router.forward()}>
+          <ArrowRight size={16} />
         </BarButton>
       </div>
 
@@ -63,25 +78,12 @@ export function TopBar({
           onClick={onSearch}
           disabled={!onSearch}
           className={cn(
-            'flex h-7 w-full max-w-[720px] items-center gap-2 rounded-md px-3',
-            'bg-chrome-active text-left transition-colors duration-fast ease-out',
-            onSearch ? 'hover:bg-white/20' : 'cursor-not-allowed opacity-60',
+            'flex h-7 w-full max-w-[720px] items-center gap-2 rounded-lg px-3',
+            'border border-border-on-chrome bg-chrome-active text-left transition-colors duration-fast ease-out',
+            onSearch ? 'hover:bg-chrome-hover' : 'cursor-not-allowed opacity-60',
           )}
         >
-          <svg
-            aria-hidden="true"
-            className="shrink-0 text-on-chrome-faint"
-            fill="none"
-            height="14"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeWidth="1.6"
-            viewBox="0 0 20 20"
-            width="14"
-          >
-            <circle cx="8.9" cy="8.9" r="5.3" />
-            <path d="m12.9 12.9 3.4 3.4" />
-          </svg>
+          <MagnifyingGlass aria-hidden="true" className="shrink-0 text-on-chrome-muted" size={15} />
           <span className="min-w-0 flex-1 truncate text-[13px] text-on-chrome/80">
             {searchHint}
           </span>
@@ -91,7 +93,9 @@ export function TopBar({
         </button>
       </div>
 
-      <div className="flex w-[160px] shrink-0 items-center justify-end gap-1.5">{right}</div>
+      <div className="hidden w-[160px] shrink-0 items-center justify-end gap-1.5 md:flex">
+        {right}
+      </div>
     </header>
   );
 }
@@ -99,10 +103,12 @@ export function TopBar({
 function BarButton({
   label,
   onClick,
+  className,
   children,
 }: {
   label: string;
   onClick: () => void;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -111,23 +117,14 @@ function BarButton({
       aria-label={label}
       onClick={onClick}
       className={cn(
-        'flex h-7 w-7 items-center justify-center rounded-md text-on-chrome/70',
-        'transition-colors duration-fast ease-out hover:bg-white/10 hover:text-on-chrome',
+        'flex size-7 items-center justify-center rounded-md text-on-chrome-muted',
+        'transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome',
+        className,
       )}
     >
-      <svg
-        aria-hidden="true"
-        fill="none"
-        height="16"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.6"
-        viewBox="0 0 20 20"
-        width="16"
-      >
+      <span aria-hidden="true" className="flex">
         {children}
-      </svg>
+      </span>
     </button>
   );
 }

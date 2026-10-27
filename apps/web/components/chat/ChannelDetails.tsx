@@ -2,6 +2,7 @@
 
 import { Avatar } from '@/components/ui/Avatar';
 import { trpc } from '@/lib/trpc';
+import { Users } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -40,7 +41,13 @@ export function ChannelDetails({
   const root = useRef<HTMLDivElement>(null);
   const enabled = open && Boolean(workspaceId);
 
-  const members = trpc.channel.members.useQuery({ workspaceId, id: channelId }, { enabled });
+  // Always loaded, not only once the panel opens: the header shows the count
+  // and the first faces, and a member button that reads blank until clicked
+  // looks broken.
+  const members = trpc.channel.members.useQuery(
+    { workspaceId, id: channelId },
+    { enabled: Boolean(workspaceId) },
+  );
   const pinned = trpc.message.pinned.useQuery(
     { workspaceId, channelId },
     { enabled: enabled && tab === 'pinned' },
@@ -87,7 +94,7 @@ export function ChannelDetails({
         aria-expanded={open}
         aria-label="Members and pinned messages"
         className={cn(
-          'flex h-7 items-center gap-1 rounded-md px-1.5 text-tertiary text-xs',
+          'flex h-8 items-center gap-1.5 rounded-lg border border-border-default py-1 pr-2 pl-1 font-semibold text-secondary text-sm',
           'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
           open && 'bg-hover text-primary',
         )}
@@ -95,14 +102,25 @@ export function ChannelDetails({
         title="Members and pinned messages"
         type="button"
       >
-        <svg aria-hidden="true" fill="none" height="14" viewBox="0 0 20 20" width="14">
-          <path
-            d="M7.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5 7a5 5 0 0 1 10 0M13.5 9.5a2.5 2.5 0 1 0 0-5M14.5 11.8a4.5 4.5 0 0 1 3 4.7"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeWidth="1.4"
-          />
-        </svg>
+        {memberRows.length > 0 ? (
+          <Users aria-hidden="true" className="ml-1 sm:hidden" size={16} />
+        ) : null}
+        {memberRows.length > 0 ? (
+          <span aria-hidden="true" className="hidden -space-x-1.5 sm:flex">
+            {memberRows.slice(0, 3).map((member) => (
+              <Avatar
+                className="ring-2 ring-surface"
+                id={member.userId}
+                image={member.image}
+                key={member.userId}
+                name={member.name}
+                size="sm"
+              />
+            ))}
+          </span>
+        ) : (
+          <Users aria-hidden="true" className="ml-1" size={16} />
+        )}
         {members.data ? <span className="tabular-nums">{memberRows.length}</span> : null}
       </button>
 

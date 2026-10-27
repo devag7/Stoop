@@ -2,6 +2,16 @@
 
 import { MenuDivider, MenuItem, PopoverMenu } from '@/components/ui/Menu';
 import { WhenPicker } from '@/components/ui/WhenPicker';
+import {
+  Alarm,
+  DotsThreeVertical,
+  EnvelopeSimple,
+  LinkSimple,
+  PencilSimple,
+  PushPin,
+  PushPinSlash,
+  Trash,
+} from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRef, useState } from 'react';
 
@@ -51,7 +61,7 @@ export function MessageMenu(props: MessageMenuProps) {
         aria-haspopup="menu"
         aria-label="More actions"
         className={cn(
-          'flex size-6 items-center justify-center rounded text-tertiary',
+          'flex size-8 items-center justify-center rounded-md text-secondary',
           'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
           open && 'bg-hover text-primary',
         )}
@@ -60,11 +70,7 @@ export function MessageMenu(props: MessageMenuProps) {
         title="More actions"
         type="button"
       >
-        <svg aria-hidden="true" fill="currentColor" height="14" viewBox="0 0 16 16" width="14">
-          <circle cx="8" cy="3" r="1.3" />
-          <circle cx="8" cy="8" r="1.3" />
-          <circle cx="8" cy="13" r="1.3" />
-        </svg>
+        <DotsThreeVertical aria-hidden="true" size={18} weight="bold" />
       </button>
       {open ? <Panel anchor={button.current} close={close} {...props} /> : null}
     </>
@@ -104,23 +110,39 @@ function Panel({
     >
       {view === 'menu' ? (
         <>
-          {onMarkUnread ? <MenuItem onClick={pick(onMarkUnread)}>Mark unread</MenuItem> : null}
+          {onMarkUnread ? (
+            <MenuItem icon={<EnvelopeSimple size={16} />} onClick={pick(onMarkUnread)} trailing="U">
+              Mark unread
+            </MenuItem>
+          ) : null}
           {onRemind ? (
-            <MenuItem onClick={() => setView('remind')} trailing="›">
+            <MenuItem icon={<Alarm size={16} />} onClick={() => setView('remind')} trailing="›">
               Remind me about this
             </MenuItem>
           ) : null}
-          {onCopyLink ? <MenuItem onClick={pick(onCopyLink)}>Copy link</MenuItem> : null}
+          {onCopyLink ? (
+            <MenuItem icon={<LinkSimple size={16} />} onClick={pick(onCopyLink)} trailing="L">
+              Copy link
+            </MenuItem>
+          ) : null}
           {onPin ? <MenuDivider /> : null}
           {onPin ? (
-            <MenuItem onClick={pick(onPin)}>
+            <MenuItem
+              icon={pinned ? <PushPinSlash size={16} /> : <PushPin size={16} />}
+              onClick={pick(onPin)}
+              trailing="P"
+            >
               {pinned ? 'Unpin from channel' : 'Pin to channel'}
             </MenuItem>
           ) : null}
           {onEdit || onDelete ? <MenuDivider /> : null}
-          {onEdit ? <MenuItem onClick={pick(onEdit)}>Edit message</MenuItem> : null}
+          {onEdit ? (
+            <MenuItem icon={<PencilSimple size={16} />} onClick={pick(onEdit)} trailing="E">
+              Edit message
+            </MenuItem>
+          ) : null}
           {onDelete ? (
-            <MenuItem danger onClick={pick(onDelete)}>
+            <MenuItem danger icon={<Trash size={16} />} onClick={pick(onDelete)}>
               Delete message…
             </MenuItem>
           ) : null}

@@ -44,7 +44,7 @@ test.describe('editing after creating', () => {
     const channel = await app.createChannel(workspace.id, 'Engineering');
 
     await page.goto(`/w/${slug}/c/${channel.id}`);
-    await page.getByRole('button', { name: '+ Add a link' }).click();
+    await page.getByRole('button', { name: 'Add a link' }).click();
     await fillWhenReady(page.getByLabel('What it is called'), 'Runbook');
     await fillWhenReady(page.getByLabel('Where it points'), 'https://example.com/runbook');
     await page.getByRole('button', { name: 'Add', exact: true }).click();

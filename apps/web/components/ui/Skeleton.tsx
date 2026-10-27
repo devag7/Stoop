@@ -22,15 +22,15 @@ const MESSAGE_WIDTHS = ['w-4/5', 'w-3/5', 'w-11/12'] as const;
  */
 export function ChannelSkeleton() {
   return (
-    <output className="block px-4 py-4">
+    <output className="block px-5 py-5">
       <span className="sr-only">Loading messages</span>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-5">
         {MESSAGE_KEYS.map((key, index) => (
           <div key={key} className="flex gap-2.5">
-            <Skeleton className="size-7 shrink-0 rounded-md" />
+            <Skeleton className="size-9 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className={cn('mt-1.5 h-3', MESSAGE_WIDTHS[index % 3])} />
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className={cn('mt-2 h-3.5', MESSAGE_WIDTHS[index % 3])} />
             </div>
           </div>
         ))}

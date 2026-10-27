@@ -52,6 +52,7 @@ export function useMessageHistory(
       messages: pages.flatMap((page) => page.messages),
       reactions: pages.flatMap((page) => page.reactions),
       attachments: pages.flatMap((page) => page.attachments),
+      threads: pages.flatMap((page) => page.threads ?? []),
     };
   }, [firstPage, older]);
 

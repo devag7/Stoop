@@ -2,11 +2,13 @@
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
+import { UserCircle } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Your own account, in the one place you would look for it.
@@ -92,15 +94,6 @@ export function ProfileSettings({ workspaceSlug }: { workspaceSlug: string }) {
     }
   }
 
-  if (me.isPending) {
-    return (
-      <Page>
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-48 w-full" />
-      </Page>
-    );
-  }
-
   const dirty =
     Boolean(me.data) &&
     (name.trim() !== me.data?.name ||
@@ -109,125 +102,130 @@ export function ProfileSettings({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <Page>
-      <header className="flex flex-col gap-1">
-        <p className="label-caps">{me.data?.email}</p>
-        <h1 className="font-black text-2xl text-primary">Your profile</h1>
-        <p className="text-secondary text-sm">
-          This is what colleagues see beside everything you write.
-        </p>
-      </header>
-
-      <section className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-surface p-5">
-        <h2 className="label-caps">Picture</h2>
-        <div className="flex items-center gap-4">
-          <Avatar
-            className="rounded-xl"
-            id={me.data?.id}
-            image={me.data?.image}
-            name={me.data?.displayName || me.data?.name}
-            size="lg"
-          />
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <Button
-                disabled={!workspaceId || uploading}
-                loading={uploading}
-                onClick={() => picker.current?.click()}
-                size="sm"
-                variant="secondary"
-              >
-                {me.data?.image ? 'Change picture' : 'Upload a picture'}
-              </Button>
-              {me.data?.image ? (
-                <Button
-                  disabled={update.isPending}
-                  onClick={() => update.mutate({ image: null })}
-                  size="sm"
-                  variant="ghost"
-                >
-                  Remove
-                </Button>
-              ) : null}
-            </div>
-            <p className="text-tertiary text-xs">A square image works best. Up to 5MB.</p>
+      <PageHeader icon={<UserCircle size={20} />} subtitle={me.data?.email} title="Your profile" />
+      <PageBody variant="form">
+        {me.isPending ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-48 w-full" />
           </div>
-          <input
-            accept="image/*"
-            aria-label="A picture of you"
-            className="hidden"
-            onChange={(event) => void uploadPicture(event.target.files)}
-            ref={picker}
-            type="file"
-          />
-        </div>
-        {failure ? <p className="text-danger text-xs">{failure}</p> : null}
-      </section>
+        ) : (
+          <>
+            <PageSection
+              description="This is what colleagues see beside everything you write."
+              title="Picture"
+            >
+              <div className="flex items-center gap-4">
+                <Avatar
+                  className="rounded-xl"
+                  id={me.data?.id}
+                  image={me.data?.image}
+                  name={me.data?.displayName || me.data?.name}
+                  size="lg"
+                />
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      disabled={!workspaceId || uploading}
+                      loading={uploading}
+                      onClick={() => picker.current?.click()}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {me.data?.image ? 'Change picture' : 'Upload a picture'}
+                    </Button>
+                    {me.data?.image ? (
+                      <Button
+                        className="hover:text-danger"
+                        disabled={update.isPending}
+                        onClick={() => update.mutate({ image: null })}
+                        size="sm"
+                        variant="ghost"
+                      >
+                        Remove
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="text-secondary text-xs">A square image works best. Up to 5MB.</p>
+                </div>
+                <input
+                  accept="image/*"
+                  aria-label="A picture of you"
+                  className="hidden"
+                  onChange={(event) => void uploadPicture(event.target.files)}
+                  ref={picker}
+                  type="file"
+                />
+              </div>
+              {failure ? <p className="text-danger text-sm">{failure}</p> : null}
+            </PageSection>
 
-      <form
-        className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-surface p-5"
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-          if (!name.trim()) return;
-          setSaved(false);
-          update.mutate({
-            name: name.trim(),
-            displayName: displayName.trim() || null,
-            timezone,
-          });
-        }}
-      >
-        <h2 className="label-caps">Details</h2>
+            <PageSection title="Details">
+              <form
+                className="flex flex-col gap-4"
+                onSubmit={(event: FormEvent) => {
+                  event.preventDefault();
+                  if (!name.trim()) return;
+                  setSaved(false);
+                  update.mutate({
+                    name: name.trim(),
+                    displayName: displayName.trim() || null,
+                    timezone,
+                  });
+                }}
+              >
+                <TextField
+                  label="Full name"
+                  maxLength={200}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                  value={name}
+                />
 
-        <TextField
-          label="Full name"
-          maxLength={200}
-          onChange={(event) => setName(event.target.value)}
-          required
-          value={name}
-        />
+                <TextField
+                  hint="What colleagues see. Leave it empty to use your full name."
+                  label="Display name"
+                  maxLength={200}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  value={displayName}
+                />
 
-        <TextField
-          hint="What colleagues see. Leave it empty to use your full name."
-          label="Display name"
-          maxLength={200}
-          onChange={(event) => setDisplayName(event.target.value)}
-          value={displayName}
-        />
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-medium text-primary text-sm">Timezone</span>
+                  <select
+                    className={cn(
+                      'h-9 rounded-md border border-border-default bg-surface px-2 text-base text-primary',
+                      'outline-none focus:border-accent',
+                    )}
+                    onChange={(event) => setTimezone(event.target.value)}
+                    value={timezone}
+                  >
+                    {zones.map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-secondary text-xs">
+                    Due dates and reminders are shown in this zone.
+                  </span>
+                </label>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="font-medium text-primary text-sm">Timezone</span>
-          <select
-            className={cn(
-              'h-9 rounded-md border border-border-default bg-surface px-2 text-primary text-sm',
-              'outline-none focus:border-accent',
-            )}
-            onChange={(event) => setTimezone(event.target.value)}
-            value={timezone}
-          >
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
-          <span className="text-tertiary text-xs">
-            Due dates and reminders are shown in this zone.
-          </span>
-        </label>
+                {update.error ? (
+                  <p className="text-danger text-sm">{update.error.message}</p>
+                ) : null}
 
-        {update.error ? <p className="text-danger text-sm">{update.error.message}</p> : null}
-
-        <div className="flex items-center gap-3">
-          <Button disabled={!dirty} loading={update.isPending} type="submit">
-            Save changes
-          </Button>
-          {saved && !dirty ? <span className="text-secondary text-xs">Saved.</span> : null}
-        </div>
-      </form>
+                <div className="flex items-center gap-3 pt-1">
+                  <Button disabled={!dirty} loading={update.isPending} type="submit">
+                    Save changes
+                  </Button>
+                  {saved && !dirty ? <span className="text-secondary text-sm">Saved.</span> : null}
+                </div>
+              </form>
+            </PageSection>
+          </>
+        )}
+      </PageBody>
     </Page>
   );
-}
-
-function Page({ children }: { children: ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-8">{children}</div>;
 }

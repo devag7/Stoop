@@ -2,11 +2,23 @@
 
 import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Page, PageBody, PageHeader, PageTab, ROW } from '@/components/ui/Page';
+import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import {
+  Alarm,
+  ArrowBendUpLeft,
+  At,
+  Bell,
+  EnvelopeSimple,
+  type Icon,
+  Plus,
+  Smiley,
+} from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -45,13 +57,13 @@ const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
 ];
 
 /** The small badge on the avatar, and the word beside the name. */
-const KIND: Record<string, { label: string; glyph: string; tone: string }> = {
-  mention: { label: 'Mention', glyph: '@', tone: 'bg-danger' },
-  direct_message: { label: 'Direct message', glyph: '✉', tone: 'bg-link' },
-  comment: { label: 'Reply', glyph: '↩', tone: 'bg-link' },
-  reaction: { label: 'Reaction', glyph: '☺', tone: 'bg-warning' },
-  invitation: { label: 'Invitation', glyph: '+', tone: 'bg-success' },
-  reminder: { label: 'Reminder', glyph: '⏰', tone: 'bg-accent' },
+const KIND: Record<string, { label: string; Icon: Icon; tone: string }> = {
+  mention: { label: 'Mention', Icon: At, tone: 'bg-danger' },
+  direct_message: { label: 'Direct message', Icon: EnvelopeSimple, tone: 'bg-link' },
+  comment: { label: 'Reply', Icon: ArrowBendUpLeft, tone: 'bg-link' },
+  reaction: { label: 'Reaction', Icon: Smiley, tone: 'bg-warning' },
+  invitation: { label: 'Invitation', Icon: Plus, tone: 'bg-success' },
+  reminder: { label: 'Reminder', Icon: Alarm, tone: 'bg-accent' },
 };
 
 export function Inbox({
@@ -103,15 +115,7 @@ export function Inbox({
     },
   });
 
-  if (workspace.isPending || inbox.isPending) {
-    return (
-      <Shell>
-        <Skeleton className="h-9 w-40" />
-        <Skeleton className="h-40 w-full" />
-      </Shell>
-    );
-  }
-
+  const loading = workspace.isPending || inbox.isPending;
   const items = inbox.data?.notifications ?? [];
   const unread = items.filter((item) => item.readAt === null).length;
   const selected = TABS.find((entry) => entry.id === tab) ?? TABS[0];
@@ -120,76 +124,59 @@ export function Inbox({
     : items;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-border-subtle border-b px-5">
-        <h1 className="flex items-center gap-2 font-black text-[15px] text-primary">
-          {VIEW_TITLE[view]}
-          {unread > 0 ? (
-            <span className="rounded-full bg-danger px-1.5 py-px font-bold text-[11px] text-white">
-              {unread}
-            </span>
-          ) : null}
-        </h1>
-        {unread > 0 && workspaceId ? (
-          <button
-            className="rounded-md px-2.5 py-1.5 text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-50"
-            disabled={markAllRead.isPending}
-            onClick={() => markAllRead.mutate({ workspaceId })}
-            type="button"
-          >
-            Mark all as read
-          </button>
-        ) : null}
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Shell>
-          <div aria-label="Kinds of activity" className="flex flex-wrap gap-1" role="tablist">
-            {TABS.map((entry) => (
-              <button
-                aria-selected={tab === entry.id}
-                className={cn(
-                  'rounded-full px-3 py-1 font-bold text-[13px] transition-colors duration-fast ease-out',
-                  tab === entry.id
-                    ? 'bg-accent text-on-accent'
-                    : 'text-secondary hover:bg-hover hover:text-primary',
-                )}
-                key={entry.id}
-                onClick={() => setTab(entry.id)}
-                role="tab"
-                type="button"
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-
-          {shown.length === 0 ? (
-            <EmptyState
-              title={
-                tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`
-              }
-              description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
-            />
-          ) : (
-            <ul
-              aria-label="Notifications"
-              className="flex flex-col overflow-hidden rounded-xl border border-border-subtle"
+    <Page>
+      <PageHeader
+        actions={
+          unread > 0 && workspaceId ? (
+            <Button
+              disabled={markAllRead.isPending}
+              onClick={() => markAllRead.mutate({ workspaceId })}
+              size="sm"
+              variant="ghost"
             >
-              {shown.map((item) => (
-                <li className="border-border-subtle border-b last:border-b-0" key={item.id}>
-                  <ActivityRow
-                    notification={item}
-                    workspaceId={workspaceId ?? ''}
-                    workspaceSlug={workspaceSlug}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Shell>
-      </div>
-    </div>
+              Mark all as read
+            </Button>
+          ) : null
+        }
+        icon={<Bell size={20} />}
+        subtitle={unread > 0 ? `${unread} unread` : undefined}
+        title={VIEW_TITLE[view]}
+      >
+        <fieldset
+          aria-label="Kinds of activity"
+          className="m-0 flex min-w-0 flex-wrap gap-1 border-0 p-0"
+        >
+          {TABS.map((entry) => (
+            <PageTab active={tab === entry.id} key={entry.id} onClick={() => setTab(entry.id)}>
+              {entry.label}
+            </PageTab>
+          ))}
+        </fieldset>
+      </PageHeader>
+      <PageBody>
+        {loading ? (
+          <ChannelSkeleton />
+        ) : shown.length === 0 ? (
+          <EmptyState
+            icon={<Bell size={24} />}
+            title={tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`}
+            description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
+          />
+        ) : (
+          <ul aria-label="Notifications">
+            {shown.map((item) => (
+              <li key={item.id}>
+                <ActivityRow
+                  notification={item}
+                  workspaceId={workspaceId ?? ''}
+                  workspaceSlug={workspaceSlug}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </PageBody>
+    </Page>
   );
 }
 
@@ -223,9 +210,10 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
   const unread = notification.readAt === null;
   const kind = KIND[notification.type] ?? {
     label: notification.type.replace('_', ' '),
-    glyph: '•',
+    Icon: Bell,
     tone: 'bg-tertiary',
   };
+  const KindIcon = kind.Icon;
   const actor = notification.actorName ?? 'Stoop';
 
   function open() {
@@ -234,12 +222,7 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
   }
 
   return (
-    <div
-      className={cn(
-        'group flex items-start gap-3 px-4 py-3 transition-colors duration-fast ease-out hover:bg-hover',
-        unread && 'bg-selected',
-      )}
-    >
+    <div className={cn(ROW, 'group', unread && 'bg-selected')}>
       <button
         className="flex min-w-0 flex-1 items-start gap-3 text-left"
         onClick={open}
@@ -256,25 +239,25 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
             aria-hidden="true"
             className={cn(
               'absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full',
-              'border-2 border-surface font-bold text-[9px] text-white leading-none',
+              'border-2 border-surface text-on-accent',
               kind.tone,
             )}
           >
-            {kind.glyph}
+            <KindIcon size={9} weight="bold" />
           </span>
         </span>
 
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate font-black text-[15px] text-primary">{actor}</span>
+            <span className="truncate font-bold text-message text-primary">{actor}</span>
             <span className="shrink-0 text-tertiary text-xs">{kind.label}</span>
-            <span className="ml-auto shrink-0 text-[11px] text-tertiary">
+            <span className="ml-auto shrink-0 text-tertiary text-xs">
               {relativeTime(new Date(notification.createdAt))}
             </span>
           </span>
           <span className="truncate text-secondary text-sm">{notification.title}</span>
           {notification.body ? (
-            <span className="line-clamp-2 text-[15px] text-primary leading-snug">
+            <span className="line-clamp-2 text-message text-primary leading-message">
               {notification.body}
             </span>
           ) : null}
@@ -300,8 +283,4 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
       )}
     </div>
   );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-5">{children}</div>;
 }

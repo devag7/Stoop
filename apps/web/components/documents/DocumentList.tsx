@@ -2,9 +2,12 @@
 
 import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
+import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { FileText } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useEffect } from 'react';
 
@@ -43,56 +46,47 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
     void utils.document.list.invalidate();
   });
 
-  if (workspace.isPending || documents.isPending) {
-    return (
-      <Shell>
-        <Skeleton className="h-9 w-56" />
-        <Skeleton className="h-32 w-full" />
-      </Shell>
-    );
-  }
-
   const items = documents.data?.documents ?? [];
 
   return (
-    <Shell>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-col gap-0.5">
-          <p className="label-caps">Workspace</p>
-          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-            Documents
-          </h1>
-        </div>
-      </header>
-
-      {items.length === 0 ? (
-        <EmptyState
-          title="No documents"
-          description="Documents arrive from an import or from the API. They are not created here."
-        />
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {items.map((document) => (
-            <li key={document.id}>
-              <Link
-                href={`/w/${workspaceSlug}/d/${document.id}`}
-                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-4 py-3 transition-colors hover:bg-hover"
-              >
-                <span aria-hidden="true" className="text-tertiary">
-                  {document.icon ?? '¶'}
-                </span>
-                <span className="min-w-0 flex-1 truncate font-medium text-primary">
-                  {document.title}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Shell>
+    <Page>
+      <PageHeader
+        icon={<FileText size={20} />}
+        subtitle={items.length > 0 ? `${items.length} in this workspace` : undefined}
+        title="Documents"
+      />
+      <PageBody>
+        {workspace.isPending || documents.isPending ? (
+          <ChannelSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<FileText size={24} />}
+            title="No documents"
+            description="Documents arrive from an import or from the API. They are not created here."
+          />
+        ) : (
+          <ul>
+            {items.map((document) => (
+              <li key={document.id}>
+                <Link
+                  className={cn(ROW, 'items-center py-2.5')}
+                  href={`/w/${workspaceSlug}/d/${document.id}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex size-5 shrink-0 items-center justify-center text-tertiary"
+                  >
+                    {document.icon ?? <FileText size={18} />}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-semibold text-message text-primary">
+                    {document.title}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PageBody>
+    </Page>
   );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-12">{children}</div>;
 }

@@ -45,10 +45,8 @@ export default function SignUpPage() {
 
   if (done) {
     return (
-      <div className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-surface p-6 shadow-sm">
-        <h1 className="font-display font-semibold text-primary text-xl tracking-tight">
-          Check your email
-        </h1>
+      <div className="flex flex-col gap-4">
+        <h1 className="font-bold text-3xl text-primary tracking-tight">Check your email</h1>
         <p className="text-secondary text-sm leading-body">
           We sent a confirmation link to <span className="text-primary">{email}</span>. Open it to
           finish setting up your account.
@@ -66,15 +64,9 @@ export default function SignUpPage() {
   }
 
   return (
-    <form
-      onSubmit={onSubmit}
-      className="flex flex-col gap-5 rounded-xl border border-border-subtle bg-surface p-6 shadow-sm"
-      noValidate
-    >
+    <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-1">
-        <h1 className="font-display font-semibold text-primary text-xl tracking-tight">
-          Create your account
-        </h1>
+        <h1 className="font-bold text-3xl text-primary tracking-tight">Create your account</h1>
         <p className="text-secondary text-sm">This is your instance. Nothing leaves it.</p>
       </div>
 

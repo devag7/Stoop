@@ -1,6 +1,7 @@
 'use client';
 
 import { Mark } from '@/components/shell/Mark';
+import { CaretDown } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -140,23 +141,15 @@ export function WorkspaceSwitcher({
 
 function Chevron({ compact, open }: { compact: boolean; open: boolean }) {
   return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 12 12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+    <CaretDown
       aria-hidden="true"
       className={cn(
         'shrink-0 transition-transform duration-fast ease-out',
-        compact ? 'text-on-chrome-faint' : 'text-tertiary',
+        compact ? 'text-on-chrome-muted' : 'text-tertiary',
         open && 'rotate-180',
       )}
-    >
-      <path d="M3 4.5 6 7.5 9 4.5" />
-    </svg>
+      size={14}
+      weight="bold"
+    />
   );
 }

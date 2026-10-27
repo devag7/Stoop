@@ -29,6 +29,9 @@ const ALLOWED = new Set([
   'BlueOak-1.0.0',
   'MIT-0',
   'Zlib',
+  // Fonts. The SIL Open Font License lets a font ship inside any software;
+  // its only conditions are on selling or renaming the font file itself.
+  'OFL-1.1',
 
   /**
    * Weak, file-scoped copyleft. Permitted deliberately.
@@ -83,7 +86,9 @@ const STRONG_COPYLEFT = /^(A?GPL|SSPL|OSL|EUPL|CC-BY-SA|CC-BY-NC)/i;
  * file. Keep this short — it is a list of exceptions, not a second allowlist.
  */
 const EXCEPTIONS = new Map([
-  // e.g. ['some-pkg', 'Dual MIT/Apache-2.0; SPDX field is malformed upstream'],
+  // The package.json says "SIL OPEN FONT LICENSE" instead of the SPDX id;
+  // its LICENSE.txt is the SIL Open Font License 1.1 (checked by hand).
+  ['geist', 'OFL-1.1 (Vercel Geist fonts); non-SPDX license field'],
 ]);
 
 function normalize(license) {

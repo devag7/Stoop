@@ -37,3 +37,41 @@ describe('inline marks', () => {
     expect(html('`*not bold*`')).not.toContain('<strong>');
   });
 });
+
+describe('mentions', () => {
+  const withMentions = (body: string, mentions: Parameters<typeof RichText>[0]['mentions']) =>
+    renderToStaticMarkup(createElement(RichText, { body, mentions }));
+
+  it('highlights a mentioned person by full name or first name', () => {
+    const mentions = [{ labels: ['Ada Lovelace', 'Ada'] }];
+    expect(withMentions('@Ada could you look?', mentions)).toContain(
+      'text-mention">@Ada</span> could you look?',
+    );
+    expect(withMentions('thanks @Ada Lovelace!', mentions)).toContain('>@Ada Lovelace</span>!');
+  });
+
+  it('uses the warm pill when the reader is the one mentioned', () => {
+    const out = withMentions('@Grace over to you', [{ labels: ['Grace'], self: true }]);
+    expect(out).toContain('text-mention-self');
+  });
+
+  it('leaves an @ in front of anyone the message did not mention as plain text', () => {
+    const out = withMentions('email @Bob about it', [{ labels: ['Ada'] }]);
+    expect(out).not.toContain('<span');
+    expect(out).toContain('email @Bob about it');
+  });
+
+  it('does not match a longer word that only starts with the name', () => {
+    expect(withMentions('@Adaline is new', [{ labels: ['Ada'] }])).not.toContain('<span');
+  });
+
+  it('never highlights inside code', () => {
+    expect(withMentions('`@Ada`', [{ labels: ['Ada'] }])).not.toContain('text-mention');
+  });
+
+  it('treats special characters in a name as text, not as a pattern', () => {
+    const out = withMentions('ping @J.R. now', [{ labels: ['J.R.'] }]);
+    expect(out).toContain('>@J.R.</span>');
+    expect(withMentions('ping @JxRx now', [{ labels: ['J.R.'] }])).not.toContain('<span');
+  });
+});

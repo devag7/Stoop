@@ -96,7 +96,9 @@ export const messageRouter = router({
       // somebody clicked Reply and changed their mind.
       if (input.rootMessageId) {
         const existing = await existingReplyThread(ctx, input.rootMessageId);
-        if (!existing) return { threadId: null, messages: [], reactions: [], attachments: [] };
+        if (!existing) {
+          return { threadId: null, messages: [], reactions: [], attachments: [], threads: [] };
+        }
         return readThreadPage(ctx, existing, input.before, input.limit);
       }
 

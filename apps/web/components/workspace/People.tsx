@@ -3,10 +3,11 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
-import { cn } from '@stoop/ui';
+import { Users } from '@phosphor-icons/react';
 import { type FormEvent, useEffect, useState } from 'react';
 
 /**
@@ -102,208 +103,206 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
   const invitations = pending.data?.invitations ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-1">
-        <p className="label-caps">{workspace.data?.name ?? 'Workspace'}</p>
-        <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">People</h1>
-        <p className="max-w-prose text-secondary text-sm">
-          Everyone in this workspace. {canManage ? 'Invite someone with a link — ' : ''}
-          {canManage
-            ? 'they open it, sign in or create an account, and they are in.'
-            : 'Ask an admin to invite somebody new.'}
-        </p>
-      </header>
-
-      {canManage ? (
-        <section className="flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface p-4">
-          <h2 className="font-semibold text-primary text-sm">Invite someone</h2>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-            <label className="flex min-w-48 flex-1 flex-col gap-1">
-              <span className="text-2xs text-tertiary">Email</span>
-              <input
-                className="rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-primary text-sm outline-none placeholder:text-disabled focus:border-border-accent"
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="ada@example.com"
-                type="email"
-                value={email}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-2xs text-tertiary">Role</span>
-              <select
-                className="rounded-md border border-border-subtle bg-surface px-2 py-1.5 text-primary text-sm outline-none"
-                onChange={(event) => setRole(event.target.value as Role)}
-                value={role}
-              >
-                {ROLES.filter((entry) => entry !== 'owner' || myRole === 'owner').map((entry) => (
-                  <option key={entry} value={entry}>
-                    {entry[0]?.toUpperCase()}
-                    {entry.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" loading={invite.isPending} disabled={!email.trim()}>
-              Create invite link
-            </Button>
-          </form>
-          <p className="text-2xs text-tertiary">{ROLE_HINT[role]}</p>
-
-          {invite.error ? <p className="text-danger text-xs">{invite.error.message}</p> : null}
-
-          {link ? (
-            <div className="flex flex-col gap-2 rounded-md border border-border-accent bg-accent-subtle p-3">
-              <p className="text-accent-subtle-text text-xs">
-                Send this link to <span className="font-semibold">{link.email}</span>. It works
-                once, for that address, for seven days — and it will not be shown again.
-              </p>
-              <div className="flex items-center gap-2">
+    <Page>
+      <PageHeader icon={<Users size={20} />} subtitle={workspace.data?.name} title="People" />
+      <PageBody variant="form">
+        {canManage ? (
+          <PageSection
+            description="Invite someone with a link — they open it, sign in or create an account, and they are in."
+            title="Invite someone"
+          >
+            <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+              <label className="flex min-w-48 flex-1 flex-col gap-1.5">
+                <span className={FIELD_LABEL}>Email</span>
                 <input
-                  aria-label="Invite link"
-                  className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1.5 font-mono text-primary text-xs"
-                  onFocus={(event) => event.target.select()}
-                  readOnly
-                  value={link.url}
+                  className={INPUT}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="ada@example.com"
+                  type="email"
+                  value={email}
                 />
-                <Button onClick={() => void copy()} size="sm" type="button">
-                  {copied ? 'Copied' : 'Copy'}
-                </Button>
+              </label>
+              <label className="flex flex-col gap-1.5">
+                <span className={FIELD_LABEL}>Role</span>
+                <select
+                  className={INPUT}
+                  onChange={(event) => setRole(event.target.value as Role)}
+                  value={role}
+                >
+                  {ROLES.filter((entry) => entry !== 'owner' || myRole === 'owner').map((entry) => (
+                    <option key={entry} value={entry}>
+                      {entry[0]?.toUpperCase()}
+                      {entry.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Button type="submit" loading={invite.isPending} disabled={!email.trim()}>
+                Create invite link
+              </Button>
+            </form>
+            <p className="text-secondary text-sm">{ROLE_HINT[role]}</p>
+
+            {invite.error ? <p className="text-danger text-sm">{invite.error.message}</p> : null}
+
+            {link ? (
+              <div className="flex flex-col gap-2 rounded-lg border border-border-accent bg-accent-subtle p-3">
+                <p className="text-accent-subtle-text text-sm">
+                  Send this link to <span className="font-semibold">{link.email}</span>. It works
+                  once, for that address, for seven days — and it will not be shown again.
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    aria-label="Invite link"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-border-default bg-surface px-2 font-mono text-primary text-xs"
+                    onFocus={(event) => event.target.select()}
+                    readOnly
+                    value={link.url}
+                  />
+                  <Button onClick={() => void copy()} size="sm" type="button">
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+            ) : null}
+          </PageSection>
+        ) : null}
 
-      {canManage && invitations.length > 0 ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="label-caps">Waiting to join</h2>
-          <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
-            {invitations.map((entry) => (
-              <li className="flex items-center gap-3 bg-surface px-3.5 py-2.5" key={entry.id}>
-                <span className="min-w-0 flex-1 truncate text-primary text-sm">{entry.email}</span>
-                <span className="font-mono text-2xs text-tertiary uppercase">{entry.role}</span>
-                <span className="text-2xs text-tertiary">
-                  until {new Date(entry.expiresAt).toLocaleDateString()}
-                </span>
-                <button
-                  className="rounded px-1.5 py-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-danger"
-                  onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
-                  type="button"
-                >
-                  Revoke
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section className="flex flex-col gap-2">
-        <h2 className="label-caps">Members · {list.length}</h2>
-        {members.isPending ? (
-          <Skeleton className="h-32 w-full" />
-        ) : list.length === 0 ? (
-          <EmptyState size="sm" title="Nobody here" description="This should not happen." />
-        ) : (
-          <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
-            {list.map((member) => {
-              const isMe = member.userId === session?.user?.id;
-              return (
-                <li
-                  className="flex items-center gap-3 bg-surface px-3.5 py-2.5"
-                  key={member.userId}
-                >
-                  <Avatar id={member.userId} image={member.image} name={member.name} size="md" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium text-primary text-sm">
-                      {member.name}
-                      {isMe ? <span className="ml-1.5 text-2xs text-tertiary">you</span> : null}
-                    </span>
-                    <span className="truncate text-2xs text-tertiary">
-                      {member.email}
-                      {member.statusText
-                        ? ` · ${member.statusEmoji ?? ''} ${member.statusText}`
-                        : ''}
-                    </span>
+        {canManage && invitations.length > 0 ? (
+          <PageSection title="Waiting to join">
+            <ul>
+              {invitations.map((entry) => (
+                <li className={LIST_ROW} key={entry.id}>
+                  <span className="min-w-0 flex-1 truncate text-base text-primary">
+                    {entry.email}
                   </span>
-
-                  {canManage && !isMe ? (
-                    <>
-                      <select
-                        aria-label={`Role for ${member.name}`}
-                        className={cn(
-                          'rounded-md border border-border-subtle bg-surface px-1.5 py-1 text-xs outline-none',
-                        )}
-                        disabled={
-                          changeRole.isPending || (member.role === 'owner' && myRole !== 'owner')
-                        }
-                        onChange={(event) =>
-                          workspaceId &&
-                          changeRole.mutate({
-                            workspaceId,
-                            userId: member.userId,
-                            role: event.target.value as Role,
-                          })
-                        }
-                        value={member.role}
-                      >
-                        {ROLES.filter((entry) => entry !== 'owner' || myRole === 'owner').map(
-                          (entry) => (
-                            <option key={entry} value={entry}>
-                              {entry}
-                            </option>
-                          ),
-                        )}
-                      </select>
-
-                      {removing === member.userId ? (
-                        <span className="flex items-center gap-1">
-                          <button
-                            className="rounded-md bg-danger px-2 py-1 font-medium text-2xs text-on-accent"
-                            disabled={removeMember.isPending}
-                            onClick={() =>
-                              workspaceId &&
-                              removeMember.mutate({ workspaceId, userId: member.userId })
-                            }
-                            type="button"
-                          >
-                            Remove
-                          </button>
-                          <button
-                            className="px-1 text-2xs text-tertiary"
-                            onClick={() => setRemoving(null)}
-                            type="button"
-                          >
-                            Keep
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          className="rounded px-1.5 py-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-danger"
-                          onClick={() => setRemoving(member.userId)}
-                          type="button"
-                        >
-                          Remove…
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <span className="font-mono text-2xs text-tertiary uppercase">
-                      {member.role}
-                    </span>
-                  )}
+                  <span className="text-secondary text-xs capitalize">{entry.role}</span>
+                  <span className="text-tertiary text-xs">
+                    until {new Date(entry.expiresAt).toLocaleDateString()}
+                  </span>
+                  <Button
+                    className="hover:text-danger"
+                    onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Revoke
+                  </Button>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-        {changeRole.error ? (
-          <p className="text-danger text-xs">{changeRole.error.message}</p>
+              ))}
+            </ul>
+          </PageSection>
         ) : null}
-        {removeMember.error ? (
-          <p className="text-danger text-xs">{removeMember.error.message}</p>
-        ) : null}
-      </section>
-    </div>
+
+        <PageSection
+          description={canManage ? undefined : 'Ask an admin to invite somebody new.'}
+          title={`Members · ${list.length}`}
+        >
+          {members.isPending ? (
+            <Skeleton className="h-32 w-full" />
+          ) : list.length === 0 ? (
+            <EmptyState size="sm" title="Nobody here" description="This should not happen." />
+          ) : (
+            <ul>
+              {list.map((member) => {
+                const isMe = member.userId === session?.user?.id;
+                return (
+                  <li className={LIST_ROW} key={member.userId}>
+                    <Avatar id={member.userId} image={member.image} name={member.name} size="md" />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-semibold text-base text-primary">
+                        {member.name}
+                        {isMe ? (
+                          <span className="ml-1.5 font-normal text-tertiary text-xs">you</span>
+                        ) : null}
+                      </span>
+                      <span className="truncate text-secondary text-xs">
+                        {member.email}
+                        {member.statusText
+                          ? ` · ${member.statusEmoji ?? ''} ${member.statusText}`
+                          : ''}
+                      </span>
+                    </span>
+
+                    {canManage && !isMe ? (
+                      <>
+                        <select
+                          aria-label={`Role for ${member.name}`}
+                          className="h-8 rounded-md border border-border-default bg-surface px-1.5 text-primary text-sm outline-none focus:border-border-accent"
+                          disabled={
+                            changeRole.isPending || (member.role === 'owner' && myRole !== 'owner')
+                          }
+                          onChange={(event) =>
+                            workspaceId &&
+                            changeRole.mutate({
+                              workspaceId,
+                              userId: member.userId,
+                              role: event.target.value as Role,
+                            })
+                          }
+                          value={member.role}
+                        >
+                          {ROLES.filter((entry) => entry !== 'owner' || myRole === 'owner').map(
+                            (entry) => (
+                              <option key={entry} value={entry}>
+                                {entry}
+                              </option>
+                            ),
+                          )}
+                        </select>
+
+                        {removing === member.userId ? (
+                          <span className="flex items-center gap-1">
+                            <Button
+                              disabled={removeMember.isPending}
+                              onClick={() =>
+                                workspaceId &&
+                                removeMember.mutate({ workspaceId, userId: member.userId })
+                              }
+                              size="sm"
+                              variant="danger"
+                            >
+                              Remove
+                            </Button>
+                            <Button onClick={() => setRemoving(null)} size="sm" variant="ghost">
+                              Keep
+                            </Button>
+                          </span>
+                        ) : (
+                          <Button
+                            className="hover:text-danger"
+                            onClick={() => setRemoving(member.userId)}
+                            size="sm"
+                            variant="ghost"
+                          >
+                            Remove…
+                          </Button>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-secondary text-xs capitalize">{member.role}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {changeRole.error ? (
+            <p className="text-danger text-sm">{changeRole.error.message}</p>
+          ) : null}
+          {removeMember.error ? (
+            <p className="text-danger text-sm">{removeMember.error.message}</p>
+          ) : null}
+        </PageSection>
+      </PageBody>
+    </Page>
   );
 }
+
+const FIELD_LABEL = 'font-medium text-primary text-sm';
+
+const INPUT =
+  'h-9 rounded-md border border-border-default bg-surface px-2.5 text-base text-primary outline-none placeholder:text-tertiary focus:border-border-accent';
+
+/** A row in a list inside a settings column: no side padding, a hairline under it. */
+const LIST_ROW = 'flex items-center gap-3 border-border-subtle border-b py-2.5 last:border-b-0';

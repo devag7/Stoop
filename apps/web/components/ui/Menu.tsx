@@ -79,6 +79,18 @@ export function PopoverMenu({
       if (!onEscape?.()) close.current();
       return;
     }
+    // A single letter runs the item that shows it as its shortcut, so the hint
+    // beside "Copy link" is a promise the keyboard keeps.
+    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const shortcut = root.current?.querySelector<HTMLElement>(
+        `[role="menuitem"][data-shortcut="${CSS.escape(event.key.toUpperCase())}"]:not(:disabled)`,
+      );
+      if (shortcut) {
+        event.preventDefault();
+        shortcut.click();
+        return;
+      }
+    }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const items = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
     if (items.length === 0) return;
@@ -104,7 +116,7 @@ export function PopoverMenu({
 
   return createPortal(
     <div
-      className="fixed z-50 flex flex-col overflow-y-auto rounded-lg border border-border-subtle bg-surface-raised py-1 shadow-lg"
+      className="fixed z-50 flex flex-col overflow-y-auto rounded-xl border border-border-subtle bg-surface-raised py-1.5 shadow-lg"
       onKeyDown={onKeyDown}
       ref={root}
       role="menu"
@@ -127,31 +139,44 @@ export function MenuItem({
   disabled = false,
   trailing,
   title,
+  icon,
 }: {
   children: ReactNode;
   onClick: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** A keyboard shortcut or a short hint, right-aligned and quiet. */
   trailing?: string;
   title?: string;
+  /** A Phosphor icon at 16px, in the leading column. */
+  icon?: ReactNode;
 }) {
   return (
     <button
       className={cn(
-        'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-sm',
+        'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm',
         'transition-colors duration-fast ease-out focus-visible:outline-none disabled:opacity-40',
         danger
           ? 'text-danger hover:bg-danger-bg focus-visible:bg-danger-bg'
           : 'text-primary hover:bg-hover focus-visible:bg-hover',
       )}
+      data-shortcut={trailing && /^[A-Z]$/.test(trailing) ? trailing : undefined}
       disabled={disabled}
       onClick={onClick}
       role="menuitem"
       title={title}
       type="button"
     >
-      <span>{children}</span>
-      {trailing ? <span className="text-tertiary text-xs">{trailing}</span> : null}
+      {icon ? (
+        <span
+          aria-hidden="true"
+          className={cn('flex shrink-0', danger ? 'text-danger' : 'text-secondary')}
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">{children}</span>
+      {trailing ? <span className="shrink-0 text-tertiary text-xs">{trailing}</span> : null}
     </button>
   );
 }

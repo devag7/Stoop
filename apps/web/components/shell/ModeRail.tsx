@@ -1,5 +1,6 @@
 'use client';
 
+import type { Icon } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -15,7 +16,9 @@ import type { ReactNode } from 'react';
  * place.
  *
  * Icon over label, not icon alone: a bare icon rail is a memory test, and this
- * one has two glyphs (chat, agents) that no icon distinguishes reliably.
+ * one has two glyphs (chat, agents) that no icon distinguishes reliably. The
+ * icon fills when its section is the one you are in, the way the selected tab
+ * of a native app does, so "where am I" never rests on the background alone.
  */
 export type { ModeKey } from '@/lib/navigation';
 import type { ModeKey } from '@/lib/navigation';
@@ -24,7 +27,7 @@ export interface Mode {
   key: ModeKey;
   label: string;
   href: string;
-  icon: ReactNode;
+  icon: Icon;
   /** Rendered over the icon's top-right. Absent when there is nothing waiting. */
   badge?: number;
 }
@@ -63,15 +66,20 @@ function ModeButton({ mode, active }: { mode: Mode; active: boolean }) {
       href={mode.href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'relative flex w-12 flex-col items-center gap-1 rounded-lg py-1.5',
+        'group/mode relative flex w-[52px] flex-col items-center gap-1 rounded-lg py-1.5',
         'transition-colors duration-fast ease-out',
-        active
-          ? 'bg-chrome-active text-on-chrome'
-          : 'text-on-chrome-muted hover:bg-chrome-hover hover:text-on-chrome',
+        active ? 'text-on-chrome' : 'text-on-chrome-muted hover:text-on-chrome',
       )}
     >
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg">{mode.icon}</span>
-      <span className="font-bold text-[11px] leading-none">{mode.label}</span>
+      <span
+        className={cn(
+          'flex size-9 items-center justify-center rounded-lg transition-colors duration-fast ease-out',
+          active ? 'bg-chrome-active' : 'group-hover/mode:bg-chrome-hover',
+        )}
+      >
+        <mode.icon aria-hidden="true" size={22} weight={active ? 'fill' : 'regular'} />
+      </span>
+      <span className="font-semibold text-[11px] leading-none">{mode.label}</span>
       {mode.badge ? (
         <span
           aria-label={`${mode.badge} unread`}
@@ -87,48 +95,3 @@ function ModeButton({ mode, active }: { mode: Mode; active: boolean }) {
     </Link>
   );
 }
-
-/* ── The glyph set ────────────────────────────────────────────────────────────
- * One family: 20px grid, stroke only, 1.5 weight, round joins. Drawn here
- * rather than imported so the rail has no icon-package dependency and every
- * shape is tuned to this size — at 21px an off-the-shelf 24px icon reads thin.
- */
-
-function glyph(children: ReactNode) {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="21"
-      viewBox="0 0 20 20"
-      width="21"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {children}
-    </svg>
-  );
-}
-
-export const HomeGlyph = () =>
-  glyph(
-    <path d="M3.6 8.3 10 3.2l6.4 5.1v7.4a1.1 1.1 0 0 1-1.1 1.1h-3.2v-4.6H7.9v4.6H4.7a1.1 1.1 0 0 1-1.1-1.1V8.3Z" />,
-  );
-
-export const AgentsGlyph = () =>
-  glyph(<path d="M10 3.2 11.6 7.5 15.9 9.1 11.6 10.7 10 15 8.4 10.7 4.1 9.1 8.4 7.5 10 3.2Z" />);
-
-export const DmsGlyph = () =>
-  glyph(
-    <>
-      <path d="M3.4 5.4a1.6 1.6 0 0 1 1.6-1.6h6.4a1.6 1.6 0 0 1 1.6 1.6v3.6a1.6 1.6 0 0 1-1.6 1.6H8l-2.6 2.2v-2.2H5a1.6 1.6 0 0 1-1.6-1.6V5.4Z" />
-      <path d="M13 7.4h2a1.6 1.6 0 0 1 1.6 1.6v3.6a1.6 1.6 0 0 1-1.6 1.6h-.4v2.2L12 14.2H9.6a1.6 1.6 0 0 1-1.5-1" />
-    </>,
-  );
-
-export const ActivityGlyph = () =>
-  glyph(
-    <path d="M10 3.4a4.4 4.4 0 0 0-4.4 4.4v2.6l-1.3 2.1h11.4l-1.3-2.1V7.8A4.4 4.4 0 0 0 10 3.4ZM8.2 14.8a1.9 1.9 0 0 0 3.6 0" />,
-  );

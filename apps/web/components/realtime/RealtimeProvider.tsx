@@ -137,6 +137,33 @@ export function usePresence(
 }
 
 /**
+ * Who is online in a workspace, without announcing anything.
+ *
+ * For the sidebar's presence dots. It only listens: announcing from here would
+ * overwrite the location a channel or document view announced for this tab, and
+ * the "who is here" list on that view would lose this person. Presence frames
+ * arrive whenever anyone in the workspace heartbeats, so the set fills in
+ * within one heartbeat of any view announcing.
+ */
+export function useOnlineUserIds(workspaceId: string | undefined): ReadonlySet<string> {
+  const { client } = useRealtime();
+  const [online, setOnline] = useState<ReadonlySet<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!client || !workspaceId) return;
+    const stop = client.onPresence((id, present) => {
+      if (id === workspaceId) setOnline(new Set(present.map((user) => user.userId)));
+    });
+    return () => {
+      stop();
+      setOnline(new Set());
+    };
+  }, [client, workspaceId]);
+
+  return online;
+}
+
+/**
  * Where the gateway is.
  *
  * The page's own origin in production, where one process serves the app and the

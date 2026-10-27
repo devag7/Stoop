@@ -3,11 +3,32 @@
 import { type MentionCandidate, MentionPicker } from '@/components/chat/MentionPicker';
 import { SendLaterMenu } from '@/components/chat/SendLaterMenu';
 import { SlashPicker } from '@/components/chat/SlashPicker';
+import { IconButton } from '@/components/ui/IconButton';
 import { draftStorageKey } from '@/lib/chat/drafts';
+import { glyphFor } from '@/lib/chat/emoji';
 import { type SlashCommand, matchCommands, parseInvocation } from '@/lib/chat/slash-commands';
 import { formatBytes } from '@/lib/files';
 import { type MarkName, applyMark } from '@/lib/rich-text';
+import {
+  At,
+  Code,
+  CodeBlock,
+  type Icon,
+  Lightning,
+  LinkSimple,
+  ListBullets,
+  ListNumbers,
+  PaperPlaneRight,
+  Plus,
+  Quotes,
+  Smiley,
+  TextB,
+  TextItalic,
+  TextStrikethrough,
+  X,
+} from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
+import dynamic from 'next/dynamic';
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -17,6 +38,12 @@ import {
   useRef,
   useState,
 } from 'react';
+
+// Opens on a click, so it loads on a click.
+const EmojiPicker = dynamic(
+  () => import('@/components/chat/EmojiPicker').then((m) => m.EmojiPicker),
+  { ssr: false },
+);
 
 /** A mention, resolved at send time so the inbox never re-parses a body. */
 export interface ComposedMention {
@@ -58,8 +85,11 @@ export function Composer({
   onTyping,
   mentionCandidates = [],
   onMentionQuery,
+  placeholder,
 }: {
   channelName: string;
+  /** Overrides "Message #channel" — a thread says "Reply…". */
+  placeholder?: string;
   /**
    * What identifies this composer's draft. A channel id, a thread id.
    *
@@ -105,6 +135,7 @@ export function Composer({
   const [dragDepth, setDragDepth] = useState(0);
   const [activeCandidate, setActiveCandidate] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
+  const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
 
   const picking = mentionAt !== null && mentionCandidates.length > 0;
 
@@ -184,6 +215,8 @@ export function Composer({
 
     return out;
   };
+
+  const canSend = !disabled && !sending && (value.trim().length > 0 || files.length > 0);
 
   async function send() {
     const body = value.trim();
@@ -311,6 +344,30 @@ export function Composer({
     field.current?.focus();
   }
 
+  /**
+   * Type a character at the caret from a toolbar button — `@` or `/` — so the
+   * picker it starts opens exactly as if it had been typed.
+   */
+  function typeAtCaret(text: string) {
+    const box = field.current;
+    if (!box || disabled) return;
+    const start = box.selectionStart ?? value.length;
+    const end = box.selectionEnd ?? value.length;
+    const needsSpace = text === '@' && start > 0 && !/\s/.test(value[start - 1] ?? ' ');
+    const inserted = needsSpace ? ` ${text}` : text;
+    const next = value.slice(0, start) + inserted + value.slice(end);
+    const caret = start + inserted.length;
+    setValue(next);
+    const token = readMentionToken(next, caret);
+    setMentionAt(token ? token.at : null);
+    setActiveCandidate(0);
+    if (token) onMentionQuery?.(token.query);
+    requestAnimationFrame(() => {
+      box.focus();
+      box.setSelectionRange(caret, caret);
+    });
+  }
+
   function completeCommand(command: SlashCommand) {
     setValue(`/${command.name} `);
     field.current?.focus();
@@ -416,7 +473,7 @@ export function Composer({
 
   return (
     <div
-      className="relative shrink-0 bg-surface px-5 pt-1 pb-5"
+      className="relative shrink-0 bg-surface px-5 pt-1 pb-1"
       onDragEnter={(event: DragEvent<HTMLDivElement>) => {
         if (!event.dataTransfer?.types.includes('Files')) return;
         setDragDepth((depth) => depth + 1);
@@ -475,7 +532,7 @@ export function Composer({
                 onClick={() => setFiles((current) => current.filter((f) => f !== file))}
                 className="flex size-5 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-danger"
               >
-                ×
+                <X aria-hidden="true" size={12} weight="bold" />
               </button>
             </li>
           ))}
@@ -484,11 +541,40 @@ export function Composer({
 
       <div
         className={cn(
-          'flex flex-col overflow-hidden rounded-lg border border-border-strong bg-surface',
-          'transition-colors duration-fast ease-out focus-within:border-secondary',
+          'flex flex-col rounded-xl border border-border-strong bg-surface shadow-xs',
+          'transition-[border-color,box-shadow] duration-fast ease-out',
+          'focus-within:border-border-accent focus-within:shadow-[0_0_0_3px_var(--stp-mention-bg)]',
           disabled && 'opacity-60',
         )}
       >
+        {/* Formatting on top, as in Slack: it acts on what is being written. */}
+        <div className="hidden items-center gap-0.5 rounded-t-xl border-border-subtle border-b bg-sunken px-1.5 py-1 sm:flex">
+          {FORMATS.map((format, index) => (
+            <span className="flex items-center" key={format.mark}>
+              {index === 4 || index === 6 ? (
+                <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
+              ) : null}
+              <button
+                aria-label={format.label}
+                className={cn(
+                  'group/tool relative flex size-7 shrink-0 items-center justify-center rounded-md text-secondary',
+                  'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
+                  disabled && 'pointer-events-none opacity-40',
+                )}
+                onClick={() => mark(format.mark)}
+                // Without this the button takes focus on mousedown, the
+                // textarea's selection collapses to its start, and pressing
+                // Bold with a word selected wraps nothing.
+                onMouseDown={(event) => event.preventDefault()}
+                title={format.title}
+                type="button"
+              >
+                <format.icon aria-hidden="true" size={16} weight="bold" />
+              </button>
+            </span>
+          ))}
+        </div>
+
         <textarea
           ref={field}
           rows={1}
@@ -506,48 +592,26 @@ export function Composer({
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          placeholder={disabled ? 'Join the channel to post' : `Message #${channelName}`}
+          placeholder={
+            disabled ? 'Join the channel to post' : (placeholder ?? `Message #${channelName}`)
+          }
           aria-label={`Message ${channelName}`}
           className={cn(
-            'max-h-40 min-h-6 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-[15px] text-primary',
+            'max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-message text-primary leading-message',
             'placeholder:text-tertiary focus:outline-none',
           )}
         />
 
-        {/* The toolbar under the text, as in Slack: formatting and attach on the
-            left, send on the right. */}
-        <div className="flex items-center gap-1 px-2 pb-2">
-          <div className="flex items-center gap-0.5 pr-1">
-            {FORMATS.map((format) => (
-              <button
-                aria-label={format.label}
-                className={cn(
-                  'flex size-7 shrink-0 items-center justify-center rounded-md text-tertiary',
-                  'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
-                  disabled && 'pointer-events-none opacity-40',
-                )}
-                key={format.mark}
-                onClick={() => mark(format.mark)}
-                // Without this the button takes focus on mousedown, the
-                // textarea's selection collapses to its start, and pressing
-                // Bold with a word selected wraps nothing — it inserts `**` at
-                // the beginning of the message instead.
-                onMouseDown={(event) => event.preventDefault()}
-                title={format.title}
-                type="button"
-              >
-                {format.glyph}
-              </button>
-            ))}
-          </div>
-          <span aria-hidden="true" className="mr-0.5 h-4 w-px bg-border-subtle" />
-
+        {/* The action row: attach, emoji, mention, command — then send. */}
+        <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
           <label
             className={cn(
-              'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md',
-              'text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary',
+              'group/tool relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full',
+              'bg-sunken text-secondary transition-colors duration-fast ease-out hover:bg-active hover:text-primary',
+              'focus-within:outline-2 focus-within:outline-[var(--stp-focus-ring)]',
               disabled && 'pointer-events-none opacity-40',
             )}
+            title="Attach a file"
           >
             <span className="sr-only">Attach a file</span>
             <input
@@ -556,50 +620,92 @@ export function Composer({
               className="sr-only"
               disabled={disabled}
               onChange={(event) => {
-                // Read out *before* the input is cleared. The state updater is a
-                // closure that runs during a later render, and reading
-                // `event.target.files` inside it would read the input after the
-                // line below has emptied it — the chip never appears and the file
-                // is silently dropped.
+                // Read out *before* the input is cleared: the updater runs in a
+                // later render, after the line below has emptied the input.
                 const chosen = Array.from(event.target.files ?? []);
-                // Cleared so picking the same file twice in a row still fires a
-                // change event.
+                // Cleared so picking the same file twice in a row still fires.
                 event.target.value = '';
                 setFiles((current) => [...current, ...chosen]);
               }}
             />
-            <ClipIcon />
+            <Plus aria-hidden="true" size={16} weight="bold" />
           </label>
+          <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />
+          <div className="relative">
+            <IconButton
+              disabled={disabled}
+              icon={<Smiley size={18} />}
+              label="Insert an emoji"
+              onClick={(event) => setEmojiAnchor(emojiAnchor ? null : event.currentTarget)}
+              onMouseDown={(event) => event.preventDefault()}
+            />
+            {emojiAnchor ? (
+              <EmojiPicker
+                anchor={emojiAnchor}
+                onClose={() => setEmojiAnchor(null)}
+                onPick={(shortcode) => {
+                  setEmojiAnchor(null);
+                  typeAtCaret(glyphFor(shortcode));
+                }}
+              />
+            ) : null}
+          </div>
+          {mentionCandidates.length > 0 || onMentionQuery ? (
+            <IconButton
+              disabled={disabled}
+              icon={<At size={18} />}
+              label="Mention someone"
+              onClick={() => typeAtCaret('@')}
+              onMouseDown={(event) => event.preventDefault()}
+            />
+          ) : null}
+          {slashCommands && slashCommands.length > 0 ? (
+            <IconButton
+              disabled={disabled || value.length > 0}
+              icon={<Lightning size={18} />}
+              label="Run a command"
+              onClick={() => typeAtCaret('/')}
+              onMouseDown={(event) => event.preventDefault()}
+            />
+          ) : null}
 
           <span className="flex-1" />
 
-          <div className="flex shrink-0 items-center">
+          <div
+            className={cn(
+              'flex shrink-0 items-center overflow-hidden rounded-lg transition-colors duration-fast',
+              canSend ? 'bg-accent text-on-accent' : 'text-tertiary',
+            )}
+          >
             <button
               type="button"
               onClick={() => void send()}
-              disabled={disabled || sending || (value.trim().length === 0 && files.length === 0)}
+              disabled={!canSend}
               aria-label="Send message"
+              title="Send  ↵"
               className={cn(
-                'flex h-7 shrink-0 items-center justify-center',
-                onSchedule ? 'w-7 rounded-l-md' : 'w-7 rounded-md',
-                'bg-accent text-on-accent transition-colors duration-fast ease-out',
-                // Green only when there is something to send; otherwise a quiet
-                // outline of the button, the way Slack's send arrow sits greyed out.
-                'disabled:cursor-not-allowed disabled:bg-transparent disabled:text-tertiary',
+                'flex h-8 w-9 shrink-0 items-center justify-center transition-colors duration-fast ease-out',
+                'enabled:hover:bg-accent-hover disabled:cursor-not-allowed',
               )}
             >
-              <SendIcon />
+              <PaperPlaneRight aria-hidden="true" size={16} weight="fill" />
             </button>
             {onSchedule ? (
-              <SendLaterMenu
-                disabled={disabled || sending || value.trim().length === 0 || files.length > 0}
-                disabledReason={
-                  files.length > 0
-                    ? 'A scheduled message cannot carry files yet'
-                    : 'Write a message to schedule it'
-                }
-                onPick={(at) => void schedule(at)}
-              />
+              <>
+                <span
+                  aria-hidden="true"
+                  className={cn('h-5 w-px', canSend ? 'bg-on-accent/30' : 'bg-border-default')}
+                />
+                <SendLaterMenu
+                  disabled={disabled || sending || value.trim().length === 0 || files.length > 0}
+                  disabledReason={
+                    files.length > 0
+                      ? 'A scheduled message cannot carry files yet'
+                      : 'Write a message to schedule it'
+                  }
+                  onPick={(at) => void schedule(at)}
+                />
+              </>
             ) : null}
           </div>
         </div>
@@ -609,89 +715,20 @@ export function Composer({
 }
 
 /** What the toolbar offers, in the order a hand reaches for it. */
-const FORMATS: Array<{ mark: MarkName; label: string; title: string; glyph: React.ReactNode }> = [
-  {
-    mark: 'bold',
-    label: 'Bold',
-    title: 'Bold  ⌘B',
-    glyph: <span className="font-black text-xs">B</span>,
-  },
-  {
-    mark: 'italic',
-    label: 'Italic',
-    title: 'Italic  ⌘I',
-    glyph: <span className="font-serif text-xs italic">I</span>,
-  },
-  {
-    mark: 'strike',
-    label: 'Strikethrough',
-    title: 'Strikethrough',
-    glyph: <span className="text-xs line-through">S</span>,
-  },
-  {
-    mark: 'code',
-    label: 'Code',
-    title: 'Code',
-    glyph: <span className="font-mono text-[11px]">{'<>'}</span>,
-  },
-  {
-    mark: 'codeBlock',
-    label: 'Code block',
-    title: 'Code block',
-    glyph: <span className="font-mono text-[11px]">{'{ }'}</span>,
-  },
-  {
-    mark: 'quote',
-    label: 'Quote',
-    title: 'Quote',
-    glyph: <span className="font-black text-xs">&rdquo;</span>,
-  },
-  {
-    mark: 'bullet',
-    label: 'Bulleted list',
-    title: 'Bulleted list',
-    glyph: <span className="text-xs">&bull;</span>,
-  },
+const FORMATS: Array<{ mark: MarkName; label: string; title: string; icon: Icon }> = [
+  { mark: 'bold', label: 'Bold', title: 'Bold  ⌘B', icon: TextB },
+  { mark: 'italic', label: 'Italic', title: 'Italic  ⌘I', icon: TextItalic },
+  { mark: 'strike', label: 'Strikethrough', title: 'Strikethrough', icon: TextStrikethrough },
+  { mark: 'link', label: 'Link', title: 'Link', icon: LinkSimple },
+  { mark: 'number', label: 'Numbered list', title: 'Numbered list', icon: ListNumbers },
+  { mark: 'bullet', label: 'Bulleted list', title: 'Bulleted list', icon: ListBullets },
+  { mark: 'quote', label: 'Quote', title: 'Quote', icon: Quotes },
+  { mark: 'code', label: 'Code', title: 'Code', icon: Code },
+  { mark: 'codeBlock', label: 'Code block', title: 'Code block', icon: CodeBlock },
 ];
 
 /** The two marks that have a keystroke everywhere else on the machine. */
 const SHORTCUTS: Record<string, MarkName> = { b: 'bold', i: 'italic' };
-
-function ClipIcon() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M11 6.5 6.6 10.9a2.4 2.4 0 0 1-3.4-3.4l4.6-4.6a1.6 1.6 0 0 1 2.3 2.3L5.5 9.8a.8.8 0 0 1-1.1-1.1l4-4" />
-    </svg>
-  );
-}
-
-function SendIcon() {
-  return (
-    <svg
-      width="13"
-      height="13"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5" />
-    </svg>
-  );
-}
 
 /**
  * A picture of what is about to be sent, where there is one.

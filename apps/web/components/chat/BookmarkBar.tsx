@@ -1,6 +1,7 @@
 'use client';
 
 import { trpc } from '@/lib/trpc';
+import { LinkSimple, Plus, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { type FormEvent, useState } from 'react';
 
@@ -20,11 +21,13 @@ export function BookmarkBar({
   workspaceId,
   channelId,
   canEdit,
+  className,
 }: {
   workspaceId: string | undefined;
   channelId: string;
   /** Members can add; non-members see the bar and cannot change it. */
   canEdit: boolean;
+  className?: string;
 }) {
   const utils = trpc.useUtils();
   const enabled = Boolean(workspaceId);
@@ -76,12 +79,12 @@ export function BookmarkBar({
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1 border-border-subtle border-b px-4 py-1.5">
+    <div className={cn('flex min-w-0 flex-wrap items-center gap-0.5', className)}>
       {items.map((bookmark) => (
         <span className="group/bookmark flex items-center" key={bookmark.id}>
           <a
             className={cn(
-              'flex max-w-56 items-center gap-1.5 rounded-md px-2 py-1 text-2xs text-secondary',
+              'flex h-7 max-w-56 items-center gap-1.5 rounded-md px-2 text-secondary text-sm',
               'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
             )}
             href={bookmark.url}
@@ -89,13 +92,15 @@ export function BookmarkBar({
             target="_blank"
             title={bookmark.url}
           >
-            <span aria-hidden="true">{bookmark.emoji ?? <LinkGlyph />}</span>
+            <span aria-hidden="true" className="flex">
+              {bookmark.emoji ?? <LinkSimple size={14} />}
+            </span>
             <span className="truncate">{bookmark.title}</span>
           </a>
           {canEdit ? (
             <button
               aria-label={`Edit the ${bookmark.title} bookmark`}
-              className="rounded px-1 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-primary"
+              className="rounded px-1 text-transparent text-xs transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-primary"
               onClick={() => {
                 setEditing(bookmark.id);
                 setTitle(bookmark.title);
@@ -110,11 +115,11 @@ export function BookmarkBar({
           {canEdit ? (
             <button
               aria-label={`Remove the ${bookmark.title} bookmark`}
-              className="rounded px-1 text-2xs text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-danger"
+              className="flex rounded p-0.5 text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-danger"
               onClick={() => workspaceId && remove.mutate({ workspaceId, id: bookmark.id })}
               type="button"
             >
-              ×
+              <X aria-hidden="true" size={12} weight="bold" />
             </button>
           ) : null}
         </span>
@@ -122,11 +127,12 @@ export function BookmarkBar({
 
       {canEdit && !adding ? (
         <button
-          className="rounded-md px-2 py-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary"
+          className="flex h-7 items-center gap-1 rounded-md px-2 text-sm text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-secondary"
           onClick={() => setAdding(true)}
           type="button"
         >
-          + Add a link
+          <Plus aria-hidden="true" size={14} />
+          Add a link
         </button>
       ) : null}
 
@@ -134,7 +140,7 @@ export function BookmarkBar({
         <form className="flex flex-1 items-center gap-1.5" onSubmit={submit}>
           <input
             aria-label="What it is called"
-            className="w-32 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-2xs placeholder:text-disabled"
+            className="h-7 w-32 rounded-md border border-border-default bg-surface px-2 text-primary text-sm placeholder:text-tertiary"
             maxLength={80}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Runbook"
@@ -147,20 +153,20 @@ export function BookmarkBar({
           />
           <input
             aria-label="Where it points"
-            className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-2xs placeholder:text-disabled"
+            className="h-7 min-w-0 flex-1 rounded-md border border-border-default bg-surface px-2 text-primary text-sm placeholder:text-tertiary"
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://…"
             value={url}
           />
           <button
-            className="rounded-md bg-accent px-2 py-1 font-medium text-2xs text-on-accent disabled:opacity-50"
+            className="h-7 rounded-md bg-accent px-2.5 font-semibold text-on-accent text-sm disabled:opacity-50"
             disabled={!title.trim() || !url.trim() || add.isPending || update.isPending}
             type="submit"
           >
             {editing ? 'Save' : 'Add'}
           </button>
           <button
-            className="rounded-md px-1.5 py-1 text-2xs text-tertiary hover:text-secondary"
+            className="h-7 rounded-md px-2 text-sm text-tertiary hover:text-secondary"
             onClick={() => {
               setAdding(false);
               setEditing(null);
@@ -174,20 +180,7 @@ export function BookmarkBar({
         </form>
       ) : null}
 
-      {error ? <span className="text-danger text-2xs">{error.message}</span> : null}
+      {error ? <span className="text-danger text-xs">{error.message}</span> : null}
     </div>
-  );
-}
-
-function LinkGlyph() {
-  return (
-    <svg aria-hidden="true" fill="none" height="11" viewBox="0 0 16 16" width="11">
-      <path
-        d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.3"
-      />
-    </svg>
   );
 }

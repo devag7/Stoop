@@ -2,8 +2,10 @@
 
 import { SearchIndex } from '@/components/ai/SearchIndex';
 import { Button } from '@/components/ui/Button';
+import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
+import { Key } from '@phosphor-icons/react';
 import { type FormEvent, useState } from 'react';
 
 /**
@@ -40,11 +42,14 @@ type Provider = (typeof PROVIDERS)[number]['id'];
 
 export function AiKeySettings({ workspaceSlug }: { workspaceSlug: string }) {
   return (
-    <div className="mx-auto max-w-2xl space-y-12 p-6">
-      <ProviderKeys workspaceSlug={workspaceSlug} />
-      <SearchIndex workspaceSlug={workspaceSlug} />
-      <ApiTokens workspaceSlug={workspaceSlug} />
-    </div>
+    <Page>
+      <PageHeader icon={<Key size={20} />} title="AI provider keys" />
+      <PageBody variant="form">
+        <ProviderKeys workspaceSlug={workspaceSlug} />
+        <SearchIndex workspaceSlug={workspaceSlug} />
+        <ApiTokens workspaceSlug={workspaceSlug} />
+      </PageBody>
+    </Page>
   );
 }
 
@@ -150,28 +155,22 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   return (
-    <div className="space-y-8">
-      <header>
-        <h1 className="font-semibold text-lg text-primary">AI provider keys</h1>
-        <p className="mt-1 text-muted text-sm">
-          Encrypted before they are stored, and never returned by any read. Only this instance ever
-          holds them, and only the provider you choose ever sees them.
-        </p>
-      </header>
-
-      <section>
-        <h2 className="mb-3 font-medium text-primary text-sm">Keys in this workspace</h2>
+    <>
+      <PageSection
+        description="Encrypted before they are stored, and never returned by any read. Only this instance ever holds them, and only the provider you choose ever sees them."
+        title="Keys in this workspace"
+      >
         {keys.data && keys.data.length > 0 ? (
-          <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+          <ul>
             {keys.data.map((entry) => (
-              <li className="p-3" key={entry.id}>
+              <li className="border-border-subtle border-b py-2.5 last:border-b-0" key={entry.id}>
                 <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-primary text-sm">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-base text-primary">
                       {entry.provider}
                       {entry.isDefault ? ' · default' : ''}
                     </p>
-                    <p className="text-muted text-xs">
+                    <p className="text-secondary text-xs">
                       {entry.label}
                       {entry.hint ? ` · ends ${entry.hint}` : ' · no credential'}
                       {entry.lastUsedAt
@@ -190,18 +189,25 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
                           workspaceId &&
                           update.mutate({ workspaceId, id: entry.id, isDefault: true })
                         }
+                        size="sm"
                         type="button"
                         variant="ghost"
                       >
                         Make default
                       </Button>
                     )}
-                    <Button onClick={() => startEditing(entry)} type="button" variant="ghost">
+                    <Button
+                      onClick={() => startEditing(entry)}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
                       {editing === entry.id ? 'Cancel' : 'Edit'}
                     </Button>
                     <Button
                       disabled={!workspaceId || revoke.isPending}
                       onClick={() => workspaceId && revoke.mutate({ workspaceId, id: entry.id })}
+                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -212,7 +218,7 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
 
                 {editing === entry.id ? (
                   <form
-                    className="mt-3 space-y-3"
+                    className="mt-3 flex flex-col gap-3 rounded-lg bg-sunken p-3"
                     onSubmit={(event) => {
                       event.preventDefault();
                       saveEdit(entry.id);
@@ -250,102 +256,110 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
             ))}
           </ul>
         ) : (
-          <p className="text-muted text-sm">
+          <p className="text-secondary text-sm">
             None yet. The assistant is unavailable until there is one.
           </p>
         )}
         {update.error && !editing ? (
-          <p className="mt-2 text-danger text-xs">{update.error.message}</p>
+          <p className="text-danger text-sm">{update.error.message}</p>
         ) : null}
-      </section>
+      </PageSection>
 
-      <form className="space-y-4" onSubmit={submit}>
-        <h2 className="font-medium text-primary text-sm">Add a key</h2>
+      <PageSection title="Add a key">
+        <form className="flex flex-col gap-4" onSubmit={submit}>
+          <label className="flex flex-col gap-1.5">
+            <span className="font-medium text-primary text-sm">Provider</span>
+            <select
+              className="h-9 w-full rounded-md border border-border-default bg-surface px-2 text-base text-primary outline-none focus:border-accent"
+              onChange={(event) => setProvider(event.target.value as Provider)}
+              value={provider}
+            >
+              {PROVIDERS.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+            {selected ? <span className="text-secondary text-xs">{selected.note}</span> : null}
+          </label>
 
-        <label className="block">
-          <span className="mb-1 block text-secondary text-sm">Provider</span>
-          <select
-            className="w-full rounded-md border border-border-subtle bg-surface p-2 text-primary text-sm"
-            onChange={(event) => setProvider(event.target.value as Provider)}
-            value={provider}
-          >
-            {PROVIDERS.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-          {selected ? <span className="mt-1 block text-muted text-xs">{selected.note}</span> : null}
-        </label>
-
-        <TextField label="Label" onChange={(event) => setLabel(event.target.value)} value={label} />
-
-        {needsKey ? (
           <TextField
-            autoComplete="off"
-            label="API key"
-            onChange={(event) => setKey(event.target.value)}
-            placeholder="sk-…"
-            type="password"
-            value={key}
+            label="Label"
+            onChange={(event) => setLabel(event.target.value)}
+            value={label}
           />
-        ) : null}
 
-        <TextField
-          label="Base URL"
-          onChange={(event) => setBaseUrl(event.target.value)}
-          placeholder={provider === 'ollama' ? 'http://localhost:11434' : 'Optional'}
-          value={baseUrl}
-        />
-
-        <fieldset className="space-y-3 rounded-md border border-border-subtle p-3">
-          <legend className="px-1 text-secondary text-xs">Spending (optional)</legend>
-          <p className="text-muted text-xs">
-            A cap is enforced in dollars, so it needs prices — this instance does not ship a price
-            list, because provider pricing changes and a stale table would cap the wrong number.
-            Copy both figures from your provider&rsquo;s pricing page. Leave all three blank for an
-            uncapped key.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {needsKey ? (
             <TextField
-              inputMode="decimal"
-              label="Input $ / million tokens"
-              onChange={(event) => setInputPrice(event.target.value)}
-              placeholder="3.00"
-              value={inputPrice}
+              autoComplete="off"
+              label="API key"
+              onChange={(event) => setKey(event.target.value)}
+              placeholder="sk-…"
+              type="password"
+              value={key}
             />
-            <TextField
-              inputMode="decimal"
-              label="Output $ / million tokens"
-              onChange={(event) => setOutputPrice(event.target.value)}
-              placeholder="15.00"
-              value={outputPrice}
-            />
-          </div>
-          <TextField
-            inputMode="decimal"
-            label="Monthly cap in USD"
-            onChange={(event) => setBudget(event.target.value)}
-            placeholder="20.00"
-            value={budget}
-          />
-          {budget.trim() && !pricesFromForm(inputPrice, outputPrice) ? (
-            <p className="text-danger text-xs">
-              Both prices are needed before a cap can be enforced.
-            </p>
           ) : null}
-        </fieldset>
 
-        {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
+          <TextField
+            label="Base URL"
+            onChange={(event) => setBaseUrl(event.target.value)}
+            placeholder={provider === 'ollama' ? 'http://localhost:11434' : 'Optional'}
+            value={baseUrl}
+          />
 
-        <Button
-          disabled={!workspaceId || create.isPending || (needsKey && !key.trim())}
-          type="submit"
-        >
-          Add key
-        </Button>
-      </form>
-    </div>
+          <fieldset className="flex flex-col gap-3 rounded-lg border border-border-subtle p-3">
+            <legend className="px-1 font-semibold text-secondary text-xs">
+              Spending (optional)
+            </legend>
+            <p className="text-secondary text-xs">
+              A cap is enforced in dollars, so it needs prices — this instance does not ship a price
+              list, because provider pricing changes and a stale table would cap the wrong number.
+              Copy both figures from your provider&rsquo;s pricing page. Leave all three blank for
+              an uncapped key.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField
+                inputMode="decimal"
+                label="Input $ / million tokens"
+                onChange={(event) => setInputPrice(event.target.value)}
+                placeholder="3.00"
+                value={inputPrice}
+              />
+              <TextField
+                inputMode="decimal"
+                label="Output $ / million tokens"
+                onChange={(event) => setOutputPrice(event.target.value)}
+                placeholder="15.00"
+                value={outputPrice}
+              />
+            </div>
+            <TextField
+              inputMode="decimal"
+              label="Monthly cap in USD"
+              onChange={(event) => setBudget(event.target.value)}
+              placeholder="20.00"
+              value={budget}
+            />
+            {budget.trim() && !pricesFromForm(inputPrice, outputPrice) ? (
+              <p className="text-danger text-xs">
+                Both prices are needed before a cap can be enforced.
+              </p>
+            ) : null}
+          </fieldset>
+
+          {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
+
+          <div>
+            <Button
+              disabled={!workspaceId || create.isPending || (needsKey && !key.trim())}
+              type="submit"
+            >
+              Add key
+            </Button>
+          </div>
+        </form>
+      </PageSection>
+    </>
   );
 }
 
@@ -401,24 +415,19 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
   });
 
   return (
-    <section className="space-y-4">
-      <header>
-        <h2 className="font-semibold text-lg text-primary">API tokens</h2>
-        <p className="mt-1 text-muted text-sm">
-          For Claude Desktop and Claude Code. A token acts as an assistant rather than as you —
-          narrower than your own role, and every change it proposes waits here for your approval.
-        </p>
-      </header>
-
+    <PageSection
+      description="For Claude Desktop and Claude Code. A token acts as an assistant rather than as you — narrower than your own role, and every change it proposes waits here for your approval."
+      title="API tokens"
+    >
       {minted ? (
-        <div className="rounded-md border border-border-subtle bg-sunken p-3">
+        <div className="rounded-lg border border-border-subtle bg-sunken p-3">
           <p className="font-medium text-primary text-sm">
             Copy this now. It cannot be shown again.
           </p>
           <pre className="mt-2 overflow-x-auto rounded bg-surface p-2 text-secondary text-xs">
             {minted}
           </pre>
-          <p className="mt-2 text-muted text-xs">
+          <p className="mt-2 text-secondary text-xs">
             Add it to <code>claude_desktop_config.json</code>:
           </p>
           <pre className="mt-1 overflow-x-auto rounded bg-surface p-2 text-secondary text-xs">
@@ -441,23 +450,32 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
               2,
             )}
           </pre>
-          <p className="mt-2 text-muted text-xs">
+          <p className="mt-2 text-secondary text-xs">
             To run a local build instead, point <code>command</code> at <code>node</code> and{' '}
             <code>args</code> at a checkout&rsquo;s <code>apps/mcp/dist/index.js</code>.
           </p>
-          <Button className="mt-3" onClick={() => setMinted(null)} type="button" variant="ghost">
+          <Button
+            className="mt-3"
+            onClick={() => setMinted(null)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
             Done
           </Button>
         </div>
       ) : null}
 
       {tokens.data && tokens.data.length > 0 ? (
-        <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+        <ul>
           {tokens.data.map((token) => (
-            <li className="flex items-center justify-between p-3" key={token.id}>
-              <div>
-                <p className="text-primary text-sm">{token.name}</p>
-                <p className="text-muted text-xs">
+            <li
+              className="flex items-center justify-between gap-3 border-border-subtle border-b py-2.5 last:border-b-0"
+              key={token.id}
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-base text-primary">{token.name}</p>
+                <p className="text-secondary text-xs">
                   {token.prefix}…
                   {token.lastUsedAt
                     ? ` · last used ${token.lastUsedAt.toLocaleDateString()}`
@@ -467,6 +485,7 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
               <Button
                 disabled={!workspaceId || revoke.isPending}
                 onClick={() => workspaceId && revoke.mutate({ workspaceId, id: token.id })}
+                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -476,7 +495,7 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
           ))}
         </ul>
       ) : (
-        <p className="text-muted text-sm">None yet.</p>
+        <p className="text-secondary text-sm">None yet.</p>
       )}
 
       <form
@@ -500,6 +519,6 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
       </form>
 
       {create.error ? <p className="text-danger text-sm">{create.error.message}</p> : null}
-    </section>
+    </PageSection>
   );
 }

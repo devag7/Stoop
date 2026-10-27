@@ -24,13 +24,62 @@ import { Fragment, type ReactNode } from 'react';
  * corrupting what somebody wrote.
  */
 
+/**
+ * Someone a message mentions, as the reader should see them highlighted.
+ *
+ * `labels` are the spellings to recognise after an `@`: the full name and the
+ * first name, because people type "@Ada" as often as "@Ada Lovelace". `self`
+ * marks the reader, whose mentions get the warm pill.
+ */
+export interface Mentioned {
+  labels: string[];
+  self?: boolean;
+}
+
 export interface RichTextProps {
   body: string;
   className?: string;
+  /** Who this message mentions. Only these are highlighted, never a bare `@word`. */
+  mentions?: Mentioned[];
 }
 
-export function RichText({ body, className }: RichTextProps) {
-  return <div className={className}>{renderBlocks(body)}</div>;
+export function RichText({ body, className, mentions }: RichTextProps) {
+  return <div className={className}>{renderBlocks(body, mentionMatcher(mentions))}</div>;
+}
+
+interface Matcher {
+  pattern: RegExp;
+  self: Set<string>;
+}
+
+/**
+ * One regex for every spelling of every mentioned person, longest first so
+ * "@Ada Lovelace" wins over "@Ada". Built from the message's own resolved
+ * mentions, so an `@` in front of a word that was not a mention stays text.
+ */
+function mentionMatcher(mentions: Mentioned[] | undefined): Matcher | null {
+  if (!mentions || mentions.length === 0) return null;
+  const self = new Set<string>();
+  const labels: string[] = [];
+  for (const mention of mentions) {
+    for (const label of mention.labels) {
+      const clean = label.trim();
+      if (!clean) continue;
+      labels.push(clean);
+      if (mention.self) self.add(clean.toLowerCase());
+    }
+  }
+  if (labels.length === 0) return null;
+  const alternatives = [...new Set(labels)]
+    .sort((a, b) => b.length - a.length)
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return {
+    pattern: new RegExp(
+      `@(${alternatives.join('|')}|everyone|channel|here)(?![\\p{L}\\p{N}])`,
+      'giu',
+    ),
+    self,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -45,7 +94,7 @@ type Block =
   | { kind: 'text'; lines: string[] };
 
 /** Split a body into blocks, then render each one. */
-function renderBlocks(body: string): ReactNode {
+function renderBlocks(body: string, mentions: Matcher | null): ReactNode {
   const blocks = readBlocks(body);
 
   return blocks.map((block, index) => {
@@ -70,7 +119,7 @@ function renderBlocks(body: string): ReactNode {
         >
           {block.lines.map((line, at) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: these lists are derived fresh from one immutable string on every render and never reorder or splice, and their items are lines of prose with no id and no uniqueness — two identical bullets are ordinary.
-            <p key={`${key}:${at}`}>{renderInline(line)}</p>
+            <p key={`${key}:${at}`}>{renderInline(line, mentions)}</p>
           ))}
         </blockquote>
       );
@@ -81,7 +130,7 @@ function renderBlocks(body: string): ReactNode {
         <ul className="my-1 list-disc pl-5" key={key}>
           {block.items.map((item, at) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: these lists are derived fresh from one immutable string on every render and never reorder or splice, and their items are lines of prose with no id and no uniqueness — two identical bullets are ordinary.
-            <li key={`${key}:${at}`}>{renderInline(item)}</li>
+            <li key={`${key}:${at}`}>{renderInline(item, mentions)}</li>
           ))}
         </ul>
       );
@@ -92,7 +141,7 @@ function renderBlocks(body: string): ReactNode {
         <ol className="my-1 list-decimal pl-5" key={key}>
           {block.items.map((item, at) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: these lists are derived fresh from one immutable string on every render and never reorder or splice, and their items are lines of prose with no id and no uniqueness — two identical bullets are ordinary.
-            <li key={`${key}:${at}`}>{renderInline(item)}</li>
+            <li key={`${key}:${at}`}>{renderInline(item, mentions)}</li>
           ))}
         </ol>
       );
@@ -106,7 +155,7 @@ function renderBlocks(body: string): ReactNode {
           // biome-ignore lint/suspicious/noArrayIndexKey: these lists are derived fresh from one immutable string on every render and never reorder or splice, and their items are lines of prose with no id and no uniqueness — two identical bullets are ordinary.
           <Fragment key={`${key}:${at}`}>
             {at > 0 ? '\n' : null}
-            {renderInline(line)}
+            {renderInline(line, mentions)}
           </Fragment>
         ))}
       </p>
@@ -206,14 +255,21 @@ function readBlocks(body: string): Block[] {
 const INLINE =
   /(`[^`\n]+`)|(\*[^*\n]+\*)|((?<![\p{L}\p{N}_\\])_[^_\n]+_(?![\p{L}\p{N}_]))|(~[^~\n]+~)|(https?:\/\/[^\s<>]+)/gu;
 
-function renderInline(text: string): ReactNode {
+function renderInline(text: string, mentions: Matcher | null = null): ReactNode {
   const parts: ReactNode[] = [];
   let last = 0;
   let index = 0;
+  const plain = (chunk: string) => {
+    if (!mentions) {
+      parts.push(chunk);
+      return;
+    }
+    parts.push(...highlightMentions(chunk, mentions, `m${index++}`));
+  };
 
   for (const match of text.matchAll(INLINE)) {
     const start = match.index ?? 0;
-    if (start > last) parts.push(text.slice(last, start));
+    if (start > last) plain(text.slice(last, start));
     const token = match[0];
     const key = `i${index++}`;
 
@@ -255,8 +311,41 @@ function renderInline(text: string): ReactNode {
     last = start + token.length;
   }
 
-  if (last < text.length) parts.push(text.slice(last));
+  if (last < text.length) plain(text.slice(last));
   return parts;
+}
+
+/**
+ * Mentions inside a run of plain text, as pills: blue for anyone, warm for the
+ * reader. Never inside code, a link or a mark — `highlightMentions` only ever
+ * sees the text between them.
+ */
+function highlightMentions(text: string, mentions: Matcher, prefix: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of text.matchAll(mentions.pattern)) {
+    const start = match.index ?? 0;
+    if (start > last) out.push(text.slice(last, start));
+    const label = match[1] ?? '';
+    const broadcast = /^(everyone|channel|here)$/i.test(label);
+    const self = broadcast || mentions.self.has(label.toLowerCase());
+    out.push(
+      <span
+        className={
+          self
+            ? 'rounded-sm bg-mention-self-bg px-0.5 font-medium text-mention-self'
+            : 'rounded-sm bg-mention-bg px-0.5 font-medium text-mention'
+        }
+        key={`${prefix}:${index++}`}
+      >
+        {match[0]}
+      </span>,
+    );
+    last = start + match[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -271,6 +360,7 @@ export type MarkName =
   | 'codeBlock'
   | 'quote'
   | 'bullet'
+  | 'number'
   | 'link';
 
 const WRAPPERS: Record<'bold' | 'italic' | 'strike' | 'code', string> = {
@@ -318,6 +408,19 @@ export function applyMark(value: string, start: number, end: number, mark: MarkN
       selectionStart: lineStart,
       selectionEnd: lineStart + marked.length,
     };
+  }
+
+  if (mark === 'number') {
+    // Numbered from 1 on each line of the selection; pressing it again on a
+    // numbered list takes the numbers off.
+    const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lines = (value.slice(lineStart, end) || '').split('\n');
+    const numbered = lines.every((line) => /^\d+[.)]\s/.test(line));
+    const marked = lines
+      .map((line, index) => (numbered ? line.replace(/^\d+[.)]\s/, '') : `${index + 1}. ${line}`))
+      .join('\n');
+    const next = value.slice(0, lineStart) + marked + value.slice(end);
+    return { value: next, selectionStart: lineStart, selectionEnd: lineStart + marked.length };
   }
 
   if (mark === 'link') {

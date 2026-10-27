@@ -1,8 +1,10 @@
 'use client';
 
 import { Button } from '@/components/ui/Button';
+import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { Plus } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 
@@ -34,8 +36,10 @@ function toAddress(value: string): string {
   return sanitize(value).replace(/^-+|-+$/g, '');
 }
 
+const labelClass = 'font-medium text-primary text-sm';
+
 const inputClass =
-  'rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-primary text-sm outline-none placeholder:text-disabled focus:border-border-accent disabled:opacity-60';
+  'h-9 rounded-md border border-border-default bg-surface px-2.5 text-base text-primary outline-none placeholder:text-tertiary focus:border-border-accent disabled:opacity-60';
 
 export function NewWorkspace({ workspaceSlug }: { workspaceSlug: string }) {
   const router = useRouter();
@@ -78,98 +82,83 @@ export function NewWorkspace({ workspaceSlug }: { workspaceSlug: string }) {
     });
   }
 
-  if (workspace.isPending) {
-    return (
-      <Page>
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-48 w-full" />
-      </Page>
-    );
-  }
-
   return (
     <Page>
-      <header className="flex flex-col gap-1">
-        <p className="label-caps">{workspace.data?.name}</p>
-        <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-          New workspace
-        </h1>
-        <p className="text-secondary text-sm">
-          A separate space with its own channels, documents and people. You will be its owner, and
-          nobody else joins until you invite them.
-        </p>
-      </header>
-
-      {canCreate ? (
-        <form
-          className="flex flex-col gap-4 rounded-lg border border-border-subtle bg-surface p-4"
-          onSubmit={submit}
-        >
-          <label className="flex flex-col gap-1">
-            <span className="text-2xs text-tertiary">Name</span>
-            <input
-              className={inputClass}
-              maxLength={200}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Acme Research"
-              value={name}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-2xs text-tertiary">Address</span>
-            <span className="flex items-center gap-1 text-sm">
-              <span className="text-tertiary">/w/</span>
-              <input
-                className={inputClass}
-                maxLength={48}
-                onChange={(event) => {
-                  setAddressEdited(true);
-                  // Trimming here would eat the dash somebody just typed.
-                  setAddress(sanitize(event.target.value));
-                }}
-                placeholder="acme-research"
-                value={addressEdited ? address : slug}
-              />
-            </span>
-            <span className="text-2xs text-tertiary">
-              Lowercase letters, numbers and dashes. It cannot be changed later.
-            </span>
-          </label>
-
-          <label className="flex flex-col gap-1">
-            <span className="text-2xs text-tertiary">Description</span>
-            <textarea
-              className={`${inputClass} min-h-20 resize-y`}
-              maxLength={2000}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Optional — what this workspace is for."
-              value={description}
-            />
-          </label>
-
-          {create.error ? <p className="text-danger text-xs">{create.error.message}</p> : null}
-
-          <div className="flex justify-end">
-            <Button
-              disabled={!name.trim() || !slug}
-              loading={create.isPending}
-              size="sm"
-              type="submit"
-            >
-              Create workspace
-            </Button>
+      <PageHeader icon={<Plus size={20} />} subtitle={workspace.data?.name} title="New workspace" />
+      <PageBody variant="form">
+        {workspace.isPending ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-48 w-full" />
           </div>
-        </form>
-      ) : (
-        <p className="text-secondary text-sm">
-          Only admins and owners can start a new workspace from here.
-        </p>
-      )}
+        ) : (
+          <PageSection
+            description="A separate space with its own channels, documents and people. You will be its owner, and nobody else joins until you invite them."
+            title="Details"
+          >
+            {canCreate ? (
+              <form className="flex flex-col gap-4" onSubmit={submit}>
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Name</span>
+                  <input
+                    className={inputClass}
+                    maxLength={200}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Acme Research"
+                    value={name}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Address</span>
+                  <span className="flex items-center gap-1 text-base">
+                    <span className="text-tertiary">/w/</span>
+                    <input
+                      className={`${inputClass} min-w-0 flex-1`}
+                      maxLength={48}
+                      onChange={(event) => {
+                        setAddressEdited(true);
+                        // Trimming here would eat the dash somebody just typed.
+                        setAddress(sanitize(event.target.value));
+                      }}
+                      placeholder="acme-research"
+                      value={addressEdited ? address : slug}
+                    />
+                  </span>
+                  <span className="text-secondary text-xs">
+                    Lowercase letters, numbers and dashes. It cannot be changed later.
+                  </span>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Description</span>
+                  <textarea
+                    className={`${inputClass} h-auto min-h-20 resize-y py-2`}
+                    maxLength={2000}
+                    onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Optional — what this workspace is for."
+                    value={description}
+                  />
+                </label>
+
+                {create.error ? (
+                  <p className="text-danger text-sm">{create.error.message}</p>
+                ) : null}
+
+                <div className="pt-1">
+                  <Button disabled={!name.trim() || !slug} loading={create.isPending} type="submit">
+                    Create workspace
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-secondary text-sm">
+                Only admins and owners can start a new workspace from here.
+              </p>
+            )}
+          </PageSection>
+        )}
+      </PageBody>
     </Page>
   );
-}
-
-function Page({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">{children}</div>;
 }

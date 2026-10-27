@@ -1,6 +1,7 @@
 'use client';
 
 import { trpc } from '@/lib/trpc';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -272,22 +273,7 @@ export function CommandPalette({
 }
 
 function SearchIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      aria-hidden="true"
-      className="shrink-0 text-tertiary"
-    >
-      <circle cx="6.25" cy="6.25" r="4.25" />
-      <path d="m9.5 9.5 2.5 2.5" />
-    </svg>
-  );
+  return <MagnifyingGlass aria-hidden="true" className="shrink-0 text-tertiary" size={16} />;
 }
 
 /** Shown in the empty palette; each one is typed into the box when clicked. */

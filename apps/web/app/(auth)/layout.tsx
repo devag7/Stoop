@@ -1,41 +1,51 @@
+import { Mark, Wordmark } from '@/components/shell/Mark';
+import { ChatsCircle, Headphones, Sparkle } from '@phosphor-icons/react/dist/ssr';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 /**
  * The shell around sign-in and sign-up.
  *
- * Deliberately plain. This is the first screen anyone sees on a fresh install,
- * and the job is to make one decision obvious, not to sell the product to
- * someone who has already installed it.
+ * Two halves on a wide screen: the form, and a brownstone panel saying in three
+ * lines what the product is. On a phone the panel goes and the form gets the
+ * whole width. The form side stays quiet — the job is to make one decision
+ * obvious, not to sell the product to someone who is already signing in.
  */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 py-12">
-      <div className="flex w-full max-w-sm flex-col gap-8">
-        <div className="flex flex-col items-center gap-2.5">
-          <Mark />
-          <p className="label-caps">Self-hosted work platform</p>
+    <div className="flex min-h-dvh bg-surface">
+      <div className="flex flex-1 flex-col px-6 py-8 sm:px-10">
+        <Link aria-label="Stoop home" className="self-start" href="/">
+          <Wordmark />
+        </Link>
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-sm">{children}</div>
         </div>
-
-        {children}
       </div>
-    </div>
-  );
-}
 
-function Mark() {
-  return (
-    <span className="flex items-center gap-2">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <title>Stoop</title>
-        <path
-          d="M2 12h5l2.5-7 5 14L17 12h5"
-          stroke="var(--stp-accent)"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span className="font-display font-bold text-lg text-primary tracking-tight">Stoop</span>
-    </span>
+      <aside className="relative hidden w-[46%] max-w-[640px] flex-col justify-between overflow-hidden bg-chrome p-12 text-on-chrome lg:flex">
+        <Mark className="opacity-90" size={40} />
+        <div className="flex flex-col gap-8">
+          <p className="max-w-md font-brand font-bold text-5xl leading-[1.05] tracking-tighter">
+            Where your team stops to talk.
+          </p>
+          <ul className="flex flex-col gap-4 text-md text-on-chrome-muted">
+            <li className="flex items-center gap-3">
+              <ChatsCircle aria-hidden="true" className="text-on-chrome" size={22} />
+              Channels, threads and DMs, live for everyone
+            </li>
+            <li className="flex items-center gap-3">
+              <Headphones aria-hidden="true" className="text-on-chrome" size={22} />
+              Huddles with your voice and screen, one click away
+            </li>
+            <li className="flex items-center gap-3">
+              <Sparkle aria-hidden="true" className="text-on-chrome" size={22} />
+              An assistant that reads the room, and Claude over MCP
+            </li>
+          </ul>
+        </div>
+        <p className="text-on-chrome-faint text-sm">Open source. Free to host yourself.</p>
+      </aside>
+    </div>
   );
 }

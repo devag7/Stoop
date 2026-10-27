@@ -27,9 +27,18 @@
 > - Fixed on the way: a saved **reply** in a private channel was readable and
 >   savable by anyone in the workspace (`saved.ts` keyed visibility on the
 >   thread's owner channel, which is null for replies).
-> - Done: **rename SprintWire → Stoop** (Phase 1b). Next: design system, app polish, landing page, then the docs rewrite (1e).
-> Sections below still describe Stoop and partly the task product; trust
-> the code over them until 1e rewrites this file.
+> - Done: **rename SprintWire → Stoop** (Phase 1b).
+> - Done (Oct 27): **Stoop design system** (brownstone/brick tokens, Geist +
+>   Bricolage, Phosphor icons, `DESIGN.md` in the Apple-DESIGN.md format),
+>   **Slack-level polish** of the shell, timeline, composer, thread panel and
+>   every page (`components/ui/Page.tsx`), and the **landing page** with
+>   pricing, self-host, contact and legal pages, shown only when
+>   `STOOP_EDITION=cloud` (`lib/edition.ts`; self-host is the default).
+>   Agent Reach is installed per container (`uv tool install …agent-reach.zip`).
+> - Next: docs rewrite (1e), then Phase 2 (Supabase Auth). Android (Expo, as in
+>   Jantahr 2.0) is Phase 7 of the plan.
+> Sections below still partly describe the task product; trust the code over
+> them until 1e rewrites this file.
 >
 > Also built for the pivot: `packages/shared/src/plans.ts`, `packages/billing`
 > (Razorpay), `packages/mail` (Resend / SMTP / console),
@@ -228,22 +237,28 @@ Key mechanics:
 
 ## 5. Design system
 
-Current theme (Sep 11, from the owner's Figma-generated design "Slack UI Wireframe
-with Tasks"): **Slack Aubergine** light + dark, **Lato** for UI, IBM Plex Mono for
-code/IDs. It replaced the earlier copper/Plex theme and the four-brand-colour
-palette — `DESIGN.md` still describes the old copper theme and is stale on colour.
+**`DESIGN.md` is the spec** (tokens in YAML, then colours, type, layout,
+components, do's and don'ts, measured contrast). In short: a deep **brownstone**
+frame (`#3a231e`, rail/top bar `#2a1915`), warm paper canvas, white reading
+surface, **brick** `#b3401f` for the one action in a region, plain **blue**
+`#1d5fa8` for links and focus, **Geist** for the product, **Bricolage
+Grotesque** for the brand only, **Phosphor** for every icon (fill = active).
+Layout follows Slack: 68px rail, 260px sidebar, 52px headers, 15/22 messages,
+36px avatars, a floating hover toolbar, a 400px thread panel.
 
-- Light: chrome `#3F0E40`, selected row `#1164A3`, primary `#007A5A`, links `#1264A3`.
-  Dark: links `#1D9BD1`, chrome `#121016`/`#19171D`/`#1A1D21`. Badge
-  `#CD2553`/`#E01E5A`, brand `#611F69`/`#A78BFA`, presence `#007A5A`/`#2BAC76`.
 - Components use **semantic tokens only** (`bg-surface`, `text-secondary`,
-  `border-default`…). No hex in components, no inline font sizes, no `dark:`
-  variants. The two dark-theme blocks in `tokens.css` must stay identical.
-- Shell: 68px mode rail (Home, DMs, Activity, Work, Agents; avatar + theme switch at
-  the bottom), sidebar with collapsible Channels/DMs, inset content card.
-- Do not reproduce Slack's logo or wordmark.
+  `border-border-subtle`, `bg-mention-bg`…). No hex in components, no
+  `text-[13px]`, no `dark:` variants. The two dark blocks in `tokens.css` are
+  generated from one list and must stay identical.
+- Shared parts first: `IconButton` (label = name + tooltip), `Button`, `Avatar`
+  (with `presence`), `EmptyState` (with `icon`), `Page`/`PageHeader`/`ROW`,
+  `Menu` (icons + working letter shortcuts).
+- The Stoop mark (`components/shell/Mark.tsx`, three steps on a brick tile) is
+  the only hand-drawn SVG. Do not reproduce Slack's logo, wordmark or aubergine.
 - Status is never colour alone. One focus ring. `prefers-reduced-motion` respected.
 - e2e tests find controls by accessible name — keep names stable when restyling.
+- Screenshots: `apps/web/scripts/capture-product-shots.mjs` regenerates the
+  landing page's product pictures from the seeded app.
 
 ## 6. Code conventions
 

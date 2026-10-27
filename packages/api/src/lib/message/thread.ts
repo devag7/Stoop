@@ -3,7 +3,11 @@ import type { SQL } from '@stoop/db';
 import { errors } from '@stoop/shared';
 import type { WorkspaceContext } from '../../context.js';
 import { readVisibleChannel } from '../channel-access.js';
-import { attachmentsForMessages, reactionsForMessages } from './enrich.js';
+import {
+  attachmentsForMessages,
+  reactionsForMessages,
+  threadSummariesForMessages,
+} from './enrich.js';
 
 export const messageColumns = {
   id: messages.id,
@@ -263,10 +267,12 @@ export async function readThreadPage(
     .limit(limit);
 
   const ids = rows.map((row) => row.id);
+  const roots = rows.filter((row) => row.replyCount > 0).map((row) => row.id);
   return {
     threadId: threadId as string | null,
     messages: rows,
     reactions: await reactionsForMessages(ctx, ids),
     attachments: await attachmentsForMessages(ctx, ids),
+    threads: await threadSummariesForMessages(ctx, roots),
   };
 }

@@ -2,6 +2,7 @@
 
 import type { PreviewFile } from '@/components/files/FileLightbox';
 import { fileBadge, fileKind, formatBytes } from '@/lib/files';
+import { DotsThreeVertical } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -320,11 +321,7 @@ function FileActions({
         ref={trigger}
         type="button"
       >
-        <svg aria-hidden="true" fill="currentColor" height="14" viewBox="0 0 16 16" width="14">
-          <circle cx="8" cy="3.5" r="1.3" />
-          <circle cx="8" cy="8" r="1.3" />
-          <circle cx="8" cy="12.5" r="1.3" />
-        </svg>
+        <DotsThreeVertical aria-hidden="true" size={16} weight="bold" />
       </button>
 
       {open && at

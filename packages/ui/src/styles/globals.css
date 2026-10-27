@@ -37,6 +37,8 @@
   --color-badge: var(--stp-badge);
   --color-brand: var(--stp-brand);
   --color-presence: var(--stp-presence);
+  --color-tooltip: var(--stp-bg-tooltip);
+  --color-on-tooltip: var(--stp-text-on-tooltip);
 
   /* Text */
   --color-primary: var(--stp-text-primary);
@@ -78,33 +80,37 @@
   --color-info-bg: var(--stp-info-bg);
   --color-info-border: var(--stp-info-border);
 
-  /* Domain colors — a board is readable at a glance because these never drift */
-  --color-state-backlog: var(--stp-state-backlog);
-  --color-state-unstarted: var(--stp-state-unstarted);
-  --color-state-started: var(--stp-state-started);
-  --color-state-completed: var(--stp-state-completed);
-  --color-state-cancelled: var(--stp-state-cancelled);
-  --color-priority-urgent: var(--stp-priority-urgent);
-  --color-priority-high: var(--stp-priority-high);
-  --color-priority-medium: var(--stp-priority-medium);
-  --color-priority-low: var(--stp-priority-low);
-  --color-priority-none: var(--stp-priority-none);
+  /* Mentions */
+  --color-mention: var(--stp-mention-fg);
+  --color-mention-bg: var(--stp-mention-bg);
+  --color-mention-self: var(--stp-mention-self-fg);
+  --color-mention-self-bg: var(--stp-mention-self-bg);
+  --color-mention-row: var(--stp-mention-row);
 
   /* Type */
   --font-sans: var(--stp-font-sans);
   --font-display: var(--stp-font-display);
   --font-mono: var(--stp-font-mono);
+  --font-brand: var(--stp-font-brand);
 
   --text-2xs: var(--stp-text-2xs);
   --text-xs: var(--stp-text-xs);
   --text-sm: var(--stp-text-sm);
   --text-base: var(--stp-text-base);
+  --text-message: var(--stp-text-message);
+  --text-message--line-height: var(--stp-leading-message);
   --text-md: var(--stp-text-md);
   --text-lg: var(--stp-text-lg);
   --text-xl: var(--stp-text-xl);
   --text-2xl: var(--stp-text-2xl);
   --text-3xl: var(--stp-text-3xl);
   --text-4xl: var(--stp-text-4xl);
+  --text-5xl: var(--stp-text-5xl);
+
+  --leading-tight: var(--stp-leading-tight);
+  --leading-snug: var(--stp-leading-snug);
+  --leading-message: var(--stp-leading-message);
+  --leading-body: var(--stp-leading-body);
 
   --tracking-tighter: var(--stp-tracking-tighter);
   --tracking-tight: var(--stp-tracking-tight);
@@ -233,14 +239,32 @@
     overscroll-behavior-x: contain;
   }
 
+  /* A picture that exists in two versions, one per theme — product
+     screenshots. Same three states as the tokens: system, light, dark. */
+  .only-dark {
+    display: none;
+  }
+  [data-theme="dark"] .only-dark {
+    display: block;
+  }
+  [data-theme="dark"] .only-light {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .only-dark {
+      display: block;
+    }
+    :root:not([data-theme="light"]) .only-light {
+      display: none;
+    }
+  }
+
   /* Uppercase micro-label. Used for table headers and section eyebrows. */
-  /* Small, heavy, upper-case, in the product face — the Figma file's section
-     label. It was the mono face, which read as code wherever it appeared. */
   .label-caps {
     font-family: var(--stp-font-sans);
     font-size: var(--stp-text-2xs);
-    font-weight: var(--stp-weight-bold);
-    letter-spacing: 0.06em;
+    font-weight: var(--stp-weight-semibold);
+    letter-spacing: var(--stp-tracking-caps);
     text-transform: uppercase;
     color: var(--stp-text-tertiary);
   }

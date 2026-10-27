@@ -1,5 +1,6 @@
 'use client';
 
+import { Desktop, Moon, Sun } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useEffect, useState } from 'react';
 
@@ -107,40 +108,9 @@ export function ThemeToggle({ onChrome = false }: { onChrome?: boolean }) {
 }
 
 function ThemeIcon({ choice }: { choice: ThemeChoice }) {
-  const common = {
-    width: 15,
-    height: 15,
-    viewBox: '0 0 16 16',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.4,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  };
-
-  if (choice === 'light') {
-    return (
-      <svg {...common} aria-hidden="true">
-        <circle cx="8" cy="8" r="3" />
-        <path d="M8 1.5v1.2M8 13.3v1.2M14.5 8h-1.2M2.7 8H1.5M12.6 3.4l-.85.85M4.25 11.75l-.85.85M12.6 12.6l-.85-.85M4.25 4.25l-.85-.85" />
-      </svg>
-    );
-  }
-
-  if (choice === 'dark') {
-    return (
-      <svg {...common} aria-hidden="true">
-        <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg {...common} aria-hidden="true">
-      <rect x="1.75" y="2.75" width="12.5" height="8.5" rx="1.5" />
-      <path d="M5.5 13.75h5" />
-    </svg>
-  );
+  if (choice === 'light') return <Sun aria-hidden="true" size={16} />;
+  if (choice === 'dark') return <Moon aria-hidden="true" size={16} />;
+  return <Desktop aria-hidden="true" size={16} />;
 }
 
 /**
@@ -164,7 +134,7 @@ export function ThemeSwitch() {
   return (
     <button
       aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className="flex h-9 w-9 items-center justify-center rounded-lg text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-white/10 hover:text-on-chrome"
+      className="flex h-9 w-9 items-center justify-center rounded-lg text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
       onClick={() => {
         const next = dark ? 'light' : 'dark';
         applyTheme(next);
@@ -172,19 +142,7 @@ export function ThemeSwitch() {
       }}
       type="button"
     >
-      {dark ? (
-        <svg aria-hidden="true" className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-          <path
-            clipRule="evenodd"
-            d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z"
-            fillRule="evenodd"
-          />
-        </svg>
-      ) : (
-        <svg aria-hidden="true" className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-          <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
-        </svg>
-      )}
+      {dark ? <Sun aria-hidden="true" size={20} /> : <Moon aria-hidden="true" size={20} />}
     </button>
   );
 }

@@ -3,8 +3,10 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Page, PageBody, PageHeader } from '@/components/ui/Page';
+import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { CaretRight, UsersThree, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 
@@ -67,133 +69,135 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <p className="label-caps">{workspace.data?.name ?? 'Workspace'}</p>
-          <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">Teams</h1>
-          <p className="max-w-prose text-secondary text-sm">
-            A name for a set of people. Use one to reach everyone in it with{' '}
-            <span className="font-mono text-primary text-xs">@</span> in a message. A team grants no
-            access to anything — channels decide that themselves.
-          </p>
-        </div>
-        {canManage && items.length > 0 ? (
-          <Button size="sm" onClick={() => setCreating((value) => !value)}>
-            {creating ? 'Cancel' : 'New team'}
-          </Button>
-        ) : null}
-      </header>
-
-      {creating ? (
-        <form
-          className="flex items-center gap-2 rounded-lg border border-border-subtle bg-subtle p-2"
-          onSubmit={submit}
-        >
-          <input
-            aria-label="Team name"
-            className="min-w-0 flex-1 bg-transparent px-1.5 text-primary text-sm outline-none placeholder:text-disabled"
-            maxLength={120}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Design"
-            ref={(element) => element?.focus()}
-            value={name}
-          />
-          <Button type="submit" size="sm" loading={create.isPending} disabled={!name.trim()}>
-            Create
-          </Button>
-        </form>
-      ) : null}
-
-      {(create.error ?? update.error) ? (
-        <p className="text-danger text-xs" role="alert">
-          {(create.error ?? update.error)?.message}
+    <Page>
+      <PageHeader
+        actions={
+          canManage && items.length > 0 ? (
+            <Button size="sm" onClick={() => setCreating((value) => !value)}>
+              {creating ? 'Cancel' : 'New team'}
+            </Button>
+          ) : null
+        }
+        icon={<UsersThree size={20} />}
+        subtitle={workspace.data?.name}
+        title="Teams"
+      />
+      <PageBody>
+        <p className="border-border-subtle border-b px-5 py-3 text-secondary text-sm">
+          A name for a set of people. Use one to reach everyone in it with{' '}
+          <span className="font-mono text-primary text-xs">@</span> in a message. A team grants no
+          access to anything — channels decide that themselves.
         </p>
-      ) : null}
 
-      {teams.isPending ? (
-        <Skeleton className="h-32 w-full" />
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No teams yet"
-          description="Most workspaces need one per discipline — design, platform, support — or none at all. They are worth making once two people keep being mentioned together."
-          action={
-            canManage ? <Button onClick={() => setCreating(true)}>New team</Button> : undefined
-          }
-        />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((team) => (
-            <li
-              className="overflow-hidden rounded-lg border border-border-subtle bg-surface"
-              key={team.id}
-            >
-              <div className="flex items-center gap-3 px-3.5 py-2.5">
-                <button
-                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                  onClick={() => setOpen((current) => (current === team.id ? null : team.id))}
-                  type="button"
-                >
-                  <Chevron open={open === team.id} />
-                  <span className="truncate font-semibold text-[13.5px] text-primary">
-                    {team.name}
-                  </span>
-                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-2xs text-secondary tabular-nums">
-                    {team.memberCount}
-                  </span>
-                </button>
+        {creating ? (
+          <form
+            className="flex items-center gap-2 border-border-subtle border-b bg-sunken px-5 py-2.5"
+            onSubmit={submit}
+          >
+            <input
+              aria-label="Team name"
+              className="min-w-0 flex-1 bg-transparent text-base text-primary outline-none placeholder:text-disabled"
+              maxLength={120}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Design"
+              ref={(element) => element?.focus()}
+              value={name}
+            />
+            <Button type="submit" size="sm" loading={create.isPending} disabled={!name.trim()}>
+              Create
+            </Button>
+          </form>
+        ) : null}
 
-                {canManage ? (
+        {(create.error ?? update.error) ? (
+          <p className="px-5 pt-3 text-danger text-sm" role="alert">
+            {(create.error ?? update.error)?.message}
+          </p>
+        ) : null}
+
+        {teams.isPending ? (
+          <ChannelSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<UsersThree size={24} />}
+            title="No teams yet"
+            description="Most workspaces need one per discipline — design, platform, support — or none at all. They are worth making once two people keep being mentioned together."
+            action={
+              canManage ? <Button onClick={() => setCreating(true)}>New team</Button> : undefined
+            }
+          />
+        ) : (
+          <ul>
+            {items.map((team) => (
+              <li className="border-border-subtle border-b" key={team.id}>
+                <div className="flex items-center gap-3 px-5 py-2.5 transition-colors duration-fast ease-out hover:bg-hover">
                   <button
-                    className="shrink-0 rounded px-1.5 py-1 text-2xs text-tertiary transition-colors duration-fast ease-out hover:text-danger"
-                    onClick={() => workspaceId && remove.mutate({ workspaceId, id: team.id })}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    onClick={() => setOpen((current) => (current === team.id ? null : team.id))}
                     type="button"
                   >
-                    Delete
+                    <Chevron open={open === team.id} />
+                    <span className="truncate font-bold text-message text-primary">
+                      {team.name}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-secondary text-xs tabular-nums">
+                      {team.memberCount}
+                    </span>
                   </button>
-                ) : null}
-              </div>
 
-              {/*
-                Renamed in place, in the panel that is already open. "Platform"
-                becoming "Infrastructure" should not cost a delete and a new
-                team — every @-mention points at the old one.
-              */}
-              {open === team.id && canManage ? (
-                <div className="flex items-center gap-2 border-border-subtle border-t px-3.5 py-2">
-                  <span className="label-caps">Name</span>
-                  <input
-                    aria-label={`Rename ${team.name}`}
-                    className="min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1 text-primary text-xs outline-none focus:border-border-accent"
-                    defaultValue={team.name}
-                    key={team.name}
-                    maxLength={120}
-                    onBlur={(event) => {
-                      const next = event.target.value.trim();
-                      if (workspaceId && next && next !== team.name) {
-                        update.mutate({ workspaceId, id: team.id, name: next });
-                      }
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
-                    }}
-                  />
+                  {canManage ? (
+                    <Button
+                      className="hover:text-danger"
+                      onClick={() => workspaceId && remove.mutate({ workspaceId, id: team.id })}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Delete
+                    </Button>
+                  ) : null}
                 </div>
-              ) : null}
 
-              {open === team.id ? (
-                <TeamMembers
-                  canManage={canManage}
-                  everyone={people.data?.members ?? []}
-                  teamId={team.id}
-                  workspaceId={workspaceId}
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                {/*
+                  Renamed in place, in the panel that is already open. "Platform"
+                  becoming "Infrastructure" should not cost a delete and a new
+                  team — every @-mention points at the old one.
+                */}
+                {open === team.id && canManage ? (
+                  <div className="flex items-center gap-2 border-border-subtle border-t bg-sunken px-5 py-2">
+                    <span className="w-12 shrink-0 font-semibold text-secondary text-xs">Name</span>
+                    <input
+                      aria-label={`Rename ${team.name}`}
+                      className="h-8 min-w-0 flex-1 rounded-md border border-border-default bg-surface px-2 text-primary text-sm outline-none focus:border-border-accent"
+                      defaultValue={team.name}
+                      key={team.name}
+                      maxLength={120}
+                      onBlur={(event) => {
+                        const next = event.target.value.trim();
+                        if (workspaceId && next && next !== team.name) {
+                          update.mutate({ workspaceId, id: team.id, name: next });
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  </div>
+                ) : null}
+
+                {open === team.id ? (
+                  <TeamMembers
+                    canManage={canManage}
+                    everyone={people.data?.members ?? []}
+                    teamId={team.id}
+                    workspaceId={workspaceId}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </PageBody>
+    </Page>
   );
 }
 
@@ -226,16 +230,16 @@ function TeamMembers({
   const rest = everyone.filter((person) => !inTeam.has(person.userId));
 
   return (
-    <div className="border-border-subtle border-t bg-subtle px-3.5 py-3">
+    <div className="border-border-subtle border-t bg-sunken px-5 py-3">
       {members.isPending ? (
         <Skeleton className="h-8 w-full" />
       ) : (members.data?.members.length ?? 0) === 0 ? (
-        <p className="text-tertiary text-xs">Nobody in this team yet.</p>
+        <p className="text-secondary text-sm">Nobody in this team yet.</p>
       ) : (
         <ul className="flex flex-wrap gap-1.5">
           {(members.data?.members ?? []).map((member) => (
             <li
-              className="flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface py-0.5 pr-1.5 pl-0.5 text-xs"
+              className="flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface py-0.5 pr-1.5 pl-0.5 text-sm"
               key={member.userId}
             >
               <Avatar
@@ -249,13 +253,13 @@ function TeamMembers({
               {canManage ? (
                 <button
                   aria-label={`Remove ${member.name} from this team`}
-                  className="rounded text-tertiary transition-colors duration-fast ease-out hover:text-danger"
+                  className="flex size-4 items-center justify-center rounded text-tertiary transition-colors duration-fast ease-out hover:text-danger"
                   onClick={() =>
                     workspaceId && remove.mutate({ workspaceId, teamId, userId: member.userId })
                   }
                   type="button"
                 >
-                  ×
+                  <X aria-hidden="true" size={12} weight="bold" />
                 </button>
               ) : null}
             </li>
@@ -265,11 +269,11 @@ function TeamMembers({
 
       {canManage && rest.length > 0 ? (
         <label className="mt-2.5 flex items-center gap-2">
-          <span className="label-caps">Add</span>
+          <span className="w-12 shrink-0 font-semibold text-secondary text-xs">Add</span>
           <select
             className={cn(
-              'min-w-0 flex-1 rounded-md border border-border-subtle bg-surface px-2 py-1',
-              'text-primary text-xs outline-none',
+              'h-8 min-w-0 flex-1 rounded-md border border-border-default bg-surface px-2',
+              'text-primary text-sm outline-none focus:border-border-accent',
             )}
             onChange={(event) => {
               const userId = event.target.value;
@@ -291,29 +295,21 @@ function TeamMembers({
         </label>
       ) : null}
 
-      {add.error ? <p className="mt-1.5 text-danger text-2xs">{add.error.message}</p> : null}
+      {add.error ? <p className="mt-1.5 text-danger text-xs">{add.error.message}</p> : null}
     </div>
   );
 }
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg
+    <CaretRight
       aria-hidden="true"
       className={cn(
         'shrink-0 text-tertiary transition-transform duration-fast ease-out',
         open && 'rotate-90',
       )}
-      fill="none"
-      height="12"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.6"
-      viewBox="0 0 16 16"
-      width="12"
-    >
-      <path d="m6 3.5 4.5 4.5L6 12.5" />
-    </svg>
+      size={12}
+      weight="bold"
+    />
   );
 }

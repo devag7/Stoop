@@ -1,7 +1,10 @@
 'use client';
 
+import { Button } from '@/components/ui/Button';
+import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { GearSix } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -89,15 +92,6 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
     }
   }
 
-  if (workspace.isPending) {
-    return (
-      <Page>
-        <Skeleton className="h-8 w-56" />
-        <Skeleton className="h-48 w-full" />
-      </Page>
-    );
-  }
-
   const dirty =
     Boolean(workspace.data) &&
     (name.trim() !== workspace.data?.name ||
@@ -106,165 +100,176 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
 
   return (
     <Page>
-      <header className="flex flex-col gap-1">
-        <p className="label-caps">{workspaceSlug}</p>
-        <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">
-          Workspace settings
-        </h1>
-      </header>
-
-      <section className="flex flex-col gap-3 rounded-lg border border-border-subtle bg-surface p-4">
-        <h2 className="label-caps">Logo</h2>
-        <div className="flex items-center gap-4">
-          <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand font-black text-white text-lg">
-            {workspace.data?.logoUrl ? (
-              <img alt="" className="h-full w-full object-cover" src={workspace.data.logoUrl} />
-            ) : (
-              (workspace.data?.name ?? '?').slice(0, 1).toUpperCase()
-            )}
-          </span>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <button
-                className="h-8 rounded-md border border-border-default px-2.5 font-bold text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary disabled:opacity-50"
-                disabled={!canManage || uploadingLogo}
-                onClick={() => logoPicker.current?.click()}
-                type="button"
-              >
-                {uploadingLogo
-                  ? 'Uploading…'
-                  : workspace.data?.logoUrl
-                    ? 'Change logo'
-                    : 'Upload a logo'}
-              </button>
-              {workspace.data?.logoUrl && canManage ? (
-                <button
-                  className="h-8 rounded-md px-2 text-tertiary text-xs transition-colors duration-fast ease-out hover:text-danger"
-                  disabled={update.isPending}
-                  onClick={() => workspaceId && update.mutate({ workspaceId, logoUrl: null })}
-                  type="button"
-                >
-                  Remove
-                </button>
-              ) : null}
-            </div>
-            <p className="text-2xs text-tertiary">
-              Shown on the rail beside every screen. A square image works best, up to 5MB.
-            </p>
+      <PageHeader
+        icon={<GearSix size={20} />}
+        subtitle={workspaceSlug}
+        title="Workspace settings"
+      />
+      <PageBody variant="form">
+        {workspace.isPending ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-48 w-full" />
           </div>
-
-          <input
-            accept="image/*"
-            aria-label="A logo for this workspace"
-            className="hidden"
-            onChange={(event) => void uploadLogo(event.target.files)}
-            ref={logoPicker}
-            type="file"
-          />
-        </div>
-        {logoFailure ? <p className="text-danger text-xs">{logoFailure}</p> : null}
-      </section>
-
-      <form
-        className="flex flex-col gap-4 rounded-lg border border-border-subtle bg-surface p-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!workspaceId || !name.trim()) return;
-          setSaved(false);
-          update.mutate({
-            workspaceId,
-            name: name.trim(),
-            description: description.trim() || null,
-            timezone,
-          });
-        }}
-      >
-        <label className="flex flex-col gap-1">
-          <span className="text-2xs text-tertiary">Name</span>
-          <input
-            className={inputClass}
-            disabled={!canManage}
-            maxLength={200}
-            onChange={(event) => {
-              setName(event.target.value);
-              setSaved(false);
-            }}
-            value={name}
-          />
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-2xs text-tertiary">Description</span>
-          <textarea
-            className={`${inputClass} min-h-20 resize-y`}
-            disabled={!canManage}
-            maxLength={2000}
-            onChange={(event) => {
-              setDescription(event.target.value);
-              setSaved(false);
-            }}
-            placeholder="What this workspace is for."
-            value={description}
-          />
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-2xs text-tertiary">Timezone</span>
-          <select
-            className={inputClass}
-            disabled={!canManage}
-            onChange={(event) => {
-              setTimezone(event.target.value);
-              setSaved(false);
-            }}
-            value={timezone}
-          >
-            {zones.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
-          <span className="text-2xs text-tertiary">
-            The workspace&rsquo;s home timezone. Each person sees times in their own, set in their
-            profile.
-          </span>
-        </label>
-
-        <label className="flex flex-col gap-1">
-          <span className="text-2xs text-tertiary">Address</span>
-          <input className={inputClass} disabled readOnly value={`/w/${workspaceSlug}`} />
-          <span className="text-2xs text-tertiary">
-            Fixed, so every link anybody has shared keeps working.
-          </span>
-        </label>
-
-        <div className="flex items-center justify-end gap-3 border-border-subtle border-t pt-3">
-          {update.error ? (
-            <span className="text-danger text-xs">{update.error.message}</span>
-          ) : null}
-          {saved && !dirty ? <span className="text-success text-xs">Saved</span> : null}
-          {canManage ? (
-            <button
-              className="rounded-md bg-accent px-3 py-1.5 font-medium text-on-accent text-sm disabled:opacity-50"
-              disabled={!dirty || !name.trim() || update.isPending}
-              type="submit"
+        ) : (
+          <>
+            <PageSection
+              description="Shown on the rail beside every screen. A square image works best, up to 5MB."
+              title="Logo"
             >
-              {update.isPending ? 'Saving…' : 'Save changes'}
-            </button>
-          ) : (
-            <span className="text-tertiary text-xs">Only admins can change these.</span>
-          )}
-        </div>
-      </form>
+              <div className="flex items-center gap-4">
+                <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand font-bold text-lg text-on-accent">
+                  {workspace.data?.logoUrl ? (
+                    <img
+                      alt=""
+                      className="h-full w-full object-cover"
+                      src={workspace.data.logoUrl}
+                    />
+                  ) : (
+                    (workspace.data?.name ?? '?').slice(0, 1).toUpperCase()
+                  )}
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    disabled={!canManage || uploadingLogo}
+                    onClick={() => logoPicker.current?.click()}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {uploadingLogo
+                      ? 'Uploading…'
+                      : workspace.data?.logoUrl
+                        ? 'Change logo'
+                        : 'Upload a logo'}
+                  </Button>
+                  {workspace.data?.logoUrl && canManage ? (
+                    <Button
+                      className="hover:text-danger"
+                      disabled={update.isPending}
+                      onClick={() => workspaceId && update.mutate({ workspaceId, logoUrl: null })}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+
+                <input
+                  accept="image/*"
+                  aria-label="A logo for this workspace"
+                  className="hidden"
+                  onChange={(event) => void uploadLogo(event.target.files)}
+                  ref={logoPicker}
+                  type="file"
+                />
+              </div>
+              {logoFailure ? <p className="text-danger text-sm">{logoFailure}</p> : null}
+            </PageSection>
+
+            <PageSection title="Details">
+              <form
+                className="flex flex-col gap-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!workspaceId || !name.trim()) return;
+                  setSaved(false);
+                  update.mutate({
+                    workspaceId,
+                    name: name.trim(),
+                    description: description.trim() || null,
+                    timezone,
+                  });
+                }}
+              >
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Name</span>
+                  <input
+                    className={inputClass}
+                    disabled={!canManage}
+                    maxLength={200}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setSaved(false);
+                    }}
+                    value={name}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Description</span>
+                  <textarea
+                    className={`${inputClass} h-auto min-h-20 resize-y py-2`}
+                    disabled={!canManage}
+                    maxLength={2000}
+                    onChange={(event) => {
+                      setDescription(event.target.value);
+                      setSaved(false);
+                    }}
+                    placeholder="What this workspace is for."
+                    value={description}
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Timezone</span>
+                  <select
+                    className={inputClass}
+                    disabled={!canManage}
+                    onChange={(event) => {
+                      setTimezone(event.target.value);
+                      setSaved(false);
+                    }}
+                    value={timezone}
+                  >
+                    {zones.map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-secondary text-xs">
+                    The workspace&rsquo;s home timezone. Each person sees times in their own, set in
+                    their profile.
+                  </span>
+                </label>
+
+                <label className="flex flex-col gap-1.5">
+                  <span className={labelClass}>Address</span>
+                  <input className={inputClass} disabled readOnly value={`/w/${workspaceSlug}`} />
+                  <span className="text-secondary text-xs">
+                    Fixed, so every link anybody has shared keeps working.
+                  </span>
+                </label>
+
+                <div className="flex items-center gap-3 pt-1">
+                  {canManage ? (
+                    <Button
+                      disabled={!dirty || !name.trim()}
+                      loading={update.isPending}
+                      type="submit"
+                    >
+                      Save changes
+                    </Button>
+                  ) : (
+                    <span className="text-secondary text-sm">Only admins can change these.</span>
+                  )}
+                  {saved && !dirty ? <span className="text-success text-sm">Saved</span> : null}
+                  {update.error ? (
+                    <span className="text-danger text-sm">{update.error.message}</span>
+                  ) : null}
+                </div>
+              </form>
+            </PageSection>
+          </>
+        )}
+      </PageBody>
     </Page>
   );
 }
 
-const inputClass =
-  'rounded-md border border-border-subtle bg-surface px-2.5 py-1.5 text-primary text-sm outline-none placeholder:text-disabled focus:border-border-accent disabled:opacity-60';
+const labelClass = 'font-medium text-primary text-sm';
 
-function Page({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">{children}</div>;
-}
+const inputClass =
+  'h-9 rounded-md border border-border-default bg-surface px-2.5 text-base text-primary outline-none placeholder:text-tertiary focus:border-border-accent disabled:opacity-60';

@@ -2,6 +2,7 @@
 
 import { PopoverMenu } from '@/components/ui/Menu';
 import { WhenPicker } from '@/components/ui/WhenPicker';
+import { CaretDown } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRef, useState } from 'react';
 
@@ -37,10 +38,9 @@ export function SendLaterMenu({
         aria-haspopup="menu"
         aria-label="Send later"
         className={cn(
-          'flex h-7 w-5 shrink-0 items-center justify-center rounded-r-md',
-          'bg-accent text-on-accent transition-colors duration-fast ease-out',
-          'border-l border-on-accent/25 hover:bg-accent-hover',
-          'disabled:cursor-not-allowed disabled:border-transparent disabled:bg-transparent disabled:text-tertiary',
+          'flex h-8 w-7 shrink-0 items-center justify-center',
+          'transition-colors duration-fast ease-out enabled:hover:bg-accent-hover',
+          'disabled:cursor-not-allowed',
         )}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
@@ -48,19 +48,7 @@ export function SendLaterMenu({
         title={disabled && disabledReason ? disabledReason : 'Send later'}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="10"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.6"
-          viewBox="0 0 10 10"
-          width="10"
-        >
-          <path d="M2 3.5 5 6.5 8 3.5" />
-        </svg>
+        <CaretDown aria-hidden="true" size={14} weight="bold" />
       </button>
       {open ? (
         <PopoverMenu anchor={button.current} onClose={close} width={260}>

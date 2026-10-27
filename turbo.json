@@ -17,6 +17,7 @@
     "APP_URL",
     "PORT",
     "STOOP_API_ORIGIN",
+    "STOOP_EDITION",
     "NEXT_PUBLIC_STOOP_API_ORIGIN"
   ],
   "tasks": {

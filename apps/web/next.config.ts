@@ -65,8 +65,10 @@ const storageOrigin = (() => {
 })();
 
 const nextConfig: NextConfig = {
-  // The development badge sat on top of the avatar at the foot of the rail.
-  devIndicators: { position: 'top-right' },
+  // Off: the badge sat over the rail's avatar, then over the top bar, and it
+  // shows up in every product screenshot taken from a dev server. Build errors
+  // still open the overlay.
+  devIndicators: false,
 
   reactStrictMode: true,
 

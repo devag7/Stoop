@@ -155,7 +155,7 @@ test.describe('chat', () => {
 
     await page.goto(`/w/${slug}/c/${channel.id}`);
     await page.getByText('who is picking this up', { exact: true }).hover();
-    await page.getByRole('button', { name: 'Reply' }).click();
+    await page.getByRole('button', { name: 'Reply in thread' }).click();
 
     // Beside, not over: a thread in a dialog hides the conversation the reply
     // is being written against.

@@ -175,8 +175,15 @@ does not send email yet; see "Still to come" below.
 
 This step lands with the hosted-mode server changes. It will be: import the
 repository, set the root directory to `apps/web`, add the settings listed here,
-and point `app.<your-domain>` at Vercel with a DNS-only (grey cloud) record in
+and point `stoop.devshipit.com` at Vercel with a DNS-only (grey cloud) record in
 Cloudflare, as Vercel recommends.
+
+One setting already exists: `STOOP_EDITION=cloud`. It turns on the public pages
+(landing page at `/`, pricing, self-host, contact, and the terms, privacy,
+refund and delivery pages Razorpay checks before issuing live keys) and the
+`robots.txt`, `sitemap.xml` and `llms.txt` that go with them. Without it the
+app behaves as a self-hosted install: `/` goes straight to sign-in and the
+public pages are not found.
 
 ## Still to come
 

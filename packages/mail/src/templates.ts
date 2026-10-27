@@ -32,15 +32,15 @@ function layout(
   action?: { label: string; url: string },
 ) {
   const button = action
-    ? `<p style="margin:28px 0"><a href="${escapeHtml(safeUrl(action.url))}" style="background:#007A5A;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:6px;display:inline-block">${escapeHtml(action.label)}</a></p>`
+    ? `<p style="margin:28px 0"><a href="${escapeHtml(safeUrl(action.url))}" style="background:#B3401F;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : '';
-  return `<!doctype html><html><body style="margin:0;padding:32px 16px;background:#f8f8f8;font-family:Lato,Helvetica,Arial,sans-serif;color:#1d1c1d">
+  return `<!doctype html><html><body style="margin:0;padding:32px 16px;background:#faf7f2;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f1a17">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px;padding:32px" cellpadding="0" cellspacing="0"><tr><td>
-<p style="margin:0 0 24px;font-weight:900;font-size:20px;color:#3F0E40">${escapeHtml(product)}</p>
+<p style="margin:0 0 24px;font-weight:800;font-size:20px;color:#B3401F">${escapeHtml(product)}</p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${escapeHtml(title)}</h1>
 ${body}${button}
-<p style="margin:32px 0 0;font-size:12px;color:#616061">If you weren't expecting this, you can ignore it.</p>
+<p style="margin:32px 0 0;font-size:12px;color:#5e5550">If you weren't expecting this, you can ignore it.</p>
 </td></tr></table></td></tr></table></body></html>`;
 }
 

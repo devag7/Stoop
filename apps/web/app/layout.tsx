@@ -1,28 +1,23 @@
 import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
+import { GeistMono } from 'geist/font/mono';
+import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
-import { IBM_Plex_Mono, Lato } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
+import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './globals.css';
 
 /*
- * Fetched from Google once, at build time, and served from this origin. The previous
- * `<link>` to fonts.googleapis.com blocked first paint on a third-party round trip and
- * told Google about every visitor to a self-hosted install. The variables feed
- * `--stp-font-sans` / `--stp-font-mono` in the UI package's tokens.
+ * Geist, self-hosted from the `geist` package through `next/font/local`: no
+ * request to a font CDN at build time or at run time, so an offline build works
+ * and a self-hosted install tells nobody who visits it. It is a variable font,
+ * so every weight the design uses exists. The variables feed `--stp-font-sans`
+ * and `--stp-font-mono` in the UI package's tokens.
+ *
+ * Bricolage Grotesque, the brand face, comes from Fontsource as plain
+ * @font-face rules: the browser fetches it only on a page that sets text in it
+ * (the wordmark, the landing page), never on a chat screen.
  */
-const lato = Lato({
-  subsets: ['latin'],
-  weight: ['400', '700', '900'],
-  display: 'swap',
-  variable: '--font-lato',
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  display: 'swap',
-  variable: '--font-plex-mono',
-});
 
 export const metadata: Metadata = {
   title: {
@@ -30,7 +25,7 @@ export const metadata: Metadata = {
     template: '%s · Stoop',
   },
   description:
-    'Open-source team chat — channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
+    'Open-source team chat: channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',
 };
 
 /*
@@ -42,7 +37,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${lato.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} ${GeistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/*
           Stamps `data-theme` before the first paint. `dangerouslySetInnerHTML`

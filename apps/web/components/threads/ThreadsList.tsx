@@ -3,9 +3,11 @@
 import { useChannelLabels } from '@/components/chat/useChannelLabels';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
+import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { ChatCircleText } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect } from 'react';
 
@@ -30,58 +32,64 @@ export function ThreadsList({ workspaceSlug }: { workspaceSlug: string }) {
   const items = threads.data?.threads ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-10">
-      <header className="flex flex-col gap-0.5">
-        <p className="label-caps">Workspace</p>
-        <h1 className="font-display font-semibold text-2xl text-primary tracking-tight">Threads</h1>
-      </header>
-
-      {workspace.isPending || threads.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-20 w-full" />
-          <Skeleton className="h-20 w-full" />
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          title="No threads yet"
-          description="Reply to a message — or have someone reply to yours — and the conversation shows up here, across every channel."
-        />
-      ) : (
-        <ul className="flex flex-col gap-1.5">
-          {items.map((thread) => {
-            const { label } = labelFor(thread.channelId ?? '');
-            const when = relativeTime(new Date(thread.lastReplyAt));
-            return (
-              <li key={thread.rootId}>
-                <Link
-                  className="flex items-start gap-3 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 transition-colors duration-fast ease-out hover:bg-hover"
-                  href={`/w/${workspaceSlug}/c/${thread.channelId}?thread=${thread.rootId}`}
-                >
-                  <Avatar
-                    id={thread.authorId ?? undefined}
-                    name={thread.authorName ?? 'Someone'}
-                    size="lg"
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-bold text-primary text-sm">
-                        {thread.authorName ?? 'Someone'}
+    <Page>
+      <PageHeader
+        icon={<ChatCircleText size={20} />}
+        subtitle={items.length > 0 ? `${items.length} you are part of` : undefined}
+        title="Threads"
+      />
+      <PageBody>
+        {workspace.isPending || threads.isPending ? (
+          <ChannelSkeleton />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={<ChatCircleText size={24} />}
+            title="No threads yet"
+            description="Reply to a message, or have someone reply to yours, and the conversation shows up here across every channel."
+          />
+        ) : (
+          <ul>
+            {items.map((thread) => {
+              const { label } = labelFor(thread.channelId ?? '');
+              const when = relativeTime(new Date(thread.lastReplyAt));
+              return (
+                <li key={thread.rootId}>
+                  <Link
+                    className={ROW}
+                    href={`/w/${workspaceSlug}/c/${thread.channelId}?thread=${thread.rootId}`}
+                  >
+                    <Avatar
+                      id={thread.authorId ?? undefined}
+                      name={thread.authorName ?? 'Someone'}
+                      size="lg"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex items-baseline gap-2">
+                        <span className="font-bold text-message text-primary">
+                          {thread.authorName ?? 'Someone'}
+                        </span>
+                        <span className="text-secondary text-sm">in {label}</span>
+                        <span className="ml-auto shrink-0 text-tertiary text-xs">{when}</span>
                       </span>
-                      <span className="text-tertiary text-xs">in {label}</span>
-                    </span>
-                    <p className="line-clamp-2 text-primary text-sm">{thread.body}</p>
-                    <p className="text-secondary text-xs">
-                      {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
-                      {thread.lastReplyAuthor ? ` · last from ${thread.lastReplyAuthor}` : ''} ·{' '}
-                      {when}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+                      <p className="line-clamp-2 text-message text-primary leading-message">
+                        {thread.body}
+                      </p>
+                      <p className="mt-1 flex items-center gap-1.5 font-semibold text-link text-sm">
+                        {thread.replyCount} {thread.replyCount === 1 ? 'reply' : 'replies'}
+                        {thread.lastReplyAuthor ? (
+                          <span className="font-normal text-secondary">
+                            · last from {thread.lastReplyAuthor}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </PageBody>
+    </Page>
   );
 }
