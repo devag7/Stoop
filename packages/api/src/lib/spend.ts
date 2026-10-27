@@ -16,8 +16,8 @@
  * than storing a number that would never be checked.
  */
 
-import { type AiProvider, aiAuditLog, and, eq, gte, sql } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { type AiProvider, aiAuditLog, and, eq, gte, sql } from '@stoop/db';
+import { errors } from '@stoop/shared';
 
 import type { WorkspaceContext } from '../context.js';
 

@@ -11,8 +11,8 @@ import {
   messages,
   or,
   savedItems,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { visibleTo } from '../lib/channel-access.js';

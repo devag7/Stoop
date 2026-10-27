@@ -1,4 +1,4 @@
-# SprintWire — local development overrides.
+# Stoop — local development overrides.
 #
 # Layered ON TOP of docker-compose.yml. Never used in production.
 #
@@ -22,7 +22,7 @@
 
 services:
   app:
-    image: sprintwire:dev
+    image: stoop:dev
     build:
       context: ..
       dockerfile: Dockerfile
@@ -37,7 +37,7 @@ services:
       # Next.js file watching over a bind mount needs polling on macOS/Windows.
       WATCHPACK_POLLING: ${WATCHPACK_POLLING:-true}
       CHOKIDAR_USEPOLLING: ${WATCHPACK_POLLING:-true}
-      SPRINTWIRE_SKIP_MIGRATIONS: ${SPRINTWIRE_SKIP_MIGRATIONS:-false}
+      STOOP_SKIP_MIGRATIONS: ${STOOP_SKIP_MIGRATIONS:-false}
     ports:
       - "${DEV_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-3000}:3000"
       # Node inspector — attach a debugger to localhost:9229.
@@ -101,6 +101,6 @@ services:
 
 volumes:
   dev_node_modules:
-    name: sprintwire_dev_node_modules
+    name: stoop_dev_node_modules
   dev_pnpm_store:
-    name: sprintwire_dev_pnpm_store
+    name: stoop_dev_pnpm_store

@@ -8,7 +8,7 @@ describe('Resend', () => {
     const calls: { url: string; init: RequestInit | undefined }[] = [];
     const mailer = createResendMailer({
       apiKey: 're_test',
-      from: 'Klatch <klatch@devshipit.com>',
+      from: 'Stoop <stoop@devshipit.com>',
       fetch: async (url, init) => {
         calls.push({ url: String(url), init });
         return new Response('{"id":"e1"}');
@@ -27,7 +27,7 @@ describe('Resend', () => {
     expect(headers.get('authorization')).toBe('Bearer re_test');
     expect(headers.get('idempotency-key')).toBe('inv-1');
     expect(JSON.parse(String(call?.init?.body))).toEqual({
-      from: 'Klatch <klatch@devshipit.com>',
+      from: 'Stoop <stoop@devshipit.com>',
       to: ['ada@example.com'],
       subject: 'Hi',
       html: '<p>Hi</p>',
@@ -77,18 +77,18 @@ describe('choosing a mailer', () => {
 
 describe('the invitation email', () => {
   const base = {
-    product: 'Klatch',
+    product: 'Stoop',
     inviterName: 'Dev',
     workspaceName: 'Acme',
-    acceptUrl: 'https://klatch.devshipit.com/invite/ws/tok',
+    acceptUrl: 'https://stoop.devshipit.com/invite/ws/tok',
     expiresInDays: 7,
   };
 
   it('says who invited whom, links to the invitation, and has a text part', () => {
     const mail = invitationEmail(base);
     expect(mail.subject).toBe('Dev invited you to Acme');
-    expect(mail.html).toContain('href="https://klatch.devshipit.com/invite/ws/tok"');
-    expect(mail.text).toContain('https://klatch.devshipit.com/invite/ws/tok');
+    expect(mail.html).toContain('href="https://stoop.devshipit.com/invite/ws/tok"');
+    expect(mail.text).toContain('https://stoop.devshipit.com/invite/ws/tok');
     expect(mail.text).toContain('7 days');
   });
 

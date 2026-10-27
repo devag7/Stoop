@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { type AppRouter, router, workspaceProcedure } from '@sprintwire/api';
-import type { Actor, Context, Session } from '@sprintwire/api';
+import { type AppRouter, router, workspaceProcedure } from '@stoop/api';
+import type { Actor, Context, Session } from '@stoop/api';
 import {
   MAX_HUDDLE_PARTICIPANTS,
   type RealtimeBus,
@@ -11,8 +11,8 @@ import {
   createInMemoryBus,
   createPresenceStore,
   topics,
-} from '@sprintwire/realtime';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/realtime';
+import { errors } from '@stoop/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { z } from 'zod';

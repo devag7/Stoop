@@ -20,8 +20,8 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-import { type Database, type Transaction, and, apiTokens, eq, isNull, sql } from '@sprintwire/db';
-import { AppError, errors } from '@sprintwire/shared';
+import { type Database, type Transaction, and, apiTokens, eq, isNull, sql } from '@stoop/db';
+import { AppError, errors } from '@stoop/shared';
 import { z } from 'zod';
 
 /* -------------------------------------------------------------------------- */
@@ -30,9 +30,9 @@ import { z } from 'zod';
 
 /**
  * Exactly eight characters, matching the `prefix` column. The scheme is
- * deliberately greppable: a secret scanner can find `swk_live_` in a diff.
+ * deliberately greppable: a secret scanner can find `stp_live_` in a diff.
  */
-export const API_TOKEN_PREFIX = 'swk_live';
+export const API_TOKEN_PREFIX = 'stp_live';
 
 /** 256 bits of entropy. Encoded base64url, this is a 43-character secret. */
 const TOKEN_SECRET_BYTES = 32;
@@ -273,7 +273,7 @@ export async function verifyApiToken(
   // caller is what it is for. A direct select matched nothing and every token
   // was rejected as invalid. See migration 0002.
   const rows = await db.execute<StoredApiTokenRow>(
-    sql`select * from public.sprintwire_api_token_by_hash(${presentedHash})`,
+    sql`select * from public.stoop_api_token_by_hash(${presentedHash})`,
   );
 
   const result = evaluateApiToken(toStoredToken(rows[0]), presentedHash, now);
@@ -293,7 +293,7 @@ export async function touchApiToken(
   // Same policy, same reason as the lookup above: this runs during
   // authentication, before a scope exists.
   await db.execute(
-    sql`select public.sprintwire_touch_api_token(${tokenId}::uuid, ${now.toISOString()}::timestamptz, ${
+    sql`select public.stoop_touch_api_token(${tokenId}::uuid, ${now.toISOString()}::timestamptz, ${
       ip ? hashIp(ip) : null
     })`,
   );

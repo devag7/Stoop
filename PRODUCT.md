@@ -1,4 +1,4 @@
-# SprintWire — Product context
+# Stoop — Product context
 
 > Distilled from `docs/PROJECT.md` (the spec) and `packages/ui/README.md` (the design
 > system). Those two files remain authoritative; this one exists so design work starts

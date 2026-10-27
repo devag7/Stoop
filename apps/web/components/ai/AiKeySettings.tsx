@@ -425,14 +425,14 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
             {JSON.stringify(
               {
                 mcpServers: {
-                  sprintwire: {
+                  stoop: {
                     command: 'npx',
-                    args: ['-y', '@sprintwire/mcp'],
+                    args: ['-y', '@stoop/mcp'],
                     env: {
-                      SPRINTWIRE_URL:
+                      STOOP_URL:
                         typeof window === 'undefined' ? 'https://…' : window.location.origin,
-                      SPRINTWIRE_TOKEN: minted,
-                      SPRINTWIRE_WORKSPACE_ID: workspaceId ?? '',
+                      STOOP_TOKEN: minted,
+                      STOOP_WORKSPACE_ID: workspaceId ?? '',
                     },
                   },
                 },

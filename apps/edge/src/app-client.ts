@@ -12,7 +12,7 @@ import {
   collabLoadResponseSchema,
   signedFetch,
   tickResponseSchema,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 
 export interface Principal {
   uid: string;

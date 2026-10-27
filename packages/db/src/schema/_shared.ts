@@ -1,5 +1,5 @@
 /**
- * Shared column primitives for the SprintWire schema.
+ * Shared column primitives for the Stoop schema.
  *
  * Everything in this file is a *factory*: each helper returns a fresh column
  * builder so the same helper can be spread into many tables without any risk of

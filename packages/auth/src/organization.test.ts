@@ -1,5 +1,5 @@
-import type { Database } from '@sprintwire/db';
-import { AppError, type Role } from '@sprintwire/shared';
+import type { Database } from '@stoop/db';
+import { AppError, type Role } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 
 import {

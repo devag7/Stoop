@@ -5,7 +5,7 @@ import { usePresence, useTopic } from '@/components/realtime/RealtimeProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
-import { topics } from '@sprintwire/realtime';
+import { topics } from '@stoop/realtime';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState } from 'react';
 

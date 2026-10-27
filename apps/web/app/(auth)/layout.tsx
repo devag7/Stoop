@@ -26,16 +26,16 @@ function Mark() {
   return (
     <span className="flex items-center gap-2">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <title>SprintWire</title>
+        <title>Stoop</title>
         <path
           d="M2 12h5l2.5-7 5 14L17 12h5"
-          stroke="var(--sw-accent)"
+          stroke="var(--stp-accent)"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
-      <span className="font-display font-bold text-lg text-primary tracking-tight">SprintWire</span>
+      <span className="font-display font-bold text-lg text-primary tracking-tight">Stoop</span>
     </span>
   );
 }

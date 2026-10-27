@@ -2,7 +2,7 @@
  * The client half of "never a stale read after your own write".
  *
  * The server stamps every workspace write with a commit-ordered counter and
- * reports it on `x-sprintwire-seq`. This remembers the highest number this tab
+ * reports it on `x-stoop-seq`. This remembers the highest number this tab
  * has seen, and answers two questions with it:
  *
  *  - **Is this live event something I already have?** Yes if its `seq` is at or
@@ -74,7 +74,7 @@ export function createFence(): Fence {
 }
 
 /** The header the server reports the workspace write counter on. */
-export const SEQ_HEADER = 'x-sprintwire-seq';
+export const SEQ_HEADER = 'x-stoop-seq';
 
 /**
  * Read the counter off a response, if it carries one.

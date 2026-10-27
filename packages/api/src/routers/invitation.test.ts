@@ -7,7 +7,7 @@ import { invitationRouter } from './invitation.js';
 /**
  * Invitations.
  *
- * The token mechanics are tested where they live, in `@sprintwire/auth`. What
+ * The token mechanics are tested where they live, in `@stoop/auth`. What
  * is worth asserting here is what this router adds on top: that an admin cannot
  * use an invitation to mint an owner, that the one-time token is returned to
  * the inviter and nowhere else, and that listing reads this workspace's pending

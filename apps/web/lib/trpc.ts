@@ -2,7 +2,7 @@
 
 import { fence } from '@/components/realtime/RealtimeProvider';
 import { readSeqHeader } from '@/lib/realtime/fence';
-import type { AppRouter } from '@sprintwire/api';
+import type { AppRouter } from '@stoop/api';
 import { httpBatchLink } from '@trpc/client';
 import { createTRPCReact } from '@trpc/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
@@ -29,7 +29,7 @@ export type RouterOutputs = inferRouterOutputs<AppRouter>;
  */
 function apiUrl(): string {
   if (typeof window !== 'undefined') return '/api/trpc';
-  const origin = process.env.SPRINTWIRE_API_ORIGIN ?? 'http://127.0.0.1:3000';
+  const origin = process.env.STOOP_API_ORIGIN ?? 'http://127.0.0.1:3000';
   return `${origin}/api/trpc`;
 }
 
@@ -45,7 +45,7 @@ export function createTrpcClient() {
         /**
          * Read the workspace write counter off every response.
          *
-         * This is where the server's `x-sprintwire-seq` becomes the client's
+         * This is where the server's `x-stoop-seq` becomes the client's
          * fence. A live event at or below it is the echo of a change this tab
          * just made, and gets dropped before it reaches a component — which is
          * what stops a card the user dragged from settling twice.

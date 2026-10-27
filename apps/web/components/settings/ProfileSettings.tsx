@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 /**

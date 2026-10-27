@@ -19,8 +19,8 @@
  * declaration the router does not own — is the failure mode above.
  */
 
-import type { AiToolMeta, ProcedureMeta } from '@sprintwire/api';
-import { type Permission, type Role, agentCan } from '@sprintwire/shared';
+import type { AiToolMeta, ProcedureMeta } from '@stoop/api';
+import { type Permission, type Role, agentCan } from '@stoop/shared';
 import { z } from 'zod';
 
 /**

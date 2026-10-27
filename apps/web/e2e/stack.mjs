@@ -53,9 +53,9 @@ async function startServices() {
       'Already have a database you would rather use? Point the suite at it and',
       'nothing here runs at all:',
       '',
-      '  E2E_DATABASE_URL=postgres://sprintwire_api:…@host:5432/db \\',
-      '  E2E_MIGRATION_DATABASE_URL=postgres://sprintwire:…@host:5432/db \\',
-      '  pnpm --filter @sprintwire/web test:e2e',
+      '  E2E_DATABASE_URL=postgres://stoop_api:…@host:5432/db \\',
+      '  E2E_MIGRATION_DATABASE_URL=postgres://stoop:…@host:5432/db \\',
+      '  pnpm --filter @stoop/web test:e2e',
     ]);
   }
 }
@@ -88,7 +88,7 @@ async function migrate() {
       '',
       'If the migrator itself is missing, build the data layer first:',
       '',
-      '  pnpm --filter @sprintwire/db build',
+      '  pnpm --filter @stoop/db build',
     ]);
   }
 }

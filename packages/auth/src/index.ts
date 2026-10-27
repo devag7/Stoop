@@ -1,12 +1,12 @@
 /**
- * `@sprintwire/auth` — identity for SprintWire.
+ * `@stoop/auth` — identity for Stoop.
  *
  * ```ts
- * import { createAuth, resolveActor, betterAuthSessionResolver } from '@sprintwire/auth';
+ * import { createAuth, resolveActor, betterAuthSessionResolver } from '@stoop/auth';
  * ```
  *
  * This package authenticates. It does not authorize: role checks live in
- * `@sprintwire/shared` and are enforced by `@sprintwire/api`, the single choke
+ * `@stoop/shared` and are enforced by `@stoop/api`, the single choke
  * point (docs/PROJECT.md §4). The one exception is the last-owner invariant in
  * `organization.ts`, which is a data-integrity rule rather than a permission.
  */

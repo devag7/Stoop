@@ -10,8 +10,8 @@ import {
   members,
   users,
   workspaces,
-} from '@sprintwire/db';
-import { ROLES, errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { ROLES, errors } from '@stoop/shared';
 import { z } from 'zod';
 import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
 

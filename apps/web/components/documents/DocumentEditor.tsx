@@ -205,7 +205,7 @@ function ConnectionNotice({ status }: { status: Status }) {
  * because a Next rewrite cannot forward a WebSocket upgrade.
  */
 function collabUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN;
+  const configured = process.env.NEXT_PUBLIC_STOOP_API_ORIGIN;
   const base = configured && configured.length > 0 ? configured : window.location.origin;
   return `${base.replace(/^http/, 'ws')}/api/collab`;
 }

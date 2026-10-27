@@ -20,7 +20,7 @@ import { runMigrations } from './migrate.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
-const APP_ROLE = 'sprintwire_due_test';
+const APP_ROLE = 'stoop_due_test';
 const APP_PASSWORD = 'due-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -89,12 +89,12 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
 
   const claimReminders = (at: Date, limit = 50) =>
     asAppRole.execute<{ id: string }>(
-      `select id from public.sprintwire_claim_due_reminders('${at.toISOString()}'::timestamptz, ${limit})`,
+      `select id from public.stoop_claim_due_reminders('${at.toISOString()}'::timestamptz, ${limit})`,
     );
 
   const claimScheduled = (at: Date, lease = '5 minutes') =>
     asAppRole.execute<{ id: string; attempts: number }>(
-      `select id, attempts from public.sprintwire_claim_due_scheduled_messages('${at.toISOString()}'::timestamptz, interval '${lease}', 50)`,
+      `select id, attempts from public.stoop_claim_due_scheduled_messages('${at.toISOString()}'::timestamptz, interval '${lease}', 50)`,
     );
 
   const scheduledRow = async (id: string) => {
@@ -118,7 +118,7 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(
-      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role sprintwire_app`,
+      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role stoop_app`,
     );
 
     await admin.execute(
@@ -266,7 +266,7 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
       await claimScheduled(at);
       const messageId = randomUUID();
       await asAppRole.execute(
-        `select public.sprintwire_finish_scheduled_message('${sent}'::uuid, 'sent'::public.scheduled_message_status, '${messageId}'::uuid, null)`,
+        `select public.stoop_finish_scheduled_message('${sent}'::uuid, 'sent'::public.scheduled_message_status, '${messageId}'::uuid, null)`,
       );
       expect(await scheduledRow(sent)).toMatchObject({
         status: 'sent',
@@ -279,7 +279,7 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
         `update scheduled_messages set status = 'cancelled' where id = '${cancelled}'`,
       );
       await asAppRole.execute(
-        `select public.sprintwire_finish_scheduled_message('${cancelled}'::uuid, 'sent'::public.scheduled_message_status, null, null)`,
+        `select public.stoop_finish_scheduled_message('${cancelled}'::uuid, 'sent'::public.scheduled_message_status, null, null)`,
       );
       expect((await scheduledRow(cancelled))?.status).toBe('cancelled');
     });
@@ -289,7 +289,7 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
       const id = await schedule(minutesFrom(at, -1));
       await claimScheduled(at);
       await asAppRole.execute(
-        `select public.sprintwire_finish_scheduled_message('${id}'::uuid, 'failed'::public.scheduled_message_status, null, 'The channel is archived.')`,
+        `select public.stoop_finish_scheduled_message('${id}'::uuid, 'failed'::public.scheduled_message_status, null, 'The channel is archived.')`,
       );
       expect(await scheduledRow(id)).toMatchObject({
         status: 'failed',

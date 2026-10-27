@@ -2,7 +2,7 @@
 
 import { EMOJI_BY_SHORTCODE, EMOJI_GROUPS, searchEmoji } from '@/lib/chat/emoji';
 import { useRecentEmoji } from '@/lib/chat/emoji-recents';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { type HuddleState, mediaAvailable } from '@/components/huddle/useHuddle';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useEffect, useState } from 'react';
 
 /**

@@ -27,7 +27,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ThemeSwitch } from '@/components/ui/ThemeToggle';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';

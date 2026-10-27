@@ -1,7 +1,7 @@
 /**
  * Development seed.
  *
- *   pnpm --filter @sprintwire/db build && pnpm --filter @sprintwire/db seed
+ *   pnpm --filter @stoop/db build && pnpm --filter @stoop/db seed
  *
  * Creates the smallest complete slice that makes the app worth opening: two
  * accounts you can sign in with, an organization, a workspace, the channels a
@@ -72,7 +72,7 @@ import { withWorkspaceScope } from './scoped.js';
  * policies.
  */
 function stableId(name: string): string {
-  const bytes = Buffer.from(createHash('sha256').update(`sprintwire.seed:${name}`).digest());
+  const bytes = Buffer.from(createHash('sha256').update(`stoop.seed:${name}`).digest());
   bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x50, 6);
   bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8);
 
@@ -142,7 +142,7 @@ const USER_ID = stableId('user:owner');
  * creating an account by hand and verifying its email in the database.
  */
 const SECOND_USER_ID = stableId('user:ada');
-export const SECOND_USER_EMAIL = 'ada@sprintwire.local';
+export const SECOND_USER_EMAIL = 'ada@stoop.local';
 
 type Person = 'dev' | 'ada';
 const PEOPLE: Record<Person, string> = { dev: USER_ID, ada: SECOND_USER_ID };
@@ -681,8 +681,8 @@ async function main(): Promise<void> {
   }
 
   const credentials: SeedCredentials = {
-    email: process.env.SEED_EMAIL ?? 'dev@sprintwire.local',
-    password: process.env.SEED_PASSWORD ?? 'sprintwire-dev',
+    email: process.env.SEED_EMAIL ?? 'dev@stoop.local',
+    password: process.env.SEED_PASSWORD ?? 'stoop-dev',
   };
 
   const db = createDb(url, { max: 1 });

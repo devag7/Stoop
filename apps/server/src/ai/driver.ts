@@ -5,18 +5,18 @@ import {
   buildToolRegistry,
   runAgentTurn,
   toolsFor,
-} from '@sprintwire/ai';
-import type { AppRouter, Context, SecretSealer } from '@sprintwire/api';
-import { type AiGateway, type AiMessage, createCallerFactory } from '@sprintwire/api';
-import type { Database } from '@sprintwire/db';
-import type { RealtimeBus } from '@sprintwire/realtime';
-import type { Role } from '@sprintwire/shared';
+} from '@stoop/ai';
+import type { AppRouter, Context, SecretSealer } from '@stoop/api';
+import { type AiGateway, type AiMessage, createCallerFactory } from '@stoop/api';
+import type { Database } from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
+import type { Role } from '@stoop/shared';
 import { z } from 'zod';
 
 /**
  * What drives one assistant turn.
  *
- * The loop itself is in `@sprintwire/ai` and knows nothing about tRPC. This is
+ * The loop itself is in `@stoop/ai` and knows nothing about tRPC. This is
  * the part that does: it builds a context per call, so every tool runs in its
  * own short transaction through the choke point, and the turn as a whole holds
  * none. See the note in `runtime.ts` for why that is not negotiable.
@@ -27,7 +27,7 @@ import { z } from 'zod';
  * and their own budget — an agent has no business deciding to spend either.
  */
 
-const SYSTEM_PROMPT = `You are the assistant inside SprintWire, a team chat platform: channels, threads, direct messages and collaborative documents, all in one workspace.
+const SYSTEM_PROMPT = `You are the assistant inside Stoop, a team chat platform: channels, threads, direct messages and collaborative documents, all in one workspace.
 
 Answer only from what the tools return. If the tools do not have something, say you do not have it in this workspace — do not guess a value, an id, a name or a date. Every factual claim must come from a tool result.
 

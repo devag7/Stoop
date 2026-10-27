@@ -5,7 +5,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { signOut, useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';

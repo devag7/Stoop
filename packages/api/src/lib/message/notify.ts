@@ -1,4 +1,4 @@
-import { and, channelMembers, eq, inArray, isNull, messages, ne, or } from '@sprintwire/db';
+import { and, channelMembers, eq, inArray, isNull, messages, ne, or } from '@stoop/db';
 import type { WorkspaceContext } from '../../context.js';
 import { notify } from '../activity.js';
 import type { NotificationEntry } from '../activity.js';

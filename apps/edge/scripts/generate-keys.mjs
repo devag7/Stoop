@@ -1,12 +1,12 @@
 // Prints a fresh set of hosted-mode keys. Run it on your own machine:
 //
-//   pnpm --filter @sprintwire/realtime build && pnpm --filter @sprintwire/edge keys
+//   pnpm --filter @stoop/realtime build && pnpm --filter @stoop/edge keys
 //
 // and paste each value straight into the dashboard named beside it. Nothing is
 // written to disk, and nothing here is sent anywhere.
 import { randomBytes } from 'node:crypto';
 
-import { generateTicketKeys } from '@sprintwire/realtime';
+import { generateTicketKeys } from '@stoop/realtime';
 
 const tickets = await generateTicketKeys();
 const internal = randomBytes(32).toString('base64url');

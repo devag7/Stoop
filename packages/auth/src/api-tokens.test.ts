@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { Database } from '@sprintwire/db';
+import type { Database } from '@stoop/db';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -89,7 +89,7 @@ function makeSelectDb(rows: StoredApiToken[]) {
     execute: async (statement: unknown) => {
       const call = render(statement);
       statements.push(call);
-      if (call.text.includes('sprintwire_touch_api_token')) return [];
+      if (call.text.includes('stoop_touch_api_token')) return [];
       return rows.map(toRow);
     },
   } as unknown as Database;
@@ -353,7 +353,7 @@ describe('verifyApiToken', () => {
   it('rejects a malformed credential without touching the database', async () => {
     const { db, touches } = makeSelectDb([]);
 
-    expect(await verifyApiToken(db, 'not-a-sprintwire-token', { now: NOW })).toEqual({
+    expect(await verifyApiToken(db, 'not-a-stoop-token', { now: NOW })).toEqual({
       ok: false,
       reason: 'malformed',
     });

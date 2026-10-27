@@ -1,16 +1,6 @@
-import {
-  type SQL,
-  and,
-  asc,
-  desc,
-  documentLinks,
-  documents,
-  eq,
-  isNull,
-  sql,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
-import { errors } from '@sprintwire/shared';
+import { type SQL, and, asc, desc, documentLinks, documents, eq, isNull, sql } from '@stoop/db';
+import { topics } from '@stoop/realtime';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import { readVisibleChannel } from '../lib/channel-access.js';
 import { readVisibleMessage } from '../lib/message/thread.js';

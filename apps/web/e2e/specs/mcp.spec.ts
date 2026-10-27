@@ -6,7 +6,7 @@ import { API_ORIGIN } from '../env';
 import { expect, test } from '../fixtures';
 
 /**
- * SprintWire over MCP, driven the way Claude Desktop drives it.
+ * Stoop over MCP, driven the way Claude Desktop drives it.
  *
  * The binary is spawned as a child process and spoken to over stdin and stdout
  * in real JSON-RPC — no in-process shortcut, because the two things most likely
@@ -99,12 +99,12 @@ test.describe('mcp', () => {
     });
     expect(minted.ok()).toBe(true);
     const token = (await minted.json()).result.data.json.token as string;
-    expect(token).toMatch(/^swk_live_/);
+    expect(token).toMatch(/^stp_live_/);
 
     const mcp = startMcp({
-      SPRINTWIRE_URL: API_ORIGIN,
-      SPRINTWIRE_TOKEN: token,
-      SPRINTWIRE_WORKSPACE_ID: workspace.id,
+      STOOP_URL: API_ORIGIN,
+      STOOP_TOKEN: token,
+      STOOP_WORKSPACE_ID: workspace.id,
     });
 
     try {
@@ -113,7 +113,7 @@ test.describe('mcp', () => {
         capabilities: {},
         clientInfo: { name: 'e2e', version: '0' },
       });
-      expect(initialized.serverInfo).toMatchObject({ name: 'sprintwire' });
+      expect(initialized.serverInfo).toMatchObject({ name: 'stoop' });
 
       // The tool list comes from the instance, not from this binary's build, so
       // it is the server's own registry every time.
@@ -152,9 +152,9 @@ test.describe('mcp', () => {
 
       // Resources and prompts are advertised.
       const resources = (await mcp.send('resources/list')) as { resources: Array<{ uri: string }> };
-      expect(resources.resources.map((entry) => entry.uri)).toContain('sprintwire://channels');
+      expect(resources.resources.map((entry) => entry.uri)).toContain('stoop://channels');
 
-      const read = (await mcp.send('resources/read', { uri: 'sprintwire://channels' })) as {
+      const read = (await mcp.send('resources/read', { uri: 'stoop://channels' })) as {
         contents: Array<{ text: string }>;
       };
       expect(() => JSON.parse(read.contents[0]?.text ?? '')).not.toThrow();
@@ -183,13 +183,13 @@ test.describe('mcp', () => {
     // than a message when the process starts, and Claude Desktop shows the
     // former as nothing at all.
     const mcp = startMcp({
-      SPRINTWIRE_URL: '',
-      SPRINTWIRE_TOKEN: '',
-      SPRINTWIRE_WORKSPACE_ID: '',
+      STOOP_URL: '',
+      STOOP_TOKEN: '',
+      STOOP_WORKSPACE_ID: '',
     });
 
     await new Promise((done) => setTimeout(done, 1_500));
-    expect(mcp.stderr()).toContain('SPRINTWIRE_URL');
+    expect(mcp.stderr()).toContain('STOOP_URL');
     expect(mcp.stderr()).toContain('claude_desktop_config.json');
     mcp.close();
   });

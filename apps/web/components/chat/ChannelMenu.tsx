@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 /**

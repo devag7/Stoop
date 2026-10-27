@@ -1,4 +1,4 @@
-import type { SQL, SQLWrapper } from '@sprintwire/db';
+import type { SQL, SQLWrapper } from '@stoop/db';
 import {
   and,
   channels,
@@ -13,8 +13,8 @@ import {
   or,
   sql,
   users,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';
@@ -116,7 +116,7 @@ export const searchRouter = router({
       // quoted phrases and `-exclusions`, which is what people already type
       // into every other search box they use. Over the words only: the
       // modifiers have been taken out, and `from:@ada` is not something to find.
-      const query = sql`websearch_to_tsquery('sprintwire_english', ${parsed.text || input.q})`;
+      const query = sql`websearch_to_tsquery('stoop_english', ${parsed.text || input.q})`;
       const hits: SearchHit[] = [];
 
       if (wanted.has('document')) {

@@ -259,7 +259,7 @@ test.describe('assistant', () => {
 
     await expect(page.getByText('Copy this now. It cannot be shown again.')).toBeVisible(KEY_SAVED);
     // The config block is filled in, so nobody has to assemble it by hand.
-    await expect(page.getByText('SPRINTWIRE_WORKSPACE_ID')).toBeVisible();
+    await expect(page.getByText('STOOP_WORKSPACE_ID')).toBeVisible();
 
     await page.getByRole('button', { name: 'Done' }).click();
     await page.reload();
@@ -267,6 +267,6 @@ test.describe('assistant', () => {
     // Listed, but the credential is gone.
     await expect(page.getByText('Claude Desktop')).toBeVisible();
     await expect(page.getByText('Copy this now.')).toHaveCount(0);
-    await expect(page.locator('text=swk_live_')).toHaveCount(0);
+    await expect(page.locator('text=stp_live_')).toHaveCount(0);
   });
 });

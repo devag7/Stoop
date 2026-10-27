@@ -16,8 +16,8 @@
     "ENCRYPTION_MASTER_KEY",
     "APP_URL",
     "PORT",
-    "SPRINTWIRE_API_ORIGIN",
-    "NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN"
+    "STOOP_API_ORIGIN",
+    "NEXT_PUBLIC_STOOP_API_ORIGIN"
   ],
   "tasks": {
     "build": {

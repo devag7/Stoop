@@ -1,7 +1,7 @@
-import { appRouter, createCallerFactory } from '@sprintwire/api';
-import type { Context } from '@sprintwire/api';
-import { type Database, eq, sql, workspaces } from '@sprintwire/db';
-import type { RealtimeBus } from '@sprintwire/realtime';
+import { appRouter, createCallerFactory } from '@stoop/api';
+import type { Context } from '@stoop/api';
+import { type Database, eq, sql, workspaces } from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
 import type { FastifyBaseLogger } from 'fastify';
 
 import { notifyFromTimer } from './notify.js';
@@ -74,7 +74,7 @@ export function createScheduledMessageJob(
     // Bound parameters throughout: the failure text is whatever a procedure
     // said, the one value here that is not ours.
     await db.execute(sql`
-      select public.sprintwire_finish_scheduled_message(
+      select public.stoop_finish_scheduled_message(
         ${id}::uuid,
         ${status}::public.scheduled_message_status,
         ${sentMessageId}::uuid,
@@ -150,7 +150,7 @@ export function createScheduledMessageJob(
   return {
     async tick(now = new Date()) {
       const due = await db.execute<DueScheduledMessage>(sql`
-        select * from public.sprintwire_claim_due_scheduled_messages(
+        select * from public.stoop_claim_due_scheduled_messages(
           ${now.toISOString()}::timestamptz,
           make_interval(mins => ${LEASE_MINUTES}),
           ${BATCH}

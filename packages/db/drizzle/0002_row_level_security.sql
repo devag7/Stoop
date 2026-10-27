@@ -20,28 +20,28 @@
 --    This matters here specifically. infra/postgres/init.sql says "The
 --    application connects as $POSTGRES_USER, which owns the database", and the
 --    postgres image creates $POSTGRES_USER as a SUPERUSER. So on a stock
---    SprintWire install every policy below would be bypassed on every query and
+--    Stoop install every policy below would be bypassed on every query and
 --    the whole file would be decoration.
 --
 --    Two things fix that, and both are needed:
 --      a. FORCE ROW LEVEL SECURITY on every protected table (below), so an
 --         ordinary owner connection is subject to the policy.
 --      b. The application must connect as a role that is neither the table
---         owner nor a superuser. This migration creates `sprintwire_app`
+--         owner nor a superuser. This migration creates `stoop_app`
 --         (NOLOGIN, NOSUPERUSER, NOBYPASSRLS) with exactly the DML it needs and
 --         nothing more. Give it a login identity at deploy time:
 --
---           CREATE ROLE sprintwire_api LOGIN PASSWORD '…'
---             NOSUPERUSER NOBYPASSRLS IN ROLE sprintwire_app;
+--           CREATE ROLE stoop_api LOGIN PASSWORD '…'
+--             NOSUPERUSER NOBYPASSRLS IN ROLE stoop_app;
 --
 --         and point the API's DATABASE_URL at that role. Migrations keep running
 --         as the owner. See README, "Tenancy".
 --
 --         Spell out NOSUPERUSER NOBYPASSRLS on the *login* role even though
---         `sprintwire_app` already has them. SUPERUSER and BYPASSRLS are role
+--         `stoop_app` already has them. SUPERUSER and BYPASSRLS are role
 --         attributes, and attributes are NOT inherited through role membership —
 --         only privileges are. A login role that is a member of a locked-down
---         `sprintwire_app` but was itself created BYPASSRLS bypasses every policy
+--         `stoop_app` but was itself created BYPASSRLS bypasses every policy
 --         here, and nothing about the membership prevents it.
 --
 --    A test that checks isolation while connected as the owner or a superuser
@@ -49,7 +49,7 @@
 --    role it is using is not superuser, not BYPASSRLS, and not the table owner.
 --
 -- 2. THE UNSET-SETTING RAISE.
---    `current_setting('sprintwire.workspace_id')` — one argument — RAISES when
+--    `current_setting('stoop.workspace_id')` — one argument — RAISES when
 --    the setting has never been set in this session. Inside a policy that turns
 --    every unscoped query into an error rather than an empty result, and the
 --    usual reaction is to "fix" it by setting a default, which fails open.
@@ -136,58 +136,58 @@ BEGIN
 
   IF NOT coalesce(may_create_roles, false) THEN
     RAISE WARNING USING
-      MESSAGE = 'sprintwire: role "sprintwire_app" was not created.',
+      MESSAGE = 'stoop: role "stoop_app" was not created.',
       DETAIL  = format(
         'The migrating role %I has neither SUPERUSER nor CREATEROLE.', current_user),
       HINT    = 'Create it by hand as a superuser, then grant it to the role the API '
-                'connects as: CREATE ROLE sprintwire_app NOLOGIN NOSUPERUSER NOBYPASSRLS; '
-                'GRANT USAGE ON SCHEMA public TO sprintwire_app; '
-                'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sprintwire_app; '
-                'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sprintwire_app; '
+                'connects as: CREATE ROLE stoop_app NOLOGIN NOSUPERUSER NOBYPASSRLS; '
+                'GRANT USAGE ON SCHEMA public TO stoop_app; '
+                'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stoop_app; '
+                'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO stoop_app; '
                 'Until then the API must not connect as a superuser, or RLS is bypassed.';
     RETURN;
   END IF;
 
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_app') THEN
-    EXECUTE 'CREATE ROLE sprintwire_app '
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_app') THEN
+    EXECUTE 'CREATE ROLE stoop_app '
             'NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT';
   ELSIF EXISTS (
     SELECT 1 FROM pg_roles
-     WHERE rolname = 'sprintwire_app' AND (rolsuper OR rolbypassrls)
+     WHERE rolname = 'stoop_app' AND (rolsuper OR rolbypassrls)
   ) THEN
     -- Someone created it with attributes that defeat the entire point. Only a
     -- superuser can take SUPERUSER or BYPASSRLS away, so say so if we cannot.
     IF am_superuser THEN
-      EXECUTE 'ALTER ROLE sprintwire_app NOSUPERUSER NOBYPASSRLS';
+      EXECUTE 'ALTER ROLE stoop_app NOSUPERUSER NOBYPASSRLS';
     ELSE
       RAISE WARNING USING
-        MESSAGE = 'sprintwire: role "sprintwire_app" has SUPERUSER or BYPASSRLS.',
+        MESSAGE = 'stoop: role "stoop_app" has SUPERUSER or BYPASSRLS.',
         DETAIL  = 'Every policy in this migration is bypassed for that role.',
-        HINT    = 'As a superuser: ALTER ROLE sprintwire_app NOSUPERUSER NOBYPASSRLS;';
+        HINT    = 'As a superuser: ALTER ROLE stoop_app NOSUPERUSER NOBYPASSRLS;';
     END IF;
   END IF;
 
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO sprintwire_app', current_database());
-  EXECUTE 'GRANT USAGE ON SCHEMA public TO sprintwire_app';
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO stoop_app', current_database());
+  EXECUTE 'GRANT USAGE ON SCHEMA public TO stoop_app';
 
   -- DML only. No DDL, no ownership, no TRUNCATE (TRUNCATE ignores RLS policies
   -- entirely, so the application role must never hold it).
-  EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO sprintwire_app';
-  EXECUTE 'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO sprintwire_app';
+  EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stoop_app';
+  EXECUTE 'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO stoop_app';
 
   -- The login role the application actually connects as, created by
   -- infra/postgres/init.sql before this migration runs. It holds no privileges
   -- of its own; everything it can do comes from this membership, so revoking
   -- the membership revokes its access entirely.
   --
-  -- Membership carries privileges but NOT role attributes: sprintwire_api is
+  -- Membership carries privileges but NOT role attributes: stoop_api is
   -- created NOSUPERUSER NOBYPASSRLS for exactly that reason. A login role with
   -- either attribute would bypass every policy below while still looking like a
-  -- constrained member of sprintwire_app.
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_api') THEN
-    EXECUTE 'GRANT sprintwire_app TO sprintwire_api';
+  -- constrained member of stoop_app.
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_api') THEN
+    EXECUTE 'GRANT stoop_app TO stoop_api';
   ELSE
-    RAISE NOTICE 'sprintwire: no "sprintwire_api" login role found. %',
+    RAISE NOTICE 'stoop: no "stoop_api" login role found. %',
       'Create one (see infra/postgres/init.sql) and connect as it — '
       'connecting as the database owner or a superuser bypasses every policy here.';
   END IF;
@@ -195,16 +195,16 @@ BEGIN
   -- The part people forget: without this, every table a future migration
   -- creates is invisible to the app role and the deploy breaks at runtime.
   EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
-          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sprintwire_app';
+          'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO stoop_app';
   EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public '
-          'GRANT USAGE, SELECT ON SEQUENCES TO sprintwire_app';
+          'GRANT USAGE, SELECT ON SEQUENCES TO stoop_app';
 
   -- Migration bookkeeping is not the application's business.
   IF EXISTS (
     SELECT 1 FROM pg_tables
      WHERE schemaname = 'public' AND tablename = '__drizzle_migrations'
   ) THEN
-    EXECUTE 'REVOKE ALL ON TABLE public.__drizzle_migrations FROM sprintwire_app';
+    EXECUTE 'REVOKE ALL ON TABLE public.__drizzle_migrations FROM stoop_app';
   END IF;
 END
 $role$;
@@ -262,7 +262,7 @@ BEGIN
 
   IF offenders IS NOT NULL THEN
     RAISE EXCEPTION
-      'sprintwire RLS: listed table(s) % do not exist or have no workspace_id column.',
+      'stoop RLS: listed table(s) % do not exist or have no workspace_id column.',
       offenders;
   END IF;
 
@@ -278,7 +278,7 @@ BEGIN
 
   IF offenders IS NOT NULL THEN
     RAISE EXCEPTION
-      'sprintwire RLS: table(s) % carry workspace_id but are not in this migration''s list.',
+      'stoop RLS: table(s) % carry workspace_id but are not in this migration''s list.',
       offenders
       USING HINT = 'Every tenant-scoped table needs a policy. Add it, or state why not.';
   END IF;
@@ -302,8 +302,8 @@ BEGIN
       'CREATE POLICY %I ON public.%I'
       '  FOR ALL'
       '  TO PUBLIC'
-      '  USING (workspace_id = nullif(current_setting(''sprintwire.workspace_id'', true), '''')::uuid)'
-      '  WITH CHECK (workspace_id = nullif(current_setting(''sprintwire.workspace_id'', true), '''')::uuid)',
+      '  USING (workspace_id = nullif(current_setting(''stoop.workspace_id'', true), '''')::uuid)'
+      '  WITH CHECK (workspace_id = nullif(current_setting(''stoop.workspace_id'', true), '''')::uuid)',
       target || '_workspace_isolation', target);
   END LOOP;
 END
@@ -323,7 +323,7 @@ $rls$;
 --   * `workspace.bySlug` resolves a slug from a URL, where no id is known yet.
 --
 -- So a row is admitted when EITHER the workspace scope matches OR the row
--- belongs to the caller. `sprintwire.user_id` is set by the procedure layer for
+-- belongs to the caller. `stoop.user_id` is set by the procedure layer for
 -- every authenticated request, transaction-locally, exactly like the workspace
 -- scope. This widens nothing: the rows revealed are ones the caller is by
 -- definition a member of.
@@ -333,12 +333,12 @@ DROP POLICY IF EXISTS members_workspace_isolation ON members;
 CREATE POLICY members_workspace_isolation ON members
   FOR ALL
   USING (
-    workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
-    OR user_id = nullif(current_setting('sprintwire.user_id', true), '')::uuid
+    workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid
+    OR user_id = nullif(current_setting('stoop.user_id', true), '')::uuid
   )
   WITH CHECK (
-    workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
-    OR user_id = nullif(current_setting('sprintwire.user_id', true), '')::uuid
+    workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid
+    OR user_id = nullif(current_setting('stoop.user_id', true), '')::uuid
   );
 --> statement-breakpoint
 
@@ -374,7 +374,7 @@ BEGIN
 
   IF broken IS NOT NULL THEN
     RAISE EXCEPTION
-      'sprintwire RLS: % ended up without ENABLE, FORCE, or a policy.', broken;
+      'stoop RLS: % ended up without ENABLE, FORCE, or a policy.', broken;
   END IF;
 
   SELECT array_agg(c.relname::text ORDER BY c.relname) INTO broken
@@ -387,7 +387,7 @@ BEGIN
 
   IF broken IS NOT NULL THEN
     RAISE EXCEPTION
-      'sprintwire RLS: deliberately-global table(s) % had RLS enabled.', broken
+      'stoop RLS: deliberately-global table(s) % had RLS enabled.', broken
       USING HINT = 'See the header of this migration for why each is exempt.';
   END IF;
 
@@ -395,9 +395,9 @@ BEGIN
     SELECT 1 FROM pg_policies
      WHERE schemaname = 'public' AND tablename = 'members'
        AND policyname = 'members_workspace_isolation'
-       AND qual LIKE '%sprintwire.user_id%'
+       AND qual LIKE '%stoop.user_id%'
   ) THEN
-    RAISE EXCEPTION 'sprintwire RLS: the members self-visibility policy is missing.';
+    RAISE EXCEPTION 'stoop RLS: the members self-visibility policy is missing.';
   END IF;
 END
 $verify$;
@@ -430,7 +430,7 @@ $verify$;
 
 -- API tokens. Anyone who can call the lookup already has the hash, and the hash
 -- is what the caller presented; it discloses nothing they did not bring.
-CREATE OR REPLACE FUNCTION public.sprintwire_api_token_by_hash(hash text)
+CREATE OR REPLACE FUNCTION public.stoop_api_token_by_hash(hash text)
 RETURNS SETOF public.api_tokens
 LANGUAGE sql
 STABLE
@@ -443,7 +443,7 @@ $fn$;
 
 -- Recording that a token was used happens during authentication too. Kept
 -- separate from the lookup so the read stays STABLE.
-CREATE OR REPLACE FUNCTION public.sprintwire_touch_api_token(
+CREATE OR REPLACE FUNCTION public.stoop_touch_api_token(
   token_id uuid,
   used_at timestamptz,
   ip_hash text
@@ -467,7 +467,7 @@ $fn$;
 -- lease: a process that dies mid-run leaves an agent that retries when the
 -- lease expires rather than one that never runs again, and the completion below
 -- overwrites it with the real next occurrence.
-CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_agents(
+CREATE OR REPLACE FUNCTION public.stoop_claim_due_agents(
   at timestamptz,
   lease interval,
   max_rows integer
@@ -499,7 +499,7 @@ $fn$;
 
 -- The other half. `next_run_at` is computed in the application, because a
 -- timezone-aware cron expression is not something to reimplement in SQL.
-CREATE OR REPLACE FUNCTION public.sprintwire_finish_agent_run(
+CREATE OR REPLACE FUNCTION public.stoop_finish_agent_run(
   agent_id uuid,
   next_at timestamptz,
   status public.run_status,
@@ -524,7 +524,7 @@ $fn$;
 -- two replicas cannot both deliver it and a crash after the claim loses at most
 -- one reminder rather than repeating it forever. That is the right way round
 -- for a nudge.
-CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_reminders(
+CREATE OR REPLACE FUNCTION public.stoop_claim_due_reminders(
   at timestamptz,
   max_rows integer
 )
@@ -555,7 +555,7 @@ $fn$;
 -- retrying, so the claim is a lease. `sending` with an expired `claimed_at` was
 -- taken by a process that died, and is claimable again. The server gives up
 -- after a few attempts rather than retrying forever.
-CREATE OR REPLACE FUNCTION public.sprintwire_claim_due_scheduled_messages(
+CREATE OR REPLACE FUNCTION public.stoop_claim_due_scheduled_messages(
   at timestamptz,
   lease interval,
   max_rows integer
@@ -586,7 +586,7 @@ $fn$;
 
 -- Only a row still `sending` can be finished, so a person cancelling in the
 -- instant before this runs cannot be overwritten by a stale worker.
-CREATE OR REPLACE FUNCTION public.sprintwire_finish_scheduled_message(
+CREATE OR REPLACE FUNCTION public.stoop_finish_scheduled_message(
   message_id uuid,
   new_status public.scheduled_message_status,
   sent_id uuid,
@@ -608,24 +608,24 @@ AS $fn$
 $fn$;
 --> statement-breakpoint
 
-REVOKE ALL ON FUNCTION public.sprintwire_api_token_by_hash(text) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_touch_api_token(uuid, timestamptz, text) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_claim_due_agents(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_finish_agent_run(uuid, timestamptz, public.run_status, text) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_claim_due_reminders(timestamptz, integer) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_claim_due_scheduled_messages(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
-REVOKE ALL ON FUNCTION public.sprintwire_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_api_token_by_hash(text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_touch_api_token(uuid, timestamptz, text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_claim_due_agents(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_finish_agent_run(uuid, timestamptz, public.run_status, text) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_claim_due_reminders(timestamptz, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_claim_due_scheduled_messages(timestamptz, interval, integer) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.stoop_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) FROM PUBLIC;--> statement-breakpoint
 
 DO $grant$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_app') THEN
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_api_token_by_hash(text) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_touch_api_token(uuid, timestamptz, text) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_agents(timestamptz, interval, integer) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_finish_agent_run(uuid, timestamptz, public.run_status, text) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_reminders(timestamptz, integer) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_claim_due_scheduled_messages(timestamptz, interval, integer) TO sprintwire_app';
-    EXECUTE 'GRANT EXECUTE ON FUNCTION public.sprintwire_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) TO sprintwire_app';
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_app') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_api_token_by_hash(text) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_touch_api_token(uuid, timestamptz, text) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_claim_due_agents(timestamptz, interval, integer) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_finish_agent_run(uuid, timestamptz, public.run_status, text) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_claim_due_reminders(timestamptz, integer) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_claim_due_scheduled_messages(timestamptz, interval, integer) TO stoop_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.stoop_finish_scheduled_message(uuid, public.scheduled_message_status, uuid, text) TO stoop_app';
   END IF;
 END
 $grant$;

@@ -2,7 +2,7 @@
 /**
  * License policy gate.
  *
- * SprintWire ships under Apache-2.0 and owns 100% of its copyright. A single
+ * Stoop ships under Apache-2.0 and owns 100% of its copyright. A single
  * copyleft dependency in the production tree would undermine that — so this
  * fails the build rather than warning. See docs/PROJECT.md §3.
  *
@@ -36,7 +36,7 @@ const ALLOWED = new Set([
    * MPL-2.0 §3.3 and EPL-2.0 both allow distribution as part of a Larger Work
    * under different terms. The obligation attaches to the individual licensed
    * files: modify one and you publish that file's source. It does not reach
-   * our code, and it does not affect SprintWire's Apache-2.0 licence.
+   * our code, and it does not affect Stoop's Apache-2.0 licence.
    *
    * The rule we actually care about is the next list — strong copyleft, which
    * would relicense the whole work.
@@ -70,7 +70,7 @@ const ALLOWED = new Set([
 ]);
 
 /**
- * Licences that would relicense SprintWire itself. These fail the build no
+ * Licences that would relicense Stoop itself. These fail the build no
  * matter where they appear in the tree, including build-time tooling, because
  * a build tool that ends up linked into a shipped artifact carries its terms
  * with it.
@@ -170,7 +170,7 @@ for (const v of violations) {
   console.error(`  ${v.name}@${v.versions}  —  ${v.license}${flag}`);
 }
 console.error(`
-SprintWire is Apache-2.0 and must stay free of copyleft in its production tree.
+Stoop is Apache-2.0 and must stay free of copyleft in its production tree.
 
 To resolve, in order of preference:
   1. Replace the package with a permissively licensed equivalent.

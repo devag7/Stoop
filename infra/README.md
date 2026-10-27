@@ -1,10 +1,10 @@
-# SprintWire — self-hosting
+# Stoop — self-hosting
 
 Four containers. One command. No accounts anywhere, no configuration required,
 no external services.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 That is the whole install. It generates every secret, writes a self-signed
@@ -33,7 +33,7 @@ and prints the URL.
 
 | container | image | published ports | purpose |
 |---|---|---|---|
-| `app` | `ghcr.io/devag7/sprintwire` | `3000`, `8443` on `127.0.0.1` | Next.js web app, tRPC API, WebSocket gateway, Hocuspocus document server, BullMQ workers — one Node process |
+| `app` | `ghcr.io/devag7/stoop` | `3000`, `8443` on `127.0.0.1` | Next.js web app, tRPC API, WebSocket gateway, Hocuspocus document server, BullMQ workers — one Node process |
 | `postgres` | `pgvector/pgvector:pg17` | **none** | relational data, full-text search, and vector embeddings |
 | `valkey` | `valkey/valkey:8-alpine` | **none** | cache, job queue, realtime pub/sub |
 | `minio` | `cgr.dev/chainguard/minio` (pinned by digest) | **none** | S3-compatible storage for attachments and avatars |
@@ -43,14 +43,14 @@ required container gets redesigned or made optional
 (`docs/PROJECT.md` §13).
 
 **Postgres, Valkey and MinIO have no host port mapping at all.** They are
-reachable only from inside the `sprintwire` Docker network. There is no
+reachable only from inside the `stoop` Docker network. There is no
 firewall rule to get wrong, because there is nothing listening on the host to
 protect.
 
 Files, after installing:
 
 ```
-~/sprintwire/
+~/stoop/
 ├── docker-compose.yml     the stack
 ├── .env                   your configuration and every secret   (mode 0600)
 ├── .env.example           the same file, documented
@@ -85,13 +85,13 @@ something is missing.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 Prefer to read a script before piping it into a shell? Reasonable:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh
+curl -fsSLO https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh
 less install.sh
 bash install.sh
 ```
@@ -99,8 +99,8 @@ bash install.sh
 Or install from a clone:
 
 ```bash
-git clone https://github.com/devag7/sprintwire.git
-./sprintwire/infra/install.sh
+git clone https://github.com/devag7/stoop.git
+./stoop/infra/install.sh
 ```
 
 ### Options
@@ -108,14 +108,14 @@ git clone https://github.com/devag7/sprintwire.git
 All optional, all environment variables:
 
 ```bash
-# install somewhere other than ~/sprintwire
-SPRINTWIRE_DIR=/opt/sprintwire bash install.sh
+# install somewhere other than ~/stoop
+STOOP_DIR=/opt/stoop bash install.sh
 
 # install a specific release instead of main
-SPRINTWIRE_REF=v1.2.0 bash install.sh
+STOOP_REF=v1.2.0 bash install.sh
 
 # set everything up but do not start the containers
-SPRINTWIRE_NO_START=1 bash install.sh
+STOOP_NO_START=1 bash install.sh
 ```
 
 ### Re-running it
@@ -136,13 +136,13 @@ privileges for no benefit — Docker's own daemon already runs as root, and that
 is enough.
 
 ```bash
-adduser sprintwire
-usermod -aG docker sprintwire
-su - sprintwire
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+adduser stoop
+usermod -aG docker stoop
+su - stoop
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
-If you have considered it and still want root, set `SPRINTWIRE_ALLOW_ROOT=1`.
+If you have considered it and still want root, set `STOOP_ALLOW_ROOT=1`.
 
 ---
 
@@ -161,12 +161,12 @@ If you have considered it and still want root, set `SPRINTWIRE_ALLOW_ROOT=1`.
    OpenRouter), or point it at an Ollama instance for a fully offline setup.
    Keys are per-workspace and stored encrypted in the database — deliberately
    not in `.env`.
-6. **Back up `~/sprintwire/.env` somewhere else.** `ENCRYPTION_MASTER_KEY`
+6. **Back up `~/stoop/.env` somewhere else.** `ENCRYPTION_MASTER_KEY`
    has no recovery path.
 
 ### Everyday commands
 
-Run these from your install directory (`~/sprintwire` by default):
+Run these from your install directory (`~/stoop` by default):
 
 ```bash
 docker compose ps                    # what is running, and is it healthy
@@ -182,7 +182,7 @@ docker compose up -d                 # start it again
 ## Upgrade
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 ./backup.sh                            # always, before an upgrade
 docker compose pull
 docker compose up -d
@@ -194,12 +194,12 @@ says so in its log — it does not start with a half-migrated schema.
 
 ### Pinning a version
 
-By default `.env` has `SPRINTWIRE_VERSION=latest`, so `docker compose pull`
+By default `.env` has `STOOP_VERSION=latest`, so `docker compose pull`
 takes whatever is newest. For a production instance, pin it:
 
 ```bash
 # in .env
-SPRINTWIRE_VERSION=1.4.2
+STOOP_VERSION=1.4.2
 ```
 
 Upgrading then means editing that line — a deliberate act with a known
@@ -209,21 +209,21 @@ version, rather than a surprise.
 behaviour underneath you. MinIO stopped publishing public images — first on
 Docker Hub, then on quay.io — so the default is Chainguard's build of the same
 server. It runs as a non-root user (uid 65532); a data volume created by an
-older, root-run MinIO image needs `docker run --rm -v sprintwire_minio_data:/data
+older, root-run MinIO image needs `docker run --rm -v stoop_minio_data:/data
 alpine chown -R 65532:65532 /data` once before switching.
 
 ### Rolling back
 
 ```bash
-cd ~/sprintwire
-# set SPRINTWIRE_VERSION back to the previous tag in .env, then:
+cd ~/stoop
+# set STOOP_VERSION back to the previous tag in .env, then:
 docker compose up -d
 ```
 
 If the newer version migrated the schema, roll the data back too:
 
 ```bash
-./restore.sh backups/sprintwire-<the-backup-you-took-before-upgrading>.tar.gz
+./restore.sh backups/stoop-<the-backup-you-took-before-upgrading>.tar.gz
 ```
 
 ---
@@ -233,7 +233,7 @@ If the newer version migrated the schema, roll the data back too:
 ### Taking a backup
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 ./backup.sh
 ```
 
@@ -277,27 +277,27 @@ crontab -e
 ```
 
 ```cron
-30 3 * * * cd /home/you/sprintwire && ./backup.sh >> backup.log 2>&1
+30 3 * * * cd /home/you/stoop && ./backup.sh >> backup.log 2>&1
 ```
 
 Cron runs with a minimal `PATH`. If `docker` is not found, set it explicitly:
 
 ```cron
-30 3 * * * cd /home/you/sprintwire && PATH=/usr/local/bin:/usr/bin:/bin ./backup.sh >> backup.log 2>&1
+30 3 * * * cd /home/you/stoop && PATH=/usr/local/bin:/usr/bin:/bin ./backup.sh >> backup.log 2>&1
 ```
 
 **A backup on the same disk as the data is not a backup.** Copy the archives
 off the host:
 
 ```bash
-rsync -a --delete ~/sprintwire/backups/ backup-host:/srv/sprintwire-backups/
+rsync -a --delete ~/stoop/backups/ backup-host:/srv/stoop-backups/
 ```
 
 ### Restoring
 
 ```bash
-cd ~/sprintwire
-./restore.sh backups/sprintwire-20250131-033000.tar.gz
+cd ~/stoop
+./restore.sh backups/stoop-20250131-033000.tar.gz
 ```
 
 This is destructive, and the script says so before it does anything. It prints
@@ -320,11 +320,11 @@ Flags:
 
 ```bash
 # on the new host
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
-cd ~/sprintwire
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
+cd ~/stoop
 docker compose down
 # copy the archive across, then:
-./restore.sh /path/to/sprintwire-20250131-033000.tar.gz --with-env
+./restore.sh /path/to/stoop-20250131-033000.tar.gz --with-env
 ```
 
 `--with-env` matters here: it brings back the original
@@ -348,7 +348,7 @@ Wait for it to resolve:
 dig +short work.example.com
 ```
 
-### 2. Tell SprintWire its public address
+### 2. Tell Stoop its public address
 
 In `.env`:
 
@@ -370,7 +370,7 @@ its own IP address.
 
 The compose file has a commented-out Caddy service. Uncomment it, add
 `caddy_data:` and `caddy_config:` to the `volumes:` block, and create
-`~/sprintwire/Caddyfile`:
+`~/stoop/Caddyfile`:
 
 ```caddy
 work.example.com {
@@ -466,7 +466,7 @@ Apply with `docker compose up -d`.
 
 A container that exceeds its memory limit is killed by the kernel and
 restarted. **If a service is restart-looping, check these first** —
-`docker inspect --format '{{.State.OOMKilled}}' sprintwire-app-1` will tell
+`docker inspect --format '{{.State.OOMKilled}}' stoop-app-1` will tell
 you outright.
 
 ### Suggested sizing
@@ -492,8 +492,8 @@ number rather than changing the policy.
 ## Local development
 
 ```bash
-git clone https://github.com/devag7/sprintwire.git
-cd sprintwire/infra
+git clone https://github.com/devag7/stoop.git
+cd stoop/infra
 ./install.sh                      # generates .env in this directory
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 ```
@@ -591,7 +591,7 @@ Then `docker compose up -d`.
 ```bash
 docker compose ps                                   # which one, and why
 docker compose logs --tail 100 <service>
-docker inspect --format '{{.State.OOMKilled}}' sprintwire-app-1
+docker inspect --format '{{.State.OOMKilled}}' stoop-app-1
 ```
 
 `true` means it ran out of memory. Raise the limit for that service in `.env`,
@@ -609,7 +609,7 @@ disk before assuming something is wrong.
 docker compose logs -f app
 ```
 
-### `password authentication failed for user "sprintwire"`
+### `password authentication failed for user "stoop"`
 
 `POSTGRES_PASSWORD` in `.env` no longer matches the password inside the
 Postgres volume. Postgres only reads that variable when it initialises an
@@ -619,7 +619,7 @@ Set the real password to match:
 
 ```bash
 docker compose exec postgres \
-  psql -U sprintwire -c "ALTER ROLE sprintwire PASSWORD 'the-value-from-your-env'"
+  psql -U stoop -c "ALTER ROLE stoop PASSWORD 'the-value-from-your-env'"
 ```
 
 ### Changes to `postgres/init.sql` have no effect
@@ -628,7 +628,7 @@ By design. It runs exactly once, against an empty data directory. Apply the
 change by hand instead:
 
 ```bash
-docker compose exec -T postgres psql -U sprintwire -d sprintwire
+docker compose exec -T postgres psql -U stoop -d stoop
 ```
 
 ### Browser warns the certificate is not trusted
@@ -639,7 +639,7 @@ Correct — it is self-signed. Click through it, or set up a real certificate:
 The certificate is valid for 825 days. To regenerate it:
 
 ```bash
-rm ~/sprintwire/certs/server.*
+rm ~/stoop/certs/server.*
 bash install.sh          # regenerates only what is missing
 ```
 
@@ -662,7 +662,7 @@ client_max_body_size 100M;
 ```bash
 docker compose config                # the fully resolved configuration
 docker compose ps --format json      # machine-readable status
-docker volume ls | grep sprintwire   # the four data volumes
+docker volume ls | grep stoop   # the four data volumes
 docker stats                         # live CPU/memory per container
 ```
 
@@ -673,18 +673,18 @@ docker stats                         # live CPU/memory per container
 Stop everything, keep the data:
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 docker compose down
 ```
 
 Delete everything, including all data — **this is irreversible**:
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 ./backup.sh                     # seriously
 docker compose down -v          # -v destroys the volumes
-cd ~ && rm -rf ~/sprintwire
+cd ~ && rm -rf ~/stoop
 ```
 
-`docker compose down -v` removes `sprintwire_postgres_data`,
-`sprintwire_valkey_data` and `sprintwire_minio_data`. There is no undo.
+`docker compose down -v` removes `stoop_postgres_data`,
+`stoop_valkey_data` and `stoop_minio_data`. There is no undo.

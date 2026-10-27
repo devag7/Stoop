@@ -1,10 +1,5 @@
-import {
-  type Transaction,
-  bumpWorkspaceEventSeq,
-  readWorkspaceEventSeq,
-  sql,
-} from '@sprintwire/db';
-import type { RealtimeEvent } from '@sprintwire/realtime';
+import { type Transaction, bumpWorkspaceEventSeq, readWorkspaceEventSeq, sql } from '@stoop/db';
+import type { RealtimeEvent } from '@stoop/realtime';
 import {
   AppError,
   type ErrorCode,
@@ -14,7 +9,7 @@ import {
   agentCan,
   can,
   errors,
-} from '@sprintwire/shared';
+} from '@stoop/shared';
 import { TRPCError, initTRPC } from '@trpc/server';
 import type { TRPC_ERROR_CODE_KEY } from '@trpc/server/rpc';
 import superjson from 'superjson';
@@ -27,7 +22,7 @@ import type { ProcedureMeta } from './meta.js';
 /**
  * The choke point.
  *
- * Every read and write in SprintWire passes through this file — from the web
+ * Every read and write in Stoop passes through this file — from the web
  * app, the AI agent runtime, Claude over MCP, the REST facade, and the
  * importers. There is no second path to the database.
  *
@@ -177,7 +172,7 @@ const typedErrors = middleware(async ({ next }) => {
  */
 class Rollback extends Error {
   constructor() {
-    super('sprintwire: rolling back a failed procedure');
+    super('stoop: rolling back a failed procedure');
     this.name = 'Rollback';
   }
 }
@@ -266,7 +261,7 @@ const authed = middleware(async ({ ctx, next }) => {
 
   try {
     return await ctx.db.transaction(async (tx) => {
-      await tx.execute(sql`select set_config('sprintwire.user_id', ${actor.userId}, true)`);
+      await tx.execute(sql`select set_config('stoop.user_id', ${actor.userId}, true)`);
       outcome = await call(tx);
       if (!outcome.ok) throw new Rollback();
       return outcome;
@@ -317,7 +312,7 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
   // `invalid input syntax for type uuid` — raised from inside whichever query
   // happens to run first, naming nothing useful — into an error about the
   // argument the caller actually got wrong. Same guard, same reason, as
-  // `withWorkspaceScope` in @sprintwire/db.
+  // `withWorkspaceScope` in @stoop/db.
   if (!UUID_PATTERN.test(workspaceId)) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -372,7 +367,7 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
 
   try {
     const result = await ctx.db.transaction(async (tx) => {
-      await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspaceId}, true)`);
+      await tx.execute(sql`select set_config('stoop.workspace_id', ${workspaceId}, true)`);
 
       const membership = await tx.query.members.findFirst({
         where: (m, { and, eq, isNull }) =>

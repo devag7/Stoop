@@ -1,4 +1,4 @@
-import { errors } from '@sprintwire/shared';
+import { errors } from '@stoop/shared';
 
 /**
  * The bit every provider adapter shares: making the request and deciding what a

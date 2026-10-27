@@ -1,5 +1,5 @@
-import type { Database } from '@sprintwire/db';
-import { accounts, sessions, users, verifications } from '@sprintwire/db';
+import type { Database } from '@stoop/db';
+import { accounts, sessions, users, verifications } from '@stoop/db';
 import { getAuthTables } from 'better-auth/db';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +8,7 @@ import { createAuth } from './auth.js';
 /**
  * better-auth's data model, against ours.
  *
- * SprintWire owns its identity tables and points better-auth at them, which
+ * Stoop owns its identity tables and points better-auth at them, which
  * means the two can disagree — and when they do, nothing shouts. Types are fine
  * (better-auth resolves columns by name at run time), the build is fine, and
  * every unit test is fine, because none of them writes a row. The failure

@@ -1,4 +1,4 @@
-import type { AiCompletion, AiCompletionRequest } from '@sprintwire/api';
+import type { AiCompletion, AiCompletionRequest } from '@stoop/api';
 import { describe, expect, it } from 'vitest';
 
 import type { AiTool } from './registry.js';

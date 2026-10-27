@@ -31,11 +31,11 @@ CREATE EXTENSION IF NOT EXISTS "btree_gin";
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_ts_config WHERE cfgname = 'sprintwire_english'
+    SELECT 1 FROM pg_ts_config WHERE cfgname = 'stoop_english'
   ) THEN
-    CREATE TEXT SEARCH CONFIGURATION sprintwire_english (COPY = english);
+    CREATE TEXT SEARCH CONFIGURATION stoop_english (COPY = english);
 
-    ALTER TEXT SEARCH CONFIGURATION sprintwire_english
+    ALTER TEXT SEARCH CONFIGURATION stoop_english
       ALTER MAPPING FOR hword, hword_part, word
       WITH unaccent, english_stem;
   END IF;

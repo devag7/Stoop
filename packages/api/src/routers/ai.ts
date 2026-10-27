@@ -10,8 +10,8 @@ import {
   isNull,
   messages,
   sql,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';

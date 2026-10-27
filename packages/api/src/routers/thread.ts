@@ -1,4 +1,4 @@
-import { and, channels, desc, eq, isNull, messages, or, sql, threads, users } from '@sprintwire/db';
+import { and, channels, desc, eq, isNull, messages, or, sql, threads, users } from '@stoop/db';
 import { z } from 'zod';
 
 import { visibleTo } from '../lib/channel-access.js';

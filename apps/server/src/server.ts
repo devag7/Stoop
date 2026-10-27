@@ -1,5 +1,5 @@
-import { appRouter, createCallerFactory } from '@sprintwire/api';
-import type { Context, RateLimiter, StorageSigner } from '@sprintwire/api';
+import { appRouter, createCallerFactory } from '@stoop/api';
+import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
 import {
   AuthAttemptLimiter,
   type RedeemAuthContext,
@@ -9,10 +9,10 @@ import {
   readClientIp,
   redeemInvitation,
   resolveActor,
-} from '@sprintwire/auth';
-import type { Database } from '@sprintwire/db';
-import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@sprintwire/realtime';
-import { AppError } from '@sprintwire/shared';
+} from '@stoop/auth';
+import type { Database } from '@stoop/db';
+import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
+import { AppError } from '@stoop/shared';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -509,7 +509,7 @@ export async function buildServer({
       responseMeta({ ctx }: { ctx?: Context }) {
         const seq = ctx?.observed?.seq;
         if (seq === undefined) return {};
-        return { headers: { 'x-sprintwire-seq': String(seq) } };
+        return { headers: { 'x-stoop-seq': String(seq) } };
       },
       onError({ error, path }: { error: TRPCError; path?: string }) {
         // Only genuine faults are worth waking someone for. A FORBIDDEN or a
@@ -550,7 +550,7 @@ export async function buildServer({
       presence: realtime.presence,
       ...(realtime.huddles ? { huddles: realtime.huddles } : {}),
       ...(realtime.relay ? { relay: realtime.relay } : {}),
-      iceServers: env.SPRINTWIRE_ICE_SERVERS,
+      iceServers: env.STOOP_ICE_SERVERS,
       // The check that stops any page on the internet opening an authenticated
       // socket to this server with the user's cookies. A WebSocket handshake is
       // not subject to the same-origin policy, so nothing else would.

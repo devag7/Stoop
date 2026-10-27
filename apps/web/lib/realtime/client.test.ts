@@ -5,7 +5,7 @@ import type { WebSocketLike } from './client';
 import { createFence } from './fence';
 
 const WORKSPACE = 'a0000000-0000-4000-8000-000000000ff1';
-const TOPIC = `sw:1:${WORKSPACE}:document:d1`;
+const TOPIC = `stp:1:${WORKSPACE}:document:d1`;
 
 /**
  * A socket that can be driven, and that remembers what was sent to it.
@@ -155,7 +155,7 @@ describe('subscribing', () => {
     const mine = vi.fn();
     const other = vi.fn();
     client.subscribe(TOPIC, mine);
-    client.subscribe(`sw:1:${WORKSPACE}:document:d2`, other);
+    client.subscribe(`stp:1:${WORKSPACE}:document:d2`, other);
 
     transport.latest().deliver(event(1));
 

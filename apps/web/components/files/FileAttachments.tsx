@@ -2,7 +2,7 @@
 
 import type { PreviewFile } from '@/components/files/FileLightbox';
 import { fileBadge, fileKind, formatBytes } from '@/lib/files';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

@@ -1,5 +1,5 @@
 {
-  "name": "@sprintwire/mail",
+  "name": "@stoop/mail",
   "version": "0.1.0",
   "description": "Sending email: Resend in the hosted product, any SMTP server when self-hosted.",
   "license": "Apache-2.0",

@@ -306,7 +306,7 @@ export function createDocRoom(ports: DocRoomPorts) {
         sendAwareness(peer);
         return;
       case MessageType.Stateless:
-        // No server-side stateless hooks exist in SprintWire.
+        // No server-side stateless hooks exist in Stoop.
         return;
       case MessageType.BroadcastStateless: {
         const payload = decoding.readVarString(decoder);

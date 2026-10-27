@@ -4,7 +4,7 @@
  * Migration `0002_row_level_security.sql` puts a policy on every tenant-scoped
  * table reading:
  *
- *   workspace_id = nullif(current_setting('sprintwire.workspace_id', true), '')::uuid
+ *   workspace_id = nullif(current_setting('stoop.workspace_id', true), '')::uuid
  *
  * Something has to set that. This module is the only supported way to, and it
  * is deliberately the *only* way — a bare `SET` scattered through the codebase
@@ -24,7 +24,7 @@ import type { Database, Transaction } from './client.js';
  * with an extension's namespace. Changing this string is a breaking change: it
  * has to move in lockstep with every policy in the database.
  */
-export const WORKSPACE_SCOPE_SETTING = 'sprintwire.workspace_id';
+export const WORKSPACE_SCOPE_SETTING = 'stoop.workspace_id';
 
 /**
  * Postgres will happily store any text in a custom setting; the policy only

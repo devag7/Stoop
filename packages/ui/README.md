@@ -1,6 +1,6 @@
-# @sprintwire/ui — Design System
+# @stoop/ui — Design System
 
-The visual foundation. Every surface in SprintWire — product UI, marketing pages, email, the docs site — resolves to the tokens defined here.
+The visual foundation. Every surface in Stoop — product UI, marketing pages, email, the docs site — resolves to the tokens defined here.
 
 ## The rule
 
@@ -22,9 +22,9 @@ Three layers, each with one job:
 
 | layer | example | who uses it |
 | --- | --- | --- |
-| **Primitive** | `--sw-neutral-700`, `--sw-accent-500` | the semantic layer only |
-| **Semantic** | `--sw-bg-surface`, `--sw-text-primary` | every component |
-| **Component** | `--sw-button-height-sm` | one component |
+| **Primitive** | `--stp-neutral-700`, `--stp-accent-500` | the semantic layer only |
+| **Semantic** | `--stp-bg-surface`, `--stp-text-primary` | every component |
+| **Component** | `--stp-button-height-sm` | one component |
 
 Primitives are raw palette steps with no meaning attached. Semantic tokens assign a *role* and resolve differently per theme. A component reads the role and never learns what colour it actually got — which is exactly why theming works.
 
@@ -82,8 +82,8 @@ A 4px grid, with a half-step at 2px for optical alignment between icons and text
 ## Usage
 
 ```tsx
-import { cn, color, stateColor } from '@sprintwire/ui';
-import '@sprintwire/ui/styles';
+import { cn, color, stateColor } from '@stoop/ui';
+import '@stoop/ui/styles';
 
 // Classes for anything CSS can reach
 <article className={cn('bg-surface rounded-lg shadow-sm p-4', className)} />

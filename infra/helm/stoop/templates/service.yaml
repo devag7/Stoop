@@ -1,9 +1,9 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "sprintwire.fullname" . }}
+  name: {{ include "stoop.fullname" . }}
   labels:
-    {{- include "sprintwire.labels" . | nindent 4 }}
+    {{- include "stoop.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   ports:
@@ -12,7 +12,7 @@ spec:
       protocol: TCP
       name: http
   selector:
-    {{- include "sprintwire.selectorLabels" . | nindent 4 }}
+    {{- include "stoop.selectorLabels" . | nindent 4 }}
     # Web pods only. The scheduler pod runs the same image and would otherwise
     # take a share of the traffic while also being the one paying for agents.
     app.kubernetes.io/component: web

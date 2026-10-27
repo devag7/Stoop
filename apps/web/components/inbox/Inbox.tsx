@@ -7,8 +7,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { relativeTime } from '@/lib/dates';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
-import { topics } from '@sprintwire/realtime';
-import { cn } from '@sprintwire/ui';
+import { topics } from '@stoop/realtime';
+import { cn } from '@stoop/ui';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -226,7 +226,7 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
     glyph: '•',
     tone: 'bg-tertiary',
   };
-  const actor = notification.actorName ?? 'SprintWire';
+  const actor = notification.actorName ?? 'Stoop';
 
   function open() {
     if (unread && workspaceId) markRead.mutate({ workspaceId, id: notification.id });

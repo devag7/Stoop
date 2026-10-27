@@ -12,15 +12,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import {
-  type Database,
-  closeDb,
-  createDb,
-  eq,
-  organizations,
-  users,
-  workspaces,
-} from '@sprintwire/db';
+import { type Database, closeDb, createDb, eq, organizations, users, workspaces } from '@stoop/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Context } from '../context.js';

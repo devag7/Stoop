@@ -1,4 +1,4 @@
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 /**
  * A placeholder shaped like the thing it is standing in for.

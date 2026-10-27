@@ -13,9 +13,9 @@ import {
   sql,
   teamMembers,
   threads,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
-import { agentCan, can, errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { topics } from '@stoop/realtime';
+import { agentCan, can, errors } from '@stoop/shared';
 import { z } from 'zod';
 import { notify } from '../lib/activity.js';
 import { assertCanPost, readVisibleChannel } from '../lib/channel-access.js';

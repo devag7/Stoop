@@ -19,23 +19,23 @@
 #
 # The Postgres role setup is NOT simplified for tests. `infra/postgres/init.sql`
 # is mounted verbatim, so the suite runs against the same extensions, the same
-# `sprintwire_english` text-search configuration, and the same non-superuser
-# `sprintwire_api` login role that `infra/docker-compose.yml` uses in production.
+# `stoop_english` text-search configuration, and the same non-superuser
+# `stoop_api` login role that `infra/docker-compose.yml` uses in production.
 # Connecting as the owner instead would silently bypass every row-level security
 # policy — see the header of packages/db/drizzle/0002_row_level_security.sql —
 # and a tenancy suite that runs as a superuser proves nothing.
 
-name: sprintwire-e2e
+name: stoop-e2e
 
 services:
   postgres:
     image: pgvector/pgvector:pg17
     environment:
-      POSTGRES_USER: sprintwire
-      POSTGRES_PASSWORD: sprintwire_e2e
-      POSTGRES_DB: sprintwire_e2e
-      # Consumed by init.sql's `\getenv` to create the sprintwire_api login role.
-      SPRINTWIRE_API_PASSWORD: sprintwire_e2e_api
+      POSTGRES_USER: stoop
+      POSTGRES_PASSWORD: stoop_e2e
+      POSTGRES_DB: stoop_e2e
+      # Consumed by init.sql's `\getenv` to create the stoop_api login role.
+      STOOP_API_PASSWORD: stoop_e2e_api
     volumes:
       - ../../../infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
     ports:
@@ -51,7 +51,7 @@ services:
       - -c
       - synchronous_commit=off
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sprintwire -d sprintwire_e2e"]
+      test: ["CMD-SHELL", "pg_isready -U stoop -d stoop_e2e"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -69,8 +69,8 @@ services:
   minio:
     image: cgr.dev/chainguard/minio@sha256:113218d9c3d1030eb74b91facc799365d06b6a427a3b842b168163ddd07113fe
     environment:
-      MINIO_ROOT_USER: sprintwire_e2e
-      MINIO_ROOT_PASSWORD: sprintwire_e2e_secret
+      MINIO_ROOT_USER: stoop_e2e
+      MINIO_ROOT_PASSWORD: stoop_e2e_secret
     command: ["server", "/data"]
     ports:
       - "127.0.0.1:59000:9000"

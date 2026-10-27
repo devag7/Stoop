@@ -1,5 +1,5 @@
-import { type SQL, and, channelMembers, channels, eq, isNull, or, sql } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { type SQL, and, channelMembers, channels, eq, isNull, or, sql } from '@stoop/db';
+import { errors } from '@stoop/shared';
 
 import type { WorkspaceContext } from '../context.js';
 

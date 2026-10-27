@@ -9,7 +9,7 @@ import { WhenPicker } from '@/components/ui/WhenPicker';
 import { type Draft, listDrafts, onDraftsChanged, removeDraft } from '@/lib/chat/drafts';
 import { describeReminder } from '@/lib/reminders';
 import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 

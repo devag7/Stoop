@@ -1,7 +1,7 @@
 {
-  "name": "@sprintwire/realtime",
+  "name": "@stoop/realtime",
   "version": "0.1.0",
-  "description": "SprintWire realtime core — event envelope, topic algebra, reference-counted pub/sub, presence.",
+  "description": "Stoop realtime core — event envelope, topic algebra, reference-counted pub/sub, presence.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",

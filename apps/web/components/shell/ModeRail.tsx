@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-# SprintWire
+# Stoop
 
 **The self-hosted work platform that Claude can actually operate.**
 
@@ -20,7 +20,7 @@ Tasks, chat, and docs as one object graph — with an AI layer that executes ins
 
 ## What this is
 
-Most teams pay for ClickUp *and* Slack *and* Notion. SprintWire replaces all three, runs on your own server, and adds something none of them have: an AI assistant with real execution authority, reachable from Claude over the Model Context Protocol.
+Most teams pay for ClickUp *and* Slack *and* Notion. Stoop replaces all three, runs on your own server, and adds something none of them have: an AI assistant with real execution authority, reachable from Claude over the Model Context Protocol.
 
 **The thing that makes it different:** tasks and messages are not two systems with an integration between them. They are one object graph.
 
@@ -34,7 +34,7 @@ Which means you can ask: *"What did we decide about auth in #eng last week, and 
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 Four containers. No configuration. No external accounts. AI is optional and uses your own API key — or a fully local model through Ollama.
@@ -45,18 +45,18 @@ Requires Docker and 2 vCPU / 4 GB RAM. See [`infra/README.md`](infra/README.md) 
 
 ## Connect Claude
 
-SprintWire ships an MCP server over **stdio**, so Claude Desktop and Claude Code can plan sprints, triage backlogs and create work items without a browser open. Authenticate with a workspace API token from Settings → AI, which is also where the screen hands you this exact block with the values filled in.
+Stoop ships an MCP server over **stdio**, so Claude Desktop and Claude Code can plan sprints, triage backlogs and create work items without a browser open. Authenticate with a workspace API token from Settings → AI, which is also where the screen hands you this exact block with the values filled in.
 
 ```json
 {
   "mcpServers": {
-    "sprintwire": {
+    "stoop": {
       "command": "npx",
-      "args": ["-y", "@sprintwire/mcp"],
+      "args": ["-y", "@stoop/mcp"],
       "env": {
-        "SPRINTWIRE_URL": "https://your-instance.example.com",
-        "SPRINTWIRE_TOKEN": "swk_live_…",
-        "SPRINTWIRE_WORKSPACE_ID": "…"
+        "STOOP_URL": "https://your-instance.example.com",
+        "STOOP_TOKEN": "stp_live_…",
+        "STOOP_WORKSPACE_ID": "…"
       }
     }
   }
@@ -97,7 +97,7 @@ machines behind ordinary NAT, the two browsers find each other with no help and
 you need to configure nothing.
 
 Behind symmetric NAT or a restrictive firewall they cannot, and a relay is the
-only path. Set `SPRINTWIRE_ICE_SERVERS` to your own STUN and TURN servers — the
+only path. Set `STOOP_ICE_SERVERS` to your own STUN and TURN servers — the
 UI says so plainly when a connection fails rather than leaving a silent tile.
 It is empty by default on purpose: pointing it at a public STUN service would
 send every self-hosted install's addresses to a third party out of the box, to
@@ -116,13 +116,13 @@ Every dependency is permissively licensed. CI fails on copyleft.
 ```bash
 pnpm install
 pnpm db:migrate
-pnpm --filter @sprintwire/db seed
+pnpm --filter @stoop/db seed
 pnpm dev
 ```
 
 Node 22+, pnpm 10+, Docker. `pnpm test` for unit tests, `pnpm test:e2e` for the end-to-end suite, which brings up its own stack.
 
-The seed gives a working board and two people to try it with: `dev@sprintwire.local` (the workspace owner) and `ada@sprintwire.local` (a member), both with the password `sprintwire-dev`. Sign in as each in two browsers to try direct messages, calls and invitations between them. These are development accounts only — the seed refuses to run in production.
+The seed gives a working board and two people to try it with: `dev@stoop.local` (the workspace owner) and `ada@stoop.local` (a member), both with the password `stoop-dev`. Sign in as each in two browsers to try direct messages, calls and invitations between them. These are development accounts only — the seed refuses to run in production.
 
 ## Contributing
 

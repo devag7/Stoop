@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull, lt, messages, threads, users } from '@sprintwire/db';
-import type { SQL } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, desc, eq, isNull, lt, messages, threads, users } from '@stoop/db';
+import type { SQL } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import type { WorkspaceContext } from '../../context.js';
 import { readVisibleChannel } from '../channel-access.js';
 import { attachmentsForMessages, reactionsForMessages } from './enrich.js';

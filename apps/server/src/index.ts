@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { closeDb, createDb } from '@sprintwire/db';
+import { closeDb, createDb } from '@stoop/db';
 import {
   createHuddleStore,
   createPresenceStore,
   createSignalRelay,
   createValkeyBus,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 import { loadEnv } from './env.js';
 import { createValkeyRateLimiter } from './rate-limit.js';
 import { buildServer } from './server.js';
@@ -128,7 +128,7 @@ async function main(): Promise<void> {
 
   app.log.info(
     { url: env.APP_URL, tls: Boolean(https) },
-    `SprintWire is listening on ${https ? 'https' : 'http'}://${env.HOST}:${port}`,
+    `Stoop is listening on ${https ? 'https' : 'http'}://${env.HOST}:${port}`,
   );
 
   /**
@@ -187,7 +187,7 @@ function describeError(error: unknown): string {
 }
 
 main().catch((error: unknown) => {
-  console.error('SprintWire failed to start.');
+  console.error('Stoop failed to start.');
   console.error(error instanceof Error ? (error.stack ?? error.message) : error);
   process.exit(1);
 });

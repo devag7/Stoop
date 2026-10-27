@@ -1,4 +1,4 @@
-# SprintWire — Project Truth File
+# Stoop — Project Truth File
 
 > **The self-hosted work platform that Claude can actually operate.**
 > Tasks, chat, and docs as one object graph, with an AI layer that executes instead of suggesting.
@@ -35,7 +35,7 @@ Not "ClickUp and Slack in one app." That is two tabs in one binary and nobody sw
 - Every task has a native thread; replying in chat replies on the task.
 - `@`-mentioning a task in a channel creates a bidirectional link with a live status chip.
 - One unified inbox merges chat mentions, task assignments, and review requests.
-- The AI reads across both. *"What did we decide about auth in #eng last week, and which tasks came out of it?"* is a question neither ClickUp nor Slack can answer, and SprintWire answers it with citations.
+- The AI reads across both. *"What did we decide about auth in #eng last week, and which tasks came out of it?"* is a question neither ClickUp nor Slack can answer, and Stoop answers it with citations.
 
 That is the screenshot that travels. Everything else is table stakes.
 
@@ -72,11 +72,11 @@ These constraints do not move without an explicit entry in the Decision Log.
 Three repositories are kept as **read-only design reference**. None of their code enters this
 codebase. They deliberately live *outside* this working tree — currently under
 `~/Documents/Kan-ban/` — so no reference source is ever a sibling of code being written, and
-an editor workspace rooted at `sprintwire/` cannot reach them by accident.
+an editor workspace rooted at `stoop/` cannot reach them by accident.
 
 | repo | license | policy |
 |---|---|---|
-| `kan` | AGPL-3.0 | Reference only. Copying makes SprintWire AGPL permanently. |
+| `kan` | AGPL-3.0 | Reference only. Copying makes Stoop AGPL permanently. |
 | `plane` | AGPL-3.0 | Reference only. Same constraint. |
 | `platform` (Huly) | EPL-2.0 | Reference only. Incompatible with AGPL and blocks relicensing. |
 
@@ -298,7 +298,7 @@ Two transports from one implementation:
 
 **Prompts:** shipped templates — sprint planning, standup summary, backlog triage, retro synthesis.
 
-This is the launch headline. The demo is 90 seconds of Claude planning a sprint in SprintWire with no browser open.
+This is the launch headline. The demo is 90 seconds of Claude planning a sprint in Stoop with no browser open.
 
 ---
 
@@ -379,7 +379,7 @@ Scaffold the monorepo. Build the domain model, the procedure layer, and the chok
 - Board, list, and table layouts
 - Docker Compose with all four containers and a working `install.sh`
 
-**Exit criteria** — A team can install SprintWire with one command, create a workspace, run a sprint, and never touch a config file.
+**Exit criteria** — A team can install Stoop with one command, create a workspace, run a sprint, and never touch a config file.
 
 ---
 
@@ -458,7 +458,7 @@ folder (`~/Documents/Kan-ban/`) so they cannot be opened in the same editor work
 
 ```
 Kan-ban/
-└── sprintwire/
+└── stoop/
     ├── apps/
     │   ├── web/            # Next.js 15 — app, marketing, docs
     │   ├── server/         # Node — tRPC, WS gateway, jobs, Hocuspocus
@@ -484,7 +484,7 @@ Kan-ban/
 The promise is one command. Everything below serves it.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/devag7/sprintwire/main/infra/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 `bash`, not `sh`: on Debian and Ubuntu `/bin/sh` is dash, which has no `set -o pipefail`. The script is Bash 3.2-safe so macOS works too.
@@ -517,7 +517,7 @@ Holding to four containers pushes work into the app process that a fifth contain
 ### Pre-launch checklist for infrastructure
 
 - [x] **Pin the MinIO image** — `RELEASE.2025-09-07T16-13-09Z`. A floating `latest` would let an upstream release break the one-command promise for every new installer.
-- [x] **Publish `ghcr.io/devag7/sprintwire`** — `.github/workflows/release.yml` builds multi-arch (amd64 + arm64), publishes on every push to `main` and on version tags, attaches build provenance, then smoke-tests the published image against real Postgres, Valkey, and MinIO before it is considered good.
+- [x] **Publish `ghcr.io/devag7/stoop`** — `.github/workflows/release.yml` builds multi-arch (amd64 + arm64), publishes on every push to `main` and on version tags, attaches build provenance, then smoke-tests the published image against real Postgres, Valkey, and MinIO before it is considered good.
 - [ ] Re-test `install.sh` on fresh Ubuntu, Debian, and macOS hosts.
 
 ### Image optimization and the LGPL
@@ -526,7 +526,7 @@ Image optimization is on, served by `sharp`, which links libvips under LGPL-3.0-
 
 This is a deliberate trade. People upload avatars straight off a phone and drop screenshots into work items; without optimization every viewer downloads a 5 MB original to render it at 32 px. That cost lands hardest on exactly the small self-hosted deployments this product targets.
 
-The LGPL obligation is real and met: libvips is unmodified, dynamically linked, its source is available upstream, and recipients can substitute their own build. `NOTICE` documents all four along with how to swap or remove it. The obligation attaches to libvips alone and does not reach SprintWire, which stays Apache-2.0.
+The LGPL obligation is real and met: libvips is unmodified, dynamically linked, its source is available upstream, and recipients can substitute their own build. `NOTICE` documents all four along with how to swap or remove it. The obligation attaches to libvips alone and does not reach Stoop, which stays Apache-2.0.
 
 Removing it is one config change if that trade ever stops being worth it — `images.unoptimized: true` plus adding sharp to `pnpm.ignoredOptionalDependencies`. Nothing else depends on it.
 
@@ -542,7 +542,7 @@ Feature parity earns zero stars. Nobody stars "another Trello." The product is 6
 
 ### Pre-launch checklist
 
-- 90-second demo video: Claude plans a sprint in SprintWire, no browser open
+- 90-second demo video: Claude plans a sprint in Stoop, no browser open
 - Landing page with a live demo instance, reset hourly
 - README with a comparison table against ClickUp, Linear, Plane, and Huly
 - 30–40 seeded issues and a public roadmap — an empty repo reads abandoned

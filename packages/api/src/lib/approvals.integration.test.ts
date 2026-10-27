@@ -8,8 +8,8 @@
  * UPDATE here is the whole of single-use enforcement, so it is worth running.
  *
  * ```sh
- * TEST_DATABASE_URL="postgres://sprintwire:sprintwire_e2e@127.0.0.1:55432/sprintwire_e2e" \
- *   pnpm --filter @sprintwire/api test
+ * TEST_DATABASE_URL="postgres://stoop:stoop_e2e@127.0.0.1:55432/stoop_e2e" \
+ *   pnpm --filter @stoop/api test
  * ```
  *
  * SKIPS loudly with no database. It does not pass.
@@ -26,7 +26,7 @@ import {
   organizations,
   users,
   workspaces,
-} from '@sprintwire/db';
+} from '@stoop/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { fingerprintArgs, spendApproval } from './approvals.js';

@@ -1,5 +1,5 @@
-import type { AiCredential, AiGateway, AiProviderClient } from '@sprintwire/api';
-import { errors } from '@sprintwire/shared';
+import type { AiCredential, AiGateway, AiProviderClient } from '@stoop/api';
+import { errors } from '@stoop/shared';
 
 import { createAnthropicClient } from './anthropic.js';
 import { createGoogleClient } from './google.js';

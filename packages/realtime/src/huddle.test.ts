@@ -139,7 +139,7 @@ describe('who is in a huddle', () => {
     clock += 60_000;
     await store.roster(WORKSPACE, CHANNEL);
 
-    const detail = hashes.get(`sw:huddle:${WORKSPACE}:${CHANNEL}:detail`);
+    const detail = hashes.get(`stp:huddle:${WORKSPACE}:${CHANNEL}:detail`);
     expect(detail?.size ?? 0).toBe(0);
   });
 });
@@ -323,7 +323,10 @@ describe('the signalling relay', () => {
 
     const heard: HuddleSignal[] = [];
     await relay.subscribe(WORKSPACE, (signal) => heard.push(signal));
-    await clients.publisher.publish(`swrtc:1:${WORKSPACE}`, JSON.stringify({ channelId: CHANNEL }));
+    await clients.publisher.publish(
+      `stprtc:1:${WORKSPACE}`,
+      JSON.stringify({ channelId: CHANNEL }),
+    );
 
     expect(heard).toEqual([]);
   });

@@ -7,8 +7,8 @@ import {
   members,
   notifications,
   withWorkspaceScope,
-} from '@sprintwire/db';
-import { type RealtimeBus, createEvent, topics } from '@sprintwire/realtime';
+} from '@stoop/db';
+import { type RealtimeBus, createEvent, topics } from '@stoop/realtime';
 import type { FastifyBaseLogger } from 'fastify';
 
 /**

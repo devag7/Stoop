@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 

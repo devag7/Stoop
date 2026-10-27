@@ -1,13 +1,5 @@
-import {
-  type ActorType,
-  activityLog,
-  and,
-  eq,
-  inArray,
-  members,
-  notifications,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
+import { type ActorType, activityLog, and, eq, inArray, members, notifications } from '@stoop/db';
+import { topics } from '@stoop/realtime';
 import type { WorkspaceContext } from '../context.js';
 
 /**

@@ -1,5 +1,5 @@
-import { and, asc, channels, eq, inArray, scheduledMessages, sql } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, asc, channels, eq, inArray, scheduledMessages, sql } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import { assertCanPost, readVisibleChannel } from '../lib/channel-access.js';
 import { MESSAGE_BODY_MAX, mentionSchema } from '../lib/message/schema.js';

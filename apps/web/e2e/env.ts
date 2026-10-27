@@ -34,14 +34,14 @@ const PG_PORT = process.env.E2E_POSTGRES_PORT ?? '55432';
 /**
  * What the application connects as.
  *
- * `sprintwire_api` — NOT the owner. Row-level security is FORCEd on every
+ * `stoop_api` — NOT the owner. Row-level security is FORCEd on every
  * tenant table, and FORCE still does not apply to a superuser, so a suite that
- * connected as `sprintwire` would pass every tenancy assertion vacuously.
+ * connected as `stoop` would pass every tenancy assertion vacuously.
  * See packages/db/drizzle/0002_row_level_security.sql.
  */
 export const DATABASE_URL =
   process.env.E2E_DATABASE_URL ??
-  `postgres://sprintwire_api:sprintwire_e2e_api@${HOST}:${PG_PORT}/sprintwire_e2e?sslmode=disable`;
+  `postgres://stoop_api:stoop_e2e_api@${HOST}:${PG_PORT}/stoop_e2e?sslmode=disable`;
 
 /**
  * What migrations run as. Migrations need DDL and role management, which the
@@ -51,12 +51,12 @@ export const DATABASE_URL =
  */
 export const MIGRATION_DATABASE_URL =
   process.env.E2E_MIGRATION_DATABASE_URL ??
-  `postgres://sprintwire:sprintwire_e2e@${HOST}:${PG_PORT}/sprintwire_e2e?sslmode=disable`;
+  `postgres://stoop:stoop_e2e@${HOST}:${PG_PORT}/stoop_e2e?sslmode=disable`;
 
 export const VALKEY_URL = process.env.E2E_VALKEY_URL ?? `redis://${HOST}:56379`;
 export const S3_ENDPOINT = process.env.E2E_S3_ENDPOINT ?? `http://${HOST}:59000`;
-export const S3_ACCESS_KEY_ID = process.env.E2E_S3_ACCESS_KEY_ID ?? 'sprintwire_e2e';
-export const S3_SECRET_ACCESS_KEY = process.env.E2E_S3_SECRET_ACCESS_KEY ?? 'sprintwire_e2e_secret';
+export const S3_ACCESS_KEY_ID = process.env.E2E_S3_ACCESS_KEY_ID ?? 'stoop_e2e';
+export const S3_SECRET_ACCESS_KEY = process.env.E2E_S3_SECRET_ACCESS_KEY ?? 'stoop_e2e_secret';
 
 /** Ports chosen to miss the dev app (3000) and the dev web server (3001). */
 export const API_PORT = Number(process.env.E2E_API_PORT ?? 3100);
@@ -72,8 +72,8 @@ export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
  *
  * These are test values on a loopback-only stack. They are not credentials.
  */
-export const BETTER_AUTH_SECRET = 'sprintwire-e2e-better-auth-secret-not-a-real-one';
-export const ENCRYPTION_MASTER_KEY = 'sprintwire-e2e-encryption-master-key-not-real';
+export const BETTER_AUTH_SECRET = 'stoop-e2e-better-auth-secret-not-a-real-one';
+export const ENCRYPTION_MASTER_KEY = 'stoop-e2e-encryption-master-key-not-real';
 
 /** Environment handed to both webServer processes. */
 export function serverEnvironment(): Record<string, string> {
@@ -103,7 +103,7 @@ export function serverEnvironment(): Record<string, string> {
     S3_ENDPOINT,
     S3_ACCESS_KEY_ID,
     S3_SECRET_ACCESS_KEY,
-    S3_BUCKET: 'sprintwire-e2e',
+    S3_BUCKET: 'stoop-e2e',
     S3_FORCE_PATH_STYLE: 'true',
     // Errors only. A passing run should print nothing; a failing one should
     // print the thing that broke and not four hundred lines of access log.

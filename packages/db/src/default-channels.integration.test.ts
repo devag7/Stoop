@@ -22,7 +22,7 @@ import { currentWorkspaceScope, withWorkspaceScope } from './scoped.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
-const APP_ROLE = 'sprintwire_general_test';
+const APP_ROLE = 'stoop_general_test';
 const APP_PASSWORD = 'general-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -72,7 +72,7 @@ describe.skipIf(unreachable !== null)('#general and default channels', () => {
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(
-      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role sprintwire_app`,
+      `create role ${APP_ROLE} login password '${APP_PASSWORD}' nobypassrls in role stoop_app`,
     );
     await admin.execute(
       `insert into organizations (id, name, slug) values ('${organizationId}', 'T', 'g-${suffix}')`,
@@ -189,7 +189,7 @@ describe.skipIf(unreachable !== null)('#general and default channels', () => {
     ).resolves.toEqual(expect.any(String));
     expect(
       await asAppRole.execute(
-        sql`select nullif(current_setting('sprintwire.workspace_id', true), '') as scope`,
+        sql`select nullif(current_setting('stoop.workspace_id', true), '') as scope`,
       ),
     ).toEqual([{ scope: null }]);
   });

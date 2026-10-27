@@ -1,10 +1,10 @@
-# `@sprintwire/db`
+# `@stoop/db`
 
-The SprintWire data layer: the Drizzle schema, the migrations generated from it,
+The Stoop data layer: the Drizzle schema, the migrations generated from it,
 and the typed client every other package uses.
 
 Nothing in this package knows about HTTP, sessions, or permissions. It exposes
-tables and a connection. **Authorisation is the job of `@sprintwire/api` — the
+tables and a connection. **Authorisation is the job of `@stoop/api` — the
 single choke point described in PROJECT.md §4 — with row-level security in this
 database as the backstop.**
 
@@ -83,7 +83,7 @@ Two consequences worth knowing:
 ### Embeddings
 
 `embedding` is populated asynchronously by the BullMQ pipeline in
-`@sprintwire/ai`; it is nullable and expected to be null on write. HNSW indexes
+`@stoop/ai`; it is nullable and expected to be null on write. HNSW indexes
 are declared with `vector_cosine_ops` — queries must use the `<=>` operator to
 use them.
 
@@ -95,16 +95,16 @@ needed, drop the index, backfill, then recreate it concurrently.
 ## Running migrations
 
 ```bash
-pnpm --filter @sprintwire/db db:generate   # diff the schema -> ./drizzle/*.sql
-pnpm --filter @sprintwire/db db:migrate    # apply pending migrations
-pnpm --filter @sprintwire/db db:check      # detect collisions between branches
-pnpm --filter @sprintwire/db db:studio     # browse the database
+pnpm --filter @stoop/db db:generate   # diff the schema -> ./drizzle/*.sql
+pnpm --filter @stoop/db db:migrate    # apply pending migrations
+pnpm --filter @stoop/db db:check      # detect collisions between branches
+pnpm --filter @stoop/db db:studio     # browse the database
 ```
 
 `DATABASE_URL` drives all of them:
 
 ```
-postgres://sprintwire:<password>@localhost:5432/sprintwire
+postgres://stoop:<password>@localhost:5432/stoop
 ```
 
 **Generated SQL is committed.** Review it before merging — `db:generate` will
@@ -121,7 +121,7 @@ drizzle-kit does not emit `CREATE EXTENSION`, row-level security policies, or
 partitioning. Those live in custom migrations:
 
 ```bash
-pnpm --filter @sprintwire/db db:generate:custom   # empty numbered .sql to fill in
+pnpm --filter @stoop/db db:generate:custom   # empty numbered .sql to fill in
 ```
 
 Migration `0000` must be the extension migration. Nothing else applies without it.
@@ -131,18 +131,18 @@ Migration `0000` must be the extension migration. Nothing else applies without i
 ## Seeding
 
 ```bash
-pnpm --filter @sprintwire/db build
-pnpm --filter @sprintwire/db seed
+pnpm --filter @stoop/db build
+pnpm --filter @stoop/db seed
 ```
 
 Creates two verified accounts — the workspace owner and a member, Ada Lovelace
-(`ada@sprintwire.local`, same password), so there is somebody to message, call and
+(`ada@stoop.local`, same password), so there is somebody to message, call and
 assign work to — an organization, a workspace, a project with the
 default five-state workflow, labels, a Fibonacci estimate scale, 18 work items
 across those states and priorities (with sub-items and relations), and one active
 cycle — enough that opening the app shows a working board. Credentials are
 printed at the end and come from `SEED_EMAIL` / `SEED_PASSWORD`, defaulting to
-`dev@sprintwire.local` / `sprintwire-dev`.
+`dev@stoop.local` / `stoop-dev`.
 
 Idempotent: every id is derived from a fixed string, so re-running updates the
 same rows rather than duplicating them, and editing the data in `src/seed.ts` and
@@ -167,13 +167,13 @@ ALTER TABLE work_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE work_items FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY work_items_tenant_isolation ON work_items
-  USING (workspace_id = current_setting('sprintwire.workspace_id', true)::uuid);
+  USING (workspace_id = current_setting('stoop.workspace_id', true)::uuid);
 ```
 
 The API layer opens each request's transaction with:
 
 ```sql
-SET LOCAL sprintwire.workspace_id = '<uuid>';
+SET LOCAL stoop.workspace_id = '<uuid>';
 ```
 
 `SET LOCAL` scopes the setting to the transaction, so a pooled connection can
@@ -191,7 +191,7 @@ Three rules follow:
    without a policy is a bug, and CI asserts that every table carrying
    `workspace_id` has RLS enabled.
 2. **The application role is not the owner and is not `BYPASSRLS`.** Migrations
-   run as the owner; the API connects as `sprintwire_app`. `FORCE ROW LEVEL
+   run as the owner; the API connects as `stoop_app`. `FORCE ROW LEVEL
    SECURITY` closes the owner-exempt hole for anything that does connect as owner.
 3. **Background jobs set the scope too.** A BullMQ worker processing an embedding
    backfill opens its transaction the same way. There is no "trusted" path.
@@ -202,14 +202,14 @@ Policies landed in `0002_row_level_security.sql`. Something has to set the
 setting they read, and this is the only supported way:
 
 ```ts
-import { withWorkspaceScope } from '@sprintwire/db';
+import { withWorkspaceScope } from '@stoop/db';
 
 const board = await withWorkspaceScope(db, ctx.workspace.id, (tx) =>
   tx.select().from(workItems).where(eq(workItems.projectId, projectId)),
 );
 ```
 
-It opens a transaction, runs `set_config('sprintwire.workspace_id', $1, true)`,
+It opens a transaction, runs `set_config('stoop.workspace_id', $1, true)`,
 and hands the transaction to the callback. Every query inside must go through
 that `tx` — one sent through the outer `db` runs on a different connection with
 no scope and sees nothing. Writes need it too: the policy carries a `WITH CHECK`,
@@ -231,25 +231,25 @@ workspaces with one work item each and no scope set:
 
 ```
 owner (superuser, POSTGRES_USER)   superuser=true   bypassrls=false*  rows visible = 2
-sprintwire_app member (non-owner)  superuser=false  bypassrls=false   rows visible = 0
+stoop_app member (non-owner)  superuser=false  bypassrls=false   rows visible = 0
 ```
 
 Same data, same policies, same query. So the migration does two things: `FORCE`
-on all 43 tables, and a `sprintwire_app` role (`NOLOGIN`, `NOSUPERUSER`,
+on all 43 tables, and a `stoop_app` role (`NOLOGIN`, `NOSUPERUSER`,
 `NOBYPASSRLS`) holding only DML. Give it a login identity and point the API at it:
 
 ```sql
-CREATE ROLE sprintwire_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS IN ROLE sprintwire_app;
+CREATE ROLE stoop_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS IN ROLE stoop_app;
 ```
 
 Spell out `NOSUPERUSER NOBYPASSRLS` on the login role even though
-`sprintwire_app` already has them: those are role *attributes*, and attributes
+`stoop_app` already has them: those are role *attributes*, and attributes
 are not inherited through role membership — only privileges are. Migrations keep
 running as the owner, which is why `FORCE` matters.
 
 <sub>\* a superuser bypasses RLS regardless of the `rolbypassrls` flag.</sub>
 
-**2. The unset-setting raise.** `current_setting('sprintwire.workspace_id')` —
+**2. The unset-setting raise.** `current_setting('stoop.workspace_id')` —
 one argument — *raises* when the setting was never set. Inside a policy that
 turns every unscoped query into an error instead of an empty result, and the
 reflex fix is to set a session default, which fails open. The two-argument form
@@ -273,7 +273,7 @@ reachable it **skips** with a message rather than passing.
 ### How the API uses it
 
 `workspaceScoped` in `packages/api/src/trpc.ts` runs every workspace request
-inside one transaction and sets `sprintwire.workspace_id` on it with
+inside one transaction and sets `stoop.workspace_id` on it with
 `set_config(..., true)`; `ctx.db` for the rest of the request is that
 transaction.
 
@@ -284,12 +284,12 @@ user, so a non-member finds no row and is refused before any procedure runs.
 The other order cannot work: `members` carries `workspace_id` and is policed, so
 an unscoped lookup returns zero rows and every request 404s.
 
-In the shipped compose stack the API connects as `sprintwire_api`
-(`infra/postgres/init.sql`), a login role inside `sprintwire_app`, while
+In the shipped compose stack the API connects as `stoop_api`
+(`infra/postgres/init.sql`), a login role inside `stoop_app`, while
 migrations run as the owner through `MIGRATION_DATABASE_URL`. A local checkout
 whose `DATABASE_URL` points at the owner role is a superuser and bypasses every
 policy — that is Postgres, not a bug — so the RLS suites connect as
-`sprintwire_app` on purpose, and assert that they are not the owner, not a
+`stoop_app` on purpose, and assert that they are not the owner, not a
 superuser and not `BYPASSRLS`.
 
 ### What is deliberately not protected
@@ -364,7 +364,7 @@ retrieval layers would all have to learn about both halves.
 ## Usage
 
 ```ts
-import { and, createDb, eq, workItems, type WorkItem } from '@sprintwire/db';
+import { and, createDb, eq, workItems, type WorkItem } from '@stoop/db';
 
 const db = createDb(process.env.DATABASE_URL!, { max: 20 });
 
@@ -381,5 +381,5 @@ const item = await db.query.workItems.findFirst({
 ```
 
 Input validation is not generated from these tables. Each procedure in
-`@sprintwire/api` declares its own zod input, so a column added here does not
+`@stoop/api` declares its own zod input, so a column added here does not
 silently become writable through the API.

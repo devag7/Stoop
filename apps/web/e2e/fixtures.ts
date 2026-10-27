@@ -200,7 +200,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     const unique = `${Date.now().toString(36)}-${testInfo.workerIndex}-${identities++}`;
     await use({
       name: 'Ada Lovelace',
-      email: `e2e-${unique}@sprintwire.test`,
+      email: `e2e-${unique}@stoop.test`,
       password: PASSWORD,
     });
   },

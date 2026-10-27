@@ -1,4 +1,4 @@
-# Running SprintWire for $0
+# Running Stoop for $0
 
 **Short answer:** Oracle Cloud's *Always Free* ARM machine is the only free tier
 that can run the whole stack — always on, with WebSockets — so every feature
@@ -14,7 +14,7 @@ before you start.
 
 ## What was considered, and why it is this one
 
-SprintWire is one process that serves the web app *and* the API, holds
+Stoop is one process that serves the web app *and* the API, holds
 WebSockets open (chat, live updates, huddle signalling, collaborative
 documents) and runs timers (reminders, scheduled messages, agents). It also needs
 Postgres with pgvector, Valkey and S3-compatible storage. That rules a lot out.

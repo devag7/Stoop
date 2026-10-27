@@ -1,12 +1,12 @@
 /**
- * `@sprintwire/db` — the SprintWire data layer.
+ * `@stoop/db` — the Stoop data layer.
  *
  * ```ts
- * import { createDb, channels, type Channel } from '@sprintwire/db';
+ * import { createDb, channels, type Channel } from '@stoop/db';
  * ```
  *
  * Tables, enums and inferred row types are all re-exported from here.
- * `@sprintwire/db/schema` is the same surface without the client, for consumers
+ * `@stoop/db/schema` is the same surface without the client, for consumers
  * (drizzle-kit, the AI tool registry) that must not pull in a database
  * connection.
  */

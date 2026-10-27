@@ -203,7 +203,7 @@ async function addCollaborator(
 ): Promise<{ email: string; password: string }> {
   const account = {
     name: 'Grace Hopper',
-    email: `e2e-${tag}-${Date.now().toString(36)}@sprintwire.test`,
+    email: `e2e-${tag}-${Date.now().toString(36)}@stoop.test`,
     password: PASSWORD,
   };
 

@@ -1,5 +1,5 @@
-import { appRouter, protectedProcedure, router, workspaceProcedure } from '@sprintwire/api';
-import { ROLES, type Role, agentCan } from '@sprintwire/shared';
+import { appRouter, protectedProcedure, router, workspaceProcedure } from '@stoop/api';
+import { ROLES, type Role, agentCan } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 

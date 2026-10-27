@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# SprintWire — the single application container.
+# Stoop — the single application container.
 #
 # Everything the product does at runtime lives in this one image: the Next.js
 # web app, the tRPC router, the WebSocket gateway, the BullMQ workers and the
@@ -8,10 +8,10 @@
 # of the four-container contract (docs/PROJECT.md §13).
 #
 # Build (from the repository root):
-#   docker build -t sprintwire:local .
+#   docker build -t stoop:local .
 #
 # Build the dev image only:
-#   docker build --target dev -t sprintwire:dev .
+#   docker build --target dev -t stoop:dev .
 #
 # Stages:
 #   base      Node 22 + pnpm via corepack
@@ -50,7 +50,7 @@ COPY . .
 # Produces:
 #   out/json/  manifests + lockfile only  -> the cacheable dependency layer
 #   out/full/  the actual source          -> the layer that changes constantly
-RUN turbo prune @sprintwire/server @sprintwire/web --docker
+RUN turbo prune @stoop/server @stoop/web --docker
 
 # -----------------------------------------------------------------------------
 # builder — install, build, then drop devDependencies
@@ -75,8 +75,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
 RUN pnpm exec turbo run build \
-      --filter=@sprintwire/server... \
-      --filter=@sprintwire/web...
+      --filter=@stoop/server... \
+      --filter=@stoop/web...
 
 # Re-resolve node_modules with production dependencies only. Everything is
 # already compiled at this point, so build tooling is dead weight from here on.
@@ -105,9 +105,9 @@ CMD ["pnpm", "dev"]
 # -----------------------------------------------------------------------------
 FROM node:22-alpine AS runner
 
-LABEL org.opencontainers.image.title="SprintWire" \
+LABEL org.opencontainers.image.title="Stoop" \
       org.opencontainers.image.description="Self-hosted work platform — projects, docs, chat, and an AI that calls typed procedures." \
-      org.opencontainers.image.source="https://github.com/devag7/sprintwire" \
+      org.opencontainers.image.source="https://github.com/devag7/stoop" \
       org.opencontainers.image.licenses="Apache-2.0"
 
 RUN apk add --no-cache libc6-compat tini
@@ -121,8 +121,8 @@ ENV NODE_ENV=production \
 
 # Dedicated unprivileged account. High UID so it cannot collide with a real
 # user on a bind-mounted host directory.
-RUN addgroup -g 10001 -S sprintwire \
-    && adduser -u 10001 -S -G sprintwire -h /app -s /sbin/nologin sprintwire
+RUN addgroup -g 10001 -S stoop \
+    && adduser -u 10001 -S -G stoop -h /app -s /sbin/nologin stoop
 
 WORKDIR /app
 
@@ -132,7 +132,7 @@ RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh \
     && mkdir -p /app/certs \
     && chown -R 10001:10001 /app/certs
 
-USER sprintwire
+USER stoop
 
 EXPOSE 3000 8443
 

@@ -1,5 +1,5 @@
-import type { Database } from '@sprintwire/db';
-import type { RealtimeBus } from '@sprintwire/realtime';
+import type { Database } from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
 import type { FastifyBaseLogger } from 'fastify';
 
 import { createReminderJob } from './reminders.js';

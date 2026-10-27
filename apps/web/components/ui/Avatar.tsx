@@ -1,4 +1,4 @@
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 /**
  * A person, at whatever size the surface needs.

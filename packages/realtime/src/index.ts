@@ -1,5 +1,5 @@
 /**
- * @sprintwire/realtime
+ * @stoop/realtime
  *
  * The transport-shaped half of Phase 2: what a change looks like on the wire,
  * where it is published, and how one process holds subscriptions for many

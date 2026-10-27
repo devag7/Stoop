@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-import type { SealedSecret, SecretBinding, SecretSealer } from '@sprintwire/api';
+import type { SealedSecret, SecretBinding, SecretSealer } from '@stoop/api';
 import type { Env } from './env.js';
 
 /**
@@ -33,7 +33,7 @@ import type { Env } from './env.js';
 const CURRENT_KEY_VERSION = 1;
 
 /** Fixed, and not secret. HKDF's salt has to be stable, not unpredictable. */
-const HKDF_SALT = Buffer.from('sprintwire:ai-key-derivation:v1');
+const HKDF_SALT = Buffer.from('stoop:ai-key-derivation:v1');
 
 /** AES-256-GCM. 12 bytes is the size the mode is defined for. */
 const IV_BYTES = 12;

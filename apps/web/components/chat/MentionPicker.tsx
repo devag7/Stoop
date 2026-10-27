@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 export interface MentionCandidate {
   type: 'user' | 'team';

@@ -2,7 +2,7 @@
 
 import { Avatar } from '@/components/ui/Avatar';
 import type { PresentUser } from '@/lib/realtime/client';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 /**
  * Who else has this open.

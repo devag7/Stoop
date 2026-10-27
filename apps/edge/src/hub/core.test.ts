@@ -1,4 +1,4 @@
-import { type RealtimeEvent, type ServerFrame, createEvent, topics } from '@sprintwire/realtime';
+import { type RealtimeEvent, type ServerFrame, createEvent, topics } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryKv } from '../memory-kv.js';

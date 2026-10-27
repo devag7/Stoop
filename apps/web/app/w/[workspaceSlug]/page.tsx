@@ -189,11 +189,11 @@ export default function WorkspacePage() {
                   <Avatar
                     id={note.actorId}
                     image={note.actorImage}
-                    name={note.actorName ?? 'SprintWire'}
+                    name={note.actorName ?? 'Stoop'}
                     size="md"
                   />
                   <span className="min-w-0 flex-1 truncate text-[15px]">
-                    <span className="font-bold text-primary">{note.actorName ?? 'SprintWire'}</span>{' '}
+                    <span className="font-bold text-primary">{note.actorName ?? 'Stoop'}</span>{' '}
                     <span className="text-secondary">{note.body ?? note.title}</span>
                   </span>
                   <span className="shrink-0 text-[11px] text-tertiary">

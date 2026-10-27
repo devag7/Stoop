@@ -7,7 +7,7 @@ import { FileAttachments } from '@/components/files/FileAttachments';
 import { glyphFor } from '@/lib/chat/emoji';
 import { quickReactions, useRecentEmoji } from '@/lib/chat/emoji-recents';
 import { RichText } from '@/lib/rich-text';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 

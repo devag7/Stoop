@@ -1,4 +1,4 @@
-# Deploying SprintWire to AWS, end to end
+# Deploying Stoop to AWS, end to end
 
 One EC2 machine running the four containers, behind a real certificate. Every
 feature works on this setup — including huddles, which need https.
@@ -8,7 +8,7 @@ Roughly $15–30 a month on a small instance. Want $0 instead? See
 catches spelled out.
 
 **Why not Amplify:** Amplify Hosting deploys a Next.js app onto managed
-compute. SprintWire is one process that serves Next *and* the API, and holds
+compute. Stoop is one process that serves Next *and* the API, and holds
 WebSockets open for live updates, huddle signalling and collaborative
 documents, plus a scheduler on timers. There is nowhere in Amplify to run that,
 so chat, tasks, sign-in, huddles and documents would all be gone. This is the
@@ -35,7 +35,7 @@ EC2 → Launch instance.
 
 | Setting | Value |
 | --- | --- |
-| Name | `sprintwire` |
+| Name | `stoop` |
 | Image | Ubuntu Server 24.04 LTS |
 | Type | `t3.small` to try it · `t3.medium` for a real team |
 | Key pair | Create one, download the `.pem` |
@@ -95,13 +95,13 @@ Copy them up from your laptop instead — run this **on your laptop**, from the
 project folder:
 
 ```bash
-scp -i your-key.pem -r infra ubuntu@<the Elastic IP>:~/sprintwire-infra
+scp -i your-key.pem -r infra ubuntu@<the Elastic IP>:~/stoop-infra
 ```
 
 Then back on the server:
 
 ```bash
-mkdir -p ~/sprintwire && mv ~/sprintwire-infra/* ~/sprintwire/ && cd ~/sprintwire
+mkdir -p ~/stoop && mv ~/stoop-infra/* ~/stoop/ && cd ~/stoop
 ```
 
 ---
@@ -115,7 +115,7 @@ echo 'YOUR_GITHUB_TOKEN' | docker login ghcr.io -u devag7 --password-stdin
 ```
 
 (If you would rather not do this, open
-https://github.com/users/devag7/packages/container/sprintwire/settings and set
+https://github.com/users/devag7/packages/container/stoop/settings and set
 the package to public. Then skip this step.)
 
 ---
@@ -123,14 +123,14 @@ the package to public. Then skip this step.)
 ## Step 6 — Write the configuration
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 cp .env.example .env
 ```
 
 Generate the secrets:
 
 ```bash
-for name in POSTGRES_PASSWORD SPRINTWIRE_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_PASSWORD; do
+for name in POSTGRES_PASSWORD STOOP_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_PASSWORD; do
   echo "$name=$(openssl rand -hex 16)"
 done
 echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)"
@@ -144,7 +144,7 @@ APP_URL=https://work.yourdomain.com
 TLS_ENABLED=false          # Caddy terminates TLS, not the app
 TRUST_PROXY=true           # Caddy is in front, so forwarded headers are real
 BIND_ADDRESS=127.0.0.1     # only Caddy may reach the app
-MINIO_ROOT_USER=sprintwire
+MINIO_ROOT_USER=stoop
 SIGNUP_ENABLED=true        # turn this off after your accounts exist
 ```
 
@@ -156,7 +156,7 @@ every stored AI provider key becomes permanently unreadable.
 ## Step 7 — Start it
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 docker compose pull
 docker compose up -d
 docker compose ps          # all four should say "running"
@@ -239,7 +239,7 @@ they do not trust.
 Once everybody has an account:
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 sed -i 's/^SIGNUP_ENABLED=true/SIGNUP_ENABLED=false/' .env
 docker compose up -d
 ```
@@ -253,14 +253,14 @@ New people then join by invitation only.
 Every push to `main` builds a new image. On the server:
 
 ```bash
-cd ~/sprintwire
+cd ~/stoop
 docker compose pull && docker compose up -d
 ```
 
 To go back to a known-good build, pin it and start again:
 
 ```bash
-echo 'SPRINTWIRE_VERSION=sha-<the commit sha>' >> .env
+echo 'STOOP_VERSION=sha-<the commit sha>' >> .env
 docker compose up -d
 ```
 
@@ -272,13 +272,13 @@ see the comments at the top of that file for the three secrets it needs.
 ## Backups
 
 ```bash
-cd ~/sprintwire && ./backup.sh
+cd ~/stoop && ./backup.sh
 ```
 
 Nightly, with `crontab -e`:
 
 ```
-0 3 * * * cd /home/ubuntu/sprintwire && ./backup.sh
+0 3 * * * cd /home/ubuntu/stoop && ./backup.sh
 ```
 
 Copy the archives off the machine. They include `.env`, which holds the

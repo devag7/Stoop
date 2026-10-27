@@ -9,14 +9,14 @@
  *
  * ## Every topic names a workspace, first
  *
- * A channel is `sw:1:<workspaceId>:<scope>[:<id>]`. The workspace is not
+ * A channel is `stp:1:<workspaceId>:<scope>[:<id>]`. The workspace is not
  * decoration and it is not second: it is what lets the gateway decide whether a
  * socket may receive a message by looking at the channel alone, without
  * consulting the payload or the database. A topic that did not carry it would
  * make every delivery a question that needs an answer from somewhere else, and
  * "somewhere else" is where tenancy bugs live.
  *
- * This is the same discipline as `withWorkspaceScope` in `@sprintwire/db`:
+ * This is the same discipline as `withWorkspaceScope` in `@stoop/db`:
  * scope is structural, not remembered.
  *
  * ## Why the version is in the channel name
@@ -43,7 +43,7 @@ const EVENT_TYPE_PATTERN = /^[a-zA-Z]+\.[a-zA-Z]+$/;
 /** Envelope and channel-name version. See the note above before changing it. */
 export const REALTIME_VERSION = 1;
 
-const PREFIX = `sw:${REALTIME_VERSION}`;
+const PREFIX = `stp:${REALTIME_VERSION}`;
 
 /* -------------------------------------------------------------------------- */
 /*  Topics                                                                     */
@@ -144,11 +144,11 @@ export interface ParsedTopic {
  */
 export function parseTopic(channel: string): ParsedTopic | null {
   const parts = channel.split(':');
-  // `sw`, version, workspace, scope, and optionally one id.
+  // `stp`, version, workspace, scope, and optionally one id.
   if (parts.length < 4 || parts.length > 5) return null;
 
   const [namespace, version, workspaceId, scope, id] = parts;
-  if (namespace !== 'sw' || version !== String(REALTIME_VERSION)) return null;
+  if (namespace !== 'stp' || version !== String(REALTIME_VERSION)) return null;
   if (!workspaceId || !scope) return null;
   if (!isTopicScope(scope)) return null;
 

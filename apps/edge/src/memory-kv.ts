@@ -4,7 +4,7 @@
  * In self-host, presence and huddle rosters live in Valkey because several app
  * processes have to agree on them. In hosted mode every socket for a workspace
  * is held by one Durable Object, so the shared store can be the object's own
- * memory — and the presence and huddle logic in `@sprintwire/realtime` runs
+ * memory — and the presence and huddle logic in `@stoop/realtime` runs
  * unchanged on top of it, rather than being written a second time.
  *
  * Losing this memory is acceptable by design: presence is rebuilt by the next
@@ -12,7 +12,7 @@
  * heartbeats, exactly as when a Valkey key expires.
  */
 
-import type { PresenceClient } from '@sprintwire/realtime';
+import type { PresenceClient } from '@stoop/realtime';
 
 export interface MemoryKv extends PresenceClient {
   smembers(key: string): Promise<string[]>;

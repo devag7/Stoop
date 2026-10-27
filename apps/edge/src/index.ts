@@ -1,5 +1,5 @@
 /**
- * SprintWire's edge: the long-lived half of hosted mode.
+ * Stoop's edge: the long-lived half of hosted mode.
  *
  *   GET  /health             liveness
  *   GET  /realtime?ws=<id>   WebSocket → that workspace's hub
@@ -20,7 +20,7 @@ import {
   readEvent,
   tickerPokeSchema,
   verifyInternalRequest,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 
 import { parseRoom } from './doc/durable.js';
 import type { Env } from './env.js';

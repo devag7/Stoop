@@ -22,7 +22,7 @@ import {
   encode,
   importTicketPublicKey,
   verifyTicket,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 
 import { createAppClient } from '../app-client.js';
 import type { Env } from '../env.js';

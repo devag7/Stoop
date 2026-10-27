@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# SprintWire backup.
+# Stoop backup.
 #
 #   ./backup.sh
 #
@@ -32,24 +32,24 @@
 #
 #   Nothing here copies the archive off this machine, and a backup on the same
 #   disk as the data is not a backup. Ship ./backups somewhere else:
-#     rsync -a --delete ./backups/ backup-host:/srv/sprintwire-backups/
+#     rsync -a --delete ./backups/ backup-host:/srv/stoop-backups/
 #
 # CRON (daily at 03:30, log kept)
-#   30 3 * * * cd /home/you/sprintwire && ./backup.sh >> backup.log 2>&1
+#   30 3 * * * cd /home/you/stoop && ./backup.sh >> backup.log 2>&1
 #
 # Environment:
-#   SPRINTWIRE_DIR   install directory      (default: the script's own directory)
-#   BACKUP_DIR       where to write         (default: $SPRINTWIRE_DIR/backups)
+#   STOOP_DIR   install directory      (default: the script's own directory)
+#   BACKUP_DIR       where to write         (default: $STOOP_DIR/backups)
 #   BACKUP_KEEP      archives to retain     (default: from .env, else 14)
 
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-INSTALL_DIR="${SPRINTWIRE_DIR:-$SCRIPT_DIR}"
+INSTALL_DIR="${STOOP_DIR:-$SCRIPT_DIR}"
 BACKUP_DIR="${BACKUP_DIR:-${INSTALL_DIR}/backups}"
 
 TIMESTAMP=$(date -u '+%Y%m%d-%H%M%S')
-ARCHIVE="${BACKUP_DIR}/sprintwire-${TIMESTAMP}.tar.gz"
+ARCHIVE="${BACKUP_DIR}/stoop-${TIMESTAMP}.tar.gz"
 STAGING=""
 
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -79,7 +79,7 @@ cleanup() {
     rm -rf "$STAGING"
   fi
   # Best effort: remove the temporary mirror inside the MinIO container.
-  dc exec -T minio rm -rf /tmp/sprintwire-objects >/dev/null 2>&1 || true
+  dc exec -T minio rm -rf /tmp/stoop-objects >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
 
@@ -102,8 +102,8 @@ env_get() {
 # -----------------------------------------------------------------------------
 [ -f "${INSTALL_DIR}/docker-compose.yml" ] || die \
   "no docker-compose.yml in ${INSTALL_DIR}" \
-  "Run this script from your SprintWire install directory, or point it at one:" \
-  "  SPRINTWIRE_DIR=/path/to/sprintwire ./backup.sh"
+  "Run this script from your Stoop install directory, or point it at one:" \
+  "  STOOP_DIR=/path/to/stoop ./backup.sh"
 
 [ -f "${INSTALL_DIR}/.env" ] || die \
   "no .env in ${INSTALL_DIR}" \
@@ -116,9 +116,9 @@ command -v docker >/dev/null 2>&1 || die \
   "If this runs from cron, cron's PATH is minimal — use an absolute path:" \
   "  30 3 * * * cd ${INSTALL_DIR} && PATH=/usr/local/bin:/usr/bin:/bin ./backup.sh"
 
-POSTGRES_USER=$(env_get POSTGRES_USER sprintwire)
-POSTGRES_DB=$(env_get POSTGRES_DB sprintwire)
-S3_BUCKET=$(env_get S3_BUCKET sprintwire)
+POSTGRES_USER=$(env_get POSTGRES_USER stoop)
+POSTGRES_DB=$(env_get POSTGRES_DB stoop)
+S3_BUCKET=$(env_get S3_BUCKET stoop)
 KEEP=${BACKUP_KEEP:-$(env_get BACKUP_KEEP 14)}
 
 case "$KEEP" in
@@ -142,7 +142,7 @@ STAGING=$(mktemp -d "${BACKUP_DIR}/.staging-${TIMESTAMP}.XXXXXX") || die \
   "Check that the filesystem is writable and not full:  df -h ${BACKUP_DIR}"
 chmod 700 "$STAGING"
 
-printf '\n%s%sSprintWire backup%s  %s\n\n' "$C_BOLD" "$C_GREEN" "$C_RESET" "$TIMESTAMP"
+printf '\n%s%sStoop backup%s  %s\n\n' "$C_BOLD" "$C_GREEN" "$C_RESET" "$TIMESTAMP"
 
 # -----------------------------------------------------------------------------
 # 1. PostgreSQL
@@ -189,10 +189,10 @@ if ! dc exec -T minio sh -c '
       set -e
       bucket="$1"
       mc alias set sw "http://127.0.0.1:9000" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
-      rm -rf /tmp/sprintwire-objects
-      mkdir -p /tmp/sprintwire-objects
+      rm -rf /tmp/stoop-objects
+      mkdir -p /tmp/stoop-objects
       if mc ls "sw/${bucket}" >/dev/null 2>&1; then
-        mc mirror --quiet --overwrite "sw/${bucket}" /tmp/sprintwire-objects >/dev/null
+        mc mirror --quiet --overwrite "sw/${bucket}" /tmp/stoop-objects >/dev/null
       else
         echo "bucket ${bucket} does not exist yet — nothing to mirror" >&2
       fi
@@ -204,7 +204,7 @@ if ! dc exec -T minio sh -c '
       "the app creates it on first boot — start the app and retry."
 fi
 
-if ! dc cp "minio:/tmp/sprintwire-objects/." "${STAGING}/objects" >/dev/null 2>&1; then
+if ! dc cp "minio:/tmp/stoop-objects/." "${STAGING}/objects" >/dev/null 2>&1; then
   # An empty bucket means there is nothing to copy. That is not an error.
   warn "No objects to copy (the bucket is empty). Continuing."
 fi
@@ -227,11 +227,11 @@ log "Configuration captured."
 # 4. Manifest
 # -----------------------------------------------------------------------------
 {
-  printf 'SprintWire backup\n'
+  printf 'Stoop backup\n'
   printf 'created_utc      %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   printf 'host             %s\n' "$(hostname 2>/dev/null || printf unknown)"
   printf 'install_dir      %s\n' "$INSTALL_DIR"
-  printf 'app_image        %s:%s\n' "$(env_get SPRINTWIRE_IMAGE unknown)" "$(env_get SPRINTWIRE_VERSION unknown)"
+  printf 'app_image        %s:%s\n' "$(env_get STOOP_IMAGE unknown)" "$(env_get STOOP_VERSION unknown)"
   printf 'database         %s\n' "$POSTGRES_DB"
   printf 'bucket           %s\n' "$S3_BUCKET"
   printf 'objects          %s\n' "$OBJECT_COUNT"
@@ -267,7 +267,7 @@ if [ "$KEEP" -gt 0 ]; then
   # flags, and it behaves the same on macOS and Linux.
   # shellcheck disable=SC2012  # `find` cannot sort by mtime portably; these
   # filenames are generated by this script and contain no whitespace.
-  OLD=$(ls -1t "${BACKUP_DIR}"/sprintwire-*.tar.gz 2>/dev/null | tail -n "+$((KEEP + 1))" || true)
+  OLD=$(ls -1t "${BACKUP_DIR}"/stoop-*.tar.gz 2>/dev/null | tail -n "+$((KEEP + 1))" || true)
   if [ -n "$OLD" ]; then
     printf '%s\n' "$OLD" | while IFS= read -r stale; do
       [ -n "$stale" ] || continue

@@ -23,7 +23,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
-import { topics } from '@sprintwire/realtime';
+import { topics } from '@stoop/realtime';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 

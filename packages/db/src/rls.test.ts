@@ -8,10 +8,10 @@
  *
  * ```sh
  * docker run -d --name rlstest \
- *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \
+ *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \
  *   -p 55433:5432 pgvector/pgvector:pg17
  *
- * TEST_DATABASE_URL="postgres://sprintwire:t@localhost:55433/sprintwire" \
+ * TEST_DATABASE_URL="postgres://stoop:t@localhost:55433/stoop" \
  *   node_modules/.bin/vitest run
  * ```
  *
@@ -28,7 +28,7 @@
  * through, and the container's `POSTGRES_USER` is a superuser, for whom no
  * amount of FORCE does anything.
  *
- * So `beforeAll` creates a throwaway login role in `sprintwire_app` — not the
+ * So `beforeAll` creates a throwaway login role in `stoop_app` — not the
  * owner, not superuser, NOBYPASSRLS — and every isolation assertion runs on a
  * pool connected as that role. The first test asserts those three properties
  * before anything else, so if the setup ever regresses to "we were the owner all
@@ -52,7 +52,7 @@ import { currentWorkspaceScope, withWorkspaceScope } from './scoped.js';
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
 /** A login identity for the app role. Recreated per run, dropped afterwards. */
-const APP_ROLE = 'sprintwire_rls_test';
+const APP_ROLE = 'stoop_rls_test';
 const APP_PASSWORD = 'rls-test-only';
 
 async function probe(url: string | undefined): Promise<string | null> {
@@ -83,9 +83,9 @@ if (unreachable) {
       `  reason: ${unreachable}`,
       '',
       '  docker run -d --name rlstest -e POSTGRES_PASSWORD=t \\',
-      '    -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \\',
+      '    -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \\',
       '    -p 55433:5432 pgvector/pgvector:pg17',
-      '  export TEST_DATABASE_URL=postgres://sprintwire:t@localhost:55433/sprintwire',
+      '  export TEST_DATABASE_URL=postgres://stoop:t@localhost:55433/stoop',
       '',
       '  Tenant isolation was NOT verified by this run.',
       '',
@@ -149,7 +149,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
 
-    // A login identity inside sprintwire_app. `DROP ... IF EXISTS` first so a
+    // A login identity inside stoop_app. `DROP ... IF EXISTS` first so a
     // crashed previous run cannot leave a stale password behind.
     await admin.unsafe(`
       DO $$
@@ -160,7 +160,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
           EXECUTE 'DROP ROLE ${APP_ROLE}';
         END IF;
         EXECUTE 'CREATE ROLE ${APP_ROLE} LOGIN PASSWORD ''${APP_PASSWORD}'' ' ||
-                'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT IN ROLE sprintwire_app';
+                'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS INHERIT IN ROLE stoop_app';
       END
       $$;
     `);
@@ -194,7 +194,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       [workspaceB, ITEMS_IN_B],
     ] as const) {
       await admin.begin(async (tx) => {
-        await tx`select set_config('sprintwire.workspace_id', ${ws}, true)`;
+        await tx`select set_config('stoop.workspace_id', ${ws}, true)`;
         for (let i = 1; i <= count; i += 1) {
           const name = `${ws === workspaceA ? 'a' : 'b'}-${i}`;
           await tx`
@@ -215,7 +215,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       // Tear the fixtures down as the owner, in scope, then drop the role.
       for (const ws of [workspaceA, workspaceB]) {
         await admin.begin(async (tx) => {
-          await tx`select set_config('sprintwire.workspace_id', ${ws}, true)`;
+          await tx`select set_config('stoop.workspace_id', ${ws}, true)`;
           await tx`delete from channels where workspace_id = ${ws}`;
         });
       }
@@ -360,7 +360,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
     it('treats an empty-string scope as no scope', async () => {
       const rows = await app.transaction(async (tx) => {
-        await tx.execute(sql`select set_config('sprintwire.workspace_id', '', true)`);
+        await tx.execute(sql`select set_config('stoop.workspace_id', '', true)`);
         return tx.execute(sql`select id from channels`);
       });
 
@@ -410,7 +410,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       });
 
       const [after] = await app.$client<{ scope: string | null }[]>`
-        select nullif(current_setting('sprintwire.workspace_id', true), '') as scope
+        select nullif(current_setting('stoop.workspace_id', true), '') as scope
       `;
       expect(after?.scope).toBeNull();
 
@@ -427,7 +427,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       ).rejects.toThrow('deliberate rollback');
 
       const [after] = await app.$client<{ scope: string | null }[]>`
-        select nullif(current_setting('sprintwire.workspace_id', true), '') as scope
+        select nullif(current_setting('stoop.workspace_id', true), '') as scope
       `;
       expect(after?.scope).toBeNull();
     });

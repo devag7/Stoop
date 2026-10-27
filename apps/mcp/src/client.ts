@@ -1,5 +1,5 @@
 /**
- * How the MCP server reaches a SprintWire instance.
+ * How the MCP server reaches a Stoop instance.
  *
  * Over HTTP, with an API token — not by importing the router. That is the whole
  * shape of this app: it runs on the user's machine, spawned by Claude Desktop,
@@ -15,9 +15,9 @@
  */
 
 export interface InstanceOptions {
-  /** e.g. `https://sprintwire.example.com`. No trailing slash. */
+  /** e.g. `https://stoop.example.com`. No trailing slash. */
   baseUrl: string;
-  /** A workspace API token, `swk_live…`. */
+  /** A workspace API token, `stp_live…`. */
   token: string;
   workspaceId: string;
 }

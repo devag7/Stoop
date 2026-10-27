@@ -8,8 +8,8 @@ import {
   organizations,
   sql,
   workspaces,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import { protectedProcedure, router } from '../trpc.js';
 
@@ -159,7 +159,7 @@ export const onboardingRouter = router({
         //
         // Transaction-local, like everywhere else, so it cannot outlive the
         // request on a pooled connection.
-        await tx.execute(sql`select set_config('sprintwire.workspace_id', ${workspace.id}, true)`);
+        await tx.execute(sql`select set_config('stoop.workspace_id', ${workspace.id}, true)`);
 
         // The creator owns it. Same transaction as the workspace itself, so a
         // failure here can never leave an ownerless workspace behind — which

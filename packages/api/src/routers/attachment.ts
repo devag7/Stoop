@@ -1,5 +1,5 @@
-import { and, attachments, desc, eq, inArray, isNull, messages } from '@sprintwire/db';
-import { agentCan, can, errors } from '@sprintwire/shared';
+import { and, attachments, desc, eq, inArray, isNull, messages } from '@stoop/db';
+import { agentCan, can, errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import type { WorkspaceContext } from '../context.js';

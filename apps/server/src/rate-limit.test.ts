@@ -80,7 +80,7 @@ describe('the Valkey limiter', () => {
     // forever — a limit that can never be reached.
     const first = fakeRedis({ incr: async () => 1 });
     await createValkeyRateLimiter(first.client).check('a', 5, 60);
-    expect(first.calls).toContain('expire sw:rl:a 60');
+    expect(first.calls).toContain('expire stp:rl:a 60');
 
     const later = fakeRedis({ incr: async () => 2 });
     await createValkeyRateLimiter(later.client).check('a', 5, 60);
@@ -113,6 +113,6 @@ describe('the Valkey limiter', () => {
   it('namespaces its keys, so it cannot collide with anything else in Valkey', async () => {
     const redis = fakeRedis();
     await createValkeyRateLimiter(redis.client).check('ai:ada', 5, 60);
-    expect(redis.calls[0]).toBe('incr sw:rl:ai:ada');
+    expect(redis.calls[0]).toBe('incr stp:rl:ai:ada');
   });
 });

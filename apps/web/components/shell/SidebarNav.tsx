@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -94,7 +94,7 @@ export function NavSection({
   storageKey?: string;
 }) {
   const [open, setOpen] = useState(true);
-  const key = storageKey ? `sprintwire.nav.${storageKey}` : null;
+  const key = storageKey ? `stoop.nav.${storageKey}` : null;
 
   useEffect(() => {
     if (!key) return;

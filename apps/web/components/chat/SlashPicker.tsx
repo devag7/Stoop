@@ -1,7 +1,7 @@
 'use client';
 
 import type { SlashCommand } from '@/lib/chat/slash-commands';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 
 /**
  * What `/` offers — the commands that work *here*, narrowed as you type.

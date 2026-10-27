@@ -1,7 +1,7 @@
 {
-  "name": "@sprintwire/db",
+  "name": "@stoop/db",
   "version": "0.1.0",
-  "description": "SprintWire data layer \u2014 Drizzle schema, migrations, and the typed client.",
+  "description": "Stoop data layer \u2014 Drizzle schema, migrations, and the typed client.",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",

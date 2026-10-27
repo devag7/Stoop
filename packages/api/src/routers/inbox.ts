@@ -8,8 +8,8 @@ import {
   isNull,
   notifications,
   users,
-} from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import { router, workspaceProcedure } from '../trpc.js';
 

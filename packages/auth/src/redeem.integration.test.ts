@@ -12,7 +12,7 @@ import {
   users,
   withWorkspaceScope,
   workspaces,
-} from '@sprintwire/db';
+} from '@stoop/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createAuth } from './auth.js';

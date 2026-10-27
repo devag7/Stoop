@@ -1,23 +1,23 @@
 {
-  "name": "@sprintwire/mcp",
+  "name": "@stoop/mcp",
   "version": "0.1.0",
-  "description": "SprintWire MCP server — operate the whole platform from Claude, with no browser open.",
+  "description": "Stoop MCP server — operate the whole platform from Claude, with no browser open.",
   "license": "Apache-2.0",
   "private": false,
   "type": "module",
   "bin": {
-    "sprintwire-mcp": "./dist/index.js"
+    "stoop-mcp": "./dist/index.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": ["dist/**/*.js", "dist/**/*.d.ts", "README.md", "LICENSE"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/devag7/sprintwire.git",
+    "url": "git+https://github.com/devag7/stoop.git",
     "directory": "apps/mcp"
   },
-  "homepage": "https://github.com/devag7/sprintwire/tree/main/apps/mcp",
-  "keywords": ["mcp", "model-context-protocol", "claude", "sprintwire", "project-management"],
+  "homepage": "https://github.com/devag7/stoop/tree/main/apps/mcp",
+  "keywords": ["mcp", "model-context-protocol", "claude", "stoop", "project-management"],
   "engines": {
     "node": ">=20.18.0"
   },

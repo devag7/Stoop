@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useEffect, useState } from 'react';
 
 /**
@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
  */
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'sprintwire.theme';
+export const THEME_STORAGE_KEY = 'stoop.theme';
 
 /**
  * Runs before first paint, inlined into <head>. Without it the document

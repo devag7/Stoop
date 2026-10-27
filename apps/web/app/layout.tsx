@@ -9,7 +9,7 @@ import './globals.css';
  * Fetched from Google once, at build time, and served from this origin. The previous
  * `<link>` to fonts.googleapis.com blocked first paint on a third-party round trip and
  * told Google about every visitor to a self-hosted install. The variables feed
- * `--sw-font-sans` / `--sw-font-mono` in the UI package's tokens.
+ * `--stp-font-sans` / `--stp-font-mono` in the UI package's tokens.
  */
 const lato = Lato({
   subsets: ['latin'],
@@ -26,8 +26,8 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'SprintWire',
-    template: '%s · SprintWire',
+    default: 'Stoop',
+    template: '%s · Stoop',
   },
   description:
     'Open-source team chat — channels, threads, huddles and docs, with an assistant Claude can operate over MCP.',

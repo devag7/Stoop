@@ -1,4 +1,4 @@
-# SprintWire on Kubernetes
+# Stoop on Kubernetes
 
 This chart deploys the **application**. Postgres, Valkey and object storage are
 expected to already exist.
@@ -15,18 +15,18 @@ whose upgrade path is `helm upgrade`.
 
 ```sql
 -- The owner. Runs migrations, which are DDL.
-CREATE ROLE sprintwire LOGIN PASSWORD '…';
-CREATE DATABASE sprintwire OWNER sprintwire;
+CREATE ROLE stoop LOGIN PASSWORD '…';
+CREATE DATABASE stoop OWNER stoop;
 
 -- The app. Neither the owner nor a superuser, which is the whole reason
 -- row-level security applies to it at all — an owner connection bypasses
 -- FORCE, and a superuser bypasses everything. Migration 0002 creates the
--- `sprintwire_app` group with exactly the DML it needs.
-CREATE ROLE sprintwire_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS;
+-- `stoop_app` group with exactly the DML it needs.
+CREATE ROLE stoop_api LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS;
 ```
 
 Spell out `NOSUPERUSER NOBYPASSRLS` on the login role even after migration 0002
-adds it to `sprintwire_app`: those are role *attributes*, and attributes are not
+adds it to `stoop_app`: those are role *attributes*, and attributes are not
 inherited through membership — only privileges are. A login role created
 `BYPASSRLS` bypasses every policy in the database, and nothing about its
 membership stops it.
@@ -36,34 +36,34 @@ membership stops it.
 ## Install
 
 ```bash
-helm install sprintwire ./infra/helm/sprintwire \
-  --namespace sprintwire --create-namespace \
+helm install stoop ./infra/helm/stoop \
+  --namespace stoop --create-namespace \
   --values my-values.yaml
 ```
 
 A minimal `my-values.yaml`:
 
 ```yaml
-publicUrl: https://sprintwire.example.com
+publicUrl: https://stoop.example.com
 image:
   tag: "v0.1.0"          # pin it; `latest` upgrades whenever a pod reschedules
 
 ingress:
   enabled: true
   className: nginx
-  host: sprintwire.example.com
+  host: stoop.example.com
   tls:
     enabled: true
-    secretName: sprintwire-tls
+    secretName: stoop-tls
 
 storage:
   endpoint: https://s3.eu-west-1.amazonaws.com
-  bucket: sprintwire-prod
+  bucket: stoop-prod
   forcePathStyle: false   # true for MinIO, false for AWS S3
 
 secrets:
-  databaseUrl: postgres://sprintwire_api:…@postgres:5432/sprintwire
-  migrationDatabaseUrl: postgres://sprintwire:…@postgres:5432/sprintwire
+  databaseUrl: postgres://stoop_api:…@postgres:5432/stoop
+  migrationDatabaseUrl: postgres://stoop:…@postgres:5432/stoop
   valkeyUrl: redis://:…@valkey:6379/0
   s3AccessKeyId: …
   s3SecretAccessKey: …
@@ -119,7 +119,7 @@ Service selects web pods only, so the scheduler pod never also takes traffic.
 degraded, so read the body:
 
 ```bash
-kubectl exec deploy/sprintwire -- wget -qO- http://localhost:3000/api/health
+kubectl exec deploy/stoop -- wget -qO- http://localhost:3000/api/health
 {"status":"ok","database":"ok","storage":"ok"}
 ```
 
@@ -129,7 +129,7 @@ an image passed a status-only check and could not reach object storage.
 ## Upgrading
 
 ```bash
-helm upgrade sprintwire ./infra/helm/sprintwire --values my-values.yaml
+helm upgrade stoop ./infra/helm/stoop --values my-values.yaml
 ```
 
 Migrations run first, then the rollout. Roll back the release with

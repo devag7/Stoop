@@ -8,8 +8,8 @@ import {
   threads,
   withWorkspaceScope,
   workspaces,
-} from '@sprintwire/db';
-import type { RealtimeBus } from '@sprintwire/realtime';
+} from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
 import type { FastifyBaseLogger } from 'fastify';
 
 import { type TimerNotification, notifyFromTimer } from './notify.js';
@@ -130,7 +130,7 @@ export function createReminderJob(options: ReminderJobOptions): ReminderJob {
   return {
     async tick(now = new Date()) {
       const due = await db.execute<DueReminder>(sql`
-        select * from public.sprintwire_claim_due_reminders(
+        select * from public.stoop_claim_due_reminders(
           ${now.toISOString()}::timestamptz,
           ${BATCH}
         )

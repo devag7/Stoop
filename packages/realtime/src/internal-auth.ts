@@ -6,7 +6,7 @@
  * a user may watch a channel, or to load and save a document. Neither call may
  * be forgeable by anyone else on the internet.
  *
- * Each request carries `x-sprintwire-signature: t=<unix seconds>,v1=<hex>`,
+ * Each request carries `x-stoop-signature: t=<unix seconds>,v1=<hex>`,
  * an HMAC-SHA256 over `t.METHOD.path.body` with a secret both sides hold. The
  * timestamp bounds replay to a five-minute window; the method and path stop a
  * signature for one endpoint being replayed at another.
@@ -14,7 +14,7 @@
  * WebCrypto only, so it runs in Node and in a Worker.
  */
 
-export const SIGNATURE_HEADER = 'x-sprintwire-signature';
+export const SIGNATURE_HEADER = 'x-stoop-signature';
 
 /** How far apart the two clocks may be, and how long a captured request stays replayable. */
 export const SIGNATURE_TOLERANCE_SECONDS = 300;

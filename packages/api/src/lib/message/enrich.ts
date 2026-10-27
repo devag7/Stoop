@@ -1,4 +1,4 @@
-import { and, asc, attachments, eq, inArray, isNull, reactions } from '@sprintwire/db';
+import { and, asc, attachments, eq, inArray, isNull, reactions } from '@stoop/db';
 import type { WorkspaceContext } from '../../context.js';
 
 /**

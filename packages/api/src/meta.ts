@@ -1,10 +1,10 @@
-import type { Permission } from '@sprintwire/shared';
+import type { Permission } from '@stoop/shared';
 
 /**
  * Procedure metadata.
  *
  * The `ai` block is what turns a tRPC procedure into an AI tool. The tool
- * registry in @sprintwire/ai walks the router, reads this metadata, and derives
+ * registry in @stoop/ai walks the router, reads this metadata, and derives
  * the JSON Schema from the procedure's Zod input.
  *
  * Nothing about a tool is written twice. That is the point: the AI cannot drift

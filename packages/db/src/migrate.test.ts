@@ -11,10 +11,10 @@
  *
  * ```sh
  * docker run -d --name migratetest \
- *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \
+ *   -e POSTGRES_PASSWORD=t -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \
  *   -p 55433:5432 pgvector/pgvector:pg17
  *
- * TEST_DATABASE_URL="postgres://sprintwire:t@localhost:55433/sprintwire" \
+ * TEST_DATABASE_URL="postgres://stoop:t@localhost:55433/stoop" \
  *   node_modules/.bin/vitest run
  * ```
  *
@@ -87,9 +87,9 @@ if (unreachable) {
       `  reason: ${unreachable}`,
       '',
       '  docker run -d --name migratetest -e POSTGRES_PASSWORD=t \\',
-      '    -e POSTGRES_USER=sprintwire -e POSTGRES_DB=sprintwire \\',
+      '    -e POSTGRES_USER=stoop -e POSTGRES_DB=stoop \\',
       '    -p 55433:5432 pgvector/pgvector:pg17',
-      '  export TEST_DATABASE_URL=postgres://sprintwire:t@localhost:55433/sprintwire',
+      '  export TEST_DATABASE_URL=postgres://stoop:t@localhost:55433/stoop',
       '',
       '  Upgrading an existing install was NOT verified by this run.',
       '',

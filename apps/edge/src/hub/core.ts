@@ -27,7 +27,7 @@ import {
   parseTopic,
   readClientFrame,
   topics,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 
 import type { MemoryKv } from '../memory-kv.js';
 

@@ -17,7 +17,7 @@
  * not deleted, and comes back the moment someone pays.
  */
 
-import type { BillingInterval, PlanId } from '@sprintwire/shared/plans';
+import type { BillingInterval, PlanId } from '@stoop/shared/plans';
 import { z } from 'zod';
 
 export const GRACE_DAYS = 7;

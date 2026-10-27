@@ -24,7 +24,7 @@ describe('inline marks', () => {
     // The bug this pins: every pair of underscores used to be a mark.
     expect(html('rename snake_case_name today')).toContain('snake_case_name');
     expect(html('rename snake_case_name today')).not.toContain('<em>');
-    expect(html('SPRINTWIRE_API_ORIGIN and DATABASE_URL')).not.toContain('<em>');
+    expect(html('STOOP_API_ORIGIN and DATABASE_URL')).not.toContain('<em>');
   });
 
   it('keeps the shrug intact', () => {

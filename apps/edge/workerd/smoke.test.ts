@@ -6,7 +6,7 @@
  * hibernatable sockets, attachments, SQLite, alarms, routing — does what the
  * pure cores assume it does.
  *
- * `pnpm --filter @sprintwire/edge test:workerd`
+ * `pnpm --filter @stoop/edge test:workerd`
  */
 
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -27,7 +27,7 @@ import {
   signedFetch,
   topics,
   verifyInternalRequest,
-} from '@sprintwire/realtime';
+} from '@stoop/realtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import * as Y from 'yjs';

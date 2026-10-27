@@ -24,7 +24,7 @@ import { workspaceRouter } from './workspace.js';
  *
  * Everything reaches the database through here: the web app over tRPC, the REST
  * facade, the AI agent runtime, and Claude over MCP. The tool registry in
- * `@sprintwire/ai` walks this tree, reads each procedure's `.meta({ ai })`, and
+ * `@stoop/ai` walks this tree, reads each procedure's `.meta({ ai })`, and
  * derives the model-facing schema from its Zod input, so adding a procedure adds
  * an AI capability and the two can never drift. See docs/PROJECT.md §4 and §7.
  */

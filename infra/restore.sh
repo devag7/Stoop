@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# SprintWire restore — the inverse of backup.sh.
+# Stoop restore — the inverse of backup.sh.
 #
-#   ./restore.sh backups/sprintwire-20250131-033000.tar.gz
+#   ./restore.sh backups/stoop-20250131-033000.tar.gz
 #
 # THIS IS DESTRUCTIVE. It replaces the contents of the live database and the
 # live object storage bucket with what is in the archive. Anything created
@@ -36,7 +36,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-INSTALL_DIR="${SPRINTWIRE_DIR:-$SCRIPT_DIR}"
+INSTALL_DIR="${STOOP_DIR:-$SCRIPT_DIR}"
 
 ARCHIVE=""
 ASSUME_YES="no"
@@ -69,9 +69,9 @@ die() {
 usage() {
   printf 'Usage: %s <archive.tar.gz> [--yes] [--with-env] [--no-snapshot]\n\n' "$(basename "$0")"
   printf 'Available archives in %s/backups:\n' "$INSTALL_DIR"
-  if ls -1t "${INSTALL_DIR}/backups"/sprintwire-*.tar.gz >/dev/null 2>&1; then
+  if ls -1t "${INSTALL_DIR}/backups"/stoop-*.tar.gz >/dev/null 2>&1; then
     # shellcheck disable=SC2012  # newest-first ordering; names are ours
-    ls -1t "${INSTALL_DIR}/backups"/sprintwire-*.tar.gz | while IFS= read -r f; do
+    ls -1t "${INSTALL_DIR}/backups"/stoop-*.tar.gz | while IFS= read -r f; do
       printf '  %s  %s\n' "$(du -h "$f" | awk '{print $1}')" "$f"
     done
   else
@@ -84,7 +84,7 @@ cleanup() {
   if [ -n "$WORKDIR" ] && [ -d "$WORKDIR" ]; then
     rm -rf "$WORKDIR"
   fi
-  dc exec -T minio rm -rf /tmp/sprintwire-restore >/dev/null 2>&1 || true
+  dc exec -T minio rm -rf /tmp/stoop-restore >/dev/null 2>&1 || true
 }
 trap cleanup EXIT INT TERM
 
@@ -126,7 +126,7 @@ if [ -z "$ARCHIVE" ]; then
   usage >&2
   die "no archive specified" \
       "Pass the path to a backup archive:" \
-      "  ./restore.sh backups/sprintwire-YYYYMMDD-HHMMSS.tar.gz"
+      "  ./restore.sh backups/stoop-YYYYMMDD-HHMMSS.tar.gz"
 fi
 
 [ -f "$ARCHIVE" ] || die \
@@ -135,8 +135,8 @@ fi
 
 [ -f "${INSTALL_DIR}/docker-compose.yml" ] || die \
   "no docker-compose.yml in ${INSTALL_DIR}" \
-  "Run this from your SprintWire install directory, or point it at one:" \
-  "  SPRINTWIRE_DIR=/path/to/sprintwire ./restore.sh ${ARCHIVE}"
+  "Run this from your Stoop install directory, or point it at one:" \
+  "  STOOP_DIR=/path/to/stoop ./restore.sh ${ARCHIVE}"
 
 [ -f "${INSTALL_DIR}/.env" ] || die \
   "no .env in ${INSTALL_DIR}" \
@@ -149,7 +149,7 @@ ARCHIVE=$(cd "$(dirname "$ARCHIVE")" && printf '%s/%s' "$(pwd -P)" "$(basename "
 # -----------------------------------------------------------------------------
 # Unpack and inspect
 # -----------------------------------------------------------------------------
-WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/sprintwire-restore.XXXXXX") || die \
+WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/stoop-restore.XXXXXX") || die \
   "could not create a temporary directory" \
   "Check that ${TMPDIR:-/tmp} is writable and has free space."
 chmod 700 "$WORKDIR"
@@ -163,13 +163,13 @@ if ! tar -xzf "$ARCHIVE" -C "$WORKDIR"; then
 fi
 
 [ -f "${WORKDIR}/postgres.dump" ] || die \
-  "the archive has no postgres.dump — this is not a SprintWire backup" \
+  "the archive has no postgres.dump — this is not a Stoop backup" \
   "Expected contents: postgres.dump, objects/, env, manifest.txt" \
   "Found: $(find "$WORKDIR" -maxdepth 1 -mindepth 1 -exec basename {} \; | tr '\n' ' ')"
 
-POSTGRES_USER=$(env_get POSTGRES_USER "${INSTALL_DIR}/.env" sprintwire)
-POSTGRES_DB=$(env_get POSTGRES_DB "${INSTALL_DIR}/.env" sprintwire)
-S3_BUCKET=$(env_get S3_BUCKET "${INSTALL_DIR}/.env" sprintwire)
+POSTGRES_USER=$(env_get POSTGRES_USER "${INSTALL_DIR}/.env" stoop)
+POSTGRES_DB=$(env_get POSTGRES_DB "${INSTALL_DIR}/.env" stoop)
+S3_BUCKET=$(env_get S3_BUCKET "${INSTALL_DIR}/.env" stoop)
 OBJECT_COUNT=$(find "${WORKDIR}/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
 
 # -----------------------------------------------------------------------------
@@ -195,12 +195,12 @@ if [ -f "${WORKDIR}/manifest.txt" ]; then
 fi
 
 printf '%s%sThis will PERMANENTLY OVERWRITE:%s\n\n' "$C_RED" "$C_BOLD" "$C_RESET"
-printf '  1. %sPostgres database%s   "%s" in the sprintwire-postgres-1 container\n' \
+printf '  1. %sPostgres database%s   "%s" in the stoop-postgres-1 container\n' \
        "$C_BOLD" "$C_RESET" "$POSTGRES_DB"
 printf '        Every table is dropped and recreated from the archive.\n'
 printf '        All work items, documents, messages and users created since\n'
 printf '        the backup was taken will be lost.\n\n'
-printf '  2. %sObject storage%s      bucket "%s" in the sprintwire-minio-1 container\n' \
+printf '  2. %sObject storage%s      bucket "%s" in the stoop-minio-1 container\n' \
        "$C_BOLD" "$C_RESET" "$S3_BUCKET"
 printf '        %s file(s) from the archive are written into it.\n' "$OBJECT_COUNT"
 printf '        Files uploaded since the backup are removed.\n\n'
@@ -318,10 +318,10 @@ log "Database restored."
 # -----------------------------------------------------------------------------
 if [ "$OBJECT_COUNT" -gt 0 ]; then
   log "Restoring ${OBJECT_COUNT} object(s) into bucket '${S3_BUCKET}'..."
-  if ! dc cp "${WORKDIR}/objects/." "minio:/tmp/sprintwire-restore" >/dev/null 2>&1; then
+  if ! dc cp "${WORKDIR}/objects/." "minio:/tmp/stoop-restore" >/dev/null 2>&1; then
     # `docker compose cp` will not create the destination directory itself.
-    dc exec -T minio mkdir -p /tmp/sprintwire-restore >/dev/null 2>&1 || true
-    if ! dc cp "${WORKDIR}/objects/." "minio:/tmp/sprintwire-restore" >/dev/null 2>&1; then
+    dc exec -T minio mkdir -p /tmp/stoop-restore >/dev/null 2>&1 || true
+    if ! dc cp "${WORKDIR}/objects/." "minio:/tmp/stoop-restore" >/dev/null 2>&1; then
       die "could not copy the archived objects into the minio container" \
           "The DATABASE has already been restored successfully — only file" \
           "attachments are missing. You can retry just this step by re-running" \
@@ -336,7 +336,7 @@ if [ "$OBJECT_COUNT" -gt 0 ]; then
         bucket="$1"
         mc alias set sw "http://127.0.0.1:9000" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
         mc mb --ignore-existing "sw/${bucket}" >/dev/null
-        mc mirror --quiet --overwrite --remove /tmp/sprintwire-restore "sw/${bucket}" >/dev/null
+        mc mirror --quiet --overwrite --remove /tmp/stoop-restore "sw/${bucket}" >/dev/null
       ' sh "$S3_BUCKET"; then
     die "could not mirror objects back into MinIO" \
         "The DATABASE has been restored; only file attachments are missing." \

@@ -66,7 +66,7 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE }}
           labels: |
-            org.opencontainers.image.title=SprintWire
+            org.opencontainers.image.title=Stoop
             org.opencontainers.image.description=Self-hosted work platform, operable by Claude over MCP
             org.opencontainers.image.licenses=Apache-2.0
 
@@ -142,7 +142,7 @@ jobs:
             type=sha,format=long
             type=raw,value=latest,enable={{is_default_branch}}
           labels: |
-            org.opencontainers.image.title=SprintWire
+            org.opencontainers.image.title=Stoop
             org.opencontainers.image.description=Self-hosted work platform, operable by Claude over MCP
             org.opencontainers.image.licenses=Apache-2.0
 
@@ -186,8 +186,8 @@ jobs:
         image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_USER: sprintwire
-          POSTGRES_DB: sprintwire
+          POSTGRES_USER: stoop
+          POSTGRES_DB: stoop
         options: >-
           --health-cmd pg_isready --health-interval 5s
           --health-timeout 5s --health-retries 10
@@ -208,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run -d --name minio --network host \
-            -e MINIO_ROOT_USER=sprintwire \
+            -e MINIO_ROOT_USER=stoop \
             -e MINIO_ROOT_PASSWORD=smoketestsecret \
             cgr.dev/chainguard/minio@sha256:113218d9c3d1030eb74b91facc799365d06b6a427a3b842b168163ddd07113fe server /data
 
@@ -238,11 +238,11 @@ jobs:
           IMAGE="${REGISTRY}/${IMAGE}:sha-${GITHUB_SHA}"
           echo "Testing $IMAGE"
 
-          docker run -d --name sprintwire --network host \
-            -e DATABASE_URL="postgres://sprintwire:postgres@localhost:5432/sprintwire" \
+          docker run -d --name stoop --network host \
+            -e DATABASE_URL="postgres://stoop:postgres@localhost:5432/stoop" \
             -e VALKEY_URL="redis://localhost:6379" \
             -e S3_ENDPOINT="http://localhost:9000" \
-            -e S3_ACCESS_KEY_ID="sprintwire" \
+            -e S3_ACCESS_KEY_ID="stoop" \
             -e S3_SECRET_ACCESS_KEY="smoketestsecret" \
             -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
             -e ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)" \
@@ -258,9 +258,9 @@ jobs:
               # separately and stays 200 while degraded, so assert the full
               # payload — otherwise an image that cannot reach MinIO would
               # pass this test and fail for the first person to upload a file.
-              echo "$BODY" | grep -q '"status":"ok"'   || { echo "::error::status not ok"; docker logs sprintwire; exit 1; }
-              echo "$BODY" | grep -q '"database":"ok"' || { echo "::error::database not ok"; docker logs sprintwire; exit 1; }
-              echo "$BODY" | grep -q '"storage":"ok"'  || { echo "::error::storage not ok"; docker logs sprintwire; exit 1; }
+              echo "$BODY" | grep -q '"status":"ok"'   || { echo "::error::status not ok"; docker logs stoop; exit 1; }
+              echo "$BODY" | grep -q '"database":"ok"' || { echo "::error::database not ok"; docker logs stoop; exit 1; }
+              echo "$BODY" | grep -q '"storage":"ok"'  || { echo "::error::storage not ok"; docker logs stoop; exit 1; }
 
               echo "Image is healthy: database and storage both reachable."
               exit 0
@@ -269,7 +269,7 @@ jobs:
           done
 
           echo "::error::Image did not respond within 60s"
-          docker logs sprintwire
+          docker logs stoop
           exit 1
         env:
           GITHUB_SHA: ${{ github.sha }}
@@ -326,7 +326,7 @@ jobs:
             echo "Bump the package version in the same commit as the tag."
             exit 1
           fi
-          echo "Publishing @sprintwire/mcp@$PKG"
+          echo "Publishing @stoop/mcp@$PKG"
 
       # Already on the registry at this version? Then this tag was re-run, and
       # re-publishing is an error npm would reject anyway. Skipping keeps a
@@ -335,15 +335,15 @@ jobs:
         run: |
           set -euo pipefail
           PKG=$(node -p "require('./apps/mcp/package.json').version")
-          if npm view "@sprintwire/mcp@$PKG" version >/dev/null 2>&1; then
+          if npm view "@stoop/mcp@$PKG" version >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
-            echo "@sprintwire/mcp@$PKG is already on the registry; nothing to do."
+            echo "@stoop/mcp@$PKG is already on the registry; nothing to do."
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
       - if: steps.exists.outputs.published == 'false'
-        run: pnpm --filter @sprintwire/mcp build
+        run: pnpm --filter @stoop/mcp build
 
       - if: steps.exists.outputs.published == 'false'
         run: npm publish --access public --provenance

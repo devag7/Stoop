@@ -1,4 +1,4 @@
-# SprintWire — Design context
+# Stoop — Design context
 
 > The contract in `packages/ui/README.md` is authoritative. This file records what the
 > tokens actually are, so a component can be written without grepping `tokens.css`.
@@ -62,7 +62,7 @@ counts and dates do not wobble in columns.
 
 ## Spacing
 
-4px grid, `--sw-space-0` … `--sw-space-24`, with a `0-5` half-step at 2px for optical
+4px grid, `--stp-space-0` … `--stp-space-24`, with a `0-5` half-step at 2px for optical
 alignment between icons and text. Lay out with flex/grid `gap`, never per-element
 margins.
 

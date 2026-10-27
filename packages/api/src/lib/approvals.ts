@@ -24,8 +24,8 @@
 
 import { createHash } from 'node:crypto';
 
-import { type Transaction, aiApprovals, and, eq, isNotNull, isNull, sql } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { type Transaction, aiApprovals, and, eq, isNotNull, isNull, sql } from '@stoop/db';
+import { errors } from '@stoop/shared';
 
 /**
  * How long an approval stays live.

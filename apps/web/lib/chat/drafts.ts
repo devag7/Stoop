@@ -12,7 +12,7 @@
  * will not render because it could not read a draft is worse than one with none.
  */
 
-const PREFIX = 'sw:draft:';
+const PREFIX = 'stp:draft:';
 
 /** The storage key for one composer's draft — `channel:<id>` or `thread:<id>`. */
 export function draftStorageKey(key: string): string {
@@ -50,7 +50,7 @@ export function removeDraft(key: string): void {
   try {
     window.localStorage.removeItem(draftStorageKey(key));
     // `storage` events fire only in *other* tabs; tell this one's listeners too.
-    window.dispatchEvent(new Event('sw:drafts-changed'));
+    window.dispatchEvent(new Event('stp:drafts-changed'));
   } catch {
     // Nothing to remove, or nowhere to remove it from.
   }
@@ -59,9 +59,9 @@ export function removeDraft(key: string): void {
 /** Subscribe to drafts changing, here or in another tab. Returns the unsubscribe. */
 export function onDraftsChanged(listener: () => void): () => void {
   window.addEventListener('storage', listener);
-  window.addEventListener('sw:drafts-changed', listener);
+  window.addEventListener('stp:drafts-changed', listener);
   return () => {
     window.removeEventListener('storage', listener);
-    window.removeEventListener('sw:drafts-changed', listener);
+    window.removeEventListener('stp:drafts-changed', listener);
   };
 }

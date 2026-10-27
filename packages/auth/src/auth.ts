@@ -1,9 +1,9 @@
 /**
  * The better-auth instance.
  *
- * SprintWire owns its identity tables (see `@sprintwire/db` → schema/identity).
+ * Stoop owns its identity tables (see `@stoop/db` → schema/identity).
  * better-auth is pointed *at* them rather than allowed to generate its own, so
- * the physical names (plural tables, snake_case columns) and the SprintWire-only
+ * the physical names (plural tables, snake_case columns) and the Stoop-only
  * columns stay under our migrations. Everything better-auth needs to know about
  * that mapping is declared here and nowhere else.
  *
@@ -13,8 +13,8 @@
  * an operator believes they enabled is worse than refusing to start.
  */
 
-import { type Database, accounts, sessions, users, verifications } from '@sprintwire/db';
-import { AppError, RATE_LIMITS } from '@sprintwire/shared';
+import { type Database, accounts, sessions, users, verifications } from '@stoop/db';
+import { AppError, RATE_LIMITS } from '@stoop/shared';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { z } from 'zod';
@@ -39,7 +39,7 @@ export const SESSION_COOKIE_CACHE_SECONDS = 60;
 export const VERIFICATION_TOKEN_TTL_SECONDS = 60 * 60;
 
 /** Cookie name prefix. Kept explicit so an operator can recognise our cookies. */
-export const COOKIE_PREFIX = 'sprintwire';
+export const COOKIE_PREFIX = 'stoop';
 
 /** Paths whose attempts are metered by `RATE_LIMITS.authAttemptsPerMinute`. */
 const RATE_LIMITED_AUTH_PATHS = [
@@ -233,7 +233,7 @@ export function createAuth(options: CreateAuthOptions) {
   ];
 
   return betterAuth({
-    appName: 'SprintWire',
+    appName: 'Stoop',
     secret: env.BETTER_AUTH_SECRET,
     /*
       `APP_URL` is the documented "origin users type into a browser", so when
@@ -272,7 +272,7 @@ export function createAuth(options: CreateAuthOptions) {
             }: { user: { email: string }; url: string; token: string }) => {
               await sendResetPassword({
                 to: user.email,
-                subject: 'Reset your SprintWire password',
+                subject: 'Reset your Stoop password',
                 url,
                 token,
               });
@@ -294,7 +294,7 @@ export function createAuth(options: CreateAuthOptions) {
             }: { user: { email: string }; url: string; token: string }) => {
               await sendVerificationEmail({
                 to: user.email,
-                subject: 'Verify your SprintWire email',
+                subject: 'Verify your Stoop email',
                 url,
                 token,
               });

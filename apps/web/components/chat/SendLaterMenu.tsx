@@ -2,7 +2,7 @@
 
 import { PopoverMenu } from '@/components/ui/Menu';
 import { WhenPicker } from '@/components/ui/WhenPicker';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useRef, useState } from 'react';
 
 /**

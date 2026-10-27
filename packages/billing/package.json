@@ -1,5 +1,5 @@
 {
-  "name": "@sprintwire/billing",
+  "name": "@stoop/billing",
   "version": "0.1.0",
   "description": "Razorpay subscriptions: signatures, a client, and the rules that turn Razorpay's state into a plan.",
   "license": "Apache-2.0",
@@ -21,7 +21,7 @@
     "clean": "rm -rf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
-    "@sprintwire/shared": "workspace:*",
+    "@stoop/shared": "workspace:*",
     "zod": "^4.0.0"
   },
   "devDependencies": {

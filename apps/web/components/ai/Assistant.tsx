@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/Button';
 import { trpc } from '@/lib/trpc';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { type FormEvent, useRef, useState } from 'react';
 

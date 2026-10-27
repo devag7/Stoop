@@ -6,7 +6,7 @@ import type { NextConfig } from 'next';
  * Fill in anything missing from the repository's `.env`.
  *
  * Next reads `.env` from its own project directory, and the one people fill in
- * lives at the root of the monorepo — so `SPRINTWIRE_API_ORIGIN` was undefined
+ * lives at the root of the monorepo — so `STOOP_API_ORIGIN` was undefined
  * here, `rewrites()` returned nothing, and every `/api/auth` call was answered
  * by Next with a 404. Signing up looked broken while the API next door was
  * fine.
@@ -44,10 +44,10 @@ loadRootEnv();
  * would drag CORS and cookie-domain problems into every request — the client
  * always calls the relative path `/api/trpc` and this rewrite forwards it.
  *
- * In production both are served from one origin, `SPRINTWIRE_API_ORIGIN` is
+ * In production both are served from one origin, `STOOP_API_ORIGIN` is
  * unset, and no rewrite is installed.
  */
-const apiOrigin = process.env.SPRINTWIRE_API_ORIGIN;
+const apiOrigin = process.env.STOOP_API_ORIGIN;
 
 /**
  * Object-storage origin, used to allow-list the image optimizer. Parsed
@@ -80,13 +80,13 @@ const nextConfig: NextConfig = {
    * the realtime client has to dial the API directly, and needs to know where
    * it is.
    *
-   * Derived from `SPRINTWIRE_API_ORIGIN` rather than introduced as a second
+   * Derived from `STOOP_API_ORIGIN` rather than introduced as a second
    * variable: an operator configuring two names for one address is an operator
    * who will eventually set one of them. In production both halves are one
    * process, this is empty, and the client uses the page's own origin.
    */
   env: {
-    NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN: apiOrigin ?? '',
+    NEXT_PUBLIC_STOOP_API_ORIGIN: apiOrigin ?? '',
   },
 
   /**
@@ -133,7 +133,7 @@ const nextConfig: NextConfig = {
    *
    * This is deliberate and load-bearing. Compiling them from source made the
    * client re-infer the whole 46-procedure `AppRouter` type on every check,
-   * which is pathologically slow. `@sprintwire/api` is imported for types only
+   * which is pathologically slow. `@stoop/api` is imported for types only
    * — `verbatimModuleSyntax` erases those imports, so its server-side
    * dependency tree (Drizzle, pg) never reaches a bundle.
    */

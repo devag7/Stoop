@@ -1,6 +1,6 @@
-# Running SprintWire on Cloudflare, Vercel and Supabase
+# Running Stoop on Cloudflare, Vercel and Supabase
 
-This is the "hosted" way to run SprintWire: no server of your own, free tiers
+This is the "hosted" way to run Stoop: no server of your own, free tiers
 only. Every feature works — chat, live updates, huddles, documents edited
 together, the assistant, scheduled agents, reminders and Send later.
 
@@ -35,7 +35,7 @@ requests that nobody else can forge.
 
 Read this before you start. These are the catches.
 
-- **Vercel's free plan is for personal, non-commercial use.** If SprintWire is
+- **Vercel's free plan is for personal, non-commercial use.** If Stoop is
   used by a business, Vercel's terms need its Pro plan ($20/month).
 - **Supabase's free database is 500 MB, and the project pauses after 7 days with
   no activity.** The scheduler's clock talks to it every minute, which should
@@ -51,7 +51,7 @@ Read this before you start. These are the catches.
   unless you turn it on.
 - **Resend allows 100 emails a day** and needs your domain verified.
 
-Moving to paid plans later needs no change to SprintWire, only to the plans.
+Moving to paid plans later needs no change to Stoop, only to the plans.
 
 ## What you need
 
@@ -67,8 +67,8 @@ On your own computer, from the repository:
 
 ```bash
 pnpm install
-pnpm --filter @sprintwire/realtime build
-pnpm --filter @sprintwire/edge keys
+pnpm --filter @stoop/realtime build
+pnpm --filter @stoop/edge keys
 ```
 
 It prints three values and says where each one goes. Keep the window open for
@@ -84,14 +84,14 @@ openssl rand -hex 32   # ENCRYPTION_MASTER_KEY — keep a copy somewhere safe;
 And a password for the database role the app uses:
 
 ```bash
-openssl rand -hex 24   # SPRINTWIRE_API_PASSWORD
+openssl rand -hex 24   # STOOP_API_PASSWORD
 ```
 
 ## Step 2 — the database (Supabase)
 
 1. Create a project. Pick the region closest to most of your users, and save the
    database password it shows you.
-2. **Turn off the Data API**: Project Settings → Data API → disable. SprintWire
+2. **Turn off the Data API**: Project Settings → Data API → disable. Stoop
    does not use it, and it is a door into the database.
 3. In **Connect**, copy the **Session pooler** connection string (port 5432).
    Use the session pooler, not the "direct" one: the direct address only works
@@ -102,10 +102,10 @@ openssl rand -hex 24   # SPRINTWIRE_API_PASSWORD
    export SESSION_URL='postgresql://postgres.<ref>:<db-password>@<host>:5432/postgres'
 
    # The app's own login role and the extensions it needs.
-   SPRINTWIRE_API_PASSWORD='<from step 1>' psql "$SESSION_URL" -f infra/postgres/init.sql
+   STOOP_API_PASSWORD='<from step 1>' psql "$SESSION_URL" -f infra/postgres/init.sql
 
    # Every migration, as the owner.
-   pnpm --filter @sprintwire/db build
+   pnpm --filter @stoop/db build
    DATABASE_URL="$SESSION_URL" node packages/db/dist/migrate.js
 
    # Close what Supabase opens by default. Safe to run again; it checks itself.
@@ -121,12 +121,12 @@ openssl rand -hex 24   # SPRINTWIRE_API_PASSWORD
    user and password:
 
    ```
-   postgresql://sprintwire_api.<ref>:<SPRINTWIRE_API_PASSWORD>@<host>:6543/postgres
+   postgresql://stoop_api.<ref>:<STOOP_API_PASSWORD>@<host>:6543/postgres
    ```
 
 ## Step 3 — files (Cloudflare R2)
 
-1. Cloudflare dashboard → R2 → **Create bucket**, named `sprintwire`.
+1. Cloudflare dashboard → R2 → **Create bucket**, named `stoop`.
 2. Bucket → Settings → **CORS policy**, so browsers can upload straight to it:
 
    ```json

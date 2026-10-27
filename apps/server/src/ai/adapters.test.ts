@@ -1,4 +1,4 @@
-import type { AiCompletionRequest, AiCredential } from '@sprintwire/api';
+import type { AiCompletionRequest, AiCredential } from '@stoop/api';
 import { describe, expect, it } from 'vitest';
 
 import { createAiGateway } from './index.js';

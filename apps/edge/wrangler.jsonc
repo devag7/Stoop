@@ -1,4 +1,4 @@
-// SprintWire edge — hosted mode only. Self-host never deploys this.
+// Stoop edge — hosted mode only. Self-host never deploys this.
 //
 // Before the first deploy (see docs/deploy/hosted.md):
 //   wrangler secret put EDGE_INTERNAL_KEY        # same value as the app's EDGE_INTERNAL_KEY
@@ -6,7 +6,7 @@
 // and set the vars below for your domain.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "sprintwire-edge",
+  "name": "stoop-edge",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],

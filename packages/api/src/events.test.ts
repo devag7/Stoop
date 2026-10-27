@@ -1,5 +1,5 @@
-import { createInMemoryBus, topics } from '@sprintwire/realtime';
-import type { RealtimeEvent } from '@sprintwire/realtime';
+import { createInMemoryBus, topics } from '@stoop/realtime';
+import type { RealtimeEvent } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 

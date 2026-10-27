@@ -1,4 +1,4 @@
--- SprintWire — first-boot database initialisation.
+-- Stoop — first-boot database initialisation.
 --
 -- WHEN THIS RUNS: exactly once, by the postgres image's entrypoint, against an
 -- EMPTY data directory, connected to $POSTGRES_DB as $POSTGRES_USER.
@@ -6,7 +6,7 @@
 -- WHEN IT DOES NOT RUN: every other time. Editing this file has no effect on an
 -- existing volume. To apply a change to a live install you must either run the
 -- statement by hand:
---     docker compose exec -T postgres psql -U sprintwire -d sprintwire
+--     docker compose exec -T postgres psql -U stoop -d stoop
 -- or destroy the volume, which destroys your data. Prefer the former.
 --
 -- Everything here is IF NOT EXISTS so a manual re-run is harmless.
@@ -50,10 +50,10 @@ CREATE EXTENSION IF NOT EXISTS btree_gin;
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM pg_ts_config WHERE cfgname = 'sprintwire_english'
+    SELECT 1 FROM pg_ts_config WHERE cfgname = 'stoop_english'
   ) THEN
-    CREATE TEXT SEARCH CONFIGURATION sprintwire_english (COPY = english);
-    ALTER TEXT SEARCH CONFIGURATION sprintwire_english
+    CREATE TEXT SEARCH CONFIGURATION stoop_english (COPY = english);
+    ALTER TEXT SEARCH CONFIGURATION stoop_english
       ALTER MAPPING FOR hword, hword_part, word
       WITH unaccent, english_stem;
   END IF;
@@ -70,7 +70,7 @@ $$;
 -- every host connection. A passwordless role therefore CANNOT log in — it is
 -- inert until an operator deliberately sets a password:
 --
---     ALTER ROLE sprintwire_readonly WITH PASSWORD 'choose-something-strong';
+--     ALTER ROLE stoop_readonly WITH PASSWORD 'choose-something-strong';
 --
 -- That is intentional: creating them now means the grants are already correct
 -- when you need them, without shipping a live credential in a public file.
@@ -78,8 +78,8 @@ $$;
 -- Read-only: dashboards, ad-hoc analytics, an external BI tool.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_readonly') THEN
-    CREATE ROLE sprintwire_readonly NOLOGIN;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_readonly') THEN
+    CREATE ROLE stoop_readonly NOLOGIN;
   END IF;
 END
 $$;
@@ -88,8 +88,8 @@ $$;
 -- distinguishable from a human in pg_stat_activity and the audit log.
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_backup') THEN
-    CREATE ROLE sprintwire_backup NOLOGIN;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_backup') THEN
+    CREATE ROLE stoop_backup NOLOGIN;
   END IF;
 END
 $$;
@@ -99,26 +99,26 @@ $$;
 DO $$
 BEGIN
   EXECUTE format(
-    'GRANT CONNECT ON DATABASE %I TO sprintwire_readonly, sprintwire_backup',
+    'GRANT CONNECT ON DATABASE %I TO stoop_readonly, stoop_backup',
     current_database()
   );
 END
 $$;
 
-GRANT USAGE ON SCHEMA public TO sprintwire_readonly, sprintwire_backup;
+GRANT USAGE ON SCHEMA public TO stoop_readonly, stoop_backup;
 
 -- Existing objects (none yet on first boot, but correct if re-run later).
 GRANT SELECT ON ALL TABLES IN SCHEMA public
-  TO sprintwire_readonly, sprintwire_backup;
+  TO stoop_readonly, stoop_backup;
 GRANT SELECT ON ALL SEQUENCES IN SCHEMA public
-  TO sprintwire_readonly, sprintwire_backup;
+  TO stoop_readonly, stoop_backup;
 
 -- Future objects — this is the part that matters. Without it, every table a
 -- migration creates tomorrow would be invisible to these roles.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT ON TABLES TO sprintwire_readonly, sprintwire_backup;
+  GRANT SELECT ON TABLES TO stoop_readonly, stoop_backup;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
-  GRANT SELECT ON SEQUENCES TO sprintwire_readonly, sprintwire_backup;
+  GRANT SELECT ON SEQUENCES TO stoop_readonly, stoop_backup;
 
 -- ---------------------------------------------------------------------------
 -- The role the application actually connects as
@@ -133,35 +133,35 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 -- nothing in production.
 --
 -- Two separate roles, deliberately:
---   sprintwire_app  NOLOGIN  — holds the DML grants (created by migration 0002)
---   sprintwire_api  LOGIN    — what the app connects as, a member of the above
+--   stoop_app  NOLOGIN  — holds the DML grants (created by migration 0002)
+--   stoop_api  LOGIN    — what the app connects as, a member of the above
 --
 -- The split exists because SUPERUSER and BYPASSRLS are role *attributes* and
 -- are not inherited through membership. A login role created with BYPASSRLS
 -- would defeat every policy while still appearing to be a locked-down member
--- of sprintwire_app. Attributes have to be denied on the role that logs in.
+-- of stoop_app. Attributes have to be denied on the role that logs in.
 -- `\getenv` + `\gexec` rather than a DO block: psql does not substitute `:vars`
 -- inside dollar-quoted bodies, so the password would arrive as the literal
 -- text ":'api_password'". Generating the statement and executing it keeps the
 -- secret out of both the script and the server log.
-\getenv api_password SPRINTWIRE_API_PASSWORD
+\getenv api_password STOOP_API_PASSWORD
 
 SELECT format(
-  'CREATE ROLE sprintwire_api LOGIN PASSWORD %L '
+  'CREATE ROLE stoop_api LOGIN PASSWORD %L '
   'NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION INHERIT',
   :'api_password'
 )
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sprintwire_api')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_api')
   AND nullif(:'api_password', '') IS NOT NULL
 \gexec
 
 DO $$
 BEGIN
-  EXECUTE format('GRANT CONNECT ON DATABASE %I TO sprintwire_api', current_database());
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO stoop_api', current_database());
 END
 $$;
 
-GRANT USAGE ON SCHEMA public TO sprintwire_api;
+GRANT USAGE ON SCHEMA public TO stoop_api;
 
 -- ---------------------------------------------------------------------------
 -- Hardening

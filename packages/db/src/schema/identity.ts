@@ -43,7 +43,7 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
 
-    // SprintWire additions (declared to better-auth via `user.additionalFields`).
+    // Stoop additions (declared to better-auth via `user.additionalFields`).
     displayName: text('display_name'),
     timezone: text('timezone').notNull().default('UTC'),
     locale: text('locale').notNull().default('en'),

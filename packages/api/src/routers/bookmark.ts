@@ -1,5 +1,5 @@
-import { and, asc, channelBookmarks, count, eq, max } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, asc, channelBookmarks, count, eq, max } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { readVisibleChannel } from '../lib/channel-access.js';

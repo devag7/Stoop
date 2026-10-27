@@ -4,8 +4,8 @@ import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
-import { topics } from '@sprintwire/realtime';
-import { cn } from '@sprintwire/ui';
+import { topics } from '@stoop/realtime';
+import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -28,7 +28,7 @@ import { useEffect, useRef, useState } from 'react';
  * somebody who is paused, and the notification waits in the inbox.
  */
 
-const PREFERENCE_KEY = 'sprintwire.desktopNotifications';
+const PREFERENCE_KEY = 'stoop.desktopNotifications';
 const VISIBLE_FOR_MS = 7000;
 
 interface Toast {
@@ -170,12 +170,12 @@ export function NotificationToaster({
             <Avatar
               id={toast.actorId}
               image={toast.actorImage}
-              name={toast.actorName ?? 'SprintWire'}
+              name={toast.actorName ?? 'Stoop'}
               size="lg"
             />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate font-bold text-primary text-sm">
-                {toast.actorName ?? 'SprintWire'}
+                {toast.actorName ?? 'Stoop'}
               </span>
               <span className="truncate text-secondary text-xs">{toast.title}</span>
               {toast.body ? (

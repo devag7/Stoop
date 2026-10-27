@@ -1,4 +1,4 @@
-import type { RateLimiter } from '@sprintwire/api';
+import type { RateLimiter } from '@stoop/api';
 import type Redis from 'ioredis';
 
 /**
@@ -33,7 +33,7 @@ import type Redis from 'ioredis';
 export function createValkeyRateLimiter(commands: Redis): RateLimiter {
   return {
     async check(key, limit, windowSeconds) {
-      const namespaced = `sw:rl:${key}`;
+      const namespaced = `stp:rl:${key}`;
 
       try {
         const count = await commands.incr(namespaced);

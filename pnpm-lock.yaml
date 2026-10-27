@@ -24,7 +24,7 @@ importers:
 
   apps/edge:
     dependencies:
-      '@sprintwire/realtime':
+      '@stoop/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
       lib0:
@@ -92,22 +92,22 @@ importers:
       '@hocuspocus/server':
         specifier: ^2.15.2
         version: 2.15.3(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
-      '@sprintwire/ai':
+      '@stoop/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@sprintwire/api':
+      '@stoop/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@sprintwire/auth':
+      '@stoop/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@sprintwire/db':
+      '@stoop/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@sprintwire/realtime':
+      '@stoop/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
-      '@sprintwire/shared':
+      '@stoop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@trpc/server':
@@ -171,13 +171,13 @@ importers:
       '@hocuspocus/provider':
         specifier: ^2.15.2
         version: 2.15.3(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)
-      '@sprintwire/api':
+      '@stoop/api':
         specifier: workspace:*
         version: link:../../packages/api
-      '@sprintwire/realtime':
+      '@stoop/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
-      '@sprintwire/ui':
+      '@stoop/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@tanstack/react-query':
@@ -262,10 +262,10 @@ importers:
 
   packages/ai:
     dependencies:
-      '@sprintwire/api':
+      '@stoop/api':
         specifier: workspace:*
         version: link:../api
-      '@sprintwire/shared':
+      '@stoop/shared':
         specifier: workspace:*
         version: link:../shared
       zod:
@@ -284,16 +284,16 @@ importers:
 
   packages/api:
     dependencies:
-      '@sprintwire/auth':
+      '@stoop/auth':
         specifier: workspace:*
         version: link:../auth
-      '@sprintwire/db':
+      '@stoop/db':
         specifier: workspace:*
         version: link:../db
-      '@sprintwire/realtime':
+      '@stoop/realtime':
         specifier: workspace:*
         version: link:../realtime
-      '@sprintwire/shared':
+      '@stoop/shared':
         specifier: workspace:*
         version: link:../shared
       '@trpc/server':
@@ -318,10 +318,10 @@ importers:
 
   packages/auth:
     dependencies:
-      '@sprintwire/db':
+      '@stoop/db':
         specifier: workspace:*
         version: link:../db
-      '@sprintwire/shared':
+      '@stoop/shared':
         specifier: workspace:*
         version: link:../shared
       '@supabase/ssr':
@@ -352,7 +352,7 @@ importers:
 
   packages/billing:
     dependencies:
-      '@sprintwire/shared':
+      '@stoop/shared':
         specifier: workspace:*
         version: link:../shared
       zod:

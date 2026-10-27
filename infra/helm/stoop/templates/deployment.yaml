@@ -1,20 +1,20 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "sprintwire.fullname" . }}
+  name: {{ include "stoop.fullname" . }}
   labels:
-    {{- include "sprintwire.labels" . | nindent 4 }}
+    {{- include "stoop.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      {{- include "sprintwire.selectorLabels" . | nindent 6 }}
+      {{- include "stoop.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: web
   template:
     metadata:
       labels:
-        {{- include "sprintwire.selectorLabels" . | nindent 8 }}
+        {{- include "stoop.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: web
       annotations:
         {{- with .Values.podAnnotations }}{{- toYaml . | nindent 8 }}{{- end }}
@@ -25,13 +25,13 @@ spec:
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
     spec:
-      serviceAccountName: {{ include "sprintwire.serviceAccountName" . }}
+      serviceAccountName: {{ include "stoop.serviceAccountName" . }}
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
-        - name: sprintwire
+        - name: stoop
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
@@ -39,7 +39,7 @@ spec:
             - name: http
               containerPort: 3000
           env:
-            {{- include "sprintwire.env" . | nindent 12 }}
+            {{- include "stoop.env" . | nindent 12 }}
             - name: AGENT_SCHEDULER_ENABLED
               # Off on the web pods when a dedicated one is running, so model
               # spend stays on one machine. The claim is atomic either way.
@@ -77,9 +77,9 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "sprintwire.fullname" . }}-scheduler
+  name: {{ include "stoop.fullname" . }}-scheduler
   labels:
-    {{- include "sprintwire.labels" . | nindent 4 }}
+    {{- include "stoop.labels" . | nindent 4 }}
     app.kubernetes.io/component: scheduler
 spec:
   # Exactly one. Not for correctness — the claim takes each agent once however
@@ -90,21 +90,21 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "sprintwire.selectorLabels" . | nindent 6 }}
+      {{- include "stoop.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: scheduler
   template:
     metadata:
       labels:
-        {{- include "sprintwire.selectorLabels" . | nindent 8 }}
+        {{- include "stoop.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: scheduler
     spec:
-      serviceAccountName: {{ include "sprintwire.serviceAccountName" . }}
+      serviceAccountName: {{ include "stoop.serviceAccountName" . }}
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
-        - name: sprintwire
+        - name: stoop
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
@@ -112,7 +112,7 @@ spec:
             - name: http
               containerPort: 3000
           env:
-            {{- include "sprintwire.env" . | nindent 12 }}
+            {{- include "stoop.env" . | nindent 12 }}
             - name: AGENT_SCHEDULER_ENABLED
               value: "true"
           readinessProbe:

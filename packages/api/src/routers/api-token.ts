@@ -1,6 +1,6 @@
-import { API_TOKEN_SUMMARY_COLUMNS, createApiToken } from '@sprintwire/auth';
-import { and, apiTokens, desc, eq, isNull } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { API_TOKEN_SUMMARY_COLUMNS, createApiToken } from '@stoop/auth';
+import { and, apiTokens, desc, eq, isNull } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { router, workspaceProcedure } from '../trpc.js';

@@ -40,7 +40,7 @@ function instanceThat(behaviour: {
   const calls: Array<{ path: string; input: unknown }> = [];
   return {
     calls,
-    baseUrl: 'https://sprintwire.example.com',
+    baseUrl: 'https://stoop.example.com',
     workspaceId: 'ws-1',
     async query(path, input) {
       calls.push({ path, input });
@@ -93,7 +93,7 @@ describe('calling a tool', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content).toContain('ap_42');
-    expect(result.content).toContain('https://sprintwire.example.com');
+    expect(result.content).toContain('https://stoop.example.com');
     expect(result.content).toContain('Nothing has changed yet');
     // And it says that changing the arguments invalidates it, because that is
     // the property the approval has and a model will otherwise retry loosely.
@@ -154,7 +154,7 @@ describe('calling a tool', () => {
     });
 
     const result = await callTool(instance, READ, {});
-    expect(result.content).toContain('https://sprintwire.example.com');
+    expect(result.content).toContain('https://stoop.example.com');
   });
 });
 

@@ -166,7 +166,7 @@ export default defineConfig({
         ...serverEnvironment(),
         PORT: String(WEB_PORT),
         // Installs the `/api/trpc` and `/api/auth` rewrites in next.config.ts.
-        SPRINTWIRE_API_ORIGIN: API_ORIGIN,
+        STOOP_API_ORIGIN: API_ORIGIN,
         // Its own build directory, so an e2e run and a `pnpm dev` in the same
         // checkout do not overwrite each other's `.next` manifests.
         NEXT_DIST_DIR: '.next-e2e',

@@ -1,4 +1,4 @@
-import { type createInMemoryBus, topics } from '@sprintwire/realtime';
+import { type createInMemoryBus, topics } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 
 import type { WorkspaceContext } from '../context.js';

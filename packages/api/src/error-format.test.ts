@@ -1,4 +1,4 @@
-import { errors } from '@sprintwire/shared';
+import { errors } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeDb, fakeContext } from './testing/fake-db.js';

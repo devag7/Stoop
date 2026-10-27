@@ -7,7 +7,7 @@ import { draftStorageKey } from '@/lib/chat/drafts';
 import { type SlashCommand, matchCommands, parseInvocation } from '@/lib/chat/slash-commands';
 import { formatBytes } from '@/lib/files';
 import { type MarkName, applyMark } from '@/lib/rich-text';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import {
   type ClipboardEvent,
   type DragEvent,
@@ -149,7 +149,7 @@ export function Composer({
     try {
       if (value.trim()) window.localStorage.setItem(draftStorageKey(draftKey), value);
       else window.localStorage.removeItem(draftStorageKey(draftKey));
-      window.dispatchEvent(new Event('sw:drafts-changed'));
+      window.dispatchEvent(new Event('stp:drafts-changed'));
     } catch {
       // Storage is unavailable or full. The message is still in the field and
       // still sends; only its survival across a reload is lost.

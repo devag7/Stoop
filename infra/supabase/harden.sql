@@ -1,4 +1,4 @@
--- SprintWire on Supabase — close the doors Supabase opens by default.
+-- Stoop on Supabase — close the doors Supabase opens by default.
 --
 -- WHEN THIS RUNS: after every migration, in the hosted deploy workflow, as the
 -- `postgres` role over the session pooler (port 5432). Idempotent: running it
@@ -7,10 +7,10 @@
 -- WHY: Supabase ships a REST and GraphQL "Data API" in front of the database,
 -- reachable by anyone with the project's public anon key, and grants its
 -- `anon`, `authenticated` and `service_role` roles access to everything created
--- in `public` by default. SprintWire uses none of that — the app connects as its
--- own role, `sprintwire_api`, through the choke point. Left alone, though:
+-- in `public` by default. Stoop uses none of that — the app connects as its
+-- own role, `stoop_api`, through the choke point. Left alone, though:
 --
---   * `sprintwire_claim_due_agents`, `sprintwire_api_token_by_hash` and the
+--   * `stoop_claim_due_agents`, `stoop_api_token_by_hash` and the
 --     other SECURITY DEFINER functions would be callable at /rest/v1/rpc/…
 --     by anyone holding the anon key — and they run as their owner, so row-
 --     level security does not stop them;
@@ -68,7 +68,7 @@ BEGIN
     WHERE n.nspname = 'public' AND p.prosecdef
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO sprintwire_app', fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO stoop_app', fn);
   END LOOP;
 END
 $$;
@@ -83,8 +83,8 @@ $$;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN
-    EXECUTE 'GRANT USAGE ON SCHEMA extensions TO sprintwire_app';
-    EXECUTE 'ALTER ROLE sprintwire_api SET search_path = public, extensions';
+    EXECUTE 'GRANT USAGE ON SCHEMA extensions TO stoop_app';
+    EXECUTE 'ALTER ROLE stoop_api SET search_path = public, extensions';
   END IF;
 END
 $$;
@@ -106,7 +106,7 @@ BEGIN
     WHERE n.nspname = 'public' AND p.prosecdef
       AND has_function_privilege(api_role, p.oid, 'EXECUTE');
     IF leaked IS NOT NULL THEN
-      RAISE EXCEPTION 'sprintwire: % can still execute privileged functions: %', api_role, leaked;
+      RAISE EXCEPTION 'stoop: % can still execute privileged functions: %', api_role, leaked;
     END IF;
 
     SELECT string_agg(c.relname, ', ') INTO leaked
@@ -115,17 +115,17 @@ BEGIN
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')
       AND has_table_privilege(api_role, c.oid, 'SELECT, INSERT, UPDATE, DELETE');
     IF leaked IS NOT NULL THEN
-      RAISE EXCEPTION 'sprintwire: % can still touch tables: %', api_role, leaked;
+      RAISE EXCEPTION 'stoop: % can still touch tables: %', api_role, leaked;
     END IF;
   END LOOP;
 
   IF EXISTS (
     SELECT 1 FROM pg_roles
-    WHERE rolname = 'sprintwire_api' AND (rolsuper OR rolbypassrls)
+    WHERE rolname = 'stoop_api' AND (rolsuper OR rolbypassrls)
   ) THEN
-    RAISE EXCEPTION 'sprintwire: sprintwire_api bypasses row-level security.';
+    RAISE EXCEPTION 'stoop: stoop_api bypasses row-level security.';
   END IF;
 END
 $$;
 
-\echo 'sprintwire: Supabase hardening applied and verified.'
+\echo 'stoop: Supabase hardening applied and verified.'

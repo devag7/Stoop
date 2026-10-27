@@ -4,7 +4,7 @@ import type { HuddleState } from '@/components/huddle/useHuddle';
 import { useSpeaking } from '@/components/huddle/useSpeaking';
 import { Avatar, initials } from '@/components/ui/Avatar';
 import type { HuddleParticipantFrame } from '@/lib/realtime/client';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**

@@ -11,9 +11,9 @@ import {
   members,
   threads,
   users,
-} from '@sprintwire/db';
-import { topics } from '@sprintwire/realtime';
-import { errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { topics } from '@stoop/realtime';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 import type { WorkspaceContext } from '../context.js';
 import { recordActivity } from '../lib/activity.js';

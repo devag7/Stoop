@@ -23,7 +23,7 @@ export interface ResourceSpec {
 
 export const RESOURCES: ResourceSpec[] = [
   {
-    uri: 'sprintwire://workspace',
+    uri: 'stoop://workspace',
     name: 'This workspace',
     description: 'The workspace this connection is scoped to, and your role in it.',
     mimeType: 'application/json',
@@ -34,14 +34,14 @@ export const RESOURCES: ResourceSpec[] = [
       }),
   },
   {
-    uri: 'sprintwire://documents',
+    uri: 'stoop://documents',
     name: 'Documents',
     description: 'Document titles and ids. Read one with document.byId.',
     mimeType: 'application/json',
     read: (instance) => instance.query('document.list', { workspaceId: instance.workspaceId }),
   },
   {
-    uri: 'sprintwire://channels',
+    uri: 'stoop://channels',
     name: 'Channels',
     description: 'Channels you are in. Private ones you are not in do not appear.',
     mimeType: 'application/json',

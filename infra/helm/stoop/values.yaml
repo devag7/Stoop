@@ -1,4 +1,4 @@
-# SprintWire — Helm values.
+# Stoop — Helm values.
 #
 # This chart deploys the application only. Postgres, Valkey and object storage
 # are expected to already exist and are configured below.
@@ -14,7 +14,7 @@
 nameOverride: ""
 
 image:
-  repository: ghcr.io/devag7/sprintwire
+  repository: ghcr.io/devag7/stoop
   # Pin this. `latest` on a cluster means an upgrade happens whenever a pod is
   # rescheduled, which is not a moment anybody chose.
   tag: ""
@@ -88,7 +88,7 @@ secrets:
 storage:
   endpoint: ""
   region: us-east-1
-  bucket: sprintwire
+  bucket: stoop
   # `true` for MinIO and most S3-compatible endpoints; `false` for AWS S3.
   forcePathStyle: true
 
@@ -116,7 +116,7 @@ app:
   #   iceServers:
   #     - urls: stun:stun.example.com:3478
   #     - urls: turn:turn.example.com:3478
-  #       username: sprintwire
+  #       username: stoop
   #       credential: CHANGE_ME
   #
   # Empty by default: pointing this at a public STUN service would send every

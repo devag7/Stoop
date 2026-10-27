@@ -18,9 +18,9 @@ const DOC = '11111111-1111-4111-8111-111111111111';
 describe('topics', () => {
   it('names the workspace before anything else', () => {
     expect(topics.document(WORKSPACE, DOC)).toBe(
-      `sw:${REALTIME_VERSION}:${WORKSPACE}:document:${DOC}`,
+      `stp:${REALTIME_VERSION}:${WORKSPACE}:document:${DOC}`,
     );
-    expect(topics.workspace(WORKSPACE)).toBe(`sw:${REALTIME_VERSION}:${WORKSPACE}:workspace`);
+    expect(topics.workspace(WORKSPACE)).toBe(`stp:${REALTIME_VERSION}:${WORKSPACE}:workspace`);
   });
 
   it('round-trips every scope', () => {
@@ -44,12 +44,12 @@ describe('topics', () => {
     // gets delivered anyway.
     for (const channel of [
       '',
-      'sw',
-      'sw:1',
-      `sw:1:${WORKSPACE}`,
-      `sw:1::project:${DOC}`,
-      `sw:1:${WORKSPACE}:nonsense`,
-      `sw:1:${WORKSPACE}:project:${DOC}:extra`,
+      'stp',
+      'stp:1',
+      `stp:1:${WORKSPACE}`,
+      `stp:1::project:${DOC}`,
+      `stp:1:${WORKSPACE}:nonsense`,
+      `stp:1:${WORKSPACE}:project:${DOC}:extra`,
       `other:1:${WORKSPACE}:workspace`,
     ]) {
       expect(parseTopic(channel), channel).toBeNull();
@@ -59,16 +59,16 @@ describe('topics', () => {
   it('refuses a scope whose id is missing or unexpected', () => {
     // `project` addresses one thing and `workspace` addresses all of them.
     // Confusing the two is how a board subscription becomes a firehose.
-    expect(parseTopic(`sw:1:${WORKSPACE}:project`)).toBeNull();
+    expect(parseTopic(`stp:1:${WORKSPACE}:project`)).toBeNull();
     // A channel addresses one conversation, so a bare `channel` names nothing.
-    expect(parseTopic(`sw:1:${WORKSPACE}:channel`)).toBeNull();
-    expect(parseTopic(`sw:1:${WORKSPACE}:workspace:${DOC}`)).toBeNull();
+    expect(parseTopic(`stp:1:${WORKSPACE}:channel`)).toBeNull();
+    expect(parseTopic(`stp:1:${WORKSPACE}:workspace:${DOC}`)).toBeNull();
   });
 
   it('refuses a channel from a different envelope version', () => {
     // Two app versions against one Valkey during a rolling upgrade. Not seeing
     // each other is the desired outcome, not a bug.
-    expect(parseTopic(`sw:${REALTIME_VERSION + 1}:${WORKSPACE}:workspace`)).toBeNull();
+    expect(parseTopic(`stp:${REALTIME_VERSION + 1}:${WORKSPACE}:workspace`)).toBeNull();
   });
 
   it('refuses to build an event whose type could never be delivered', () => {

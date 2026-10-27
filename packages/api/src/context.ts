@@ -1,20 +1,20 @@
-import type { Database, Transaction } from '@sprintwire/db';
-import type { RealtimeBus } from '@sprintwire/realtime';
-import type { Role } from '@sprintwire/shared';
+import type { Database, Transaction } from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
+import type { Role } from '@stoop/shared';
 import type { PendingEvent } from './events.js';
 
 /**
  * Who is making this call.
  *
- * Declared in `@sprintwire/shared` and re-exported here, because
- * `@sprintwire/auth` produces this shape and the procedure layer consumes it —
+ * Declared in `@stoop/shared` and re-exported here, because
+ * `@stoop/auth` produces this shape and the procedure layer consumes it —
  * so neither can own it without one depending on the other. Re-exported rather
  * than moved silently: every consumer refers to these through this module, and
  * moving a definition should not move its address.
  */
-import type { Actor, RequestInfo, Session } from '@sprintwire/shared';
+import type { Actor, RequestInfo, Session } from '@stoop/shared';
 
-export type { Actor, ActorKind, RequestInfo, Session } from '@sprintwire/shared';
+export type { Actor, ActorKind, RequestInfo, Session } from '@stoop/shared';
 
 export interface StorageSigner {
   /** A URL the browser may PUT one object to, valid for minutes. */

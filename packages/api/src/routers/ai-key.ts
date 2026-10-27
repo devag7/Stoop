@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { aiKeys, and, desc, eq, isNull } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { aiKeys, and, desc, eq, isNull } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import type { SecretSealer, WorkspaceContext } from '../context.js';
@@ -33,7 +33,7 @@ const provider = z.enum(['anthropic', 'openai', 'google', 'openrouter', 'ollama'
  * Everything a read may return.
  *
  * `ciphertext`, `iv` and `auth_tag` are absent by construction. Mirrors
- * `API_TOKEN_SUMMARY_COLUMNS` in @sprintwire/auth, for the same reason.
+ * `API_TOKEN_SUMMARY_COLUMNS` in @stoop/auth, for the same reason.
  */
 const KEY_SUMMARY_COLUMNS = {
   id: aiKeys.id,

@@ -1,14 +1,14 @@
 /**
  * Who is making a call.
  *
- * These live here rather than in `@sprintwire/api` because both the procedure
- * layer and `@sprintwire/auth` need them, and only one of those can depend on
- * the other. `@sprintwire/auth` resolves a request into this shape; the
+ * These live here rather than in `@stoop/api` because both the procedure
+ * layer and `@stoop/auth` need them, and only one of those can depend on
+ * the other. `@stoop/auth` resolves a request into this shape; the
  * procedure layer consumes it. Neither owns it, so it belongs to the package
  * both already share.
  *
  * Plain interfaces with no runtime and no Node dependency, which is what keeps
- * `@sprintwire/shared` importable from the browser bundle.
+ * `@stoop/shared` importable from the browser bundle.
  *
  * `human` — a person, through the web app or a personal API token.
  * `agent`  — the AI assistant, a scheduled agent, or Claude over MCP.
@@ -43,7 +43,7 @@ export interface RequestInfo {
   ip?: string;
   userAgent?: string;
   /**
-   * The id of an `ai_approvals` row, from the `x-sprintwire-approval` header.
+   * The id of an `ai_approvals` row, from the `x-stoop-approval` header.
    *
    * Presenting one is a claim, not an authority. The choke point looks the row
    * up and checks that a person approved it, that it names this caller, that it

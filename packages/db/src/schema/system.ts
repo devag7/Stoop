@@ -141,7 +141,7 @@ export const apiTokens = pgTable(
     name: text('name').notNull(),
     /** SHA-256 of the presented token. */
     tokenHash: text('token_hash').notNull(),
-    /** First 8 characters of the token, e.g. `swk_live`. */
+    /** First 8 characters of the token, e.g. `stp_live`. */
     prefix: text('prefix').notNull(),
 
     /**

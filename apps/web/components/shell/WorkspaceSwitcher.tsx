@@ -1,7 +1,7 @@
 'use client';
 
 import { Mark } from '@/components/shell/Mark';
-import { cn } from '@sprintwire/ui';
+import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
@@ -80,7 +80,7 @@ export function WorkspaceSwitcher({
           <>
             <Mark size={18} />
             <span className="min-w-0 flex-1 truncate font-medium text-sm text-primary">
-              {current?.name ?? 'SprintWire'}
+              {current?.name ?? 'Stoop'}
             </span>
           </>
         )}

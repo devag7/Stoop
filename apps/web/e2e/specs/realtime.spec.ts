@@ -152,7 +152,7 @@ async function secondPerson(
 ): Promise<Page> {
   const account = {
     name: 'Grace Hopper',
-    email: `${prefix}-${Date.now().toString(36)}@sprintwire.test`,
+    email: `${prefix}-${Date.now().toString(36)}@stoop.test`,
     password: PASSWORD,
   };
   await app.createAccount(account);

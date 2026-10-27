@@ -1,4 +1,4 @@
-import type { Database } from '@sprintwire/db';
+import type { Database } from '@stoop/db';
 import { describe, expect, it } from 'vitest';
 
 import { type AuthEnvSource, createAuth, readAuthEnv, resolveSocialProviders } from './auth.js';

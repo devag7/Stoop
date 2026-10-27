@@ -17,8 +17,8 @@ import { EMOJI_BY_SHORTCODE } from './emoji';
  * defaults, not break the picker.
  */
 
-const KEY = 'sw:emoji:recent';
-const EVENT = 'sw:emoji-recent-changed';
+const KEY = 'stp:emoji:recent';
+const EVENT = 'stp:emoji-recent-changed';
 const MAX = 16;
 
 /** What the hover row offers before you have used anything. */

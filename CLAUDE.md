@@ -1,6 +1,6 @@
-# SprintWire — working context for Claude
+# Stoop — working context for Claude
 
-> **PIVOT APPROVED (Oct 26, 2026).** SprintWire is becoming **Stoop**
+> **PIVOT APPROVED (Oct 26, 2026).** Stoop is becoming **Stoop**
 > (`stoop.devshipit.com`; realtime edge `stoop-rt.devshipit.com`): an
 > open-source, cheaper Slack. Kept: chat, huddles, AI assistant + MCP,
 > collaborative docs (to be created in the UI), workflows, "Later" to-dos. Auth
@@ -27,8 +27,8 @@
 > - Fixed on the way: a saved **reply** in a private channel was readable and
 >   savable by anyone in the workspace (`saved.ts` keyed visibility on the
 >   thread's owner channel, which is null for replies).
-> - Next: rename SprintWire → Stoop (Phase 1b), rewrite the docs (1e).
-> Sections below still describe SprintWire and partly the task product; trust
+> - Done: **rename SprintWire → Stoop** (Phase 1b). Next: design system, app polish, landing page, then the docs rewrite (1e).
+> Sections below still describe Stoop and partly the task product; trust
 > the code over them until 1e rewrites this file.
 >
 > Also built for the pivot: `packages/shared/src/plans.ts`, `packages/billing`
@@ -70,7 +70,7 @@ pages, turn-into-task — has since been removed by the pivot):
 - Docs moved: `docs/deploy/{aws,free}.md`, `docs/history/`, `docs/releasing.md`;
   `docs/deploy/free.md` recommends Oracle Cloud Always Free (ARM).
 - Removed dead code: `WorkspaceEntry.tsx`, `packages/db/src/schema/zod.ts`,
-  unused deps; `@sprintwire/api` dropped from `apps/mcp` devDependencies.
+  unused deps; `@stoop/api` dropped from `apps/mcp` devDependencies.
 - At that point: 1,054 unit tests, 91/91 e2e green locally.
 
 Also local-only on the Mac: branch `importers` (parked ClickUp importer), and
@@ -144,7 +144,7 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
 apps/server  Fastify: tRPC, better-auth, WS realtime gateway, Hocuspocus (in-process),
              AI turn route, agent scheduler, automations; mounts Next as a catch-all
-apps/mcp     MCP server over stdio, published as @sprintwire/mcp
+apps/mcp     MCP server over stdio, published as @stoop/mcp
 packages/db        Drizzle schema, migrations (drizzle/), seed, migrate runner
 packages/api       tRPC routers + Zod + RBAC — THE CHOKE POINT
 packages/auth      better-auth config, sessions, API tokens, invitation redeem
@@ -162,7 +162,7 @@ to reach the database from. This is the most important rule in the codebase.
 Key mechanics:
 
 - **RLS is real**: ENABLE + FORCE on every tenant table (45), app connects as the
-  non-superuser role `sprintwire_api`. A migration refuses to run if a new tenant
+  non-superuser role `stoop_api`. A migration refuses to run if a new tenant
   table lacks a policy. **The FORCE-RLS trap** (hit 4+ times): an unscoped query on a
   workspace-policied table silently returns zero rows. Use `withWorkspaceScope`, or
   for reads before a workspace is known, a `SECURITY DEFINER` function with a pinned
@@ -177,12 +177,12 @@ Key mechanics:
 - **Transaction ordering**: per-workspace counter table `workspace_event_seq`
   (not a SEQUENCE — `nextval` follows allocation order, not commit order). Bumped
   last before commit; events publish after commit; the client gets it in the
-  `x-sprintwire-seq` header and fences stale reads per tab.
+  `x-stoop-seq` header and fences stale reads per tab.
 - **Realtime**: the socket is not a data path. Writes are tRPC/HTTP; the socket
   carries fan-out, presence, cursors, typing, huddle signalling. It authenticates by
   session cookie on upgrade (never a query-string token), checks Origin (don't
   remove it), and holds a capability, not a scope. Channel subscribes re-check
-  `channel.byId` every time. Topics `sw:1:<workspaceId>:<scope>[:<id>]`.
+  `channel.byId` every time. Topics `stp:1:<workspaceId>:<scope>[:<id>]`.
   Event types must be `letters.letters` (validated at emit). Notification events
   carry no body.
 - **Activity, notifications, inbox** are written inside the mutation's transaction.
@@ -214,7 +214,7 @@ Key mechanics:
   `call_webhook`, `run_agent` refused (SSRF / spend); `auto_approve_tools` is stored
   but deliberately not honoured.
 - **Huddles**: WebRTC mesh (≤6 peers), media never touches the server. Need a secure
-  context (https or localhost). `SPRINTWIRE_ICE_SERVERS` empty by default on
+  context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
 - **Rate limits**: Valkey-backed, fail open, before `authed`.
   `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
@@ -286,17 +286,17 @@ pnpm install
 docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres valkey minio
 pnpm build                       # seed runs dist/seed.js; web types against package dist
 pnpm db:migrate
-pnpm --filter @sprintwire/db seed
+pnpm --filter @stoop/db seed
 pnpm dev                         # web :3001, API :3000
 ```
 
-- **Logins (dev seed only):** `dev@sprintwire.local` (owner) and
-  `ada@sprintwire.local` (member), password `sprintwire-dev`, workspace
+- **Logins (dev seed only):** `dev@stoop.local` (owner) and
+  `ada@stoop.local` (member), password `stoop-dev`, workspace
   "Acme Product" (`acme-product`). The seed refuses to run in production.
 - Root `.env` for local dev: `APP_URL=http://localhost:3001`,
-  `SPRINTWIRE_API_ORIGIN=http://localhost:3000`. `APP_URL`/`BETTER_AUTH_URL` must be
+  `STOOP_API_ORIGIN=http://localhost:3000`. `APP_URL`/`BETTER_AUTH_URL` must be
   the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
-  `/api/ai`, `/api/invitations`, `/api/media` rewrites when `SPRINTWIRE_API_ORIGIN` is set;
+  `/api/ai`, `/api/invitations`, `/api/media` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
 - Dev ports: Postgres 5433, Valkey 6380, MinIO 9002/9003. e2e stack: 55432 / 56379 /
   59000, app 3100/3101.
@@ -311,7 +311,7 @@ pnpm dev                         # web :3001, API :3000
 - Read each gate's exit code (`cmd; echo "lint=$?"`). Twice "lint ok" was printed by
   an `echo` after a failing command and CI went red.
 - `biome check --write` silently skips "unsafe" fixes.
-- `apps/server` loads `@sprintwire/api` and `@sprintwire/auth` from **dist**: rebuild
+- `apps/server` loads `@stoop/api` and `@stoop/auth` from **dist**: rebuild
   them and restart after edits (`tsx watch` only watches `apps/server/src`).
 - Never run `next build` while `next dev` is running (corrupts `.next`).
 - `pnpm test:e2e` rewrites the tracked `apps/web/next-env.d.ts` — revert it before
@@ -339,13 +339,13 @@ pnpm dev                         # web :3001, API :3000
   Not yet run by the owner.
 - **Free**: Oracle Cloud Always Free ARM (in the Mac-only `docs/deploy/free.md`).
   The stack idles at ~420 MB. Render/Railway sleep, serverless can't hold sockets.
-- **Helm** chart at `infra/helm/sprintwire` (two DB roles, migrations as a hook, no
+- **Helm** chart at `infra/helm/stoop` (two DB roles, migrations as a hook, no
   generated secrets so `ENCRYPTION_MASTER_KEY` survives upgrades).
-- **MCP** package `@sprintwire/mcp@0.1.0` is published to npm; CI publishes on `v*`
+- **MCP** package `@stoop/mcp@0.1.0` is published to npm; CI publishes on `v*`
   tags via trusted publishing (`RELEASING.md`).
 - **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — in progress, guide in
   `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected; hosted
-  is selected by `SPRINTWIRE_MODE=hosted` (app side not built yet).
+  is selected by `STOOP_MODE=hosted` (app side not built yet).
   - Done: `apps/edge` Worker — `WorkspaceHub` DO (the gateway's protocol),
     `DocRoomObject` DO (Hocuspocus wire protocol, so the editor is unchanged),
     `Ticker` DO (alarm → `/api/internal/tick`). Shared vocabulary in
@@ -353,7 +353,7 @@ pnpm dev                         # web :3001, API :3000
     calls (`internal-auth.ts`), `createHttpBus`, `edge-contract.ts`; the socket
     frame schema now lives in `packages/realtime/src/protocol.ts`.
     `infra/supabase/harden.sql` (run after every migration).
-  - Tests: `pnpm --filter @sprintwire/edge test` (Node, cores + real
+  - Tests: `pnpm --filter @stoop/edge test` (Node, cores + real
     HocuspocusProvider) and `test:workerd` (real workerd via `wrangler dev`
     against a stand-in app; in CI).
   - Sockets on the edge authenticate with a first-frame ticket, not the cookie

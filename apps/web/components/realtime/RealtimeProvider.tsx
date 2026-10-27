@@ -150,7 +150,7 @@ export function usePresence(
  * Cookies are scoped by host and not by port, so the session still travels.
  */
 function realtimeUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_SPRINTWIRE_API_ORIGIN;
+  const configured = process.env.NEXT_PUBLIC_STOOP_API_ORIGIN;
   const base = configured && configured.length > 0 ? configured : window.location.origin;
   return `${base.replace(/^http/, 'ws')}/api/realtime`;
 }

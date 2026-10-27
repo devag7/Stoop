@@ -1,7 +1,7 @@
 /**
  * Typed access to the design tokens.
  *
- * These resolve to `var(--sw-*)` references, never to literal colour values.
+ * These resolve to `var(--stp-*)` references, never to literal colour values.
  * That is deliberate: a hex string copied into TypeScript is a value that
  * cannot follow the theme, and it will be wrong in one of the two themes the
  * moment anyone touches the palette.
@@ -67,19 +67,19 @@ export const PRIORITY_COLORS = {
   none: 'priority-none',
 } as const;
 
-/** `color('accent')` → `var(--sw-accent)` */
+/** `color('accent')` → `var(--stp-accent)` */
 export function color(name: SemanticColor): string {
-  return `var(--sw-${name})`;
+  return `var(--stp-${name})`;
 }
 
 /** Colour for a work item's workflow state group. */
 export function stateColor(group: keyof typeof STATE_COLORS): string {
-  return `var(--sw-${STATE_COLORS[group]})`;
+  return `var(--stp-${STATE_COLORS[group]})`;
 }
 
 /** Colour for a work item's priority. */
 export function priorityColor(level: keyof typeof PRIORITY_COLORS): string {
-  return `var(--sw-${PRIORITY_COLORS[level]})`;
+  return `var(--stp-${PRIORITY_COLORS[level]})`;
 }
 
 /**
@@ -87,15 +87,15 @@ export function priorityColor(level: keyof typeof PRIORITY_COLORS): string {
  *
  * Ordered so that adjacent series stay distinguishable, and chosen to remain
  * separable for the most common forms of colour vision deficiency — hue alone
- * is never the only difference between two series in a SprintWire chart.
+ * is never the only difference between two series in a Stoop chart.
  */
 export const CHART_SERIES = [
-  'var(--sw-accent-500)',
-  'var(--sw-info-400)',
-  'var(--sw-success-400)',
-  'var(--sw-warning-400)',
-  'var(--sw-danger-400)',
-  'var(--sw-neutral-500)',
+  'var(--stp-accent-500)',
+  'var(--stp-info-400)',
+  'var(--stp-success-400)',
+  'var(--stp-warning-400)',
+  'var(--stp-danger-400)',
+  'var(--stp-neutral-500)',
 ] as const;
 
 export const SPACE_SCALE = [0, 1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96] as const;

@@ -1,5 +1,5 @@
-import { and, asc, count, eq, inArray, isNull, teamMembers, teams, users } from '@sprintwire/db';
-import { errors } from '@sprintwire/shared';
+import { and, asc, count, eq, inArray, isNull, teamMembers, teams, users } from '@stoop/db';
+import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { router, workspaceProcedure } from '../trpc.js';

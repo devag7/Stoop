@@ -24,7 +24,7 @@ test.describe('inviting people', () => {
     await app.createFirstWorkspace(slug);
 
     await page.goto(`/w/${slug}/settings/people`);
-    const invitee = `e2e-invitee-${Date.now().toString(36)}@sprintwire.test`;
+    const invitee = `e2e-invitee-${Date.now().toString(36)}@stoop.test`;
     await fillWhenReady(page.getByLabel('Email'), invitee);
     await page.getByRole('button', { name: 'Create invite link' }).click();
 
@@ -102,7 +102,7 @@ async function addColleague(
 ): Promise<{ email: string }> {
   const account = {
     name: 'Ada Lovelace',
-    email: `e2e-ada-${Date.now().toString(36)}@sprintwire.test`,
+    email: `e2e-ada-${Date.now().toString(36)}@stoop.test`,
     password: PASSWORD,
   };
   await app.createAccount(account);

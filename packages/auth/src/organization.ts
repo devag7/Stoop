@@ -3,7 +3,7 @@
  *
  * This file holds the invariants the procedure layer cannot express as a
  * permission check — chiefly: **a workspace always has at least one owner**.
- * Role checks (may this caller manage members at all?) stay in `@sprintwire/api`
+ * Role checks (may this caller manage members at all?) stay in `@stoop/api`
  * where every entry point already passes through them; duplicating them here
  * would create a second place to forget one.
  *
@@ -25,8 +25,8 @@ import {
   joinDefaultChannels,
   members,
   teamMembers,
-} from '@sprintwire/db';
-import { AppError, type Role, errors } from '@sprintwire/shared';
+} from '@stoop/db';
+import { AppError, type Role, errors } from '@stoop/shared';
 import { z } from 'zod';
 
 /* -------------------------------------------------------------------------- */

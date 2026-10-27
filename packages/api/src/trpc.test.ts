@@ -1,4 +1,4 @@
-import { errors } from '@sprintwire/shared';
+import { errors } from '@stoop/shared';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor, Context } from './context.js';

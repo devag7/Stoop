@@ -78,7 +78,7 @@ async function assertDatabaseIsUsable(): Promise<void> {
           ? [
               'E2E_DATABASE_URL is set, so the suite did not manage any containers.',
               'Make sure that database exists, is reachable, and has had the',
-              'SprintWire migrations applied:',
+              'Stoop migrations applied:',
               '',
               '  DATABASE_URL=$E2E_MIGRATION_DATABASE_URL node packages/db/dist/migrate.js',
             ].join('\n')

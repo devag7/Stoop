@@ -12,7 +12,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { importTicketPublicKey, verifyTicket } from '@sprintwire/realtime';
+import { importTicketPublicKey, verifyTicket } from '@stoop/realtime';
 
 import { createAppClient } from '../app-client.js';
 import type { Env } from '../env.js';

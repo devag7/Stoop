@@ -41,7 +41,7 @@ const schema = z.object({
    * where a relay is the only path — so an operator sets this to their own STUN
    * and TURN servers:
    *
-   *     SPRINTWIRE_ICE_SERVERS='[{"urls":"stun:stun.example.com:3478"},
+   *     STOOP_ICE_SERVERS='[{"urls":"stun:stun.example.com:3478"},
    *       {"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]'
    *
    * Deliberately not defaulted to a public STUN server. That would send every
@@ -50,7 +50,7 @@ const schema = z.object({
    * a self-hosted product exists to avoid. It is one setting away for anyone
    * who needs it, and the huddle UI says so when a connection fails.
    */
-  SPRINTWIRE_ICE_SERVERS: z
+  STOOP_ICE_SERVERS: z
     .string()
     .default('[]')
     .transform((raw, ctx) => {
@@ -61,7 +61,7 @@ const schema = z.object({
       } catch {
         ctx.addIssue({
           code: 'custom',
-          message: 'SPRINTWIRE_ICE_SERVERS must be a JSON array of RTCIceServer objects',
+          message: 'STOOP_ICE_SERVERS must be a JSON array of RTCIceServer objects',
         });
         return z.NEVER;
       }
@@ -154,7 +154,7 @@ const schema = z.object({
   S3_ENDPOINT: z.string().url().default('http://minio:9000'),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
-  S3_BUCKET: z.string().min(1).default('sprintwire'),
+  S3_BUCKET: z.string().min(1).default('stoop'),
   S3_REGION: z.string().default('us-east-1'),
   /** MinIO needs path-style addressing; most hosted S3 does not. */
   S3_FORCE_PATH_STYLE: z
@@ -164,9 +164,9 @@ const schema = z.object({
 
   // -- Email (optional — the app runs without it) --------------------------
   SMTP_URL: z.string().optional(),
-  // Accepts a display-name form ("SprintWire <no-reply@example.com>"), which
+  // Accepts a display-name form ("Stoop <no-reply@example.com>"), which
   // is what the compose default ships, so this is not a bare email address.
-  SMTP_FROM: z.string().min(1).default('SprintWire <no-reply@localhost>'),
+  SMTP_FROM: z.string().min(1).default('Stoop <no-reply@localhost>'),
 
   /**
    * Whether strangers can create an account. Most self-hosted instances are
@@ -244,7 +244,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     console.error(
       [
         '',
-        'SprintWire cannot start — the environment is not valid.',
+        'Stoop cannot start — the environment is not valid.',
         '',
         issues,
         '',
