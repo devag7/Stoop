@@ -264,6 +264,10 @@ as an account skill) plus this repo's habits:
   in-flight request (two real bugs).
 - Drizzle: use `inArray`, not `= ANY(${arr})`. `exists()` does not parenthesise a
   raw `sql` fragment. A raw `sql` template can't bind a JS `Date`.
+- Claim queues with `WITH picked AS MATERIALIZED (SELECT … FOR UPDATE SKIP
+  LOCKED LIMIT n) UPDATE … FROM picked`, never `WHERE id IN (SELECT … LIMIT n)`:
+  the planner may re-run that subquery per row and claim more than `n`
+  (migration `0004`; it depended on table statistics).
 - Dates stay `YYYY-MM-DD` strings (`new Date('YYYY-MM-DD')` is UTC midnight).
 - Commit messages: conventional prefix with scope (`feat(work):`, `fix(dev):`…),
   a plain-English subject saying what the user gets, and a long body explaining
