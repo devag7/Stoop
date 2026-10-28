@@ -1,9 +1,10 @@
 /**
  * Request → actor.
  *
- * Two credentials reach the same shape. A browser presents a better-auth cookie
- * session; Claude Desktop, Claude Code and the REST facade present a personal
- * API token as a bearer header (docs/PROJECT.md §8). Both resolve to the
+ * Three credentials reach the same shape. A browser presents a Supabase Auth
+ * session cookie, or (until better-auth is removed) a better-auth one; Claude
+ * Desktop, Claude Code and the REST facade present a personal API token as a
+ * bearer header (docs/PROJECT.md §8). All of them resolve to the
  * `Actor` / `Session` pair that `@stoop/api`'s `Context` expects, and from
  * that point on nothing downstream can tell which door the caller came through.
  *
@@ -18,7 +19,7 @@
  * session, not a separate identity (§7 rule 4).
  */
 
-import { type Database, and, eq, isNull, users } from '@stoop/db';
+import { type Database, and, eq, isNull, sql, users } from '@stoop/db';
 import type { Actor, RequestInfo, Session } from '@stoop/shared';
 import { AppError, RATE_LIMITS, errors } from '@stoop/shared';
 
@@ -28,6 +29,7 @@ import {
   looksLikeApiToken,
   verifyApiToken,
 } from './api-tokens.js';
+import type { SupabaseClaims, SupabaseCookieReader } from './supabase.js';
 
 /* -------------------------------------------------------------------------- */
 /*  Rate limiting                                                              */
@@ -183,6 +185,20 @@ export interface ResolveActorDeps {
   db: Database;
   /** Usually `betterAuthSessionResolver(auth)`. */
   cookieSession: CookieSessionResolver;
+  /**
+   * Supabase Auth, when the install is configured for it: reads and verifies
+   * the session cookie. Tried before `cookieSession`.
+   */
+  supabase?: SupabaseCookieReader;
+  /**
+   * Also ask the database whether that Supabase session is still signed in.
+   *
+   * Sockets set it. An access token stays valid until it expires, up to an
+   * hour after its owner signed out, and a socket opened with it would then
+   * run for as long as the tab stays open. An HTTP request carries the cookie
+   * again within the hour, so it does not pay for the check.
+   */
+  requireLiveSession?: boolean;
   limiter?: AuthAttemptLimiter;
   now?: Date;
 }
@@ -206,13 +222,33 @@ export async function resolveActor(
   request: Request,
   deps: ResolveActorDeps,
 ): Promise<ResolvedActor> {
-  const { db, cookieSession, limiter, now = new Date() } = deps;
+  const {
+    db,
+    cookieSession,
+    supabase,
+    requireLiveSession = false,
+    limiter,
+    now = new Date(),
+  } = deps;
   const headers = request.headers;
   const requestInfo = readRequestInfo(headers);
 
   const bearer = readBearerToken(headers);
   if (bearer && looksLikeApiToken(bearer)) {
     return resolveApiToken(bearer, { db, limiter, now, requestInfo });
+  }
+
+  if (supabase) {
+    const claims = await supabase(headers);
+    const person = claims ? await supabasePerson(db, claims, requireLiveSession) : null;
+    if (person) {
+      return {
+        session: { userId: person.id, email: person.email },
+        actor: { kind: 'human', userId: person.id },
+        request: requestInfo,
+        credential: 'cookie',
+      };
+    }
   }
 
   const cookie = await cookieSession(headers);
@@ -231,6 +267,39 @@ export async function resolveActor(
     request: requestInfo,
     credential: 'cookie',
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The profile behind a verified Supabase token, or null.
+ *
+ * Read from `users` rather than taken from the token's claims: the address in
+ * a token is the one it had when it was issued, and a deleted account's token
+ * stays valid until it expires. The profile is what the rest of the system
+ * calls this person, and its absence means they are gone.
+ */
+async function supabasePerson(
+  db: Database,
+  claims: SupabaseClaims,
+  requireLiveSession: boolean,
+): Promise<{ id: string; email: string } | null> {
+  const [person] = await db
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(and(eq(users.id, claims.userId), isNull(users.deletedAt)))
+    .limit(1);
+  if (!person) return null;
+
+  if (requireLiveSession) {
+    if (!UUID.test(claims.sessionId)) return null;
+    const [row] = await db.execute<{ alive: boolean }>(
+      sql`select public.stoop_auth_session_alive(${claims.sessionId}::uuid, ${claims.userId}::uuid) as alive`,
+    );
+    if (row?.alive !== true) return null;
+  }
+
+  return person;
 }
 
 async function resolveApiToken(

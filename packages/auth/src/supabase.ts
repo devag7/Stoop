@@ -29,10 +29,16 @@ export interface SupabaseClaims {
   email: string | null;
 }
 
-/** The cookie name supabase-js derives from the project URL. */
-export function supabaseStorageKey(supabaseUrl: string): string {
-  return `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
-}
+/**
+ * The session cookie's name, for every install.
+ *
+ * supabase-js derives a name from the project URL (`sb-<ref>-auth-token`),
+ * which would differ between a self-hosted install, each hosted environment
+ * and a developer's laptop. The web client sets this name explicitly
+ * (`cookieOptions.name`), so the server never has to work it out, and the
+ * privacy page can list one cookie.
+ */
+export const STOOP_AUTH_COOKIE = 'sb-stoop-auth-token';
 
 /**
  * The access token from `@supabase/ssr`'s cookies, if there is one.
@@ -117,3 +123,20 @@ export function createSupabaseVerifier(options: SupabaseVerifierOptions) {
 }
 
 export type SupabaseVerifier = ReturnType<typeof createSupabaseVerifier>;
+
+/**
+ * Reads the caller's Supabase session from a request's cookies.
+ *
+ * Null for no cookie, a mangled one, or a token that does not verify (expired
+ * included): all of them mean "not signed in through Supabase", and the caller
+ * moves on to the next credential.
+ */
+export function supabaseCookieReader(
+  verifier: SupabaseVerifier,
+  cookieName: string = STOOP_AUTH_COOKIE,
+) {
+  return async (headers: Headers): Promise<SupabaseClaims | null> =>
+    verifier.verify(await accessTokenFromCookies(headers.get('cookie'), cookieName));
+}
+
+export type SupabaseCookieReader = ReturnType<typeof supabaseCookieReader>;

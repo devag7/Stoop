@@ -89,15 +89,19 @@ services:
       PORT: "9999"
       GOTRUE_DB_DRIVER: postgres
       GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:stoop_e2e_auth@postgres:5432/stoop_e2e?sslmode=disable
-      GOTRUE_SITE_URL: http://localhost:3101
-      API_EXTERNAL_URL: http://localhost:3101/auth/v1
+      # The web origin the suite drives (e2e/env.ts WEB_ORIGIN). The issuer
+      # must equal APP_URL/auth/v1 or the app refuses every token.
+      GOTRUE_SITE_URL: http://127.0.0.1:3101
+      API_EXTERNAL_URL: http://127.0.0.1:3101/auth/v1
       GOTRUE_JWT_SECRET: stoop-e2e-jwt-secret-not-for-production
-      GOTRUE_JWT_ISSUER: http://localhost:3101/auth/v1
+      GOTRUE_JWT_ISSUER: http://127.0.0.1:3101/auth/v1
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_PASSWORD_MIN_LENGTH: "12"
+      # Set by the app's /auth/v1 proxy to the caller's address.
+      GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
       GOTRUE_SMTP_HOST: mailpit
       GOTRUE_SMTP_PORT: "1025"
       GOTRUE_SMTP_ADMIN_EMAIL: stoop@example.test

@@ -72,6 +72,15 @@ export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
  * These are test values on a loopback-only stack. They are not credentials.
  */
 export const BETTER_AUTH_SECRET = 'stoop-e2e-better-auth-secret-not-a-real-one';
+
+/**
+ * The sign-in server from `docker-compose.e2e.yml`, and the JWT secret it was
+ * started with (GOTRUE_JWT_SECRET there). Test values on a loopback-only stack.
+ */
+export const GOTRUE_URL = process.env.E2E_GOTRUE_URL ?? `http://${HOST}:59999`;
+export const AUTH_JWT_SECRET = 'stoop-e2e-jwt-secret-not-for-production';
+/** Mailpit's HTTP API, where every email the stack sends lands. */
+export const MAILPIT_URL = process.env.E2E_MAILPIT_URL ?? `http://${HOST}:58025`;
 export const ENCRYPTION_MASTER_KEY = 'stoop-e2e-encryption-master-key-not-real';
 
 /** Environment handed to both webServer processes. */
@@ -86,6 +95,10 @@ export function serverEnvironment(): Record<string, string> {
     APP_URL: WEB_ORIGIN,
     BETTER_AUTH_URL: API_ORIGIN,
     BETTER_AUTH_SECRET,
+    // GoTrue beside better-auth, as on a self-hosted install mid-migration:
+    // both sessions are accepted, and /auth/v1 is proxied to GoTrue.
+    AUTH_JWT_SECRET,
+    AUTH_INTERNAL_URL: GOTRUE_URL,
     ENCRYPTION_MASTER_KEY,
     // Off, deliberately. A timer firing mid-suite would make the run depend on
     // wall-clock time and on a model provider; `scheduler.tick()` is driven

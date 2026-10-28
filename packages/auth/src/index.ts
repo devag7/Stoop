@@ -89,6 +89,16 @@ export {
 } from './session.js';
 
 export {
+  STOOP_AUTH_COOKIE,
+  type SupabaseClaims,
+  type SupabaseCookieReader,
+  type SupabaseVerifier,
+  accessTokenFromCookies,
+  createSupabaseVerifier,
+  supabaseCookieReader,
+} from './supabase.js';
+
+export {
   type RedeemAuthContext,
   type RedeemInvitationInput,
   redeemInvitation,

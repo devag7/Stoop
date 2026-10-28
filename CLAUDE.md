@@ -297,7 +297,7 @@ pnpm dev                         # web :3001, API :3000
 - Root `.env` for local dev: `APP_URL=http://localhost:3001`,
   `STOOP_API_ORIGIN=http://localhost:3000`. `APP_URL`/`BETTER_AUTH_URL` must be
   the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
-  `/api/ai`, `/api/invitations`, `/api/media` rewrites when `STOOP_API_ORIGIN` is set;
+  `/api/ai`, `/api/invitations`, `/api/media`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
 - Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
   and set `VALKEY_URL`). e2e stack: Postgres 55432, MinIO 59000, GoTrue 59999,
@@ -312,8 +312,15 @@ pnpm dev                         # web :3001, API :3000
   after the app). `auth-profile.integration.test.ts` needs a real GoTrue:
   `TEST_GOTRUE_URL` + `TEST_GOTRUE_JWT_SECRET` (CI starts one; locally run the
   image with `--network host` against the test database after applying
-  `auth-init.sql`). It skips loudly without them. better-auth still signs
-  people in until step 8.
+  `auth-init.sql`; GoTrue tokens carry no issuer unless `GOTRUE_JWT_ISSUER`
+  is set, and the verifier requires `APP_URL/auth/v1`). It skips loudly
+  without them. Server side (step 3): `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`
+  (self-host) or `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (hosted) turn it on;
+  `resolveActor` tries the `sb-stoop-auth-token` cookie before better-auth's,
+  sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
+  proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
+  `X-Stoop-Client-Ip` for GoTrue's rate limits). The e2e app runs with both.
+  better-auth still signs people in until step 8.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;

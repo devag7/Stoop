@@ -25,6 +25,7 @@ import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
+import { registerAuthProxy, signInFromEnv } from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -204,6 +205,19 @@ export async function buildServer({
   const limiter = new AuthAttemptLimiter();
 
   /**
+   * Supabase Auth, when configured. Its cookie is tried before better-auth's,
+   * and both work side by side until better-auth is removed.
+   */
+  const signIn = signInFromEnv(env);
+  /** What every request is resolved with: one place, so no route forgets a credential. */
+  const identity = {
+    db,
+    cookieSession,
+    limiter,
+    ...(signIn ? { supabase: signIn.readCookie } : {}),
+  };
+
+  /**
    * Liveness and readiness.
    *
    * The compose healthcheck and the installer's readiness wait both poll this,
@@ -250,11 +264,7 @@ export async function buildServer({
    * procedure layer trusts it.
    */
   app.post('/api/ai/turn', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw, request.body), {
-      db,
-      cookieSession,
-      limiter,
-    });
+    const resolved = await resolveActor(toWebRequest(request.raw, request.body), identity);
 
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
@@ -312,11 +322,7 @@ export async function buildServer({
    * permission again when the call arrives.
    */
   app.get('/api/ai/tools', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw), {
-      db,
-      cookieSession,
-      limiter,
-    });
+    const resolved = await resolveActor(toWebRequest(request.raw), identity);
 
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
@@ -410,7 +416,7 @@ export async function buildServer({
       return reply.status(503).send({ error: 'This deployment has no object storage.' });
     }
 
-    const resolved = await resolveActor(toWebRequest(request.raw), { db, cookieSession, limiter });
+    const resolved = await resolveActor(toWebRequest(request.raw), identity);
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
     }
@@ -429,6 +435,11 @@ export async function buildServer({
       return reply.status(502).send({ error: 'That picture could not be fetched.' });
     }
   });
+
+  // A self-hosted GoTrue, reached by browsers at APP_URL/auth/v1.
+  if (signIn?.kind === 'self-host') {
+    await registerAuthProxy(app, signIn.internalUrl);
+  }
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
   // verification, password reset.
@@ -476,7 +487,7 @@ export async function buildServer({
     trpcOptions: {
       router: appRouter,
       createContext: async ({ req }: CreateFastifyContextOptions): Promise<Context> => {
-        const resolved = await resolveActor(toWebRequest(req), { db, cookieSession, limiter });
+        const resolved = await resolveActor(toWebRequest(req), identity);
         return {
           db,
           session: resolved.session,
@@ -562,10 +573,11 @@ export async function buildServer({
       // not subject to the same-origin policy, so nothing else would.
       allowedOrigins,
       resolve: async (request) => {
+        // A socket outlives its token's next refresh, so it also asks whether
+        // the sign-in it was opened with has been signed out.
         const resolved = await resolveActor(toWebRequest(request), {
-          db,
-          cookieSession,
-          limiter,
+          ...identity,
+          requireLiveSession: true,
         });
         return { session: resolved.session, actor: resolved.actor };
       },
@@ -585,10 +597,11 @@ export async function buildServer({
       router: appRouter,
       allowedOrigins,
       resolve: async (request) => {
+        // A socket outlives its token's next refresh, so it also asks whether
+        // the sign-in it was opened with has been signed out.
         const resolved = await resolveActor(toWebRequest(request), {
-          db,
-          cookieSession,
-          limiter,
+          ...identity,
+          requireLiveSession: true,
         });
         return { session: resolved.session, actor: resolved.actor };
       },

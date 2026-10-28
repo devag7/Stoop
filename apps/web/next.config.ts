@@ -248,6 +248,17 @@ function apiRewrites() {
       source: '/api/media/:path*',
       destination: `${apiOrigin}/api/media/:path*`,
     },
+    /**
+     * The sign-in server (GoTrue), which the API process proxies at
+     * `/auth/v1` on a self-hosted install. Browsers reach it at the app's own
+     * address, as supabase-js expects, so in a split-origin setup it has to
+     * pass through here first. Not under `/api`: `/auth/v1` is the path
+     * supabase-js puts after the URL it is given.
+     */
+    {
+      source: '/auth/v1/:path*',
+      destination: `${apiOrigin}/auth/v1/:path*`,
+    },
     {
       // Redeeming an invitation as a brand-new account is a Fastify route,
       // not tRPC, because the person has no session for tRPC's limiter to key
