@@ -13,83 +13,60 @@ Plain language. No jargon. Read the part you need.
 
 ## Part 1 — What this app can do
 
-Stoop is three tools in one: a task tracker, a chat app, and documents. The
-point is that they are not separate. A chat message can become a task, and that
-task keeps the conversation attached to it.
-
-### Tasks (the "Work" section)
-
-- **Five ways to look at the same work**: Board (cards in columns you drag),
-  List (rows you can tick off), Table (a spreadsheet), Calendar (by date), and
-  Timeline (bars across weeks).
-- **Projects** hold tasks. Each project has its own columns (Backlog, Todo, In
-  Progress, Done — you choose).
-- **New task button** that asks for the title, description, status, priority,
-  person, and due date in one go.
-- **Quick add** at the bottom of any board column, for when you only have a title.
-- **Drag a card** between columns with a mouse, or move it with the keyboard.
-- **Tick a task done** straight from the List view.
-- **Priority** (Urgent, High, Medium, Low) shown in words and colour.
-- **Assign people** — one or many.
-- **Labels** with colours.
-- **Due dates and start dates.** Overdue shows in red everywhere.
-- **Sub-tasks** (a task inside a task) with a count on the card.
-- **Estimates** — size work in points, on a scale you define.
-- **Cycles** (sprints) — a time box with a start and end.
-- **Modules** — group tasks by area or feature.
-- **Custom fields** — add your own fields (text, number, date, dropdown, person)
-  per project.
-- **Time tracking** — start a timer, or log time by hand.
-- **Task history** — every change is recorded, with who did it.
-- **Links between tasks** — blocks, relates to, duplicates.
-- **Files on a task** with previews.
-- **Filter** by text, person, or priority. **Save a filter** as a view, and share
-  it with the workspace.
-- **Goals** — bigger outcomes that tasks roll up into.
-- **Intake** — a request queue that turns requests into tasks.
+Stoop is team chat you can run yourself — an open-source alternative to Slack.
+Channels, direct messages, threads, voice huddles, shared documents, and an AI
+assistant that can read and write in your workspace (with your approval).
 
 ### Chat
 
 - **Channels** (public or private) and **direct messages** with one or many people.
-- **Threads** — replies to a message, in a side panel.
+- **Every new workspace starts with #general**, and people who accept an
+  invitation are added to the workspace's default channels.
+- **Threads** — replies in a side panel; a **Threads** page lists yours.
 - **Formatting** — bold, italic, strikethrough, inline code, code blocks,
-  quotes, and bullet lists, with a toolbar and ⌘B / ⌘I shortcuts.
+  quotes, bulleted and numbered lists, and links, with a toolbar and ⌘B / ⌘I.
 - **Emoji reactions**, showing who reacted.
-- **Mentions** — a person, a `@team`, or `@channel`. Mention a task and it links
-  both ways with a live status chip.
+- **Mentions** — a person or a team. Mentioned people get it in their inbox.
 - **Files** — drag and drop onto the message box, paste a screenshot, or pick a
   file. Images, video and audio play inline; PDFs, text, code, CSV, JSON and
   Markdown open in a viewer; anything else can be downloaded. You can rename or
   remove a file you posted.
-- **Pin** important messages to a channel. **Save** messages to your own list.
-- **Edit or delete** your own messages.
-- **Drafts** survive closing the tab.
-- **Unread markers** and a "New" divider.
-- **Channel bookmarks** — links pinned to the top of a channel.
-- **Per-channel notification level** — all, mentions only, or nothing.
-- **Turn any message into a task**, keeping the thread as context.
+- **Message menu** (the ⋮ on hover): mark unread, remind me about this, copy
+  link, pin to channel, edit, delete.
+- **Pin** messages to a channel for everyone, or **Save for later** to your own
+  private **Saved** page.
+- **Reminders** on any message come back to your inbox at the time you picked.
+- **Send later** schedules a message. Drafts survive closing the tab; **Drafts &
+  scheduled** lists both.
+- **Edit or delete** your own messages. Nobody can edit someone else's message,
+  owners included.
+- **Unread markers** and a "New" divider. **Star** channels to keep them on top.
+- **Channel links** pinned to the top of a channel (titles only — no previews).
+- **Per-channel notifications** — everything, mentions only, or nothing.
+- **Slash commands**: `/status`, `/dnd`, `/shrug`, `/topic`, `/mute`, `/unmute`, `/leave`.
 
 ### Huddles (voice calls)
 
-- **Live audio in any channel**, started from the headphones button.
+- **Live audio in any channel**, started from the headphones button in the
+  channel header.
 - **Screen sharing**, with a full-screen view.
-- **A floating window** you can collapse to a small pill while you keep working.
-- **Mute**, see who is talking, and see who is sharing.
+- **A floating window** you can collapse. **Mute**, and see who is talking or sharing.
 - Audio goes **browser to browser** — it never passes through the server.
 
 ### Documents
 
 - **Collaborative editing** — two people typing at once, with live cursors.
-- Documents can be **linked to tasks**.
+- Documents are **not created in the app yet**. Today they arrive through the
+  API (the assistant, or Claude over MCP). A "new document" button is coming.
 
 ### Notifications and your inbox
 
-- **One inbox** for mentions, replies, assignments, reactions and direct messages.
-- **Tabs**: all, mentions, messages, threads, reactions, assigned.
-- **Toast pop-ups** while you are using the app.
-- **Desktop notifications** when the tab is in the background (you opt in).
-- **Do not disturb** — pause for 30 minutes, an hour, or until tomorrow. Nothing
-  is lost; it waits in your inbox.
+- **Activity** — one inbox for mentions, replies, reactions, direct messages,
+  invitations and reminders, with tabs to filter them.
+- **Toast pop-ups** in the app, and **desktop notifications** when the tab is in
+  the background (you opt in).
+- **Do not disturb** — pause for 30 minutes, 1 hour, 2 hours, or until tomorrow.
+  Nothing is lost; it waits in your inbox.
 - **A status** with an emoji and an optional expiry ("In a meeting", until 3pm).
 
 ### You and your workspace
@@ -97,31 +74,45 @@ task keeps the conversation attached to it.
 - **Your profile** — full name, display name, timezone, and a profile picture.
 - **Sign out**, from the menu under your avatar.
 - **Workspace logo**, name, description and timezone.
-- **People** — invite by email or a link, set roles (owner, admin, member, guest),
-  remove people.
+- **People** — invite someone with a link, set roles (owner, admin, member,
+  guest), remove people.
 - **Teams** — named groups you can mention.
 - **Multiple workspaces**, with a switcher.
-- **Light and dark theme.**
-- **Search** across tasks, messages and documents.
-- **Command palette** (⌘K) to jump anywhere.
-- **Keyboard shortcuts** (⌘/ shows them).
+- **Light and dark theme.** **Search** across messages, channels and documents. Narrow it with
+  `from:@name`, `in:#channel`, `has:link`, `has:file`, `before:2026-10-01`,
+  `after:2026-10-01`.
+- **Command palette** (⌘K) to jump anywhere; **keyboard shortcuts** (⌘/ shows them).
 
 ### AI (optional — off until you add a key)
 
-- **An assistant** that can actually do things: create tasks, move them, reply.
+Everything lives under **Agents** in the left rail.
+
+- **An assistant** that can actually do things in your workspace: read and
+  search conversations, post and reply, react, pin.
 - **Your own API key** (Anthropic, Google, OpenAI-compatible, or Ollama running
-  locally). Keys are encrypted in the database.
+  locally), added under **Providers and keys**. Keys are encrypted in the
+  database, and you can set a monthly spending cap.
 - **It asks before it writes.** Every change is proposed and waits for your approval.
-- **Scheduled agents** — run a prompt on a schedule and post the result to a channel.
-- **Automations** — when this happens, do that.
-- **Claude Desktop / Claude Code** can connect over MCP with a workspace token.
+- **Scheduled agents** — run a prompt on a schedule.
+- **Claude Desktop / Claude Code** can connect over MCP with an API token
+  (made on the same page). It comes with ready-made prompts: catch up, channel
+  digest, find a decision, draft a reply.
 
 ### Safety
 
-- Every tenant table has row-level security in the database.
-- AI keys are encrypted with a master key you hold.
-- Rate limits on sign-in.
-- An audit record for every AI turn.
+Each workspace's data is walled off by row-level security in the database; AI
+keys are encrypted with a master key you hold; sign-in is rate-limited; every
+AI turn leaves an audit record.
+
+### Not here yet
+
+These are planned, **not available today**: sign-in through Supabase with real
+email (sign-up confirmation, password reset), paid plans on the hosted
+version, creating documents in the app, and an Android app.
+
+**One app, two editions.** Self-hosted (the default), the home page goes
+straight to sign-in. `STOOP_EDITION=cloud` turns on the landing, pricing and
+legal pages that only the hosted service at stoop.devshipit.com needs.
 
 ---
 
@@ -135,6 +126,13 @@ You need **Docker Desktop** installed and running.
 curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
+> **Until launch this one-liner cannot work**: the code and the app image are
+> private, so there is nothing public to download. Until then, run the
+> installer from your own copy of the code — `bash infra/install.sh` — which
+> uses the files next to it instead of downloading them. Docker still has to
+> pull the private app image, so log in to the registry first (see
+> [`docs/deploy/aws.md`](docs/deploy/aws.md), Step 5).
+
 This starts four containers (the app, PostgreSQL, Valkey, MinIO), generates all
 passwords for you, and prints the address when it is ready — normally
 `https://localhost:8443`.
@@ -142,8 +140,19 @@ passwords for you, and prints the address when it is ready — normally
 Your browser will warn about the certificate the first time. That is expected:
 the certificate is self-signed because nobody else issued it. Click through it.
 
-Then: open the address, create your account (the first account becomes the
-owner), and you are in.
+**Making the first account — read this.** Email is not wired up yet, so
+sign-up ends at "Check your email" and no email ever arrives. Confirm the
+account yourself, from the install folder:
+
+```bash
+cd ~/stoop
+docker compose exec postgres psql -U stoop -d stoop \
+  -c "UPDATE users SET email_verified = true WHERE email = 'you@example.com';"
+```
+
+Then sign in, and Stoop asks you to create your workspace. Everyone after you
+joins **by invitation** (People → Invite people): they open the link, create
+their account there, and are in — no email needed.
 
 **Everyday commands**, run inside the install folder (`~/stoop`):
 
@@ -170,15 +179,15 @@ pnpm install
 
 **Step 2 — give the containers their passwords**
 
-The compose files refuse to start without these, on purpose. Copy the example
-and fill in four values:
+The compose files refuse to start without these, on purpose — even the ones for
+the app, which you are not about to start. Copy the example:
 
 ```bash
 cp infra/.env.example infra/.env
 ```
 
-Then edit `infra/.env` and set each of these to something random
-(`openssl rand -hex 16` gives you one):
+Then edit `infra/.env` and fill in these values. For each password,
+`openssl rand -hex 16` gives you one:
 
 ```bash
 POSTGRES_PASSWORD=...
@@ -204,7 +213,9 @@ cd ..
 ```
 
 That gives you PostgreSQL on 5432, Valkey on 6379, and MinIO on 9000 (its
-console is on 9001).
+console is on 9001). If one of those ports is already taken on your machine,
+change `DEV_POSTGRES_PORT`, `DEV_VALKEY_PORT`, `DEV_MINIO_PORT` or
+`DEV_MINIO_CONSOLE_PORT` in `infra/.env`, and use the new number in Step 4.
 
 **Step 4 — create a `.env` file in the project root**
 
@@ -230,15 +241,21 @@ STOOP_API_ORIGIN=http://localhost:3000
 (port 3000) while they are two processes. Without it, sign-in, file uploads and
 profile pictures all fail with a 404.
 
+Want to see the hosted version's landing and pricing pages? Add
+`STOOP_EDITION=cloud`. Leave it out and the home page goes straight to sign-in.
+
 **Step 5 — build the packages and create the tables**
 
 ```bash
 pnpm build
+set -a; . ./.env; set +a
 pnpm db:migrate
 ```
 
 `pnpm build` first because the seed below runs compiled JavaScript — without it
-you get "cannot find dist/seed.js".
+you get "cannot find dist/seed.js". The middle line loads your `.env` into this
+terminal: the migration and seed commands do not read the file on their own and
+stop with "DATABASE_URL is not set" without it.
 
 **Step 6 — add sample data (optional but useful)**
 
@@ -246,15 +263,18 @@ you get "cannot find dist/seed.js".
 pnpm --filter @stoop/db seed
 ```
 
-This creates a workspace with a board, and two accounts to try things with:
+This creates a workspace called **Acme Product** with three channels
+(#general, #random, #design) and a few days of conversation in them, a reply
+thread, reactions, and a direct message — plus two accounts to try things with:
 
 | Email | Password | Role |
 | --- | --- | --- |
 | `dev@stoop.local` | `stoop-dev` | Owner |
 | `ada@stoop.local` | `stoop-dev` | Member |
 
-Sign in as each in two different browsers to try direct messages and huddles
-between them. The seed refuses to run in production.
+These two are already confirmed, so the email problem above does not apply to
+them. Running the seed again is safe, and resets both passwords. It refuses to
+run in production.
 
 **Step 7 — start it**
 
@@ -262,21 +282,31 @@ between them. The seed refuses to run in production.
 pnpm dev
 ```
 
-Two things start: the **API on port 3000** and the **web app on port 3001**.
-Open **http://localhost:3001**.
+The two that matter: the **API on port 3000** and the **web app on port 3001**.
+Open **http://localhost:3001**. (A third one also starts — the Cloudflare piece
+of the hosted version, `wrangler dev`. You do not need it; ignore its output.)
 
-The API reads the `.env` you just wrote. Anything already set in your shell wins
+The API reads the `.env` you wrote. Anything already set in your shell wins
 over the file, so exporting a variable for one run still works.
 
-**Other useful commands**
+**Step 8 — a five-minute tour**
 
-```bash
-pnpm test          # unit tests
-pnpm test:e2e      # end-to-end tests (starts its own database)
-pnpm lint          # style and correctness checks
-pnpm typecheck     # TypeScript checks
-pnpm db:studio     # browse the database in a web UI
-```
+Sign in as `dev@stoop.local`, and as `ada@stoop.local` in a private window.
+
+1. Open **#general** in the sidebar and send a message. It appears in Ada's
+   window straight away.
+2. Hover a message and click **Reply in thread**. The thread opens on the right.
+3. Hover another and click **Save for later**. Find it on the **Saved** page.
+4. Open the ⋮ menu on a message → **Remind me about this** → pick a time.
+5. Open the direct message with Ada and press the headphones button to start a
+   **huddle**. Ada joins from her window. (Works on `localhost`; see Part 3 for
+   why not on a network address.)
+6. Click **Agents** in the left rail. Add a key under **Providers and keys**,
+   then ask the **Assistant** "what happened in #design?".
+
+**Other useful commands:** `pnpm test` (unit tests), `pnpm test:e2e`
+(end-to-end tests; starts its own database), `pnpm lint`, `pnpm typecheck`,
+and `pnpm db:studio` (browse the database; load `.env` first, as in Step 5).
 
 ---
 
@@ -351,12 +381,8 @@ From your own machine, open `http://192.168.1.42:3001` (the network address, not
 
 **Voice and screen sharing will not work at `http://192.168.x.x:3001`, and that
 is a browser rule rather than a setting.** Browsers only hand a page a
-microphone in a "secure context": https, or localhost. On a plain http LAN
-address `navigator.mediaDevices` does not exist at all, so the huddle button is
-disabled and says why.
-
-Everything else — chat, tasks, files, live updates — works fine over plain http
-on your wifi. Only the microphone and screen share are affected.
+microphone on https or localhost, so on a plain http LAN address the huddle
+button is disabled and says why. Everything else works fine over plain http.
 
 Three ways to get huddles working:
 
@@ -373,9 +399,9 @@ cannot be on the LAN address and `localhost` at the same time.
 
 ### Notes for testing together
 
-- Each person needs their **own account**. Either leave `SIGNUP_ENABLED=true` so
-  they can register, or invite them from **People** in settings.
-- **Huddles** work on one wifi network with no extra setup.
+- Each person needs their **own account**. Invite them from **People → Invite
+  people** and send them the link; they create their account from it. (Signing
+  up without an invitation stops at "Check your email" — see Part 2.)
 - **Phones** on the same wifi work — use the same address.
 - This is for **testing on a trusted network**. Do not expose these ports to the
   internet; use Part 4 for that.
@@ -388,10 +414,12 @@ One EC2 machine running the same four containers. Roughly $15–30 a month on a
 small instance.
 
 > **The long version, with an end-to-end test checklist, is in
-> [`docs/deploy/aws.md`](docs/deploy/aws.md).** It covers a private repository and a
-> private image, which is what this one is, and it explains why Amplify cannot
-> host this app without losing huddles, live updates and documents. What
-> follows here is the short version.
+> [`docs/deploy/aws.md`](docs/deploy/aws.md).** Follow that one for now: the
+> repository and the image are private until launch, and it shows how to copy
+> the files up and log in to the image registry. It also explains why Amplify
+> cannot host this app without losing huddles, live updates and documents.
+> Want $0 instead? [`docs/deploy/free.md`](docs/deploy/free.md) does the same on
+> Oracle's always-free machine. What follows here is the short version.
 
 ### Step 1 — start a machine
 
@@ -420,14 +448,16 @@ Log in again so the group change takes effect.
 
 ### Step 3 — install Stoop
 
+Once the repository is public, this is one line (until then, use Steps 4–7 of
+`docs/deploy/aws.md`):
+
 ```bash
-ssh -i your-key.pem ubuntu@YOUR_SERVER_IP
 curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
 ### Step 4 — point a domain at it
 
-In your DNS provider, create an **A record** for `work.yourdomain.com` pointing
+In your DNS provider, create an **A record** for `chat.yourdomain.com` pointing
 at the server's public IP.
 
 ### Step 5 — real HTTPS with Caddy
@@ -438,7 +468,7 @@ Caddy gets a real certificate automatically.
 In `~/stoop/.env`:
 
 ```bash
-APP_URL=https://work.yourdomain.com
+APP_URL=https://chat.yourdomain.com
 TLS_ENABLED=false
 TRUST_PROXY=true
 BIND_ADDRESS=127.0.0.1
@@ -447,7 +477,7 @@ BIND_ADDRESS=127.0.0.1
 Create `~/stoop/Caddyfile`:
 
 ```
-work.yourdomain.com {
+chat.yourdomain.com {
     reverse_proxy 127.0.0.1:3000
 }
 ```
@@ -461,12 +491,14 @@ sudo systemctl restart caddy
 cd ~/stoop && docker compose up -d
 ```
 
-Open `https://work.yourdomain.com`.
+Open `https://chat.yourdomain.com`, and make your first account as described in
+Part 2 ("Making the first account").
 
 ### Step 6 — lock it down
 
-After everyone has an account, set `SIGNUP_ENABLED=false` in `.env` and run
-`docker compose up -d`. New people then join by invitation only.
+Set `SIGNUP_ENABLED=false` in `.env` and run `docker compose up -d`. New people
+then join by invitation only — which, until email works, is how they join
+anyway.
 
 ### Step 7 — backups
 
@@ -494,21 +526,22 @@ These live in `.env`. The installer writes most of them for you.
 
 | Setting | What it is |
 | --- | --- |
-| `DATABASE_URL` | Where PostgreSQL is. |
+| `DATABASE_URL` | Where PostgreSQL is. (The Docker install builds this for you.) |
 | `BETTER_AUTH_SECRET` | Signs login cookies. 32+ characters. Changing it logs everyone out. |
 | `ENCRYPTION_MASTER_KEY` | Encrypts AI keys. 32+ characters. **Back this up — there is no recovery.** |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | File storage login. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | File storage login. (Docker: taken from `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`.) |
 
 ### Addresses and networking
 
 | Setting | Default | What it is |
 | --- | --- | --- |
-| `APP_URL` | `http://localhost:3000` | The address people type. Logins fail if it is wrong. |
+| `APP_URL` | `https://localhost:8443` (Docker) | The address people type. Logins fail if it is wrong. |
 | `BIND_ADDRESS` | `127.0.0.1` | `127.0.0.1` = this machine only. `0.0.0.0` = anyone who can reach it. |
 | `HTTP_PORT` / `HTTPS_PORT` | `3000` / `8443` | Ports on the host. |
 | `TRUST_PROXY` | `false` | Set `true` only when something like Caddy sits in front. |
-| `TLS_ENABLED` | `true` | The app serves HTTPS itself. Set `false` behind a proxy. |
-| `STOOP_API_ORIGIN` | `http://127.0.0.1:3000` | Development only: where the web app finds the API. |
+| `TLS_ENABLED` | `true` (Docker) | The app serves HTTPS itself. Set `false` behind a proxy. |
+| `STOOP_API_ORIGIN` | empty | Development only: where the web app finds the API. |
+| `STOOP_EDITION` | `self-host` | `cloud` turns on the hosted service's landing, pricing and legal pages. The Docker install is always `self-host`. |
 
 ### Database, cache, storage
 
@@ -516,6 +549,7 @@ These live in `.env`. The installer writes most of them for you.
 | --- | --- | --- |
 | `POSTGRES_USER` / `POSTGRES_DB` | `stoop` | Database name and owner. |
 | `POSTGRES_PASSWORD` | generated | Database password. |
+| `STOOP_API_PASSWORD` | generated | Password for the limited database login the app itself uses. |
 | `DATABASE_POOL_MAX` | `20` | Maximum database connections. |
 | `VALKEY_URL` / `VALKEY_PASSWORD` | — | Cache and queues. |
 | `S3_ENDPOINT` | `http://minio:9000` | File storage address. |
@@ -527,11 +561,13 @@ These live in `.env`. The installer writes most of them for you.
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `SIGNUP_ENABLED` | `true` | Whether strangers can register. Turn off after setup. |
-| `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`. |
+| `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. |
 | `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Sign-in attempts per address per minute. |
 | `AGENT_SCHEDULER_ENABLED` | on | Whether this machine runs scheduled agents. |
+| `DUE_JOBS_ENABLED` | on | Whether this machine delivers reminders and sends scheduled messages. Off everywhere = they never arrive. |
 | `STOOP_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |
-| `SMTP_URL`, `SMTP_FROM` | empty | Email. Without it, invitations give you a link to copy. |
+| `GITHUB_CLIENT_ID` / `_SECRET`, `GOOGLE_CLIENT_ID` / `_SECRET` | empty | Optional "sign in with GitHub / Google". Set both halves or neither. |
+| `SMTP_URL`, `SMTP_FROM` | empty | Accepted, but **not used yet** — Stoop sends no email. Invitations are links you copy. |
 | `BACKUP_KEEP` | `14` | How many backups to keep. |
 
 **AI keys are not here.** They are added in the app, per workspace, and stored
@@ -547,6 +583,11 @@ encrypted.
 docker compose ps          # is everything "running"?
 docker compose logs app    # what did it say?
 ```
+
+**Sign-up says "Check your email" and nothing arrives**
+
+Expected for now: Stoop cannot send email yet. Confirm the account in the
+database (Part 2, "Making the first account"), or have someone invite you.
 
 **I can log in on my machine but my colleague cannot stay logged in**
 
@@ -571,6 +612,10 @@ It lists the variables it wanted. Either `.env` is missing from the project root
 (Step 4), or it is there but does not have those lines in it. The message names
 every one, so compare that list against your file.
 
+**"DATABASE_URL is not set" when migrating or seeding**
+
+Load `.env` into the terminal first: `set -a; . ./.env; set +a` (Part 2, Step 5).
+
 **Files will not upload**
 
 MinIO is not running or not reachable. `docker compose logs minio`. Everything
@@ -588,18 +633,20 @@ not open a microphone. See "Huddles need https (or localhost)" in Part 3.
 
 **Live updates do not arrive, and the console shows a failed WebSocket**
 
-The realtime socket is the one thing that cannot go through the web app's proxy
-— it dials the API port directly. Check that port 3000 is reachable from the
-other machine (`curl http://YOUR_IP:3000/api/health`) and is not firewalled.
+When running from source, the realtime socket is the one thing that cannot go
+through the web app's proxy — it dials the API port directly. Check that port
+3000 is reachable from the other machine (`curl http://YOUR_IP:3000/api/health`)
+and is not firewalled.
 
 **A huddle connects but there is no sound**
 
 The browser blocked the microphone. Check the padlock in the address bar. On a
 restrictive network you may need `STOOP_ICE_SERVERS`.
 
-**I forgot my password and there is no email set up**
+**I forgot my password**
 
-Reset it from the database, or ask an admin.
+There is no password reset yet — it needs email. For the sample accounts, run
+the seed again (Part 2, Step 6); it puts `stoop-dev` back.
 
 **Starting over from nothing** (deletes all data)
 
@@ -614,5 +661,6 @@ docker compose up -d
 
 - `README.md` — what the project is
 - `infra/README.md` — upgrades, backups, domains
+- `docs/deploy/` — AWS, the free Oracle option, and the hosted setup
 - `docs/PROJECT.md` — the full specification and the reasoning behind it
 - `infra/.env.example` — every setting with longer notes

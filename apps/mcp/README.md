@@ -1,11 +1,11 @@
 # @stoop/mcp
 
-The MCP server for [Stoop](https://github.com/devag7/stoop) — a
-self-hosted work platform where tasks, chat and documents are one object graph.
+The MCP server for [Stoop](https://github.com/devag7/stoop), open-source team
+chat you can host yourself.
 
-It bridges Claude to your instance over stdio, so Claude Desktop and Claude
-Code can plan sprints, triage backlogs, read a channel and create work items
-without a browser open.
+It bridges Claude to your workspace over stdio, so Claude Desktop and Claude
+Code can catch you up on what you missed, digest a channel, find where a
+decision was made and draft a reply, without a browser open.
 
 ## Use it
 
@@ -32,7 +32,8 @@ All three variables are required and the server refuses to start without them,
 naming the ones that are missing — a half-configured bridge that starts and
 then fails on every call is worse than one that does not start.
 
-Running a local build instead of the published package:
+Not on npm under this name yet (it is published at launch); until then use a
+local build:
 
 ```json
 { "command": "node", "args": ["/path/to/stoop/apps/mcp/dist/index.js"] }
@@ -44,6 +45,9 @@ Tools are not written here. They are derived from the Stoop API: every
 procedure that opts in with `.meta({ ai })` becomes a tool, with its schema
 taken from the procedure's own input validator. Nothing about a tool is
 defined twice, so the tool list cannot drift out of sync with the API.
+
+It also offers four prompts: `catch_up`, `channel_digest`, `find_decision` and
+`draft_reply`, and resources for the workspace, its channels and its documents.
 
 ## What it cannot do
 

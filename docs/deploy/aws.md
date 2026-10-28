@@ -1,7 +1,9 @@
 # Deploying Stoop to AWS, end to end
 
-One EC2 machine running the four containers, behind a real certificate. Every
-feature works on this setup — including huddles, which need https.
+Stoop is open-source team chat: channels, direct messages, threads, huddles,
+documents and an AI assistant. This guide runs it on one EC2 machine with the
+four containers, behind a real certificate. Every feature works on this setup —
+including huddles, which need https.
 
 Roughly $15–30 a month on a small instance. Want $0 instead? See
 [`free.md`](free.md) — same setup on Oracle's always-free ARM machine, with the
@@ -11,7 +13,7 @@ catches spelled out.
 compute. Stoop is one process that serves Next *and* the API, and holds
 WebSockets open for live updates, huddle signalling and collaborative
 documents, plus a scheduler on timers. There is nowhere in Amplify to run that,
-so chat, tasks, sign-in, huddles and documents would all be gone. This is the
+so chat, sign-in, huddles and documents would all be gone. This is the
 path that keeps them.
 
 ---
@@ -62,7 +64,7 @@ address survives a reboot.
 In your DNS provider, add an **A record**:
 
 ```
-work.yourdomain.com  →  <the Elastic IP>
+chat.yourdomain.com  →  <the Elastic IP>
 ```
 
 Do this now — the certificate step needs DNS to have propagated.
@@ -140,7 +142,7 @@ echo "ENCRYPTION_MASTER_KEY=$(openssl rand -hex 32)"
 Open `.env` and set those values, plus:
 
 ```bash
-APP_URL=https://work.yourdomain.com
+APP_URL=https://chat.yourdomain.com
 TLS_ENABLED=false          # Caddy terminates TLS, not the app
 TRUST_PROXY=true           # Caddy is in front, so forwarded headers are real
 BIND_ADDRESS=127.0.0.1     # only Caddy may reach the app
@@ -173,7 +175,7 @@ Migrations run automatically when the container starts.
 ```bash
 sudo apt install -y caddy
 sudo tee /etc/caddy/Caddyfile >/dev/null <<'EOF'
-work.yourdomain.com {
+chat.yourdomain.com {
     reverse_proxy 127.0.0.1:3000
 }
 EOF
@@ -181,7 +183,7 @@ sudo systemctl restart caddy
 ```
 
 Caddy gets a certificate from Let's Encrypt on its own. Give it a minute, then
-open **https://work.yourdomain.com**.
+open **https://chat.yourdomain.com**.
 
 Caddy proxies WebSockets without any extra configuration, which is what live
 updates, huddles and documents need.
@@ -206,6 +208,7 @@ Work down this list. Every item should pass on the deployed site.
 - [ ] Rename one of your files, then remove it
 - [ ] Reply in a thread; add an emoji reaction
 - [ ] Invite a second person (Settings → People) and open the link in another browser
+- [ ] Send that person a direct message
 - [ ] **Live updates:** with both browsers open, post from one — it appears in the other within a second
 
 **Huddles — the reason https matters**
@@ -215,16 +218,9 @@ Work down this list. Every item should pass on the deployed site.
 - [ ] Share a screen; open it full screen; stop sharing
 - [ ] Leave — the tile disappears for the other person
 
-**Work**
-- [ ] Create a project, then a task with the New task button
-- [ ] Drag a card between columns; reload — it stayed
-- [ ] Tick a task done from the List view
-- [ ] Check the Board, List, Table, Calendar and Timeline views
-- [ ] Turn a chat message into a task, and follow the link back to the conversation
-
 **The rest**
-- [ ] Inbox shows mentions and assignments
-- [ ] Search finds a message and a task
+- [ ] Inbox shows mentions and direct messages
+- [ ] Search finds a message
 - [ ] Workspace settings: set a logo, and see it on the left rail
 - [ ] ⌘K opens the command palette
 

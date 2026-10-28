@@ -63,8 +63,9 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Roles
 -- ---------------------------------------------------------------------------
--- The application connects as $POSTGRES_USER, which owns the database. These
--- two extra roles exist so you never have to hand out that account.
+-- $POSTGRES_USER owns the database and runs migrations; the application itself
+-- connects as stoop_api (created below). These two extra roles exist so you
+-- never have to hand out the owner account.
 --
 -- Neither role has a password, and pg_hba requires scram authentication for
 -- every host connection. A passwordless role therefore CANNOT log in — it is

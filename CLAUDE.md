@@ -1,89 +1,61 @@
 # Stoop — working context for Claude
 
-> **PIVOT APPROVED (Oct 26, 2026).** Stoop is becoming **Stoop**
-> (`stoop.devshipit.com`; realtime edge `stoop-rt.devshipit.com`): an
-> open-source, cheaper Slack. Kept: chat, huddles, AI assistant + MCP,
-> collaborative docs (to be created in the UI), workflows, "Later" to-dos. Auth
-> moves to **Supabase Auth** (emails via **Resend**). Pricing Free / Pro $4
-> (₹349) / Business $8 (₹699) per person per month via **Razorpay**. Hosted on
-> Vercel + Supabase + Cloudflare (free tiers until launch day), plus a free
-> self-host edition (app, Postgres, MinIO, GoTrue). Full plan:
-> `/root/.claude/plans/now-based-on-the-rustling-giraffe.md` in the session
-> that made it.
->
-> **Progress.** Phase 0 done: the Mac work is merged (`b82cc4a`). Phase 1 in
-> progress on `claude/clever-dirac-hqkfqs`:
-> - Done: **all task/project management removed** (24 tables, 14 routers, the
->   web board/list/timeline/calendar, task e2e specs, the old automation
->   engine, the unused outbound `webhooks` table); **fresh migration
->   baseline** — `0000_extensions` (custom), `0001_initial_schema` (generated),
->   `0002_row_level_security` (custom: role, one policy per tenant table,
->   members self-visibility, the guard, and every SECURITY DEFINER function).
->   No upgrade path from the old schema, on purpose (no data kept). Every new
->   workspace gets **#general**, and accepting an invitation joins the default
->   channels (`packages/db/src/default-channels.ts`). Chat seed (#general,
->   #random, #design, a DM, a reply thread). MCP prompts are now chat ones
->   (catch_up, channel_digest, find_decision, draft_reply).
-> - Fixed on the way: a saved **reply** in a private channel was readable and
->   savable by anyone in the workspace (`saved.ts` keyed visibility on the
->   thread's owner channel, which is null for replies).
-> - Done: **rename SprintWire → Stoop** (Phase 1b).
-> - Done (Oct 27): **Stoop design system** (brownstone/brick tokens, Geist +
->   Bricolage, Phosphor icons, `DESIGN.md` in the Apple-DESIGN.md format),
->   **Slack-level polish** of the shell, timeline, composer, thread panel and
->   every page (`components/ui/Page.tsx`), and the **landing page** with
->   pricing, self-host, contact and legal pages, shown only when
->   `STOOP_EDITION=cloud` (`lib/edition.ts`; self-host is the default).
->   Agent Reach is installed per container (`uv tool install …agent-reach.zip`).
-> - Next: docs rewrite (1e), then Phase 2 (Supabase Auth). Android (Expo, as in
->   Jantahr 2.0) is Phase 7 of the plan.
-> Sections below still partly describe the task product; trust the code over
-> them until 1e rewrites this file.
->
-> Also built for the pivot: `packages/shared/src/plans.ts`, `packages/billing`
-> (Razorpay), `packages/mail` (Resend / SMTP / console),
-> `packages/auth/src/supabase.ts` (cookie reader + local JWT verifier).
-
-Read this first. `docs/PROJECT.md` is the spec and wins on product questions; this
-file is what was learned building it (Aug 31 – Sep 21, 2026, across six sessions),
-so a new session does not relearn it the hard way. Keep it current: when something
-here stops being true, fix this file in the same commit.
+Read this first. `docs/PROJECT.md` is the spec and wins on product questions;
+this file is what was learned building it (Aug 31 – Oct 27, 2026), so a new
+session does not relearn it the hard way. Keep it current: when something here
+stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Read this before touching code
+## 1. Where things stand (Oct 27, 2026)
 
-**The Sep 20–21 Mac work is merged** into `claude/clever-dirac-hqkfqs` (merge
-`b82cc4a` of the owner's push `e2a7c10`). GitHub `main` stays at `5acc54f` until
-this branch is merged. What that Mac work contained (some of it — the task
-pages, turn-into-task — has since been removed by the pivot):
+**Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
+open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
+until the pivot on Oct 26. The full plan is
+`/root/.claude/plans/now-based-on-the-rustling-giraffe.md` in the session that
+made it; `docs/PROJECT.md` §phases has the durable version.
 
-- Web components regrouped from flat `apps/web/components/*.tsx` into feature
-  folders (`project/`, `work-item/`, `documents/`, `workspace/`, `settings/`, `ai/`,
-  `realtime/`, `inbox/`, `goals/`, `intake/`, `saved/`, `ui/`), 134 imports rewritten.
-- `ProjectSettings.tsx` split into `components/project/settings/` (9 files);
-  `routers/message.ts` split, helpers in `packages/api/src/lib/message/`.
-- `apps/web/lib/chat/` (clipboard, drafts, emoji, emoji-recents, slash-commands);
-  `apps/web/lib/realtime/cursor-color.ts`; `lib/search-query.ts`.
-- Slack features: message ⋮ menu (mark unread, remind, copy link, turn into task,
-  pin, edit, delete), reminders that fire, Send later / scheduled messages
-  (**migration 0012**, `apps/server/src/jobs/`, new env `DUE_JOBS_ENABLED`), slash
-  commands `/status /dnd /shrug /topic /mute /unmute /leave`, search modifiers
-  `from:@ in:# has:link has:file before: after:`, a Threads page
-  (`/w/:slug/threads`, `thread.mine`), "Drafts & scheduled" page.
-- Fixes: `apps/server/src/web.ts` no longer crashes when `next dev` wipes `.next`;
-  `TEST_DATABASE_URL` added to `turbo.json` globalEnv (59 integration tests had been
-  silently skipped).
-- Lazy-loaded heavy UI, `next/font` self-hosting (offline `pnpm build` now fails),
-  `next dev --turbopack`.
-- Docs moved: `docs/deploy/{aws,free}.md`, `docs/history/`, `docs/releasing.md`;
-  `docs/deploy/free.md` recommends Oracle Cloud Always Free (ARM).
-- Removed dead code: `WorkspaceEntry.tsx`, `packages/db/src/schema/zod.ts`,
-  unused deps; `@stoop/api` dropped from `apps/mcp` devDependencies.
-- At that point: 1,054 unit tests, 91/91 e2e green locally.
+**Merged to `main`** (PR #1, merge `3c23b60`):
+- Phase 0: the Sep 20–21 Mac work (see §9).
+- Phase 1: all task/project management removed (24 tables, 14 routers, the
+  web board/list/timeline/calendar, the old automation engine, the outbound
+  `webhooks` table); a **fresh migration baseline** — `0000_extensions`
+  (custom), `0001_initial_schema` (generated), `0002_row_level_security`
+  (custom: roles, one policy per tenant table, members self-visibility, the
+  guard, every SECURITY DEFINER function). No upgrade path from the old schema,
+  on purpose. Every new workspace gets **#general**; accepting an invitation
+  joins the default channels (`packages/db/src/default-channels.ts`). Chat seed.
+  MCP prompts are chat ones (catch_up, channel_digest, find_decision,
+  draft_reply). Rename SprintWire → Stoop everywhere.
+- Design: brownstone/brick tokens, Geist + Bricolage, Phosphor icons,
+  `DESIGN.md`; Slack-level polish of every chat screen.
+- Public pages (only when `STOOP_EDITION=cloud`, `lib/edition.ts`; self-host is
+  the default): landing, pricing, `/slack-alternative`, self-host, contact,
+  legal. SEO/GEO/AEO: `lib/site.ts` `PUBLIC_PAGES` drives the sitemap,
+  `llms.txt`, Markdown versions (`/x.md` and `Accept: text/markdown`), breadcrumbs
+  and every `<head>`; everything else is `noindex`; JSON-LD graph in
+  `lib/json-ld.ts`; page copy in `lib/content/`. Analytics: Vercel Web Analytics
+  (cookieless) + GA4 after consent (`GA_MEASUREMENT_ID`), public pages only.
+- Built for later phases, not wired in yet: `packages/shared/src/plans.ts`,
+  `packages/billing` (Razorpay), `packages/mail` (Resend / SMTP / console),
+  `packages/auth/src/supabase.ts`, `apps/edge` (Cloudflare Worker).
 
-Also local-only on the Mac: branch `importers` (parked ClickUp importer), and
-gitignored `CONTEXT.md` / `PHASE*-PROMPT.md` handoff notes.
+**Outside the repo:**
+- Vercel project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
+  `team_G6PEG9HDqG9zrCJTKHE2TbTR`): root `apps/web`, `STOOP_EDITION=cloud`,
+  Vercel login on every URL, **not connected to git and no domain** until launch.
+- Search Console: the `devshipit.com` Domain property (TXT on Cloudflare)
+  already covers the subdomain; submit the sitemap at launch.
+- Supabase: the free org allows two active projects and both are used
+  (jantahr, rentwise). Creating `stoop` needs the owner to pause one or upgrade.
+
+**Next:** Phase 1e docs (this file, README, PROJECT.md, SETUP.md…), then
+Phase 2 (Supabase Auth + Resend, built against local GoTrue), Phase 3 (hosted
+on Vercel). Android (Expo, as in Jantahr 2.0) is Phase 7. Nothing goes on the
+domain until sign-in and chat work in the cloud (owner's decision, Oct 27).
+
+Agent Reach is installed per container, not in the repo
+(`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
 
 ---
 
@@ -106,10 +78,15 @@ These were stated, sometimes repeated with frustration. Do not relitigate them.
   Verify in a browser and say plainly what was not verified.
 - **UI bar is "industry level", Slack/ClickUp quality**, never "demo/dummy or AI
   slop". Earlier UIs were called "very dumb". Follow the owner's Figma design.
-- **No document creation in the web UI, and no previews of docs or links
-  anywhere** (titles only; the server never fetches bookmark URLs).
-- **Out of scope until launch and demand**: importers (ClickUp/Slack), webhooks,
-  public intake forms.
+- **No previews of links anywhere** (titles only; the server never fetches
+  bookmark URLs). The old "no document creation in the web UI" rule was
+  overridden by the pivot: docs will be created in the UI (Phase 4).
+- **Out of scope until launch and demand**: importers (Slack), outbound
+  webhooks. Inbound Razorpay webhooks are allowed (billing, Phase 5).
+- **Nothing goes on `stoop.devshipit.com` until sign-in and chat work in the
+  cloud** (Oct 27). SEO work happens in code before that.
+- **AI crawlers, training ones included, are allowed** on the public pages, and
+  analytics run only there: Vercel Web Analytics, and GA4 after consent (Oct 27).
 - **Hosting must cost $0** where possible; check current free-tier terms and state
   the catches. Never spend money or AI credits without asking (e.g. semantic-search
   indexing is a button an admin clicks, not a background job).
@@ -125,14 +102,19 @@ These were stated, sometimes repeated with frustration. Do not relitigate them.
 
 ## 3. Product in one screen
 
-Self-hosted replacement for ClickUp + Slack + Notion. **Tasks and messages are one
-object graph**: a message becomes a task (linked, not copied), a task's comments
-*are* chat messages in a thread the item owns, `@`-mentioning a task makes a
-two-way link with a live status chip, one inbox for everything. An AI assistant
-with real (confirmed) write authority, reachable by Claude over MCP.
+Open-source team chat: a cheaper Slack you can also host yourself. Channels,
+threads, DMs, reactions, files, search, one activity inbox, huddles (voice and
+screen share, no camera yet), collaborative docs, saved messages with reminders,
+scheduled messages, and an AI assistant with real (confirmed) write authority,
+reachable by Claude over MCP. Hosted plans Free / Pro $4 (₹349) / Business $8
+(₹699) per person per month, 20% off yearly (`packages/shared/src/plans.ts`);
+self-hosted is free with every limit off.
 
-Positioning: *the self-hosted ClickUp + Slack that Claude can actually operate.*
-Apache-2.0, private repo until launch. Owner: devag7 (Dev Agarwalla, IST timezone).
+Positioning: *team chat, without the Slack bill.* Apache-2.0, private repo
+until launch (to be renamed `devag7/stoop`). Owner: devag7 (Dev Agarwalla, IST
+timezone). His other product, Jantahr (`jantahr.devshipit.com`, AGPL), is the
+model for billing, the landing page and the Android app; port patterns, not
+code, unless the file's git authors are all the owner.
 
 Non-negotiables (PROJECT.md §2): TypeScript end to end · **four containers** (app,
 Postgres+pgvector, Valkey, MinIO) — a fifth required container gets redesigned ·
@@ -170,12 +152,12 @@ to reach the database from. This is the most important rule in the codebase.
 
 Key mechanics:
 
-- **RLS is real**: ENABLE + FORCE on every tenant table (45), app connects as the
+- **RLS is real**: ENABLE + FORCE on every tenant table, app connects as the
   non-superuser role `stoop_api`. A migration refuses to run if a new tenant
   table lacks a policy. **The FORCE-RLS trap** (hit 4+ times): an unscoped query on a
   workspace-policied table silently returns zero rows. Use `withWorkspaceScope`, or
   for reads before a workspace is known, a `SECURITY DEFINER` function with a pinned
-  `search_path` and EXECUTE revoked from PUBLIC (see migrations 0007, 0008).
+  `search_path` and EXECUTE revoked from PUBLIC (all in `0002_row_level_security`).
 - **Every procedure** declares `.meta({ permission, ai })` or `unscoped: { reason }`;
   `authz-matrix.test.ts` sweeps them all. Queries filter `workspaceId` and
   `isNull(deletedAt)`. Errors come from `errors.*` and are mapped to tRPC codes by a
@@ -195,14 +177,13 @@ Key mechanics:
   Event types must be `letters.letters` (validated at emit). Notification events
   carry no body.
 - **Activity, notifications, inbox** are written inside the mutation's transaction.
-  `recordActivity` is on every work-item write.
 - **Private channels** are a query predicate (public, or a membership row with
   `leftAt` null), not RLS. Invisible ⇒ NOT_FOUND. Posting requires membership.
   Nobody edits others' messages, including owners; delete-any is moderation.
 - **Docs**: Yjs + Hocuspocus in the app process, state loaded/saved through
   procedures under RLS (never a bypass connection). Rooms `<workspaceId>:<docId>`.
   TipTap 3 (`undoRedo` off so Yjs owns undo; `CollaborationCaret`).
-- **AI**: tools are generated from the router (89; names `^[a-zA-Z0-9_-]{1,64}$`).
+- **AI**: tools are generated from the router (names `^[a-zA-Z0-9_-]{1,64}$`).
   Confirm-before-write is a DB row: `ai.propose` (agent) → `ai.approve` (human actor
   only) → the call presents the row id; `spendApproval` checks the args hash and
   consumes it in the same transaction. Missing approval ⇒ HTTP 412,
@@ -217,11 +198,12 @@ Key mechanics:
   with operator-supplied prices (`AI_BUDGET_EXHAUSTED`, 402).
 - **Embeddings** are `vector(1536)`; a dimension mismatch is refused loudly (only
   OpenAI-family or a 1536-dim Ollama model works). Never tested with a real key.
-- **Scheduled agents / automations**: claim function with a lease and
-  `FOR UPDATE SKIP LOCKED`; allowlist intersected with the user's permissions.
-  Automations ignore events caused by automations (loops impossible, no chaining).
-  `call_webhook`, `run_agent` refused (SSRF / spend); `auto_approve_tools` is stored
-  but deliberately not honoured.
+- **Scheduled agents**: claim function with a lease and `FOR UPDATE SKIP
+  LOCKED`; allowlist intersected with the user's permissions;
+  `auto_approve_tools` is stored but deliberately not honoured. The old
+  task-automation engine was removed with the pivot; chat workflows are
+  rebuilt in Phase 4 with the same rules (ignore events caused by automations,
+  no outbound webhooks, no agent runs without the approval rules).
 - **Huddles**: WebRTC mesh (≤6 peers), media never touches the server. Need a secure
   context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
@@ -347,20 +329,22 @@ pnpm dev                         # web :3001, API :3000
 
 ## 8. Deploying
 
-- **AWS**: `DEPLOY-AWS.md` — one EC2 (t3.small, Ubuntu 24.04), the compose stack,
+- **AWS**: `docs/deploy/aws.md` — one EC2 (t3.small, Ubuntu 24.04), the compose stack,
   Caddy for real TLS. Amplify and App Runner were rejected: this is one process
   holding WebSockets, Hocuspocus and timers. Repo and GHCR image are private, so
   files go up by `scp` and the box needs `docker login ghcr.io` with `read:packages`.
   Not yet run by the owner.
-- **Free**: Oracle Cloud Always Free ARM (in the Mac-only `docs/deploy/free.md`).
+- **Free**: Oracle Cloud Always Free ARM (`docs/deploy/free.md`).
   The stack idles at ~420 MB. Render/Railway sleep, serverless can't hold sockets.
 - **Helm** chart at `infra/helm/stoop` (two DB roles, migrations as a hook, no
   generated secrets so `ENCRYPTION_MASTER_KEY` survives upgrades).
-- **MCP** package `@stoop/mcp@0.1.0` is published to npm; CI publishes on `v*`
-  tags via trusted publishing (`RELEASING.md`).
+- **MCP**: the old name `@sprintwire/mcp@0.1.0` is on npm; `@stoop/mcp` is not
+  published yet (needs the owner's npm login; then deprecate the old one). CI
+  publishes on `v*` tags via trusted publishing (`docs/releasing.md`).
 - **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — in progress, guide in
-  `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected; hosted
-  is selected by `STOOP_MODE=hosted` (app side not built yet).
+  `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected. The
+  public pages are switched on by `STOOP_EDITION=cloud`; the hosted app itself
+  (Phase 3) is not built yet.
   - Done: `apps/edge` Worker — `WorkspaceHub` DO (the gateway's protocol),
     `DocRoomObject` DO (Hocuspocus wire protocol, so the editor is unchanged),
     `Ticker` DO (alarm → `/api/internal/tick`). Shared vocabulary in
@@ -372,12 +356,12 @@ pnpm dev                         # web :3001, API :3000
     HocuspocusProvider) and `test:workerd` (real workerd via `wrangler dev`
     against a stand-in app; in CI).
   - Sockets on the edge authenticate with a first-frame ticket, not the cookie
-    (the edge is another host). Needs a PROJECT.md decision-log entry.
+    (the edge is another host); recorded in the PROJECT.md decision log.
   - Next: app side — `/api/internal/{realtime/authorize, collab/load,
     collab/save, tick}`, `realtime.ticket` / `document.collabTicket`
     procedures, Next route handler on Vercel, pooler-safe DB client
     (`prepare:false`, SSL), Postgres rate limiter, mailer, client ticket auth
-    + per-workspace socket routing. Blocked on the owner pushing the Mac work.
+    + per-workspace socket routing (Phase 3, after Supabase Auth in Phase 2).
 
 ## 9. History
 
@@ -391,28 +375,29 @@ pnpm dev                         # web :3001, API :3000
 | Sep 9–11 | Ship-readiness: spend caps, authz matrix, perf indexes, npm publish, Tier A routers, Helm, huddles, Slack-parity chat, invitations, task editing, settings pages |
 | Sep 11–12 | Figma Aubergine redesign, notifications, Work redesign, file previews, floating huddle, formatting, profile/sign-out/avatars, SETUP.md, dev-env fixes, AWS runbook |
 | Sep 14 | Demo on localhost |
-| Sep 20–21 | Mac-only: audit, restructure, Slack features, free hosting (see §1) |
+| Sep 20–21 | Mac work: audit, feature folders, Slack features (message menu, reminders, scheduled messages, slash commands, search modifiers, Threads page), free hosting guide |
+| Oct 25–26 | Cloud: `apps/edge` Worker, tickets, `harden.sql`, plans, billing and mail packages; the pivot to Stoop approved |
+| Oct 26–27 | Phase 0 merge; Phase 1 (task management removed, fresh baseline, chat seed, rename); design system and chat polish; landing and legal pages; SEO/GEO/AEO; analytics; PR #1 merged to `main` |
 
 ## 10. Open items
 
-- **Push the Mac's uncommitted work** (§1); the owner was asked "one commit or several
-  by theme?" and never answered.
 - Not built: MCP over streamable HTTP + OAuth 2.1 (needed for claude.ai
   connectors), REST/OpenAPI facade, model picker (one default per provider),
-  burndown/velocity, docs site, landing page, demo video, importers (parked).
-- UI gaps: Work status filter pills (need saved-view filter change); a further Work
-  readability pass was asked for and not done; Office file previews (need a
-  converter); huddle ends when you leave the channel; no sidebar presence dots;
-  board keyboard ArrowRight needs 2–3 presses to cross a column (custom
-  `coordinateGetter`); automation conditions and per-project scope are API-only.
-  Slack features still missing: custom sidebar sections, "also send to channel",
-  scheduling into threads, `/remind` free text, per-thread unread, custom emoji.
+  docs site, demo video, Slack importer (parked), camera video in huddles.
+- UI gaps: Office file previews (need a converter); huddle ends when you leave
+  the channel. Slack features still missing: custom sidebar sections, "also
+  send to channel", scheduling into threads, `/remind` free text, per-thread
+  unread, custom emoji.
+- Launch-day items (owner): GA4 property "Stoop" and its `G-` ID; repo rename
+  `sprintwire` → `stoop` (install command and `SAME_AS` in `lib/json-ld.ts`
+  expect it); postal address for `POSTAL_ADDRESS` in `lib/marketing.ts`
+  (Razorpay asks); legal review of the terms/privacy/refund pages; free a
+  Supabase project slot; re-add Jantahr's two Razorpay secrets in Vercel as
+  Sensitive.
 - Unverified: huddles with real microphones across two machines, semantic search
   with a real embeddings key, document backlinks with real data.
 - Watch: flaky `assistant.spec.ts:110` (hydration race).
-- Decisions waiting on the owner: comment policy (anyone who can see a task can
-  comment), dark-mode shadow contradiction (`packages/ui/README.md` vs `tokens.css`),
-  whether `PRODUCT.md`/`DESIGN.md` stay tracked (DESIGN.md is stale).
+- Decisions waiting on the owner: whether the PR attribution footer is wanted.
 - Owner's chores: rotate `BETTER_AUTH_SECRET` (low-entropy locally), run the AWS or
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
@@ -420,5 +405,9 @@ pnpm dev                         # web :3001, API :3000
 - `workspace.removeMember` never publishes on `topics.membership`, so a removed
   person's open socket is not cut off (both gateways handle the event; nothing
   sends it).
-- Self sign-up cannot complete anywhere: `requireEmailVerification: true` and no
-  mailer is wired (`SMTP_*` parsed, unused). People join by invitation.
+- **A fresh self-hosted install cannot create its first account.**
+  `requireEmailVerification: true` is hard-coded in `packages/auth/src/auth.ts`
+  and `apps/server/src/server.ts` never passes a mailer, so sign-up sends no
+  verification mail and sign-in is refused; `install.sh`'s "create the first
+  account" step dead-ends. The seed and e2e hide it (they create users
+  directly). Phase 2 must fix it (first owner works with no SMTP set).

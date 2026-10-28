@@ -1,61 +1,62 @@
-# Stoop — Product context
+# Stoop: product context
 
-> Distilled from `docs/PROJECT.md` (the spec) and `packages/ui/README.md` (the design
-> system). Those two files remain authoritative; this one exists so design work starts
-> from the same premises without re-reading 600 lines.
+> A short version of `docs/PROJECT.md` (the spec) and `DESIGN.md` (the design
+> system), so design work starts from the same premises. Those two files win.
 
 register: product
 
 ## Product purpose
 
-An end-to-end, self-hosted work platform that replaces the ClickUp + Slack + Notion
-subscription stack, with an AI assistant that has real execution authority and an MCP
-server so Claude can drive the whole platform with no browser open.
+Open-source team chat: a cheaper Slack that a team can also run on its own server
+for free. Channels, threads, DMs, huddles, shared docs, saved messages and an AI
+assistant that can act in the workspace, with Claude able to operate it over MCP.
 
-**The differentiator is not "two apps in one binary."** Tasks and messages are one
-object graph. A chat message becomes a task in one click and keeps its thread as
-context. Every task has a native thread, and it is the same thread. `@`-mentioning a
-task in a channel creates a bidirectional link with a live status chip. One inbox
-merges chat mentions, assignments, and review requests.
+**The differentiator is not "Slack, but open source."** It is three things at once:
+the price (Pro $4 against Slack Pro's $8.75 per person per month), a self-hosted
+edition with every feature and no seat limits, and an assistant with real but
+confirmed authority. A write proposed by the assistant waits for a person to
+approve that exact change.
 
-Positioning line: **the self-hosted ClickUp + Slack that Claude can actually operate.**
+Positioning line: **team chat, without the Slack bill.**
 
 ## Users
 
-Startups and teams of 5–200 currently paying for two or three of ClickUp, Trello,
-Jira, Linear, Slack, and Notion, who want to consolidate, own their data, and stop
-paying per seat. Technical enough to run four containers. They are switching *from*
-tools with excellent interfaces, so a merely correct interface loses.
+Teams of 5 to 200 paying for Slack who use a small part of it every day, and
+teams that want their messages on their own server. Some are technical enough to
+run four containers; the hosted edition is for everyone else. They are switching
+*from* a tool with an excellent interface, so a merely correct interface loses.
 
 ## The scene
 
-A founder or lead on a 27-inch monitor, mid-morning, ordinary office light, moving
-between a board, a channel, and an inbox thirty times an hour. They are scanning, not
-reading. Density and instant legibility beat comfort. This is a tool held all day,
-not a page visited once, so it must be quiet enough to live behind other thoughts.
+Someone on a laptop or a 27-inch monitor, all day, with Stoop open beside their
+real work. They scan channels, answer a thread, jump into a call, and go back.
+Density and instant legibility beat decoration. It must be quiet enough to live
+behind other thoughts, and fast enough that nobody notices it.
 
 ## Tone
 
-Precise, plain, unhurried. Technical without jargon-signalling. The product explains
-what it did and why it is safe. Copy never sells inside the app.
+Warm, plain, unhurried. Technical without jargon. The product says what it did
+and why it is safe. Copy never sells inside the app; the marketing pages may sell,
+but only with true numbers.
 
 ## Anti-references
 
-- **Not a Slack clone.** Chat serves work; it does not host watercooler culture.
-- **Not enterprise-compliance software.** No SOC2 theatre in the UI.
-- **Not a marketing surface.** No gradients-as-personality, no hero metrics, no
-  illustration-driven empty states that say nothing.
-- **Not a demo.** The Phase 1–2 UI is correct and plain, and reads as a wireframe.
-  That is the specific failure mode to design away from.
+- **Not a copy of Slack's brand.** No aubergine, no Slack logo or wordmark. Stoop
+  has its own look: brownstone and brick (see `DESIGN.md`).
+- **Not enterprise-compliance software.** No certification theatre in the UI.
+- **Not AI slop.** No purple gradients, no illustration-driven empty states that
+  say nothing, no invented testimonials or metrics.
+- **Not a demo.** Every screen is clickable and works; a feature is done when it
+  works in the real UI.
 
 ## Strategic principles
 
-1. **Density is a feature.** A work tool is read in bulk. 14px is the product default
-   and the scale bottoms out at 11px precisely so rows can tighten.
-2. **The accent is scarce.** Copper appears in three places only: primary actions,
-   selection, focus. Spending it elsewhere drains it.
-3. **Semantic tokens only.** Components cannot reach primitives; the rule enforces
-   itself. No `dark:` variants, ever.
-4. **Motion carries meaning.** Realtime is the point of the product. A change arriving
-   from another person must *arrive*, not appear. Motion that decorates is noise.
-5. **Status is never colour alone.** Every state carries an icon or label.
+1. **Density is a feature.** Chat is read in bulk: 15px messages, 36px avatars,
+   a floating hover toolbar instead of permanent buttons.
+2. **The accent is scarce.** Brick marks the one action in a region. Links and
+   focus are blue. Spending brick elsewhere drains it.
+3. **Semantic tokens only.** Components use `bg-surface`, `text-secondary` and
+   the like, never a hex value and never a `dark:` variant.
+4. **Motion carries meaning.** A message from someone else must arrive, not
+   appear. Motion that decorates is noise, and reduced motion is respected.
+5. **Status is never colour alone.** Every state carries an icon or a label.
