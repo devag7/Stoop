@@ -1,17 +1,25 @@
 # Stoop — Project Truth File
 
-> **The self-hosted work platform that Claude can actually operate.**
-> Tasks, chat, and docs as one object graph, with an AI layer that executes instead of suggesting.
+> **An open-source Slack alternative.**
+> Channels, threads, DMs, huddles, shared docs and an AI assistant in one team chat.
+> Cheaper than Slack when we host it, free when you host it yourself.
 
 | | |
 |---|---|
-| **Status** | Pre-development — spec locked, build starting |
-| **Repo** | Private until Phase 4, public at launch |
+| **Status** | Pivot in progress. Phase 1e (docs rewrite) of the plan in §11 |
+| **Address** | `stoop.devshipit.com` (app), `stoop-rt.devshipit.com` (realtime edge). Not live yet |
+| **Repo** | Private until launch, public at launch |
 | **License** | Apache-2.0 |
-| **Runtime footprint** | 4 containers |
-| **Target v1** | ~22 weeks (compressible to ~14) |
+| **Editions** | Self-host (the default, free) and cloud (`STOOP_EDITION=cloud`) |
+| **Self-host footprint** | 4 containers |
 
-This file is the single source of truth. If code and this document disagree, one of them is a bug. Update this file in the same PR that changes the behavior it describes.
+This file is the single source of truth on product questions. If code and this
+document disagree, one of them is a bug. Update this file in the same PR that
+changes the behaviour it describes.
+
+Until October 26, 2026 the product was **SprintWire**, a self-hosted ClickUp +
+Slack + Notion. That product is retired. Its decisions stay in the log (§16) as
+history; everything else here describes Stoop.
 
 ---
 
@@ -19,45 +27,61 @@ This file is the single source of truth. If code and this document disagree, one
 
 ### What it is
 
-An end-to-end, self-hosted work platform that replaces the ClickUp + Slack + Notion subscription stack for startups and small teams — with an AI assistant that has real execution authority, and a Model Context Protocol server so Claude can drive the entire platform without a browser open.
+A team chat app: channels, DMs, threads, reactions, files, search, huddles,
+collaborative docs, saved items with reminders, and an AI assistant that can act
+for you once you say yes. Claude can work in a workspace over MCP (§8).
+
+It comes two ways:
+
+- **Cloud**, at `stoop.devshipit.com`: Free, Pro and Business plans (§9).
+- **Self-host**: the same Apache-2.0 code, one install command, every plan limit
+  switched off, no bill.
 
 ### Who it is for
 
-Startups and teams of 5–200 currently paying for two or three of ClickUp, Trello, Jira, Linear, Slack, and Notion, who want to consolidate, own their data, and stop paying per-seat.
+Small and mid-sized teams that live in Slack and find it expensive, or that want
+to own their chat history. Slack charges per person per month; Stoop Pro costs
+$4 (₹349) and Business $8 (₹699).
 
-### The one differentiator
+### Why someone switches
 
-Not "ClickUp and Slack in one app." That is two tabs in one binary and nobody switches for it.
-
-**Tasks and messages are one object graph.**
-
-- Any chat message becomes a task in one click, keeping its thread as context.
-- Every task has a native thread; replying in chat replies on the task.
-- `@`-mentioning a task in a channel creates a bidirectional link with a live status chip.
-- One unified inbox merges chat mentions, task assignments, and review requests.
-- The AI reads across both. *"What did we decide about auth in #eng last week, and which tasks came out of it?"* is a question neither ClickUp nor Slack can answer, and Stoop answers it with citations.
-
-That is the screenshot that travels. Everything else is table stakes.
+1. **Price.** Roughly half of Slack's paid plans, with no feature held back on
+   self-host.
+2. **Open source and self-hostable.** Your server, your data, no call home.
+3. **An assistant with real authority, and Claude over MCP.** It reads your
+   channels and docs through the same permission checks you do, and every write
+   waits for your approval (§7).
 
 ### What we are explicitly not building
 
-- Not a Slack clone. Chat exists to serve work, not to host watercooler culture at scale.
-- Not an enterprise compliance product in v1. No SOC2 posture, no data residency controls.
-- Not multi-region. Single-instance self-host is the target.
-- Not a mobile-native app in v1. PWA only.
+- **No task or project management.** Boards, sprints, work items, goals and
+  intake were removed on purpose (decision 15).
+- **No outbound webhooks** and no generic integrations directory (decision 17).
+- **No importers** (Slack, ClickUp) until there is demand.
+- **No link or document previews.** Titles only; the server never fetches a
+  pasted URL.
+- **No enterprise compliance in v1.** No SOC 2, no data residency controls.
+- **No native iPhone app.** iPhone gets the installable web app. Android gets an
+  Expo app in Phase 7.
 
 ---
 
 ## 2. Non-negotiables
 
-These constraints do not move without an explicit entry in the Decision Log.
+These do not move without an entry in the decision log.
 
-1. **TypeScript end to end.** One language means one AI can reason over the whole codebase. This is a product requirement, not a preference — the AI assistant's quality is downstream of it.
-2. **Four containers to self-host.** app, Postgres, Valkey, MinIO. Every service added past this is a tax on adoption, and adoption is the goal.
-3. **Clean copyright.** Every line is ours or permissively licensed. See §3.
-4. **The AI never invents data.** It calls typed procedures or it does nothing. See §7.
-5. **The agent runs as the user.** It inherits the caller's permissions. Never a service account.
-6. **One command to run it.** Every additional install step halves adoption.
+1. **TypeScript end to end.** One language means one AI can reason over the whole
+   codebase.
+2. **Four containers to self-host.** Every service added past four is a tax on
+   adoption. Today: app, Postgres + pgvector, Valkey, MinIO. Phase 6 plans app,
+   Postgres, MinIO and GoTrue, with Valkey made optional (§11).
+3. **Clean copyright.** Every line is ours or permissively licensed (§3).
+4. **The AI never invents data.** It calls typed procedures or it does nothing (§7).
+5. **The agent runs as the user.** It inherits the caller's permissions. Never a
+   service account.
+6. **One command to install** the self-hosted edition.
+7. **One list of plans.** Every plan limit and price lives in
+   `packages/shared/src/plans.ts`. Self-host has no limits.
 
 ---
 
@@ -65,497 +89,548 @@ These constraints do not move without an explicit entry in the Decision Log.
 
 ### License
 
-**Apache-2.0.** Permissive, includes an explicit patent grant, and is not banned by corporate policy the way AGPL is. Because we own 100% of the copyright, every future option stays open — relicensing, dual-licensing, or adding a commercial tier later. AGPL would have been a permanent one-way door.
+**Apache-2.0.** Permissive, with an explicit patent grant, and not banned by
+corporate policy the way AGPL is. Because we own all of the copyright, every
+future option stays open.
 
 ### Reference repositories
 
-Three repositories are kept as **read-only design reference**. None of their code enters this
-codebase. They deliberately live *outside* this working tree — currently under
-`~/Documents/Kan-ban/` — so no reference source is ever a sibling of code being written, and
-an editor workspace rooted at `stoop/` cannot reach them by accident.
+Three repositories are **read-only design reference**. None of their code enters
+this codebase. They live outside this working tree (on the owner's Mac, under
+`~/Documents/Kan-ban/`), so an editor rooted here cannot reach them by accident.
 
 | repo | license | policy |
 |---|---|---|
-| `kan` | AGPL-3.0 | Reference only. Copying makes Stoop AGPL permanently. |
+| `kan` | AGPL-3.0 | Reference only. Copying would make Stoop AGPL. |
 | `plane` | AGPL-3.0 | Reference only. Same constraint. |
-| `platform` (Huly) | EPL-2.0 | Reference only. Incompatible with AGPL and blocks relicensing. |
+| `platform` (Huly) | EPL-2.0 | Reference only. |
 
-**What we take:** architecture, domain modeling, patterns, and the lessons of what they got right and wrong. Ideas and architectures are not copyrightable.
+**What we take:** architecture, domain modelling, lessons. Ideas are not
+copyrightable.
 
-**What we never take:** source files, verbatim functions, schema DDL, or "rewritten" derivatives. A rewrite of copyrighted code is still a derivative work.
+**What we never take:** source files, functions, schema DDL, or "rewritten"
+derivatives. A rewrite of copyrighted code is still a derivative work.
 
-**Where Huly's functionality is genuinely wanted**, three legal routes exist and are preferred over reimplementation:
-- Depend on published `@hcengineering/*` npm packages as separate works.
-- Run Huly services as separate containers behind a network boundary (aggregation, not derivation).
-- Use the MIT-licensed alternatives that already exist — Hocuspocus replaces the collaborator service, and is better maintained.
+**Jantahr** (the owner's other product, AGPL-3.0) is where several patterns come
+from: billing, analytics, the landing page, the Android app. The owner can
+relicense code they wrote. Before porting a Jantahr file, check its git authors;
+anything written by someone else is re-implemented from the pattern, not copied.
 
 ### Provenance discipline
 
-- `NOTICE` file maintained from the first commit.
-- No file in this repo may carry a header, comment, or identifier traceable to a reference repo.
-- Dependency license scanning runs in CI and fails the build on any copyleft transitive dependency.
+- `NOTICE` is maintained.
+- No file carries a header, comment or identifier traceable to a reference repo.
+  CI's **Provenance guard** job greps for them.
+- CI's **License policy** job (`pnpm license:check`, `scripts/check-licenses.mjs`)
+  fails the build on a copyleft dependency.
+- Do not reproduce Slack's logo, wordmark or colours. The Stoop mark is our own
+  (`apps/web/components/shell/Mark.tsx`).
+
+### Image optimisation and the LGPL
+
+Image optimisation is on, served by `sharp`, which links libvips under the LGPL.
+People upload avatars straight off a phone; without optimisation every viewer
+downloads the original to render it at 32 px.
+
+The obligation is met: libvips is unmodified and dynamically linked, its source
+is available upstream, and it can be swapped. `NOTICE` says how. It does not
+reach Stoop, which stays Apache-2.0. Removing it is one config change
+(`images.unoptimized: true` in `apps/web/next.config.ts`, plus ignoring the
+optional dependency).
 
 ---
 
 ## 4. Architecture
 
-### System shape
+### System shape (self-host, and today's development setup)
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  CLIENTS                                                     │
-│  Web (Next.js PWA)   ·   Claude Desktop / Code   ·   REST    │
-└───────────┬──────────────────┬───────────────────┬──────────┘
-            │ tRPC             │ MCP               │ OpenAPI
-            │                  │ stdio + HTTP      │
-┌───────────▼──────────────────▼───────────────────▼──────────┐
-│  APPLICATION (single Node process, horizontally scalable)    │
+┌──────────────────────────────────────────────────────────────┐
+│  CLIENTS   Web (Next.js)   ·   Claude Desktop / Code (MCP)   │
+└───────────┬───────────────────────────────┬──────────────────┘
+            │ tRPC over HTTP, WebSocket     │ HTTP + API token
+┌───────────▼───────────────────────────────▼──────────────────┐
+│  APP (one Node process: apps/server, Fastify, mounts Next)   │
 │                                                              │
-│  ┌────────────┐  ┌────────────┐  ┌────────────┐             │
-│  │ tRPC Router│  │ MCP Server │  │ WS Gateway │             │
-│  └──────┬─────┘  └──────┬─────┘  └──────┬─────┘             │
-│         │               │               │                    │
-│  ┌──────▼───────────────▼───────────────▼─────┐             │
-│  │  PROCEDURE LAYER  (Zod-validated, RBAC'd)  │  ◄── single │
-│  │  the only path to data — no bypass          │      choke  │
-│  └──────┬──────────────────────────────────────┘      point  │
+│  tRPC  ·  WS gateway  ·  Hocuspocus  ·  POST /api/ai/turn    │
+│  scheduled agents  ·  due jobs (reminders, scheduled msgs)   │
 │         │                                                    │
-│  ┌──────▼─────┐ ┌──────────┐ ┌────────┐ ┌──────────┐        │
-│  │ Domain     │ │ AI Agent │ │ Jobs   │ │ Importers│        │
-│  │ Services   │ │ Runtime  │ │(BullMQ)│ │          │        │
-│  └──────┬─────┘ └────┬─────┘ └───┬────┘ └────┬─────┘        │
-└─────────┼────────────┼───────────┼───────────┼──────────────┘
-          │            │           │           │
-    ┌─────▼────────────▼───────────▼───────────▼─────┐
-    │ Postgres 17 + pgvector │ Valkey │ MinIO (S3)   │
-    └────────────────────────────────────────────────┘
+│  ┌──────▼────────────────────────────────────────┐           │
+│  │ PROCEDURE LAYER  packages/api                  │ ◄─ the   │
+│  │ Zod-validated, permission-checked, RLS-scoped  │   choke  │
+│  └──────┬────────────────────────────────────────┘   point   │
+└─────────┼────────────────────────────────────────────────────┘
+    ┌─────▼──────────────────────────────────────┐
+    │ Postgres 17 + pgvector │ Valkey │ MinIO (S3)│
+    └────────────────────────────────────────────┘
 ```
+
+`apps/mcp` is a separate stdio program that runs on the user's machine and calls
+the app over HTTP.
+
+### Hosted shape (being built, Phases 2–3 and 6)
+
+- **Vercel** runs the Next.js app and the API as a route handler.
+- **Supabase** holds Postgres and Auth (GoTrue). The app still connects as its
+  own restricted role; Supabase's Data API stays off
+  (`infra/supabase/harden.sql`, run after every migration).
+- **Cloudflare Worker** `apps/edge` holds what a serverless function cannot: the
+  `WorkspaceHub` Durable Object (realtime fan-out, presence, huddle signalling),
+  `DocRoomObject` (Hocuspocus wire protocol, so the editor is unchanged) and
+  `Ticker` (an alarm that calls the app's tick endpoint). Files go to R2.
+- The edge never touches the database. App and edge talk over HMAC-signed calls
+  (`packages/realtime/src/internal-auth.ts`). Browsers authenticate to the edge
+  with a short-lived ticket (decision 18).
+- Built and tested: `apps/edge` and the shared pieces in `packages/realtime`.
+  Not built yet: the app side (ticket procedures, internal endpoints, the Vercel
+  route handler, a pooler-safe database client).
 
 ### The single choke point
 
-Every read and write — from the web app, from the AI agent, from Claude over MCP, from the REST API, from an importer — passes through the same Zod-validated, RBAC-checked procedure layer.
+Every read and write, from the web app, the AI agent, Claude over MCP, or a
+scheduler, passes through `packages/api`: Zod-validated, permission-checked, one
+transaction per request with the workspace scope set for row-level security.
+There is nowhere else to reach the database from.
 
-This is the most important architectural decision in the project. It means:
-- The AI cannot reach data the user cannot reach, structurally rather than by policy.
-- Every capability the UI has, the AI and Claude get for free.
+This means:
+
+- The AI cannot reach data the user cannot reach, by structure, not by prompt.
+- Every capability the UI has, the AI and Claude get without extra work.
 - Permissions are implemented once.
-- The OpenAPI surface and the MCP tool surface are both generated, never hand-written.
 
-### Patterns borrowed from Huly (concepts, not code)
+### Key mechanics
 
-- **Context propagation seam.** A `withContext` equivalent threading tracing and measurement through every service call. Huly's graph showed this as the single highest-betweenness node in their backend — it is the pattern that made their system observable.
-- **Transaction ordering.** Ordering guarantees on writes before they reach live queries, preventing the classic race where a subscriber sees a stale read after its own mutation.
-- **Reference-counted resources.** Sessions and subscriptions release deterministically rather than relying on GC timing.
+- **Row-level security is real.** 23 tenant tables have RLS enabled *and*
+  forced, with one workspace-isolation policy each
+  (`packages/db/drizzle/0002_row_level_security.sql`). The migration refuses to
+  run if a table with `workspace_id` lacks a policy. The app connects as a role
+  without superuser or BYPASSRLS, and sets `stoop.workspace_id` and
+  `stoop.user_id` per transaction.
+- **Every procedure** declares `.meta({ permission })` or
+  `unscoped: { reason }`; `authz-matrix.test.ts` sweeps them all.
+  Non-members get NOT_FOUND, never FORBIDDEN.
+- **Failed procedures roll back.** Errors come from typed `AppError`s; anything
+  else is masked.
+- **Ordering.** A per-workspace counter row (`workspace_event_seq`) is bumped
+  last in each write transaction. Events publish after commit, and the client
+  gets the number in the `x-stoop-seq` header, so a tab never shows a stale read
+  after its own write.
+- **The socket is not a data path.** Writes are tRPC over HTTP. The socket
+  carries fan-out, presence, typing, cursors and huddle signalling. Self-host
+  sockets authenticate with the session cookie and an Origin check. Topics are
+  `stp:1:<workspaceId>:<scope>[:<id>]`.
+- **Private channels** are a query predicate (public, or a live membership row),
+  not RLS. Invisible means NOT_FOUND.
+- **Degrade, don't die.** Only the database is a hard dependency (decision 11).
+- **No setting unless code reads it.** Env vars must match across
+  `apps/server/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
+  and Helm; `env-contract.test.ts` checks it (decision 13).
 
 ---
 
 ## 5. Tech stack
 
-All dependencies permissive (MIT / Apache-2.0 / BSD / PostgreSQL license). No copyleft in the dependency tree.
+All dependencies are permissive, except libvips (LGPL, §3).
 
-| Layer | Choice | License | Rationale |
-|---|---|---|---|
-| Language | TypeScript 5.7 | Apache-2.0 | Non-negotiable — see §2 |
-| Runtime | Node 22 LTS | MIT | Bun for scripts only; don't bet self-host reliability on it |
-| Monorepo | Turborepo + pnpm | MPL-2.0 / MIT | Rush is overkill at this scale |
-| Frontend | Next.js 15 App Router, React 19 | MIT | |
-| UI | Tailwind v4 + shadcn/ui (Radix) | MIT | Largest contributor pool, most forkable |
-| API | tRPC v11 | MIT | **Every procedure is a free, typed AI tool** |
-| Schema | Zod v4 | MIT | **One source of truth: DB ↔ API ↔ AI tools ↔ OpenAPI ↔ forms** |
-| Database | PostgreSQL 17 | PostgreSQL | |
-| ORM | Drizzle | Apache-2.0 | SQL-transparent, good migrations, no ORM lock-in |
-| Vector | pgvector | PostgreSQL | Same database — no extra container |
-| Search | Postgres FTS → opt-in Typesense | PostgreSQL / GPL-3 (separate process) | Never Elasticsearch; too heavy for self-host |
-| Cache / queue | Valkey + BullMQ | BSD-3 / MIT | Valkey over Redis — avoids the license change |
-| Realtime | `ws` + Valkey pub/sub; opt-in Centrifugo at scale | MIT | |
-| Collaborative docs | Yjs + Hocuspocus | MIT | Legal, better-maintained equivalent of Huly's collaborator |
-| Editor | TipTap v2 core | MIT | |
-| Whiteboard | tldraw | Apache-2.0 (verify tier at integration) | High screenshot value, low build cost |
-| Auth | better-auth | MIT | Org/team plugins, OIDC/SAML, self-host friendly |
-| Files | S3 API; MinIO in compose | Container boundary — no license transfer | |
-| AI | Vercel AI SDK v5 | Apache-2.0 | Provider-agnostic: Anthropic, OpenAI, Gemini, Ollama, OpenRouter |
-| MCP | `@modelcontextprotocol/sdk` | MIT | |
-| Email | Nodemailer + React Email | MIT | |
-| Telemetry | OpenTelemetry + Pino | Apache-2.0 / MIT | |
-| Testing | Vitest + Playwright | MIT / Apache-2.0 | |
-| Deploy | Docker Compose, Helm chart, `install.sh` | | |
+| Layer | Choice |
+|---|---|
+| Language | TypeScript 5.7 |
+| Runtime | Node 22 |
+| Monorepo | pnpm 10 workspaces + Turborepo 2 |
+| Web | Next.js 15 (App Router), React 19, Tailwind v4, Phosphor icons, Geist and Bricolage Grotesque fonts |
+| API | tRPC v11 + Zod v4 |
+| Server | Fastify 5, `ws` |
+| Database | PostgreSQL 17 + pgvector, Drizzle ORM, Postgres full-text search |
+| Cache, pub/sub, rate limits | Valkey 8 |
+| Collaborative docs | Yjs + Hocuspocus, TipTap 3 editor |
+| Auth | better-auth today; Supabase Auth from Phase 2 (`packages/auth/src/supabase.ts` is written, not wired) |
+| Files | S3 API (AWS SDK); MinIO in compose, R2 when hosted |
+| AI | Raw `fetch` adapters for Anthropic, Google and OpenAI-compatible APIs. No SDKs |
+| MCP | `@modelcontextprotocol/sdk` (stdio) |
+| Email | `packages/mail`: Resend HTTP API, SMTP (nodemailer) or console. Not wired yet |
+| Billing | `packages/billing`: Razorpay over `fetch`. Not wired yet |
+| Edge | Cloudflare Workers + Durable Objects (`wrangler`) |
+| Analytics (cloud public pages only) | Vercel Web Analytics, GA4 after consent |
+| Lint and tests | Biome 1.9, Vitest 3, Playwright |
+| Deploy | Docker Compose, Helm chart (`infra/helm/stoop`), `infra/install.sh` |
 
 ---
 
 ## 6. Data model
 
-### Core entities
+### Entities
 
 ```
 Organization
 └── Workspace
-    ├── Member (User × Role × capacity)
-    ├── Team
-    ├── Project
-    │   ├── WorkItem ──┬── SubItem
-    │   │              ├── Relation (blocks, relates, duplicates)
-    │   │              ├── Comment / Thread     ◄─┐
-    │   │              ├── Attachment            │  the unification
-    │   │              ├── TimeEntry             │  edge — one graph,
-    │   │              └── CustomFieldValue      │  not two systems
-    │   ├── Cycle (sprint)                       │
-    │   ├── Module (epic)                        │
-    │   ├── State (workflow column)              │
-    │   ├── Label · Estimate · View              │
-    │   └── Automation (rule)                    │
-    ├── Channel ────────── Message ──────────────┘
-    │                      └── Thread · Reaction · Attachment
-    ├── Document (Yjs) ─── bidirectional links to WorkItem, Message
-    ├── Goal (OKR)
-    ├── Form (public intake)
-    └── Agent (scheduled AI job)
+    ├── Member (user × role: owner, admin, member, guest)
+    ├── Team ── TeamMember
+    ├── Invitation
+    ├── Channel (public, private, dm, group_dm) ── ChannelMember · ChannelBookmark
+    │   └── Thread ── Message ── Reaction · Attachment
+    ├── Document (Yjs) ── DocumentLink (to documents, messages, channels)
+    ├── SavedItem ("Later": a message, a doc or a note; reminder; done)
+    ├── ScheduledMessage
+    ├── Notification · ActivityLog
+    ├── Agent (scheduled AI job) · AiKey · AiApproval · AiAuditLog
+    └── ApiToken
 ```
 
-### Cross-cutting columns
+**One conversation system.** A thread is owned by a channel (its timeline), a
+message (a reply thread) or a document (inline discussion). The messages inside
+are the same rows in every case. There is no separate comments table, so there is
+one search, one inbox and one set of permissions.
 
-Every content-bearing entity carries:
+### Tables that exist now (29)
 
-| column | purpose |
+From `packages/db/src/schema/*.ts`. Migrations are a fresh baseline:
+`0000_extensions`, `0001_initial_schema` (generated), `0002_row_level_security`.
+
+| file | tables |
 |---|---|
-| `embedding vector(1536)` | semantic search and RAG, populated async |
-| `ai_context jsonb` | agent-visible summary and metadata |
-| `search_tsv tsvector` | keyword search, generated column |
-| `workspace_id` | tenant scope — enforced by row-level policy, never by application code alone |
+| `identity.ts` | `users`, `sessions`, `accounts`, `verifications`, `organizations`, `workspaces`, `members`, `teams`, `team_members`, `invitations` |
+| `chat.ts` | `channels`, `channel_members`, `threads`, `messages`, `reactions`, `channel_bookmarks`, `saved_items`, `scheduled_messages` |
+| `documents.ts` | `documents`, `document_links` |
+| `files.ts` | `attachments` |
+| `system.ts` | `notifications`, `activity_log`, `api_tokens`, `workspace_event_seq` |
+| `ai.ts` | `agents`, `ai_keys`, `ai_audit_log`, `ai_approvals` |
 
-**This is a Phase 1 decision, not a Phase 4 one.** Retrofitting embeddings onto a populated schema is expensive and will not happen if deferred.
+- **Tenant-scoped (RLS forced):** the 23 tables with a `workspace_id`.
+- **Not tenant-scoped:** `users`, `sessions`, `accounts`, `verifications`,
+  `organizations`, `workspaces`. Reads of these before a workspace is known go
+  through `SECURITY DEFINER` functions with a pinned `search_path`.
+- `sessions`, `accounts` and `verifications` belong to better-auth and go away in
+  Phase 2.
+- **Planned:** `subscriptions` and `billing_events` (Phase 5), `push_devices`
+  (Phase 7).
 
-### Domain model provenance
+### Search and AI columns
 
-The work-management domain — cycles, modules, states, estimates, intake, custom properties, views — is modeled after the shape Plane arrived at, which is the most complete open-source expression of it. Modeled after, not copied from: the entities are rewritten in Drizzle with our own naming, keys, and constraints.
+`messages` and `documents` carry `embedding vector(1536)`, `ai_context jsonb` and
+a generated `search_tsv`. A different embedding width is refused loudly, so only
+an OpenAI-family model or a 1536-dimension Ollama model can build the semantic
+index. Keyword search always works.
 
 ---
 
 ## 7. AI architecture
 
-The requirement is "the AI should not hallucinate." Prompt engineering does not deliver that. Architecture does.
+"The AI should not hallucinate" is delivered by architecture, not prompts.
 
 ### The five-part contract
 
-**1. Tool-calling only, never free generation of data.**
-The agent's only means of touching the system is calling a tRPC procedure. Zod rejects malformed arguments and the agent retries with the validation error as feedback. The model is never asked to produce a record; it is asked to choose and parameterize a call.
+1. **Tool calls only.** The agent touches the system only by calling a tRPC
+   procedure. Zod rejects bad arguments and the agent retries with the error.
+2. **Grounded answers with citations.** The links under an answer are the ids the
+   tools returned. An answer with nothing to cite should say "I don't have that"
+   rather than guess.
+3. **Confirm before write.** A write is a database row before it is an action:
+   the agent calls `ai.propose`, a human approves with `ai.approve`, and the real
+   call carries the approval id. `spendApproval` checks the arguments match and
+   consumes the approval in the same transaction. Without one, the call fails
+   with `AI_CONFIRMATION_REQUIRED` (HTTP 428).
+4. **Permission-scoped.** The agent runs as the caller and inherits their role,
+   minus `AGENT_DENIED` (`packages/shared/src/permissions.ts`): anything that
+   creates authority outliving the conversation, such as managing members,
+   agents, keys or tokens.
+5. **Audit trail.** Runs are recorded in `ai_audit_log`.
 
-**2. Grounded retrieval with mandatory citations.**
-Every factual claim resolves to a `work_item_id`, `message_id`, or `document_id`, rendered as a clickable chip. An answer that cannot cite is returned as "I don't have that in this workspace" rather than a guess.
-
-**3. Confirm before write.**
-Mutations render a diff preview. The user approves. Bulk operations always preview, with no exception and no "don't ask again" for destructive scopes.
-
-**4. Permission-scoped execution.**
-The agent runs inside the caller's session and inherits their RBAC. It cannot read a private channel the user cannot read. This is enforced by the choke point in §4, not by prompt instruction — prompt instructions are not a security boundary.
-
-**5. Full audit trail.**
-Every AI action is recorded with the prompt that caused it, the tools called, arguments, results, and approval state.
+The agent loop is `POST /api/ai/turn`, deliberately not tRPC: no transaction is
+held across model round trips. Each tool call is its own procedure call.
 
 ### Tool registry
 
-Tools are **generated from the tRPC router**, never hand-written. A procedure opts in with metadata:
+Tools are generated from the router, never hand-written. A procedure opts in:
 
 ```ts
-export const updateWorkItem = protectedProcedure
+send: workspaceProcedure
   .meta({
+    permission: 'channel:post',
     ai: {
       expose: true,
-      description: "Update fields on a work item. Prefer over delete+create.",
-      mutation: true,          // forces confirm-before-write
-      risk: "low",
+      description: 'Post a message to a channel timeline or to a reply thread. …',
+      mutation: true,   // forces confirm-before-write
+      risk: 'medium',
     },
   })
-  .input(updateWorkItemSchema)
-  .mutation(...)
+  .input(sendSchema)
 ```
 
-The registry derives the JSON Schema from the Zod input. Adding a feature adds an AI capability with zero extra work — and the AI can never drift out of sync with the API, because there is only one definition.
+`packages/ai/src/registry.ts` derives the JSON Schema from the Zod input. The
+same list is served at `GET /api/ai/tools` for MCP.
 
 ### Bring-your-own keys
 
-- Per-workspace, envelope-encrypted at rest with a server master key. Never logged, never returned by any read endpoint, redacted in all telemetry.
-- Provider adapters: Anthropic, OpenAI, Google, OpenRouter, Ollama (fully local option matters to the self-host audience).
-- Per-workspace spend caps and rate limits, with usage visible to workspace admins.
+- Stored per workspace, AES-256-GCM with a per-row key derived by HKDF from
+  `ENCRYPTION_MASTER_KEY` (`apps/server/src/secrets.ts`). Never returned, never
+  logged. No master key means keys cannot be stored.
+- Providers: Anthropic, Google, and OpenAI-compatible APIs (OpenAI, OpenRouter,
+  Azure OpenAI, Ollama).
+- Spend caps are checked before a key is decrypted (`AI_BUDGET_EXHAUSTED`, 402).
+- Semantic indexing costs money, so it runs when an admin clicks a button, never
+  in the background.
 
 ### Scheduled agents
 
-Cron-triggered agents with a fixed prompt, a tool allowlist, and a delivery target — *"every Monday 9am, review the active cycle, flag at-risk items, post a summary to #standup."* Nothing self-hosted does this today. It is a strong Phase 4 demo.
+A cron schedule, a fixed prompt, a tool allowlist and a run-as member
+(`apps/server/src/ai/scheduler.ts`). The summary can be posted to a channel.
+Nobody is watching an unattended run, so its writes become proposals that wait
+for a person. `agents.auto_approve_tools` is stored but deliberately not honoured.
 
 ---
 
 ## 8. Claude connector (MCP)
 
-Two transports from one implementation:
+`apps/mcp`, package `@stoop/mcp`.
 
-| transport | target | auth |
-|---|---|---|
-| **stdio** | Claude Desktop, Claude Code, local agents | API token from workspace settings |
-| **streamable HTTP** | claude.ai remote connectors | OAuth 2.1 with PKCE |
+| transport | for | auth | status |
+|---|---|---|---|
+| **stdio** | Claude Desktop, Claude Code | workspace API token (`stp_live_…`) | built |
+| **streamable HTTP** | claude.ai connectors | OAuth 2.1 | not built |
 
-**Tool surface:** the same generated registry as §7. Claude gets exactly the capabilities the in-app assistant has, scoped to the connecting user's permissions.
-
-**Resources:** workspaces, projects, cycles, and documents exposed as MCP resources so Claude can browse context without burning tool calls.
-
-**Prompts:** shipped templates — sprint planning, standup summary, backlog triage, retro synthesis.
-
-This is the launch headline. The demo is 90 seconds of Claude planning a sprint in Stoop with no browser open.
+- **Tools:** the same generated registry as §7. API tokens act as **agents**,
+  never as humans, so every write still needs a person's approval.
+- **Resources:** this workspace, its channels, its documents.
+- **Prompts:** `catch_up`, `channel_digest`, `find_decision`, `draft_reply`.
 
 ---
 
-## 9. Migration
+## 9. Editions, plans and billing
 
-Switching cost is the only reason teams stay on ClickUp. This is a first-class feature, not an afterthought.
+### Editions
 
-### One pipeline, many sources
+`apps/web/lib/edition.ts` reads `STOOP_EDITION` at request time, so one image
+serves both.
 
-```
-Source Adapter → Canonical IR → Validator → Writer → Reconciliation Report
-```
+- **Self-host** (the default): `/` points to sign-in; the public pages return not
+  found; `robots` asks every crawler to stay away; no analytics.
+- **Cloud** (`STOOP_EDITION=cloud`): the public pages exist (decision 21): home,
+  `/slack-alternative`, `/pricing`, `/self-host`, `/contact` and
+  `/legal/{terms,privacy,refunds,shipping}`, listed once in `PUBLIC_PAGES`
+  (`apps/web/lib/site.ts`). The sitemap, `llms.txt`, Markdown versions of pages
+  and the analytics allowlist all read that list.
 
-Adapters are thin; the IR and writer are shared. Adding Asana after ClickUp is days, not weeks.
+### Plans (`packages/shared/src/plans.ts`)
 
-| source | priority | scope |
-|---|---|---|
-| **ClickUp** | P0 | spaces, folders, lists, tasks, subtasks, custom fields, comments, attachments, assignees, time tracking, statuses |
-| Trello | P1 | boards, lists, cards, checklists, labels, attachments |
-| Jira | P1 | projects, issues, sprints, epics, custom fields |
-| Linear | P2 | teams, issues, cycles, projects |
-| Asana | P2 | portfolios, projects, tasks, sections |
-| Slack | P2 | export ZIP → channels, messages, threads, files |
+| | Free | Pro | Business |
+|---|---|---|---|
+| Price per person per month | — | $4 / ₹349 | $8 / ₹699 |
+| Yearly | — | 20% off | 20% off |
+| Message history | 90 days (nothing deleted) | unlimited | unlimited |
+| Huddle size | 2 | 6 | 6 |
+| Storage | 5 GB per workspace | 10 GB per person | 20 GB per person |
+| Workflows / docs | 3 / 10 | unlimited | unlimited |
+| Guests | no | yes | yes |
+| Scheduled agents, audit log, data export, custom roles, priority support | no | no | yes |
 
-### Requirements
+Self-host gets every entitlement, unlimited (`entitlementsFor`).
 
-- **Dry run first.** Every import previews counts, detected conflicts, and unmappable fields before writing.
-- **Resumable.** Job-based, chunked, survives restart.
-- **Idempotent.** External IDs are retained so re-running reconciles rather than duplicating.
-- **Honest reporting.** Anything that could not be mapped is listed explicitly. Silent data loss during a migration is how you lose a team permanently.
+**Status:** the plans drive the pricing page. They are **not enforced** in the
+procedure layer yet; that is Phase 5.
+
+### Billing
+
+Razorpay subscriptions with `quantity` = active members. `packages/billing` has
+the client, the webhook signature check and the subscription state rules. It is
+not wired into the app and the `subscriptions` / `billing_events` tables do not
+exist yet (Phase 5). INR first; USD needs Razorpay international payments
+approved on the owner's account. Self-host never loads billing.
 
 ---
 
-## 10. Feature specification
+## 10. Features
 
-### Tier A — parity (a team cannot switch without these)
+### Built
 
-Work items with sub-items and relations · cycles/sprints · modules/epics · custom workflow states · estimates and story points · custom properties · labels · saved views with filters · board, list, table, calendar, and timeline layouts · intake and triage · file attachments · comments and threads · notifications · search · roles and permissions · teams and capacity · time tracking and timesheets · burndown and velocity analytics
+- **Chat:** public and private channels, DMs and group DMs, reply threads, a
+  Threads page, reactions, pins, channel bookmarks, file attachments, mentions,
+  mark unread, per-channel notification levels.
+- **Composer:** drafts that survive closing the tab, send later (scheduled
+  messages), slash commands `/status /dnd /shrug /topic /mute /unmute /leave`.
+- **Search:** keyword search with `from: in: has: before: after:`, plus
+  semantic search once an admin builds the index.
+- **Inbox and activity:** mentions, DMs, thread replies, reactions, reminders.
+- **Saved items:** save a message or doc, remind me, mark done. The base of
+  "Later".
+- **Huddles:** WebRTC mesh of up to 6 people; media never touches the server.
+  Needs https or localhost. `STOOP_ICE_SERVERS` is empty by default; strict
+  networks need a TURN server.
+- **Docs:** live collaborative editing, links and backlinks. Docs can be opened
+  and edited in the UI; creating one in the UI is Phase 4 (decision 16).
+- **AI:** the assistant, BYO keys, approvals, scheduled agents, API tokens, MCP.
+- **Workspaces:** every new workspace gets **#general**; accepting an invitation
+  joins the default channels (`packages/db/src/default-channels.ts`). Teams,
+  roles, invitations.
+- **Cloud public pages:** landing page, pricing, comparison, self-host, contact,
+  legal; JSON-LD, sitemap, `robots`, `llms.txt`, `security.txt`.
 
-### Tier B — differentiators (why they switch)
+### Planned (Phase 4)
 
-| # | feature | why |
-|---|---|---|
-| 1 | **Task ↔ chat as one graph** | The thesis. Nothing else does this. |
-| 2 | **AI with execution authority** | Not a summarizer. It does the work. |
-| 3 | **MCP / Claude connector** | The 2026 star magnet. Nobody at scale owns it yet. |
-| 4 | **Automation rules engine** | What ClickUp charges the most for |
-| 5 | **Command palette, keyboard-first** | Linear's actual moat is speed |
-| 6 | **Local-first optimistic UI** | ClickUp's top complaint is that it is slow. Beat them and say so on the landing page. |
-| 7 | **Semantic search across tasks, chat, and docs** | One box, everything, self-hosted |
-| 8 | **Scheduled AI agents** | Genuinely novel in this category |
-| 9 | **Docs and wiki with bidirectional links** | The Notion third of the stack |
-| 10 | **Guest / client portal** | Agencies switch for this alone |
-| 11 | **Public forms → intake** | |
-| 12 | **Git integration** (GitHub / GitLab PR ↔ item) | Dev-team adoption path |
-| 13 | **Email → task** | |
-| 14 | **Calendar sync** (CalDAV / Google / Outlook) | |
-| 15 | **Goals / OKRs** | |
-| 16 | **Whiteboard** (tldraw) | Cheap to add, high screenshot value |
-| 17 | **PWA mobile** | Native deferred past v1 |
+- **Later as a to-do list:** message-less notes, In progress / Completed tabs,
+  `/todo`.
+- **Workflows** rebuilt for chat. Triggers: message posted, reaction added,
+  member joined, schedule. Actions: post, DM, add a Later item, run an agent
+  prompt under the usual approval rules. No outbound webhooks.
+- **Docs created from the sidebar and a channel's Canvas tab.**
+- **AI digests** posted by scheduled agents.
+
+The landing page already describes workflows and Later. They must exist before
+launch.
+
+### Known gaps
+
+- Self sign-up cannot complete: email verification is required and no mailer is
+  wired. People join by invitation. Phase 2 fixes this.
+- `workspace.removeMember` does not cut off the removed person's open socket.
+  Phase 3 fixes this.
+- Not built: MCP over HTTP with OAuth, a REST/OpenAPI facade.
 
 ---
 
 ## 11. Phases
 
-Phases overlap deliberately. Dates are relative to project start.
+### Before the pivot (Aug 31 – Sep 21, 2026)
 
-### Phase 1 — Core Spine · weeks 1–6
+SprintWire was built in five phases: schema and choke point; realtime, ordering
+(a client never sees a stale read after its own write) and collaborative docs;
+chat; AI and MCP (semantic search extends keyword search, it does not replace
+it); hardening. The chat, docs, AI, realtime and infra parts are what Stoop
+stands on. Kickoff notes are in `docs/history/`.
 
-Scaffold the monorepo. Build the domain model, the procedure layer, and the choke point everything else depends on.
+### Stoop (plan approved Oct 26, 2026)
 
-**Deliverables**
-- Turborepo + pnpm workspace, CI, license scanning
-- Full Drizzle schema including `embedding`, `ai_context`, `search_tsv` columns
-- tRPC procedure layer with Zod validation and RBAC middleware
-- better-auth: email, OAuth, organizations, teams, invitations
-- Work items, projects, cycles, modules, states, labels, estimates, custom properties
-- Board, list, and table layouts
-- Docker Compose with all four containers and a working `install.sh`
+| phase | what | status |
+|---|---|---|
+| 0 | Merge the Sep 20–21 Mac work (`b82cc4a`) | done |
+| 1a | Remove all task and project management | done |
+| 1b | Rename SprintWire → Stoop | done |
+| 1c | Fresh migration baseline (`0000`–`0002`) | done |
+| 1d | Chat seed; #general for every workspace; chat MCP prompts | done |
+| — | Design system (`DESIGN.md`), Slack-level polish, landing and legal pages, SEO, analytics; merged to `main` in PR #1 | done (Oct 27) |
+| 1e | Rewrite the docs for Stoop | in progress |
+| 2 | Supabase Auth with emails through Resend; better-auth removed; auth screens | planned |
+| 3 | Hosted on Vercel with the edge Worker: ticket procedures, internal endpoints, pooler-safe DB client, Postgres rate limiter | planned |
+| 4 | Later to-dos, workflows for chat, docs created in the UI, AI digests | planned |
+| 5 | Plan limits in the choke point; Razorpay billing | planned |
+| 6 | Deploy on `devshipit.com`; self-host edition with GoTrue | planned |
+| 7 | Android app (Expo) on the Play Store, with push | planned |
 
-**Exit criteria** — A team can install Stoop with one command, create a workspace, run a sprint, and never touch a config file.
+Each phase ends with every gate green, screenshots checked, a commit and a push.
 
----
+**Exit criteria worth stating:**
 
-### Phase 2 — Realtime & Documents · weeks 5–10
-
-Make it feel alive. This is where the "not slow like ClickUp" claim is earned.
-
-**Deliverables**
-- WebSocket gateway with Valkey pub/sub fan-out
-- Presence, live cursors, typing indicators
-- Optimistic mutations with rollback; transaction ordering so a client never sees a stale read after its own write
-- Yjs + Hocuspocus collaborative documents; TipTap editor
-- Bidirectional links between documents and work items
-- Activity feed, notification system, unified inbox shell
-- Calendar and timeline layouts
-
-**Exit criteria** — Two browsers, same board, sub-100ms propagation. Documents survive concurrent editing without conflict.
-
----
-
-### Phase 3 — Chat & Unification · weeks 9–14
-
-Build the differentiator. Everything before this was table stakes; this is the reason the product exists.
-
-**Deliverables**
-- Channels, DMs, group DMs, threads, reactions, file sharing, mentions
-- **Message → work item in one click, thread preserved as context**
-- **Work item threads that are the same objects as channel threads**
-- **`@`-mention a work item in chat → bidirectional link with live status chip**
-- Unified inbox merging chat mentions, assignments, and review requests
-- Cross-surface search
-- Command palette across every entity type
-
-**Exit criteria** — A conversation in `#eng` produces three tasks without leaving the channel, and each task carries its originating discussion.
-
----
-
-### Phase 4 — AI & MCP · weeks 13–18
-
-The headline.
-
-**Deliverables**
-- BYO key management with envelope encryption; provider adapters for Anthropic, OpenAI, Google, OpenRouter, Ollama
-- Tool registry auto-derived from tRPC `.meta({ ai })`
-- Embedding pipeline; pgvector semantic search with citations
-- Agent runtime: tool loop, confirm-before-write diffs, permission inheritance, full audit log
-- In-app assistant UI
-- **MCP server — stdio and streamable HTTP with OAuth 2.1**
-- Scheduled agents with cron triggers and tool allowlists
-- Automation rules engine
-
-**Exit criteria** — Claude Desktop connects, plans a sprint, and creates the work items — with every action logged, permission-checked, and confirmed. Recorded as the launch video.
-
----
-
-### Phase 5 — Migration, Hardening & Launch · weeks 17–22
-
-**Deliverables**
-- Importer pipeline plus the ClickUp adapter (P0), then Trello and Jira
-- Slack export importer
-- Performance pass: query budgets, N+1 elimination, index audit, 10k-item board benchmark
-- Security pass: authz test matrix, rate limits, secret handling review, dependency audit, third-party penetration test
-- Helm chart, backup/restore runbook, upgrade path
-- Documentation site, API reference, self-host guide
-- Landing page, demo video, comparison table
-- Seeded roadmap and good-first-issues before the repo goes public
-
-**Exit criteria** — A ClickUp workspace imports cleanly and the team never opens ClickUp again.
+- **Phase 2:** sign up, confirm by email, sign in, magic link, reset password and
+  invite a new person all work end to end against a real GoTrue; MCP tokens still
+  work.
+- **Phase 3:** chat, huddle signalling, docs and scheduled messages pass end to
+  end in hosted mode.
+- **Phase 5:** a Razorpay test payment unlocks Pro; a forged or replayed webhook
+  does nothing; a failed payment falls back to Free after grace with nothing
+  deleted.
+- **Go-live:** only when sign-in and chat work in the cloud.
 
 ---
 
 ## 12. Repository layout
 
-The reference repositories are **not** siblings of this one — see §3. They sit in a separate
-folder (`~/Documents/Kan-ban/`) so they cannot be opened in the same editor workspace.
-
 ```
-Kan-ban/
-└── stoop/
-    ├── apps/
-    │   ├── web/            # Next.js 15 — app, marketing, docs
-    │   ├── server/         # Node — tRPC, WS gateway, jobs, Hocuspocus
-    │   └── mcp/            # MCP server — stdio + HTTP transports
-    ├── packages/
-    │   ├── db/             # Drizzle schema, migrations, seed
-    │   ├── api/            # tRPC routers, Zod schemas, RBAC — the choke point
-    │   ├── ai/             # providers, tool registry, agent runtime, RAG
-    │   ├── realtime/       # WS protocol, presence, pub/sub
-    │   ├── importers/      # adapters, canonical IR, writer
-    │   ├── ui/             # shadcn-based design system
-    │   └── shared/         # types, constants, utilities
-    ├── infra/              # compose, Helm, install.sh, backup scripts
-    ├── docs/
-    │   └── PROJECT.md      # this file
-    └── graphify-out/       # knowledge graph, rebuilt each phase
+apps/
+  web/       Next.js — the app (/w/…) and, in the cloud edition, the public pages
+  server/    Fastify — tRPC, WS gateway, Hocuspocus, AI turn, scheduler, jobs; mounts Next
+  mcp/       MCP server over stdio (@stoop/mcp)
+  edge/      Cloudflare Worker for hosted mode (Durable Objects)
+packages/
+  db/        Drizzle schema, migrations, seed, migrate runner
+  api/       tRPC routers, Zod, permissions — the choke point
+  auth/      sessions, API tokens, invitations; Supabase verifier (unwired)
+  ai/        tool registry and agent runtime
+  realtime/  topics, bus, presence, huddles, edge tickets and protocol
+  billing/   Razorpay rules and client (unwired)
+  mail/      Resend / SMTP / console mailer (unwired)
+  shared/    types, permissions, errors, plans
+  ui/        design tokens and shared styles
+infra/       compose, install.sh, backup/restore, Helm, Supabase hardening
+docs/        this file, deploy guides, releasing, history
 ```
 
 ---
 
 ## 13. Self-host contract
 
-The promise is one command. Everything below serves it.
+The promise is one command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
-`bash`, not `sh`: on Debian and Ubuntu `/bin/sh` is dash, which has no `set -o pipefail`. The script is Bash 3.2-safe so macOS works too.
-
-No domain is owned. The project runs at zero infrastructure cost: the installer is served from GitHub raw, the app binds to `localhost` by default, and pointing a real domain at it is documented as an optional step in `infra/README.md`. Revisit before launch — a short domain is worth buying for the install command alone.
+`bash`, not `sh`: on Debian and Ubuntu `/bin/sh` is dash, which has no
+`set -o pipefail`. The script is Bash 3.2-safe so macOS works too. The URL
+assumes the GitHub repo is renamed to `stoop` before launch.
 
 | requirement | commitment |
 |---|---|
-| Containers | 4 — app, Postgres+pgvector, Valkey, MinIO |
-| Minimum host | 2 vCPU, 4 GB RAM |
-| Required configuration | none — sane defaults, generated secrets, self-signed TLS out of the box |
-| External accounts required | none. AI is optional and BYO-key. Ollama supported for fully offline operation. |
-| Upgrades | `docker compose pull && up -d`; migrations run automatically and are reversible |
-| Backup | single documented command, restore tested in CI |
+| Containers | 4: app, Postgres + pgvector, Valkey, MinIO |
+| Host | 2 vCPU, 4 GB RAM minimum per `infra/README.md` |
+| Configuration | none required: the installer generates secrets and a self-signed TLS certificate |
+| External accounts | none. AI is optional and BYO-key; Ollama works offline |
+| Upgrades | pull the new image; migrations run on start |
+| Backup | `infra/backup.sh` and `infra/restore.sh` |
 
-**Rule:** any feature that adds a fifth required container gets redesigned or made optional. No exceptions.
+**Rule:** a feature that adds a fifth required container is redesigned or made
+optional.
 
-### Contracts the app must honor
+### Contracts the app must honour
 
-Holding to four containers pushes work into the app process that a fifth container would otherwise do. These are binding on `apps/server` — the stack does not start without them.
+Four containers push work into the app process. These are binding on
+`apps/server`.
 
-| contract | why it exists |
+| contract | why |
 |---|---|
-| `GET /api/health` returns 200 when ready | Compose healthcheck and the installer's readiness wait both depend on it |
-| Terminates its own TLS — `TLS_ENABLED`, `TLS_CERT_FILE`, `TLS_KEY_FILE`; HTTP on 3000, HTTPS on 8443 | No reverse-proxy container exists, so the app is the TLS endpoint |
-| Creates its own S3 bucket on boot if absent | An `mc` sidecar would be a fifth container |
-| Runs migrations from a built bundle at `packages/db/dist/migrate.js` | The entrypoint migrates before serving; no separate migration job |
-| Runs as uid 10001, non-root | Certs are mode 644 inside a 700 install dir so the container can read them |
+| `GET /api/health` returns 200 when ready, "degraded" if storage or Valkey is down, 503 only without the database | The compose healthcheck and the installer wait on it |
+| Terminates its own TLS: `TLS_ENABLED`, `TLS_CERT_FILE`, `TLS_KEY_FILE`; HTTPS on 8443 | There is no reverse-proxy container |
+| Creates its S3 bucket on boot if missing | An `mc` sidecar would be a fifth container |
+| Runs migrations from `packages/db/dist/migrate.js` in the entrypoint | No separate migration job |
+| Runs as uid 10001, non-root | |
 
-### Pre-launch checklist for infrastructure
+### Infrastructure checklist
 
-- [x] **Pin the MinIO image** — `RELEASE.2025-09-07T16-13-09Z`. A floating `latest` would let an upstream release break the one-command promise for every new installer.
-- [x] **Publish `ghcr.io/devag7/stoop`** — `.github/workflows/release.yml` builds multi-arch (amd64 + arm64), publishes on every push to `main` and on version tags, attaches build provenance, then smoke-tests the published image against real Postgres, Valkey, and MinIO before it is considered good.
-- [ ] Re-test `install.sh` on fresh Ubuntu, Debian, and macOS hosts.
-
-### Image optimization and the LGPL
-
-Image optimization is on, served by `sharp`, which links libvips under LGPL-3.0-or-later.
-
-This is a deliberate trade. People upload avatars straight off a phone and drop screenshots into work items; without optimization every viewer downloads a 5 MB original to render it at 32 px. That cost lands hardest on exactly the small self-hosted deployments this product targets.
-
-The LGPL obligation is real and met: libvips is unmodified, dynamically linked, its source is available upstream, and recipients can substitute their own build. `NOTICE` documents all four along with how to swap or remove it. The obligation attaches to libvips alone and does not reach Stoop, which stays Apache-2.0.
-
-Removing it is one config change if that trade ever stops being worth it — `images.unoptimized: true` plus adding sharp to `pnpm.ignoredOptionalDependencies`. Nothing else depends on it.
+- [x] MinIO pinned by digest to `cgr.dev/chainguard/minio` (Docker Hub and
+  quay.io stopped serving public MinIO images).
+- [x] `ghcr.io/devag7/stoop` is built for amd64 and arm64 on pushes to `main`
+  and `v*` tags, with build provenance, then smoke-tested against real
+  Postgres, Valkey and MinIO (`.github/workflows/release.yml`).
+- [ ] Re-test `install.sh` on fresh Ubuntu, Debian and macOS hosts.
+- [ ] Phase 6: GoTrue joins the stack, Valkey becomes optional.
 
 ---
 
 ## 14. Launch
 
-Feature parity earns zero stars. Nobody stars "another Trello." The product is 60% of the outcome; the launch is 40%, and it gets planned with the same rigor.
-
 ### Positioning line
 
-> **The self-hosted ClickUp + Slack that Claude can actually operate.**
+> **Stoop is an open-source Slack alternative.**
 
-### Pre-launch checklist
+The one-paragraph answer on the home page (`apps/web/lib/content/home.ts`) is the
+reference wording: channels, threads, DMs, huddles, shared docs and an AI
+assistant; Pro at $4 a person a month; free when self-hosted.
 
-- 90-second demo video: Claude plans a sprint in Stoop, no browser open
-- Landing page with a live demo instance, reset hourly
-- README with a comparison table against ClickUp, Linear, Plane, and Huly
-- 30–40 seeded issues and a public roadmap — an empty repo reads abandoned
-- `install.sh` tested on fresh Ubuntu, Debian, and macOS hosts
-- Import-from-ClickUp working and prominent on the landing page
+### Before launch
 
-### Sequence
+- Sign-in, chat, huddles and docs working on `stoop.devshipit.com`.
+- Workflows and Later built, since the landing page promises them.
+- Razorpay live keys (Razorpay checks that the legal pages exist).
+- Repo renamed to `stoop` and made public; `install.sh` re-tested.
+- Search Console sitemap submitted; IndexNow pinged; analytics checked.
+- Demo of Claude working in a workspace over MCP.
 
-Tuesday 8am ET — Hacker News (Show HN) → Product Hunt same morning → r/selfhosted and r/opensource → relevant Discord and Slack communities → follow-up technical writeup on the MCP architecture on day 3.
+### Costs and catches
 
-### Honest expectation
-
-20k stars in a week is top-0.1% territory — Dify and Supabase launch scale. It is achievable, and it will not come from the feature list. It comes from a sharp one-liner, a single install command, a demo that makes people say "wait, it *does* that?", and launch timing executed carefully. Plan for 3–5k as the realistic strong outcome and treat 20k as the stretch.
+- Free tiers until launch: Vercel Hobby (non-commercial only), Supabase free
+  (pauses after 7 idle days, no backups), Cloudflare free, Resend free.
+- The day billing goes live, Vercel Pro is required and Supabase Pro is strongly
+  advised.
+- Huddles on strict networks need a TURN server, which costs money. Off unless
+  enabled.
 
 ---
 
@@ -563,36 +638,46 @@ Tuesday 8am ET — Hacker News (Show HN) → Product Hunt same morning → r/sel
 
 | risk | severity | mitigation |
 |---|---|---|
-| Scope — three products in one is genuinely large | **High** | Phase gates are hard. Nothing from Phase N+1 starts until Phase N exits. Cut Tier B features before extending timelines. |
-| AI quality disappoints and defines first impressions | **High** | Confirm-before-write and mandatory citations mean the failure mode is "asks again," not "corrupted your board." Ship narrow and reliable over broad and impressive. |
-| Realtime + chat + collaborative docs are each hard | **High** | Hocuspocus and Centrifugo are proven; do not build what is already MIT-licensed and battle-tested. |
-| Accidental license contamination | **High** | CI license scanning; no reference repo open in the same editor workspace while writing corresponding code; NOTICE maintained from commit one. |
-| ClickUp import fidelity — a bad import loses the team forever | **Medium** | Dry-run preview, reconciliation report, explicit unmapped-field listing. Never fail silently. |
-| Self-host footprint creep | **Medium** | The four-container rule is enforced in review. |
-| Launch lands flat | **Medium** | Demo video and landing page are Phase 5 blockers, not afterthoughts. |
-| Solo-maintainer burnout | **Medium** | Public roadmap and good-first-issues from day one to build contributor flow early. |
+| Slack is entrenched; price alone may not move teams | **High** | Self-host and the MCP story are the reasons beyond price. Be honest about where Slack is better (the `/slack-alternative` page says so). |
+| Hosted mode is a second runtime (Vercel + edge) beside self-host | **High** | One procedure layer for both; edge tested in real workerd in CI; a hosted end-to-end job in Phase 3. |
+| AI quality defines first impressions | **High** | Confirm-before-write and citations make the failure mode "asks again", not "changed your data". |
+| Free tiers pause or cap before launch | **Medium** | Nothing goes live on free tiers that take money; upgrade on launch day. |
+| Marketing promises features not built yet (workflows, Later) | **Medium** | Phase 4 is a launch blocker. |
+| Accidental license contamination | **Medium** | License and provenance jobs in CI; Jantahr ported only from the owner's own files. |
+| Self-host footprint creep | **Medium** | The four-container rule. |
+| Solo maintainer | **Medium** | Public roadmap and good first issues at launch. |
 
 ---
 
 ## 16. Decision log
 
+Entries 1–14 were made for SprintWire. They stay as history; where the pivot
+changed one, the entry says so.
+
 | # | decision | rationale | date |
 |---|---|---|---|
 | 1 | Build fresh; all three repos are reference-only | Huly's EPL-2.0 cannot merge with AGPL, and deriving from kan or plane would lock the project to AGPL permanently | locked |
 | 2 | Apache-2.0, not AGPL, not an enterprise-edition split | Owning 100% of the copyright keeps every future option open; AGPL is a one-way door that also blocks corporate adoption | locked |
-| 3 | TypeScript end to end | One language is what makes the AI layer viable — it is a product requirement, not a stack preference | locked |
-| 4 | tRPC + Zod as the single schema source | Makes the AI tool surface and OpenAPI generated rather than maintained; eliminates drift structurally | locked |
+| 3 | TypeScript end to end | One language is what makes the AI layer viable | locked |
+| 4 | tRPC + Zod as the single schema source | Makes the AI tool surface generated rather than maintained; eliminates drift structurally | locked |
 | 5 | pgvector over a dedicated vector database | Protects the four-container self-host promise | locked |
 | 6 | Valkey over Redis | BSD-licensed; avoids the Redis licensing change | locked |
 | 7 | Hocuspocus over a custom collaboration service | MIT, proven, and removes the strongest reason anyone would have reached for Huly's code | locked |
 | 8 | Embeddings in the schema from Phase 1 | Retrofitting onto a populated database does not happen in practice | locked |
-| 9 | Private repository until Phase 4 | A public repo with months of scaffolding commits reads weaker than one that lands finished | locked |
-| 10 | Task ↔ chat unification is the product, not a feature | It is the only claim competitors cannot copy quickly | locked |
-| 11 | **The database is the only hard dependency** | Storage or cache being unreachable degrades that feature and is reported by `/api/health`; it does not stop the server. Refusing to boot over a missing bucket takes down boards, chat and the API to protect uploads, and deadlocks any compose start where MinIO comes up late. | locked |
+| 9 | Private repository until Phase 4 | A public repo with months of scaffolding commits reads weaker than one that lands finished. *Amended Oct 26, 2026 by entry 15: "Phase 4" was the old plan; the repo now goes public at launch.* | locked |
+| 10 | Task ↔ chat unification is the product, not a feature | It is the only claim competitors cannot copy quickly. **Superseded Oct 26, 2026 by entry 15.** | locked |
+| 11 | **The database is the only hard dependency** | Storage or cache being unreachable degrades that feature and is reported by `/api/health`; it does not stop the server. Refusing to boot over a missing bucket takes down chat and the API to protect uploads, and deadlocks any compose start where MinIO comes up late. | locked |
 | 12 | **`TRUST_PROXY` defaults off** | Auth rate limiting keys on client IP. Trusting `X-Forwarded-For` unconditionally lets a caller choose that IP and spend unlimited password guesses by varying a header. | locked |
-| 13 | **No setting exists unless code reads it** | Advertised-but-ignored config is worse than absent config: the operator sets it, believes it took effect, and finds out much later it never did. Variables are deleted until the code that honours them lands. | locked |
-| 14 | **The release pipeline runs the image it publishes** | A green build proves compilation only. Three separate startup-breaking bugs — a variable-name mismatch, an unstartable dependency, and a hard dependency that should not have been one — passed every static check and were caught solely by booting the published artifact against real services. | locked |
+| 13 | **No setting exists unless code reads it** | Advertised-but-ignored config is worse than absent config: the operator sets it, believes it took effect, and finds out much later it never did. | locked |
+| 14 | **The release pipeline runs the image it publishes** | A green build proves compilation only. Three startup-breaking bugs passed every static check and were caught solely by booting the published image against real services. | locked |
+| 15 | **Pivot to Stoop, an open-source Slack alternative** | Decision: remove all task and project management and become a cheaper, open-source Slack, hosted at `stoop.devshipit.com` with a free self-host edition. Kept: chat, huddles, the AI assistant and MCP, collaborative docs, workflows, "Later" to-dos. Auth moves to Supabase Auth with Resend; billing through Razorpay. Why: the owner's call. No data to keep, so the database restarted from a fresh baseline with no upgrade path. Overrides: entry 10, the "self-hosted ClickUp + Slack" thesis, and the old phase plan (entry 9 amended). | Oct 26, 2026 |
+| 16 | **Collaborative docs may be created in the UI** | Decision: docs become a Canvas-like part of chat, created from the sidebar and a channel's Canvas tab (built in Phase 4). Why: in a chat product, docs live next to the conversation; with tasks gone there is no other place they come from. Overrides: the owner's earlier rule "no document creation in the web UI". The "no previews of docs or links" rule still stands. | Oct 26, 2026 |
+| 17 | **Inbound Razorpay webhooks are allowed; outbound webhooks stay out** | Decision: accept `POST` webhooks from Razorpay, verified by `X-Razorpay-Signature` (HMAC), idempotent by event id. Still no outbound webhooks of any kind, including from workflows and agents. Why: subscriptions cannot be billed without Razorpay telling us about payments; outbound webhooks remain an SSRF and exfiltration path. Overrides: the earlier "webhooks out of scope until launch" rule, for inbound billing events only. | Oct 26, 2026 |
+| 18 | **Sockets on the hosted edge authenticate with a first-frame Ed25519 ticket, not the cookie** | Decision: the app checks membership through the choke point and issues a ticket valid for 60 seconds, signed with Ed25519 (`packages/realtime/src/ticket.ts`); the browser sends it as the socket's first frame; the edge verifies it with only the public key. Why: the edge is another host and never sees the app's cookie, and it must not reach the database. Ed25519 means the edge holds nothing that can mint a ticket. The first frame, not the URL, because query strings end up in access logs. Overrides: "sockets authenticate by session cookie on upgrade", for the hosted edge only. Self-host keeps the cookie. | Oct 26, 2026 |
+| 19 | **AI crawlers, training bots included, are allowed on the public pages** | Decision: `robots` allows every agent on the public pages of the cloud edition and disallows `/w`, `/api`, `/invite` and `/agent-markdown`. Self-host disallows everything. Why: the owner's choice; being known to AI assistants is worth more than withholding marketing copy. Overrides: nothing earlier; recorded because it is a deliberate, reversible choice. | Oct 27, 2026 |
+| 20 | **Analytics: Vercel Web Analytics without cookies, GA4 only after consent, public pages only** | Decision: Vercel Web Analytics counts visits to `PUBLIC_PAGES` without cookies. GA4 loads only after the visitor clicks Allow, with ad signals off and query strings stripped. Neither runs in the app (`/w`), on sign-in or invite pages, or on self-host. Why: the owner wants to measure the public pages, and an app holding private conversations must not carry trackers. Overrides: the earlier "no analytics until the owner chooses one" default. | Oct 27, 2026 |
+| 21 | **Public pages exist only when `STOOP_EDITION=cloud`** | Decision: the landing page, pricing, comparison, self-host, contact and legal pages render only in the cloud edition; self-host is the default, its `/` points to sign-in and the rest are not found. Read at request time, so one image serves both. Why: a self-hosted install is somebody's team chat, and nobody arriving there needs to be sold anything. Overrides: nothing; before this there was no landing page. | Oct 27, 2026 |
 
 ---
 
-*Amend this file in the pull request that changes the behavior it describes.*
+*Amend this file in the pull request that changes the behaviour it describes.*
