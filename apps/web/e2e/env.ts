@@ -53,7 +53,6 @@ export const MIGRATION_DATABASE_URL =
   process.env.E2E_MIGRATION_DATABASE_URL ??
   `postgres://stoop:stoop_e2e@${HOST}:${PG_PORT}/stoop_e2e?sslmode=disable`;
 
-export const VALKEY_URL = process.env.E2E_VALKEY_URL ?? `redis://${HOST}:56379`;
 export const S3_ENDPOINT = process.env.E2E_S3_ENDPOINT ?? `http://${HOST}:59000`;
 export const S3_ACCESS_KEY_ID = process.env.E2E_S3_ACCESS_KEY_ID ?? 'stoop_e2e';
 export const S3_SECRET_ACCESS_KEY = process.env.E2E_S3_SECRET_ACCESS_KEY ?? 'stoop_e2e_secret';
@@ -80,7 +79,8 @@ export function serverEnvironment(): Record<string, string> {
   return {
     NODE_ENV: 'development',
     DATABASE_URL,
-    VALKEY_URL,
+    // No VALKEY_URL: the suite runs the default self-host shape, where presence,
+    // huddles and live updates live in the app process.
     HOST,
     PORT: String(API_PORT),
     APP_URL: WEB_ORIGIN,

@@ -72,6 +72,11 @@ export interface BuildServerOptions {
     huddles?: HuddleStore;
     /** Cross-process signalling. Absent means huddles work within one process. */
     relay?: SignalRelay;
+    /**
+     * Where the shared state lives: Valkey (any number of replicas), or this
+     * process's memory (one replica only). Reported by `/api/health`.
+     */
+    mode?: 'valkey' | 'in-process';
   };
   /**
    * TLS material. Fastify only accepts this at construction, which is why it
@@ -226,6 +231,7 @@ export async function buildServer({
       status: storageReady ? 'ok' : 'degraded',
       database: 'ok',
       storage: storageReady ? 'ok' : 'unreachable',
+      realtime: realtime?.mode ?? (realtime ? 'valkey' : 'off'),
       environment: env.NODE_ENV,
     };
   });

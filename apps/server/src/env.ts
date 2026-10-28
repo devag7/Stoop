@@ -28,7 +28,15 @@ const schema = z.object({
   // smoke test exists to catch precisely that.
   DATABASE_URL: z.string().url('DATABASE_URL must be a postgres:// connection string'),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(20),
-  VALKEY_URL: z.string().url().default('redis://valkey:6379'),
+  /**
+   * Optional. Unset, the app keeps presence, huddle rosters and the live-update
+   * fan-out in its own memory: right for the one process a self-hosted install
+   * runs, wrong for several replicas, which must share a Valkey.
+   */
+  VALKEY_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
 
   /**
    * ICE servers for huddles, as a JSON array of `RTCIceServer` objects.

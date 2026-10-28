@@ -1,12 +1,19 @@
 # Stoop — production compose file.
 #
-# Four containers. That is the contract (docs/PROJECT.md §13). Anything that
-# would add a fifth gets redesigned or made optional. No exceptions.
+# Four containers at most. That is the contract (docs/PROJECT.md §2). Anything
+# that would add a fifth gets redesigned or made optional. No exceptions.
 #
 #   app       Node 22 — Next.js web + tRPC + WS gateway + Hocuspocus, one process
 #   postgres  PostgreSQL 17 + pgvector
-#   valkey    cache, BullMQ queue, pub/sub
 #   minio     S3-compatible object storage
+#
+# Optional, off by default:
+#
+#   valkey    shared presence, huddle rosters and live-update fan-out, for
+#             running more than one app replica. One app process keeps these
+#             in its own memory, so a normal install does not need it. To turn
+#             it on: COMPOSE_PROFILES=valkey and VALKEY_URL in .env (see
+#             .env.example), then `docker compose up -d`.
 #
 # Only `app` publishes ports, and by default only to 127.0.0.1. Postgres,
 # Valkey and MinIO are reachable *only* on the internal Docker network — they
@@ -40,8 +47,6 @@ services:
     logging: *default-logging
     depends_on:
       postgres:
-        condition: service_healthy
-      valkey:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -88,7 +93,9 @@ services:
       MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-stoop}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@postgres:5432/${POSTGRES_DB:-stoop}?sslmode=disable
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
 
-      VALKEY_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@valkey:6379/0
+      # Empty by default: presence and live updates stay in the app process.
+      # Set it only with the `valkey` profile (see the header).
+      VALKEY_URL: ${VALKEY_URL:-}
 
       # Huddle audio goes browser to browser and never through this server, so
       # the two peers have to find a path between themselves. On one LAN they
@@ -224,21 +231,25 @@ services:
           memory: ${POSTGRES_MEMORY_LIMIT:-1024m}
 
   # ---------------------------------------------------------------------------
-  # 3/4 — valkey. Cache + BullMQ + pub/sub.
-  # maxmemory-policy is noeviction on purpose: BullMQ job state must never be
-  # silently evicted. If Valkey fills up, jobs fail loudly instead of vanishing.
+  # Optional — valkey, behind the `valkey` profile. Shared state for more than
+  # one app replica. maxmemory-policy is noeviction so a full Valkey fails
+  # loudly rather than silently dropping presence or rosters.
   # ---------------------------------------------------------------------------
   valkey:
     image: valkey/valkey:8-alpine
+    profiles: [valkey]
     <<: *default-restart
     logging: *default-logging
     # No `ports:` — intentional. Valkey is internal-network only.
     environment:
-      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      # Not `:?` — compose checks every service's variables, including ones
+      # whose profile is off. The command below refuses to start without it.
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
     command:
       - sh
       - -c
       - >-
+        [ -n "$$VALKEY_PASSWORD" ] || { echo 'VALKEY_PASSWORD is not set; see .env.example' >&2; exit 1; };
         exec valkey-server
         --requirepass "$$VALKEY_PASSWORD"
         --appendonly yes

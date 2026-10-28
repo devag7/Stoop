@@ -199,22 +199,23 @@ BETTER_AUTH_SECRET=...           # openssl rand -hex 32
 ENCRYPTION_MASTER_KEY=...        # openssl rand -hex 32
 ```
 
-**Step 3 — start only the database, cache and file storage**
+**Step 3 — start only the database and file storage**
 
 The dev compose file is an *overlay* on the main one, so both are passed. Name
-the three services explicitly — without the names it also starts the whole app
+the two services explicitly — without the names it also starts the whole app
 in a container on port 3000, which then fights the `pnpm dev` you are about to
 run.
 
 ```bash
 cd infra
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres valkey minio
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres minio
 cd ..
 ```
 
-That gives you PostgreSQL on 5432, Valkey on 6379, and MinIO on 9000 (its
-console is on 9001). If one of those ports is already taken on your machine,
-change `DEV_POSTGRES_PORT`, `DEV_VALKEY_PORT`, `DEV_MINIO_PORT` or
+That gives you PostgreSQL on 5432 and MinIO on 9000 (its console is on 9001).
+Valkey is not needed: one app process keeps presence and live updates in its
+own memory. If one of those ports is already taken on your machine,
+change `DEV_POSTGRES_PORT`, `DEV_MINIO_PORT` or
 `DEV_MINIO_CONSOLE_PORT` in `infra/.env`, and use the new number in Step 4.
 
 **Step 4 — create a `.env` file in the project root**

@@ -24,7 +24,7 @@ die() {
 
 # --- 1. configuration sanity ------------------------------------------------
 missing=''
-for var in DATABASE_URL VALKEY_URL BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
+for var in DATABASE_URL BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
   eval "value=\${$var:-}"
   if [ -z "$value" ]; then
     missing="$missing $var"

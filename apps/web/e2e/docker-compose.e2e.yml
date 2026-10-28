@@ -8,7 +8,7 @@
 #
 # WHY A SEPARATE FILE rather than reusing infra/docker-compose.dev.yml:
 #
-#   * Ports. Every port here is deliberately non-default (55432 / 56379 / 59000)
+#   * Ports. Every port here is deliberately non-default (55432 / 59000)
 #     so a running `pnpm dev` stack is never disturbed, and so a test run can
 #     never accidentally write to the database you were demoing from.
 #   * Volumes. There are none. The whole point is that `down -v` is not needed —
@@ -52,16 +52,6 @@ services:
       - synchronous_commit=off
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U stoop -d stoop_e2e"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  valkey:
-    image: valkey/valkey:8-alpine
-    ports:
-      - "127.0.0.1:56379:6379"
-    healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
       interval: 2s
       timeout: 3s
       retries: 30

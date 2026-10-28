@@ -207,7 +207,7 @@ Key mechanics:
 - **Huddles**: WebRTC mesh (≤6 peers), media never touches the server. Need a secure
   context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
-- **Rate limits**: Valkey-backed, fail open, before `authed`.
+- **Rate limits**: Valkey-backed with Valkey, in-memory without (one replica), fail open, before `authed`.
   `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
 - **Degrade, don't die**: only the DB is a hard dependency. `/api/health` returns
   200 "degraded" if S3/Valkey are down, 503 only for the DB.
@@ -280,7 +280,7 @@ Requirements: Node 22, pnpm 10, Docker.
 ```bash
 pnpm install
 # infra: from infra/, with the root .env
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres valkey minio
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres minio
 pnpm build                       # seed runs dist/seed.js; web types against package dist
 pnpm db:migrate
 pnpm --filter @stoop/db seed
@@ -295,8 +295,14 @@ pnpm dev                         # web :3001, API :3000
   the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
   `/api/ai`, `/api/invitations`, `/api/media` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
-- Dev ports: Postgres 5433, Valkey 6380, MinIO 9002/9003. e2e stack: 55432 / 56379 /
-  59000, app 3100/3101.
+- Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
+  and set `VALKEY_URL`). e2e stack: 55432 / 59000, app 3100/3101; it runs
+  without Valkey, the default self-host shape.
+- **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
+  `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
+  presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
+  `/api/health` reports `realtime: in-process`. Correct for one replica only;
+  more than one needs Valkey (compose profile `valkey`).
 - Gates: `pnpm lint` (Biome 1.9), `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
   `pnpm license:check`. CI jobs: Lint·Typecheck·Test, End to end, Helm chart,
   License policy, Provenance guard; Release builds multi-arch on native runners and
