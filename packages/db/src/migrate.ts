@@ -105,7 +105,28 @@ async function adoptLegacyLedger(client: Sql): Promise<number> {
   return copied.length;
 }
 
-export async function runMigrations(connectionString: string): Promise<void> {
+/**
+ * Bind the profile triggers to GoTrue's `auth.users` (migration 0003).
+ *
+ * After every run, under the same lock, because the table may not exist yet:
+ * on a first boot the app can migrate before GoTrue has created its schema,
+ * and in tests there is no GoTrue at all. The function is idempotent and
+ * answers false when there is nothing to bind to, so a wrong boot order heals
+ * on the next start instead of failing this one.
+ */
+async function installAuthHooks(client: Sql): Promise<boolean> {
+  const [row] = await client<{ installed: boolean }[]>`
+    select public.stoop_install_auth_hooks() as installed
+  `;
+  return row?.installed === true;
+}
+
+export interface MigrationResult {
+  /** Whether the profile triggers are bound to `auth.users` (false: GoTrue has not run yet). */
+  authHooks: boolean;
+}
+
+export async function runMigrations(connectionString: string): Promise<MigrationResult> {
   // max: 1 — the migrator must run every statement on one connection, and a
   // pool would let DDL land out of order across connections. It is also what
   // makes the session-level advisory lock below cover the whole run: a pool
@@ -132,6 +153,8 @@ export async function runMigrations(connectionString: string): Promise<void> {
         migrationsTable: LEDGER.table,
         migrationsSchema: LEDGER.schema,
       });
+
+      return { authHooks: await installAuthHooks(client) };
     } finally {
       await client`select pg_advisory_unlock(${MIGRATION_LOCK})`;
     }
@@ -156,8 +179,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
 
   runMigrations(url)
-    .then(() => {
+    .then(({ authHooks }) => {
       console.log('Migrations applied.');
+      if (!authHooks) {
+        console.warn(
+          'Sign-in profiles are not linked yet: GoTrue has not created auth.users. ' +
+            'They are linked on the next start, after GoTrue has run.',
+        );
+      }
       process.exit(0);
     })
     .catch((error: unknown) => {

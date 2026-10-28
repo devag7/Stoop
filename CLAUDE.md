@@ -296,8 +296,20 @@ pnpm dev                         # web :3001, API :3000
   `/api/ai`, `/api/invitations`, `/api/media` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
 - Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
-  and set `VALKEY_URL`). e2e stack: 55432 / 59000, app 3100/3101; it runs
-  without Valkey, the default self-host shape.
+  and set `VALKEY_URL`). e2e stack: Postgres 55432, MinIO 59000, GoTrue 59999,
+  Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
+  the default self-host shape.
+- **Sign-in (Phase 2, in progress):** GoTrue (`supabase/auth`, pinned digest)
+  owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
+  role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
+  the base compose now refuses to start Postgres without that password.
+  Migration `0003` keeps `public.users` in step through triggers on
+  `auth.users`, bound by `runMigrations` after every run (GoTrue may start
+  after the app). `auth-profile.integration.test.ts` needs a real GoTrue:
+  `TEST_GOTRUE_URL` + `TEST_GOTRUE_JWT_SECRET` (CI starts one; locally run the
+  image with `--network host` against the test database after applying
+  `auth-init.sql`). It skips loudly without them. better-auth still signs
+  people in until step 8.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;

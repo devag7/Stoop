@@ -188,6 +188,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-stoop}
       # Read by init.sql via \getenv to create the stoop_api login role.
       STOOP_API_PASSWORD: ${STOOP_API_PASSWORD:?STOOP_API_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      # Read by auth-init.sql to create the role the sign-in server connects as.
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
       POSTGRES_INITDB_ARGS: "--data-checksums"
       PGDATA: /var/lib/postgresql/data/pgdata
     command:
@@ -210,6 +212,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
       # Runs ONCE, on an empty data directory. Editing it later does nothing.
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      # The sign-in server's role and schema. Also once only: on an existing
+      # volume, apply it by hand (see the file's header).
+      - ./postgres/auth-init.sql:/docker-entrypoint-initdb.d/20-auth.sql:ro
     networks:
       - stoop
     shm_size: 256mb

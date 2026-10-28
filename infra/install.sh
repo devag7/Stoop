@@ -358,7 +358,7 @@ env_has_secret() {
 
 env_is_complete() {
   local key
-  for key in POSTGRES_PASSWORD STOOP_API_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
+  for key in POSTGRES_PASSWORD STOOP_API_PASSWORD AUTH_DB_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
              MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
     env_has_secret "$key" || return 1
   done
@@ -367,10 +367,11 @@ env_is_complete() {
 
 write_env() {
   local dest="${INSTALL_DIR}/.env"
-  local pg_pw api_pw valkey_pw minio_user minio_pw auth_secret master_key
+  local pg_pw api_pw auth_db_pw valkey_pw minio_user minio_pw auth_secret master_key
 
   pg_pw=$(rand_hex 24)
   api_pw=$(rand_hex 24)
+  auth_db_pw=$(rand_hex 24)
   valkey_pw=$(rand_hex 24)
   minio_user="stoop_$(rand_hex 4)"
   minio_pw=$(rand_hex 24)
@@ -407,6 +408,8 @@ POSTGRES_PASSWORD=${pg_pw}
 # The app connects as this role, not as POSTGRES_USER. POSTGRES_USER is a
 # superuser and owns every table, and both of those bypass row-level security.
 STOOP_API_PASSWORD=${api_pw}
+# The sign-in server's own role. It owns only the auth schema.
+AUTH_DB_PASSWORD=${auth_db_pw}
 POSTGRES_SHARED_BUFFERS=256MB
 POSTGRES_EFFECTIVE_CACHE_SIZE=768MB
 POSTGRES_MAINTENANCE_WORK_MEM=128MB
@@ -476,11 +479,22 @@ setup_env() {
   if [ ! -f "$dest" ]; then
     NEW_INSTALL="yes"
     write_env
-    ok "Generated .env with 6 fresh secrets (mode 0600)"
+    ok "Generated .env with 7 fresh secrets (mode 0600)"
     return 0
   fi
 
   chmod 600 "$dest"
+
+  # An install from before the sign-in server has every secret but this one.
+  # Add it rather than treating the file as broken: regenerating the rest would
+  # lock the app out of its own database.
+  if ! env_has_secret AUTH_DB_PASSWORD; then
+    (umask 077; printf '\n# Added by install.sh: the sign-in server'"'"'s own database role.\nAUTH_DB_PASSWORD=%s\n' "$(rand_hex 24)" >> "$dest")
+    warn "Added AUTH_DB_PASSWORD to your existing .env."
+    warn "Your database was created before it existed, so create its role once:"
+    warn "  set -a; . ./.env; set +a"
+    warn "  docker compose exec -T -e AUTH_DB_PASSWORD postgres psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" < postgres/auth-init.sql"
+  fi
 
   if env_is_complete; then
     ok "Existing .env kept — not touched, not overwritten"

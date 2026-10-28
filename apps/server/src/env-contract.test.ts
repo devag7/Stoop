@@ -106,6 +106,8 @@ describe('the environment contract', () => {
     // password that is in a public repository.
     const secrets = [
       'POSTGRES_PASSWORD',
+      'STOOP_API_PASSWORD',
+      'AUTH_DB_PASSWORD',
       'VALKEY_PASSWORD',
       'MINIO_ROOT_PASSWORD',
       'BETTER_AUTH_SECRET',

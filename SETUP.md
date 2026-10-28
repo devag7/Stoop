@@ -192,6 +192,7 @@ Then edit `infra/.env` and fill in these values. For each password,
 ```bash
 POSTGRES_PASSWORD=...
 STOOP_API_PASSWORD=...
+AUTH_DB_PASSWORD=...
 VALKEY_PASSWORD=...
 MINIO_ROOT_USER=stoop
 MINIO_ROOT_PASSWORD=...          # at least 8 characters
@@ -551,6 +552,7 @@ These live in `.env`. The installer writes most of them for you.
 | `POSTGRES_USER` / `POSTGRES_DB` | `stoop` | Database name and owner. |
 | `POSTGRES_PASSWORD` | generated | Database password. |
 | `STOOP_API_PASSWORD` | generated | Password for the limited database login the app itself uses. |
+| `AUTH_DB_PASSWORD` | generated | Password for the sign-in server's own database login. It can reach only its own `auth` tables. |
 | `DATABASE_POOL_MAX` | `20` | Maximum database connections. |
 | `VALKEY_URL` / `VALKEY_PASSWORD` | — | Cache and queues. |
 | `S3_ENDPOINT` | `http://minio:9000` | File storage address. |

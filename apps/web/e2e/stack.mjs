@@ -45,7 +45,7 @@ async function startServices() {
       '',
       detail(error),
       '',
-      'This suite needs Postgres, Valkey and MinIO. Start a Docker daemon and',
+      'This suite needs Postgres, MinIO, GoTrue and Mailpit. Start a Docker daemon and',
       'try again, or bring them up by hand:',
       '',
       `  docker compose -f ${COMPOSE_FILE} up -d --wait`,

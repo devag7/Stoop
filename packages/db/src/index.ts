@@ -39,6 +39,16 @@ export {
   joinDefaultChannels,
 } from './default-channels.js';
 
+/** GoTrue (Supabase Auth) admin API, for the seed, tests and invitations. */
+export {
+  createGoTrueAdmin,
+  GoTrueError,
+  serviceRoleToken,
+  type CreateUserInput,
+  type GoTrueAdmin,
+  type GoTrueUser,
+} from './gotrue.js';
+
 export * from './schema/index.js';
 
 /**
