@@ -68,6 +68,17 @@ test('the first owner comes in through the setup link, and the link then closes'
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await expect(page).toHaveURL(/\/w\/fresh-team/, { timeout: 30_000 });
 
+  // No email here, so inviting is a link to pass on, and the screen says so.
+  await page.goto('/w/fresh-team/settings/people');
+  await expect(page.getByText('This install doesn’t send email')).toBeVisible();
+  await fill('Email', 'colleague@fresh.test');
+  await page.getByRole('button', { name: 'Create invite link' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Send this link to' })).toContainText(
+    'colleague@fresh.test',
+  );
+  await expect(page.getByRole('status').filter({ hasText: 'could not be sent' })).toHaveCount(0);
+  expect(await page.getByLabel('Invite link').inputValue()).toContain('/invite/');
+
   // The link is spent: the page says so, and the API refuses even the right token.
   await page.goto(`/setup?token=${TOKEN}`);
   await expect(page.getByRole('heading', { name: 'Already set up' })).toBeVisible();

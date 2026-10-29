@@ -10,6 +10,7 @@ import {
   resolveActor,
 } from '@stoop/auth';
 import type { Database } from '@stoop/db';
+import { createSmtpMailer, fromHeader } from '@stoop/mail';
 import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
 import { AppError } from '@stoop/shared';
 import type { TRPCError } from '@trpc/server';
@@ -142,6 +143,25 @@ export async function buildServer({
   const ai = createAiGateway();
 
   /**
+   * Email from the app itself: invitations, for now.
+   *
+   * The same SMTP settings GoTrue sends its sign-up mail with. None means no
+   * email, never a console stand-in: an invitation that only reached a log
+   * would look sent to the admin who sent it. The invite screen shows the link
+   * either way. Hosted Resend works here too, as `smtp.resend.com`.
+   */
+  const mailer =
+    env.SMTP_HOST && env.MAIL_FROM_ADDRESS
+      ? createSmtpMailer({
+          host: env.SMTP_HOST,
+          ...(env.SMTP_PORT ? { port: env.SMTP_PORT } : {}),
+          ...(env.SMTP_USER ? { user: env.SMTP_USER } : {}),
+          ...(env.SMTP_PASSWORD ? { password: env.SMTP_PASSWORD } : {}),
+          from: fromHeader(env.MAIL_FROM_NAME, env.MAIL_FROM_ADDRESS),
+        })
+      : undefined;
+
+  /**
    * Request throttling.
    *
    * Falls back to a per-process limiter when none is supplied, so a server
@@ -249,6 +269,9 @@ export async function buildServer({
       storage: storageReady ? 'ok' : 'unreachable',
       auth,
       realtime: realtime?.mode ?? (realtime ? 'valkey' : 'off'),
+      // Configured, not probed: an SMTP round trip per health check would be
+      // a cost on someone else's server.
+      mail: mailer ? 'smtp' : 'off',
       environment: env.NODE_ENV,
     };
   });
@@ -507,6 +530,9 @@ export async function buildServer({
           secrets,
           ai,
           limits,
+          ...(mailer ? { mailer } : {}),
+          appUrl: env.APP_URL,
+          log: req.log,
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},

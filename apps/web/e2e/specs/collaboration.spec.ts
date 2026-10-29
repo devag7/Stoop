@@ -1,4 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
+import { latestEmail } from '../auth';
 import { WEB_ORIGIN } from '../env';
 import { type Database, PASSWORD, expect, fillWhenReady, test } from '../fixtures';
 
@@ -13,25 +14,38 @@ import { type Database, PASSWORD, expect, fillWhenReady, test } from '../fixture
  */
 
 test.describe('inviting people', () => {
-  test('a new person joins from an invite link without a mail server', async ({
+  test('a new person joins from the invitation in their inbox', async ({
     page,
     browser,
     app,
     signedIn,
     slug,
+    request,
   }) => {
     expect(signedIn.email).toBeTruthy();
     await app.createFirstWorkspace(slug);
 
     await page.goto(`/w/${slug}/settings/people`);
+    // This stack sends email (to Mailpit), and the screen says so first.
+    await expect(page.getByText('We email them a link.')).toBeVisible();
     const invitee = `e2e-invitee-${Date.now().toString(36)}@stoop.test`;
     await fillWhenReady(page.getByLabel('Email'), invitee);
-    await page.getByRole('button', { name: 'Create invite link' }).click();
+    await page.getByRole('button', { name: 'Send invitation' }).click();
 
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Invitation emailed to' }),
+    ).toContainText(invitee);
+    // The link stays on screen too, for an admin who would rather send it.
     const linkField = page.getByLabel('Invite link');
     await expect(linkField).toBeVisible();
-    const link = await linkField.inputValue();
-    expect(link).toContain('/invite/');
+    const shown = await linkField.inputValue();
+
+    // What arrived is the same link, from this install's own address.
+    const mail = await latestEmail(request, invitee);
+    expect(mail.subject).toMatch(/ invited you to /);
+    const link = mail.text.match(/https?:\/\/\S+\/invite\/\S+/)?.[0];
+    expect(link).toBe(shown);
+    if (!link) throw new Error('no invitation link in the email');
     // Scoped to the pending row. The address also appears in the one-time link
     // panel above it — correctly — so an unscoped match finds it twice.
     await expect(page.getByRole('listitem').filter({ hasText: invitee })).toBeVisible();
@@ -48,8 +62,8 @@ test.describe('inviting people', () => {
       await fillWhenReady(stranger.getByLabel('Password'), PASSWORD);
       await stranger.getByRole('button', { name: 'Create account and join' }).click();
 
-      // Signed in, verified and a member in one step — there was no email to
-      // click, and a stock install cannot send one.
+      // Signed in, verified and a member in one step: opening the emailed
+      // link already proved the address.
       await expect(stranger).toHaveURL(new RegExp(`/w/${slug}`), { timeout: 20_000 });
 
       // And in #general with everyone else, rather than in an empty sidebar.

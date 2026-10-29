@@ -1,5 +1,6 @@
 import { acceptInvitation, inviteMember, revokeInvitation } from '@stoop/auth';
-import { and, desc, eq, invitations, sql, users } from '@stoop/db';
+import { and, desc, eq, invitations, sql, users, workspaces } from '@stoop/db';
+import { invitationEmail } from '@stoop/mail/templates';
 import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
@@ -14,12 +15,14 @@ import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
  * so a workspace had no way to gain a second member except by editing the
  * database. This is that call.
  *
- * ## The link is the delivery
+ * ## The link is the delivery, and email carries it when there is email
  *
- * There is no mail server on a stock install, so `create` returns the token once
- * and the inviting admin passes the link on however they like. That is also why
- * the token is never readable again: the digest is what is stored, and a list
- * endpoint that could show the link would make every admin a way to recover any
+ * `create` returns the token once, so the inviting admin can always pass the
+ * link on however they like: a stock install has no mail server. When one is
+ * set up, the same link is also emailed to the invited address, after the
+ * invitation has committed, and `emailed` says whether that worked. The token
+ * is never readable again: the digest is what is stored, and a list endpoint
+ * that could show the link would make every admin a way to recover any
  * outstanding invitation.
  *
  * Every procedure here is administrative and none is offered to the assistant.
@@ -65,7 +68,12 @@ export const invitationRouter = router({
       // not usable, and listing it as outstanding would invite somebody to
       // re-send a link that no longer works.
       const now = Date.now();
-      return { invitations: rows.filter((row) => row.expiresAt.getTime() > now) };
+      return {
+        invitations: rows.filter((row) => row.expiresAt.getTime() > now),
+        // Whether `create` will email the link, so the screen can say so
+        // before anyone invites.
+        sendsEmail: Boolean(ctx.mailer && ctx.appUrl),
+      };
     }),
 
   create: workspaceProcedure
@@ -101,9 +109,10 @@ export const invitationRouter = router({
         ...(input.message ? { message: input.message } : {}),
       });
 
-      // The token leaves the server exactly once, here, to the admin who asked
-      // for it. It is not logged, not stored, and not returned by `list`.
-      return {
+      // The token leaves the server here, to the admin who asked for it, and in
+      // the email to the invited address. It is not logged, not stored, and
+      // not returned by `list`.
+      const response = {
         invitation: {
           id: result.invitation.id,
           email: result.invitation.email,
@@ -111,7 +120,59 @@ export const invitationRouter = router({
           expiresAt: result.invitation.expiresAt,
         },
         token: result.token,
+        /** Set once the email has gone, after the commit. */
+        emailed: false,
       };
+
+      const { mailer, appUrl } = ctx;
+      if (mailer && appUrl) {
+        // Read now, inside the transaction and its scope; sent after it.
+        const [inviter] = await ctx.db
+          .select({ name: users.name })
+          .from(users)
+          .where(eq(users.id, ctx.actor.userId))
+          .limit(1);
+        const [workspace] = await ctx.db
+          .select({ name: workspaces.name })
+          .from(workspaces)
+          .where(eq(workspaces.id, ctx.workspace.id))
+          .limit(1);
+
+        const { invitation } = response;
+        ctx.afterCommit(async () => {
+          try {
+            const mail = invitationEmail({
+              product: 'Stoop',
+              inviterName: inviter?.name ?? 'Someone',
+              workspaceName: workspace?.name ?? 'a workspace on Stoop',
+              acceptUrl: `${appUrl.replace(/\/+$/, '')}/invite/${ctx.workspace.id}/${result.token}`,
+              expiresInDays: Math.max(
+                1,
+                Math.round((invitation.expiresAt.getTime() - Date.now()) / 86_400_000),
+              ),
+            });
+            await mailer.send({
+              to: invitation.email,
+              ...mail,
+              idempotencyKey: `invitation:${invitation.id}`,
+            });
+            response.emailed = true;
+          } catch (error) {
+            // The invitation stands and the admin still has the link; the
+            // screen says it was not emailed. Neither address nor token is
+            // logged.
+            ctx.log?.warn(
+              {
+                invitationId: invitation.id,
+                error: error instanceof Error ? error.message : String(error),
+              },
+              'stoop: the invitation email was not sent',
+            );
+          }
+        });
+      }
+
+      return response;
     }),
 
   revoke: workspaceProcedure

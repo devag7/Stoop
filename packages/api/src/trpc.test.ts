@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { Actor, Context } from './context.js';
 import { fingerprintArgs } from './lib/approvals.js';
-import { createCallerFactory, router, workspaceProcedure } from './trpc.js';
+import { createCallerFactory, protectedProcedure, router, workspaceProcedure } from './trpc.js';
 
 /**
  * Tests for the choke point.
@@ -122,6 +122,8 @@ function makeDb(membership: { role: string } | undefined, approval: ApprovalFixt
   }
 
   (tx as Record<string, unknown>).transaction = run;
+  // Readable from inside a procedure too, where `ctx.db` is this handle.
+  (tx as Record<string, unknown>).__transactions = transactions;
 
   const db = {
     __scopes: scopes,
@@ -213,6 +215,9 @@ function approvalFor(path: string, args: unknown): Record<string, unknown> {
   };
 }
 
+/** What ran after a procedure that failed. Must stay empty. */
+const ranAfterFailure: string[] = [];
+
 const appRouter = router({
   read: workspaceProcedure
     .meta({ permission: 'document:read' })
@@ -290,6 +295,54 @@ const appRouter = router({
     .input(scoped)
     .mutation(() => {
       throw errors.notFound('work item');
+    }),
+
+  /** Queues work for after the commit, and reports through the response. */
+  queuesWork: workspaceProcedure
+    .meta({ permission: 'document:update' })
+    .input(scoped)
+    .mutation(({ ctx }) => {
+      const response = { sent: false, sawCommits: [] as string[] };
+      const db = ctx.db as unknown as { __transactions: string[] };
+      ctx.afterCommit(() => {
+        response.sawCommits = [...db.__transactions];
+        response.sent = true;
+      });
+      return response;
+    }),
+
+  /** Queues work, then fails. */
+  queuesThenFails: workspaceProcedure
+    .meta({ permission: 'document:update' })
+    .input(scoped)
+    .mutation(({ ctx }) => {
+      ctx.afterCommit(() => {
+        throw new Error('must never run');
+      });
+      throw errors.conflict('it went wrong after queuing');
+    }),
+
+  /** The same, before any workspace is known: `authed` alone owns the queue. */
+  queuesThenFailsUnscoped: protectedProcedure.mutation(({ ctx }) => {
+    ctx.afterCommit?.(() => {
+      ranAfterFailure.push('ran');
+    });
+    throw errors.conflict('it went wrong after queuing');
+  }),
+
+  /** Queued work that itself fails, followed by work that does not. */
+  queuesFailingWork: workspaceProcedure
+    .meta({ permission: 'document:update' })
+    .input(scoped)
+    .mutation(({ ctx }) => {
+      const response = { second: false };
+      ctx.afterCommit(async () => {
+        throw new Error('the mail server hung up');
+      });
+      ctx.afterCommit(() => {
+        response.second = true;
+      });
+      return response;
     }),
 
   /** A genuine fault, to prove the mapping does not swallow one. */
@@ -839,5 +892,58 @@ describe('transactions', () => {
     await expect(caller.missing({ workspaceId: WORKSPACE_ID })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+});
+
+/**
+ * Work after the commit.
+ *
+ * The workspace transaction is a savepoint inside the one `authed` opens, so
+ * "after the workspace transaction" is not "after the commit": the write
+ * counter's row lock is still held, and an email sent there would hold it for
+ * as long as the mail server took. These pin the queue to the real commit.
+ */
+describe('after the commit', () => {
+  function transactionsOf(context: Context): string[] {
+    return (context.db as unknown as { __transactions: string[] }).__transactions;
+  }
+
+  it('runs queued work once both transactions have committed', async () => {
+    const result = await createCaller(makeContext({ role: 'member' })).queuesWork({
+      workspaceId: WORKSPACE_ID,
+    });
+    expect(result.sent).toBe(true);
+    expect(result.sawCommits).toEqual(['committed', 'committed']);
+  });
+
+  it('runs none of it when the procedure fails', async () => {
+    const warnings: string[] = [];
+    const context = {
+      ...makeContext({ role: 'member' }),
+      log: { warn: (_details: Record<string, unknown>, message: string) => warnings.push(message) },
+    };
+    await expect(
+      createCaller(context).queuesThenFails({ workspaceId: WORKSPACE_ID }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(transactionsOf(context)).not.toContain('committed');
+    expect(warnings).toEqual([]);
+  });
+
+  it('runs none of it when a procedure outside a workspace fails', async () => {
+    await expect(
+      createCaller(makeContext({ role: 'member' })).queuesThenFailsUnscoped(),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(ranAfterFailure).toEqual([]);
+  });
+
+  it('logs a failed task, runs the rest, and still answers', async () => {
+    const warnings: Record<string, unknown>[] = [];
+    const context = {
+      ...makeContext({ role: 'member' }),
+      log: { warn: (details: Record<string, unknown>) => warnings.push(details) },
+    };
+    const result = await createCaller(context).queuesFailingWork({ workspaceId: WORKSPACE_ID });
+    expect(result.second).toBe(true);
+    expect(warnings).toEqual([{ error: 'the mail server hung up' }]);
   });
 });

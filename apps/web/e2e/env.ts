@@ -132,6 +132,15 @@ export function serverEnvironment(): Record<string, string> {
     // both sessions are accepted, and /auth/v1 is proxied to GoTrue.
     AUTH_JWT_SECRET,
     AUTH_INTERNAL_URL: GOTRUE_URL,
+    // The app's own email (invitations) goes to the same Mailpit as GoTrue's.
+    // The fresh stack has none, like a bare install: invitations are links.
+    ...(FRESH
+      ? {}
+      : {
+          SMTP_HOST: HOST,
+          SMTP_PORT: port(51025, 51035),
+          MAIL_FROM_ADDRESS: 'stoop@stoop.test',
+        }),
     ENCRYPTION_MASTER_KEY,
     // Off, deliberately. A timer firing mid-suite would make the run depend on
     // wall-clock time and on a model provider; `scheduler.tick()` is driven

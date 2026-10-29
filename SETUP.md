@@ -74,8 +74,8 @@ assistant that can read and write in your workspace (with your approval).
 - **Your profile** — full name, display name, timezone, and a profile picture.
 - **Sign out**, from the menu under your avatar.
 - **Workspace logo**, name, description and timezone.
-- **People** — invite someone with a link, set roles (owner, admin, member,
-  guest), remove people.
+- **People** — invite someone by email (or with a link to pass on when the
+  install has no email), set roles (owner, admin, member, guest), remove people.
 - **Teams** — named groups you can mention.
 - **Multiple workspaces**, with a switcher.
 - **Light and dark theme.** **Search** across messages, channels and documents. Narrow it with
@@ -152,7 +152,9 @@ docker compose logs app | grep setup
 
 You are then asked to create your workspace. Everyone after you joins **by
 invitation** (People → Invite people): they open the link, create their
-account there, and are in. No email is needed for that either.
+account there, and are in. With email set up, Stoop sends them the link;
+without it, you copy the link from the screen and send it yourself. No email
+is needed for that either.
 
 **Email is optional.** Set it up if you want people to sign up on their own,
 or later to reset forgotten passwords by email. In `~/stoop/.env`:
@@ -230,7 +232,8 @@ cd ..
 
 That gives you PostgreSQL on 5432, MinIO on 9000 (its console is on 9001), the
 sign-in server on 9999, and Mailpit, which catches every email instead of
-sending it: open **http://localhost:8025** to read sign-up confirmations.
+sending it: open **http://localhost:8025** to read sign-up confirmations and
+invitations.
 Valkey is not needed: one app process keeps presence and live updates in its
 own memory. If one of those ports is already taken on your machine,
 change `DEV_POSTGRES_PORT`, `DEV_MINIO_PORT` or
@@ -255,7 +258,13 @@ S3_BUCKET=stoop
 S3_FORCE_PATH_STYLE=true
 SIGNUP_ENABLED=true
 STOOP_API_ORIGIN=http://localhost:3000
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+MAIL_FROM_ADDRESS=stoop@localhost
 ```
+
+The three `SMTP_` and `MAIL_` lines send the app's own email (invitations)
+to Mailpit too. Leave them out and inviting gives you a link to copy instead.
 
 `STOOP_API_ORIGIN` is what lets the web app (port 3001) reach the API
 (port 3000) while they are two processes. Without it, sign-in, file uploads and
@@ -593,7 +602,7 @@ These live in `.env`. The installer writes most of them for you.
 | `DUE_JOBS_ENABLED` | on | Whether this machine delivers reminders and sends scheduled messages. Off everywhere = they never arrive. |
 | `STOOP_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |
 | `GITHUB_CLIENT_ID` / `_SECRET`, `GOOGLE_CLIENT_ID` / `_SECRET` | empty | Optional "sign in with GitHub / Google". Set both halves or neither. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | empty | The mail server for confirmation and sign-in emails. Empty means no email: sign-up is off and people join by invitation link. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | empty | The mail server for confirmation, sign-in and invitation emails. Empty means no email: sign-up is off, and inviting gives you a link to pass on yourself. |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | empty, `Stoop` | Who the email comes from. Required with `SMTP_HOST`. |
 | `BACKUP_KEEP` | `14` | How many backups to keep. |
 

@@ -462,6 +462,10 @@ export function fakeContext(
      * a test rather than in an install with no `ENCRYPTION_MASTER_KEY`.
      */
     secrets?: Context['secrets'];
+    /** Email. Absent by default, as on an install with no mail server. */
+    mailer?: Context['mailer'];
+    appUrl?: string;
+    log?: Context['log'];
   } = {},
 ): Context {
   const workspaceId = overrides.workspaceId ?? WORKSPACE_ID;
@@ -472,6 +476,9 @@ export function fakeContext(
     request: { approvalToken: overrides.approvalToken },
     ...(overrides.bus ? { bus: overrides.bus } : {}),
     ...(overrides.secrets ? { secrets: overrides.secrets } : {}),
+    ...(overrides.mailer ? { mailer: overrides.mailer } : {}),
+    ...(overrides.appUrl ? { appUrl: overrides.appUrl } : {}),
+    ...(overrides.log ? { log: overrides.log } : {}),
     observed: {},
   };
 }

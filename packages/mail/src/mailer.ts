@@ -85,6 +85,11 @@ export function createSmtpMailer(options: SmtpOptions): Mailer {
     port,
     secure: port === 465,
     ...(options.user ? { auth: { user: options.user, pass: options.password ?? '' } } : {}),
+    // Someone is waiting on the other end: the invite screen holds its answer
+    // until the email has gone. nodemailer's own defaults allow minutes.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
   return {
     kind: 'smtp',
@@ -128,9 +133,17 @@ export function createConsoleMailer(log: (line: string) => void = console.log): 
  * Production with nothing configured is an error, not a silent console: an
  * invitation that only reached a log would look sent to the person who sent it.
  */
+/**
+ * `"Name" <address>`, quoted so a name with a comma (`Acme, Inc`) is not read
+ * as two addresses. Quotes and backslashes in the name are dropped.
+ */
+export function fromHeader(name: string, address: string): string {
+  return `"${name.replace(/["\\]/g, '')}" <${address}>`;
+}
+
 export function mailerFromEnv(env: Record<string, string | undefined>): Mailer {
   const address = env.MAIL_FROM_ADDRESS;
-  const from = address ? `${env.MAIL_FROM_NAME || 'Stoop'} <${address}>` : undefined;
+  const from = address ? fromHeader(env.MAIL_FROM_NAME || 'Stoop', address) : undefined;
   if (env.RESEND_API_KEY) {
     if (!from) throw new MailError('MAIL_FROM_ADDRESS is required with RESEND_API_KEY.');
     return createResendMailer({ apiKey: env.RESEND_API_KEY, from });

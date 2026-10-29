@@ -169,6 +169,12 @@ Key mechanics:
   (not a SEQUENCE — `nextval` follows allocation order, not commit order). Bumped
   last before commit; events publish after commit; the client gets it in the
   `x-stoop-seq` header and fences stale reads per tab.
+- **After commit**: `ctx.afterCommit(task)` runs work (email, events) after the
+  *outermost* transaction commits, which is `authed`'s: `workspaceScoped`'s is
+  only a savepoint inside it, still holding the counter's row lock (events
+  published there until Oct 29). Never on rollback; a failed task is logged via
+  `ctx.log` and the request still succeeds. A task reports back by setting a
+  field on the returned object (`invitation.create` → `emailed`).
 - **Realtime**: the socket is not a data path. Writes are tRPC/HTTP; the socket
   carries fan-out, presence, cursors, typing, huddle signalling. It authenticates by
   session cookie on upgrade (never a query-string token), checks Origin (don't
@@ -347,6 +353,13 @@ pnpm dev                         # web :3001, API :3000
   self-host only, advisory lock, 403/410), the boot log line, and the `/setup` page.
   `pnpm --filter @stoop/web test:e2e:fresh` runs `e2e/fresh/` on a second
   stack (`E2E_FRESH=1`: own ports, emptied first, no SMTP), as CI does.
+  Step 6: the app emails invitations when `SMTP_HOST` + `MAIL_FROM_ADDRESS`
+  are set (`server.ts` builds the mailer, `ctx.mailer`/`ctx.appUrl`;
+  templates via `@stoop/mail/templates`, so `@stoop/api` never loads
+  nodemailer). `invitation.list` returns `sendsEmail` and People says which
+  applies; the link is always shown too. The main e2e stack sends to Mailpit
+  (the collaboration spec reads the invitation there), the fresh one does not.
+  Dev: root `.env` `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;

@@ -193,6 +193,41 @@ export interface RateLimiter {
   ): Promise<{ allowed: boolean; retryAfter: number }>;
 }
 
+/** One email, in the shape `@stoop/mail` sends. */
+export interface OutboundMail {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  /** Makes a retried send a no-op on providers that support it. */
+  idempotencyKey?: string;
+}
+
+/**
+ * Sending email.
+ *
+ * An interface for the same reason `StorageSigner` is one: the procedure layer
+ * decides *what* is sent and to whom, and `apps/server` decides which SMTP
+ * server or provider carries it. Absent means the install has no email, and
+ * every procedure that would send one falls back to showing a link instead.
+ */
+export interface MailSender {
+  send(mail: OutboundMail): Promise<void>;
+}
+
+/** Where a failure nobody can be told about is written down. Fastify's logger fits. */
+export interface ProcedureLog {
+  warn(details: Record<string, unknown>, message: string): void;
+}
+
+/**
+ * Work that may only happen once the request's writes have committed.
+ *
+ * Sending an email, mostly: SMTP can take seconds, and a transaction held open
+ * that long keeps the workspace's write counter locked for every other writer.
+ */
+export type AfterCommitTask = () => Promise<void> | void;
+
 export interface Context {
   db: Database;
   session: Session | null;
@@ -260,6 +295,24 @@ export interface Context {
    * to get there would make every one of them know about transports.
    */
   observed?: { seq?: number };
+
+  /** See `MailSender`. */
+  mailer?: MailSender;
+
+  /**
+   * The address people reach this install at, for links that leave the app in
+   * an email. `APP_URL`, with no trailing slash needed.
+   */
+  appUrl?: string;
+
+  /** Absent in tests; a failed after-commit task is then dropped silently. */
+  log?: ProcedureLog;
+
+  /**
+   * Set by the choke point (`authed`), never by a transport: the queue of work
+   * for after the outermost transaction commits. See `WorkspaceContext`.
+   */
+  afterCommit?: (task: AfterCommitTask) => void;
 }
 
 /**
@@ -304,4 +357,19 @@ export interface WorkspaceContext extends Omit<Context, 'db'> {
    * `events.ts`.
    */
   emit(event: PendingEvent): void;
+
+  /**
+   * Run `task` once this request's transaction has committed, and before the
+   * response goes back.
+   *
+   * Never inside the transaction, so a slow mail server holds no locks; never
+   * at all when the procedure fails and rolls back, so nobody is emailed about
+   * an invitation that does not exist. A task that throws is logged and does
+   * not fail the request: the write it followed has already landed.
+   *
+   * A task that needs to tell the caller how it went sets a field on the
+   * object the procedure returned, which is still the response at that point
+   * (`invitation.create` reports `emailed` this way).
+   */
+  afterCommit(task: AfterCommitTask): void;
 }

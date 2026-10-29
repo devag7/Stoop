@@ -163,7 +163,8 @@ If you have considered it and still want root, set `STOOP_ALLOW_ROOT=1`.
    (`APP_URL/setup?token=…`; `docker compose logs app | grep setup` shows it
    again). It becomes the owner, needs no email, and stops working once it is
    used. Everyone else joins by invitation link. Email (`SMTP_HOST` and
-   friends in `.env`) is optional: it turns on self sign-up.
+   friends in `.env`) is optional: it turns on self sign-up, and Stoop then
+   emails invitations instead of only showing the link.
 4. **Close registration** once your team has signed up: set
    `SIGNUP_ENABLED=false` in `.env` and run `docker compose up -d`.
 5. **AI is optional.** Nothing is configured, nothing phones home, and every
