@@ -73,8 +73,8 @@ These do not move without an entry in the decision log.
 1. **TypeScript end to end.** One language means one AI can reason over the whole
    codebase.
 2. **Four containers to self-host.** Every service added past four is a tax on
-   adoption. Today: app, Postgres + pgvector, Valkey, MinIO. Phase 6 plans app,
-   Postgres, MinIO and GoTrue, with Valkey made optional (§11).
+   adoption. Today: app, Postgres + pgvector, GoTrue (sign-in) and MinIO, with
+   Valkey optional for running more than one app replica (§11).
 3. **Clean copyright.** Every line is ours or permissively licensed (§3).
 4. **The AI never invents data.** It calls typed procedures or it does nothing (§7).
 5. **The agent runs as the user.** It inherits the caller's permissions. Never a
@@ -569,7 +569,7 @@ assumes the GitHub repo is renamed to `stoop` before launch.
 
 | requirement | commitment |
 |---|---|
-| Containers | 4: app, Postgres + pgvector, Valkey, MinIO |
+| Containers | 4: app, Postgres + pgvector, GoTrue, MinIO (Valkey optional, for several replicas) |
 | Host | 2 vCPU, 4 GB RAM minimum per `infra/README.md` |
 | Configuration | none required: the installer generates secrets and a self-signed TLS certificate |
 | External accounts | none. AI is optional and BYO-key; Ollama works offline |
@@ -600,7 +600,7 @@ Four containers push work into the app process. These are binding on
   and `v*` tags, with build provenance, then smoke-tested against real
   Postgres, Valkey and MinIO (`.github/workflows/release.yml`).
 - [ ] Re-test `install.sh` on fresh Ubuntu, Debian and macOS hosts.
-- [ ] Phase 6: GoTrue joins the stack, Valkey becomes optional.
+- [x] GoTrue joins the stack, Valkey becomes optional (Phase 2, Oct 28–29).
 
 ---
 

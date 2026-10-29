@@ -15,10 +15,11 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { createChunks, stringToBase64URL } from '@supabase/ssr';
 
 const BASE = process.env.STOOP_SHOTS_URL ?? 'http://localhost:3001';
 const EMAIL = process.env.SEED_EMAIL ?? 'dev@stoop.local';
-const PASSWORD = process.env.SEED_PASSWORD ?? 'stoop-dev';
+const PASSWORD = process.env.SEED_PASSWORD ?? 'stoop-dev-pass';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '../public/product');
 mkdirSync(OUT, { recursive: true });
 
@@ -32,11 +33,15 @@ async function shoot({ theme, width, height, scale, name, thread }) {
   });
   await context.addInitScript((value) => localStorage.setItem('stoop.theme', value), theme);
   const page = await context.newPage();
-  const signIn = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin: BASE },
+  // Signed in as the browser would be: GoTrue's password grant, then the
+  // session cookie @supabase/ssr writes, split the same way when it is large.
+  const signIn = await page.request.post('/auth/v1/token?grant_type=password', {
     data: { email: EMAIL, password: PASSWORD },
   });
   if (!signIn.ok()) throw new Error(`sign-in failed: ${signIn.status()}`);
+  const session = await signIn.text();
+  const chunks = createChunks('sb-stoop-auth-token', `base64-${stringToBase64URL(session)}`);
+  await context.addCookies(chunks.map(({ name, value }) => ({ name, value, url: BASE })));
 
   await page.goto('/w/acme-product', { waitUntil: 'networkidle' });
   const href = await page

@@ -188,7 +188,7 @@ Creates a small chat workspace:
 - a direct message between the two people.
 
 Credentials are printed at the end. They come from `SEED_EMAIL` and
-`SEED_PASSWORD`, defaulting to `dev@stoop.local` / `stoop-dev`.
+`SEED_PASSWORD`, defaulting to `dev@stoop.local` / `stoop-dev-pass`.
 
 It is idempotent: every id is derived from a fixed string, so a second run
 updates the same rows. Edit `src/seed.ts`, re-run, and you see the change.

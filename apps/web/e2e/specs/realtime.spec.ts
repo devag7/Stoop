@@ -1,4 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
+import { signInContext } from '../auth';
 import { WEB_ORIGIN } from '../env';
 import { type App, type Database, PASSWORD, expect, test } from '../fixtures';
 
@@ -177,14 +178,7 @@ async function signInSecondBrowser(
   const context = await browser.newContext({ baseURL: WEB_ORIGIN });
   const page = await context.newPage();
 
-  const response = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin: WEB_ORIGIN },
-    data: { email: account.email, password: account.password },
-  });
-  expect(
-    response.ok(),
-    `the second browser could not sign in: ${response.status()} ${await response.text()}`,
-  ).toBeTruthy();
+  await signInContext(context, account);
 
   return page;
 }

@@ -201,10 +201,18 @@ const schema = z
       .transform((v) => v === 'true'),
 
     // -- Email (optional — the app runs without it) --------------------------
-    SMTP_URL: z.string().optional(),
-    // Accepts a display-name form ("Stoop <no-reply@example.com>"), which
-    // is what the compose default ships, so this is not a bare email address.
-    SMTP_FROM: z.string().min(1).default('Stoop <no-reply@localhost>'),
+    //
+    // One SMTP account for everything: compose hands the same settings to the
+    // sign-in server, which sends confirmation and reset emails with them.
+    // Without SMTP_HOST, sign-up is switched off (nobody could confirm an
+    // address) and people join by invitation link.
+    SMTP_HOST: z.preprocess(unsetIfEmpty, z.string().min(1).optional()),
+    SMTP_PORT: z.preprocess(unsetIfEmpty, z.coerce.number().int().min(1).max(65535).optional()),
+    SMTP_USER: z.preprocess(unsetIfEmpty, z.string().optional()),
+    SMTP_PASSWORD: z.preprocess(unsetIfEmpty, z.string().optional()),
+    /** The address mail comes from. Required with SMTP_HOST. */
+    MAIL_FROM_ADDRESS: z.preprocess(unsetIfEmpty, z.string().email().optional()),
+    MAIL_FROM_NAME: z.preprocess(unsetIfEmpty, z.string().min(1).default('Stoop')),
 
     /**
      * Whether strangers can create an account. Most self-hosted instances are
@@ -242,6 +250,13 @@ const schema = z
         code: 'custom',
         path: [env.SUPABASE_URL ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_URL'],
         message: 'SUPABASE_URL and SUPABASE_SECRET_KEY are set together, or not at all',
+      });
+    }
+    if (env.SMTP_HOST && !env.MAIL_FROM_ADDRESS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_FROM_ADDRESS'],
+        message: 'MAIL_FROM_ADDRESS is required when SMTP_HOST is set',
       });
     }
     if (some(selfHost) && some(hosted)) {

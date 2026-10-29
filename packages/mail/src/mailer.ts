@@ -69,8 +69,23 @@ export function createResendMailer(options: {
   };
 }
 
-export function createSmtpMailer(options: { url: string; from: string }): Mailer {
-  const transport = nodemailer.createTransport(options.url);
+export interface SmtpOptions {
+  host: string;
+  /** 587 by default; 465 is implicit TLS, anything else upgrades with STARTTLS. */
+  port?: number;
+  user?: string;
+  password?: string;
+  from: string;
+}
+
+export function createSmtpMailer(options: SmtpOptions): Mailer {
+  const port = options.port ?? 587;
+  const transport = nodemailer.createTransport({
+    host: options.host,
+    port,
+    secure: port === 465,
+    ...(options.user ? { auth: { user: options.user, pass: options.password ?? '' } } : {}),
+  });
   return {
     kind: 'smtp',
     async send(mail) {
@@ -104,21 +119,40 @@ export function createConsoleMailer(log: (line: string) => void = console.log): 
 /**
  * Pick the mailer the configuration asks for.
  *
+ * The same settings drive GoTrue's own mail on a self-hosted install
+ * (`infra/docker-compose.yml` hands them to it), so one SMTP account sends
+ * both the sign-in emails and Stoop's. Resend over SMTP is `smtp.resend.com`,
+ * port 465, user `resend`, the API key as the password; `RESEND_API_KEY` is
+ * for the hosted app, which sends through Resend's HTTP API.
+ *
  * Production with nothing configured is an error, not a silent console: an
  * invitation that only reached a log would look sent to the person who sent it.
  */
 export function mailerFromEnv(env: Record<string, string | undefined>): Mailer {
-  const from = env.MAIL_FROM;
+  const address = env.MAIL_FROM_ADDRESS;
+  const from = address ? `${env.MAIL_FROM_NAME || 'Stoop'} <${address}>` : undefined;
   if (env.RESEND_API_KEY) {
-    if (!from) throw new MailError('MAIL_FROM is required with RESEND_API_KEY.');
+    if (!from) throw new MailError('MAIL_FROM_ADDRESS is required with RESEND_API_KEY.');
     return createResendMailer({ apiKey: env.RESEND_API_KEY, from });
   }
-  if (env.SMTP_URL) {
-    if (!from) throw new MailError('MAIL_FROM is required with SMTP_URL.');
-    return createSmtpMailer({ url: env.SMTP_URL, from });
+  if (env.SMTP_HOST) {
+    if (!from) throw new MailError('MAIL_FROM_ADDRESS is required with SMTP_HOST.');
+    const port = env.SMTP_PORT ? Number(env.SMTP_PORT) : undefined;
+    if (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536)) {
+      throw new MailError('SMTP_PORT must be a port number.');
+    }
+    return createSmtpMailer({
+      host: env.SMTP_HOST,
+      ...(port ? { port } : {}),
+      ...(env.SMTP_USER ? { user: env.SMTP_USER } : {}),
+      ...(env.SMTP_PASSWORD ? { password: env.SMTP_PASSWORD } : {}),
+      from,
+    });
   }
   if (env.NODE_ENV === 'production') {
-    throw new MailError('No mail service: set RESEND_API_KEY or SMTP_URL, with MAIL_FROM.');
+    throw new MailError(
+      'No mail service: set SMTP_HOST or RESEND_API_KEY, with MAIL_FROM_ADDRESS.',
+    );
   }
   return createConsoleMailer();
 }

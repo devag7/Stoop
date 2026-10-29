@@ -74,6 +74,11 @@ export function createGoTrueAdmin(options: {
   url: string;
   /** Returns the bearer token for each call, so a minted one never goes stale. */
   token: () => string;
+  /**
+   * Hosted Supabase only: the project key, sent as `apikey` as its gateway
+   * requires. A self-hosted GoTrue has no gateway and ignores it.
+   */
+  apikey?: string;
   fetch?: typeof fetch;
 }): GoTrueAdmin {
   const base = options.url.replace(/\/+$/, '');
@@ -84,6 +89,7 @@ export function createGoTrueAdmin(options: {
       method,
       headers: {
         authorization: `Bearer ${options.token()}`,
+        ...(options.apikey ? { apikey: options.apikey } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

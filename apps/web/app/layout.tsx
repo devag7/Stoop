@@ -1,8 +1,10 @@
 import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
+import { authConfigFromEnv } from '@/lib/auth/config';
 import { siteUrl } from '@/lib/edition';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
 import '@fontsource-variable/bricolage-grotesque/wght.css';
@@ -56,7 +58,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * token.
  */
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Read per request, not at build: one image serves every install, and the
+  // hosted project's address is configuration, not code.
+  await connection();
+  const auth = authConfigFromEnv();
+
   return (
     <html
       lang="en"
@@ -80,7 +87,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           two stacked headers. The routes outside a workspace — the signpost at
           `/`, the pickers, the auth screens — carry whatever chrome they need.
         */}
-        <Providers>{children}</Providers>
+        <Providers auth={auth}>{children}</Providers>
       </body>
     </html>
   );

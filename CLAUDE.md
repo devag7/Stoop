@@ -284,7 +284,7 @@ Requirements: Node 22, pnpm 10, Docker.
 ```bash
 pnpm install
 # infra: from infra/, with the root .env
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres minio
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres minio auth mailpit
 pnpm build                       # seed runs dist/seed.js; web types against package dist
 pnpm db:migrate
 pnpm --filter @stoop/db seed
@@ -292,10 +292,14 @@ pnpm dev                         # web :3001, API :3000
 ```
 
 - **Logins (dev seed only):** `dev@stoop.local` (owner) and
-  `ada@stoop.local` (member), password `stoop-dev`, workspace
+  `ada@stoop.local` (member), password `stoop-dev-pass`, workspace
   "Acme Product" (`acme-product`). The seed refuses to run in production.
 - Root `.env` for local dev: `APP_URL=http://localhost:3001`,
-  `STOOP_API_ORIGIN=http://localhost:3000`. `APP_URL`/`BETTER_AUTH_URL` must be
+  `STOOP_API_ORIGIN=http://localhost:3000`, `AUTH_JWT_SECRET` (the same value
+  GoTrue gets), `AUTH_INTERNAL_URL=http://127.0.0.1:9999`. GoTrue reads
+  `APP_URL` from the same file, and its issuer must be `APP_URL/auth/v1`.
+  Dev mail lands in Mailpit (http://localhost:8025). The seed creates its two
+  accounts through GoTrue's admin API, so GoTrue must be up. `APP_URL`/`BETTER_AUTH_URL` must be
   the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
   `/api/ai`, `/api/invitations`, `/api/media`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
@@ -309,7 +313,7 @@ pnpm dev                         # web :3001, API :3000
   the base compose now refuses to start Postgres without that password.
   Migration `0003` keeps `public.users` in step through triggers on
   `auth.users`, bound by `runMigrations` after every run (GoTrue may start
-  after the app). `auth-profile.integration.test.ts` needs a real GoTrue:
+  after the app); since `0005` that run also creates any missing profile. `auth-profile.integration.test.ts` needs a real GoTrue:
   `TEST_GOTRUE_URL` + `TEST_GOTRUE_JWT_SECRET` (CI starts one; locally run the
   image with `--network host` against the test database after applying
   `auth-init.sql`; GoTrue tokens carry no issuer unless `GOTRUE_JWT_ISSUER`
@@ -319,8 +323,22 @@ pnpm dev                         # web :3001, API :3000
   `resolveActor` tries the `sb-stoop-auth-token` cookie before better-auth's,
   sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
   proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
-  `X-Stoop-Client-Ip` for GoTrue's rate limits). The e2e app runs with both.
-  better-auth still signs people in until step 8.
+  `X-Stoop-Client-Ip` for GoTrue's rate limits).
+  Step 4: the web signs in through GoTrue only (`lib/auth-client.ts`,
+  `@supabase/ssr` with the fixed cookie name; runtime `AuthConfig` from the
+  root layout, page origin on self-host); `/auth/callback` (PKCE, in the
+  browser) and `/auth/confirm` (token hash); `middleware.ts` guards `/w`;
+  tRPC waits for `whenAuthReady()`. Invitation redeem creates the account
+  through the GoTrue admin API. Compose has the `auth` service, started by
+  `infra/auth/entrypoint.sh` (sign-up only with SMTP; providers only with both
+  halves; email links under `/auth/v1/verify`, which GoTrue gets wrong by
+  default). Mail settings are `SMTP_HOST/PORT/USER/PASSWORD` and
+  `MAIL_FROM_ADDRESS/NAME` (the old `SMTP_URL`/`SMTP_FROM` are gone).
+  `restore.sh` runs `postgres/auth-owner.sql`, because a `--no-owner` restore
+  would leave GoTrue unable to read its own tables. e2e: accounts via the admin
+  API, sessions via `e2e/auth.ts` (`signInContext`; cookie chunked like
+  `@supabase/ssr`), sign-up through Mailpit. better-auth stays on the server,
+  unused by the web, until step 8.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
@@ -434,9 +452,8 @@ pnpm dev                         # web :3001, API :3000
 - `workspace.removeMember` never publishes on `topics.membership`, so a removed
   person's open socket is not cut off (both gateways handle the event; nothing
   sends it).
-- **A fresh self-hosted install cannot create its first account.**
-  `requireEmailVerification: true` is hard-coded in `packages/auth/src/auth.ts`
-  and `apps/server/src/server.ts` never passes a mailer, so sign-up sends no
-  verification mail and sign-in is refused; `install.sh`'s "create the first
-  account" step dead-ends. The seed and e2e hide it (they create users
-  directly). Phase 2 must fix it (first owner works with no SMTP set).
+- **A fresh self-hosted install with no SMTP still cannot create its first
+  account** (Oct 29). With SMTP set, sign-up, the confirmation email and
+  sign-in work (Phase 2 step 4). Without it, GoTrue sign-up is off and an
+  invitation needs an existing member. Phase 2 step 5 (the one-time setup
+  link) closes it.

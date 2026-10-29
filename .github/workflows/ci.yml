@@ -46,6 +46,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # How the sign-in server is started from .env (sign-up only with SMTP,
+      # providers only in pairs, email link paths).
+      - run: sh infra/auth/entrypoint.test.sh
       # The sign-in server (GoTrue) on the test database, before migrating, so
       # the profile triggers are bound and then tested with the real server
       # doing the inserting. Same pinned image as compose.

@@ -35,14 +35,18 @@ and prints the URL.
 |---|---|---|---|
 | `app` | `ghcr.io/devag7/stoop` | `3000`, `8443` on `127.0.0.1` | Next.js web app, tRPC API, WebSocket gateway, Hocuspocus document server, BullMQ workers — one Node process |
 | `postgres` | `pgvector/pgvector:pg17` | **none** | relational data, full-text search, and vector embeddings |
-| `valkey` | `valkey/valkey:8-alpine` | **none** | cache, job queue, realtime pub/sub |
+| `auth` | `supabase/auth` (GoTrue, pinned by digest) | **none** (browsers reach it through the app at `/auth/v1`) | accounts, passwords, confirmation and reset emails, GitHub/Google sign-in |
 | `minio` | `cgr.dev/chainguard/minio` (pinned by digest) | **none** | S3-compatible storage for attachments and avatars |
+
+Optional, off unless you turn it on: `valkey` (`valkey/valkey:8-alpine`), shared
+presence and live updates for running more than one app replica
+(`COMPOSE_PROFILES=valkey` and `VALKEY_URL`; see `.env.example`).
 
 Four is a hard limit, not a current state. Any feature that would need a fifth
 required container gets redesigned or made optional
 (`docs/PROJECT.md` §13).
 
-**Postgres, Valkey and MinIO have no host port mapping at all.** They are
+**Postgres, the sign-in server, Valkey and MinIO have no host port mapping at all.** They are
 reachable only from inside the `stoop` Docker network. There is no
 firewall rule to get wrong, because there is nothing listening on the host to
 protect.
@@ -55,6 +59,9 @@ Files, after installing:
 ├── .env                   your configuration and every secret   (mode 0600)
 ├── .env.example           the same file, documented
 ├── postgres/init.sql      extensions and roles, run once on first boot
+├── postgres/auth-init.sql the sign-in server's role and schema, run once on first boot
+├── postgres/auth-owner.sql run by restore.sh: gives the sign-in tables back to their role
+├── auth/entrypoint.sh     starts the sign-in server from your .env (sign-up only with email)
 ├── certs/                 self-signed TLS certificate
 ├── backups/               timestamped archives from ./backup.sh
 ├── backup.sh
@@ -153,6 +160,10 @@ If you have considered it and still want root, set `STOOP_ALLOW_ROOT=1`.
    so your browser cannot vouch for it. This is expected. To make the warning
    go away for real, see [Adding a domain and real TLS](#adding-a-domain-and-real-tls).
 3. **Create the first account.** It becomes the owner of the first workspace.
+   Sign-up needs email to confirm the address: set `SMTP_HOST`,
+   `MAIL_FROM_ADDRESS` and friends in `.env` first (see `.env.example`), then
+   `docker compose up -d`. Without email, sign-up is off and people join by
+   invitation link; a one-time setup link for the first account is coming.
 4. **Close registration** once your team has signed up: set
    `SIGNUP_ENABLED=false` in `.env` and run `docker compose up -d`.
 5. **AI is optional.** Nothing is configured, nothing phones home, and every

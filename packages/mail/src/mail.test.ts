@@ -50,12 +50,15 @@ describe('Resend', () => {
 describe('choosing a mailer', () => {
   it('prefers Resend, then SMTP, and needs a sender for either', () => {
     expect(
-      mailerFromEnv({ RESEND_API_KEY: 'k', SMTP_URL: 'smtp://x', MAIL_FROM: 'a@b.c' }).kind,
+      mailerFromEnv({ RESEND_API_KEY: 'k', SMTP_HOST: 'x', MAIL_FROM_ADDRESS: 'a@b.c' }).kind,
     ).toBe('resend');
-    expect(mailerFromEnv({ SMTP_URL: 'smtp://localhost:1025', MAIL_FROM: 'a@b.c' }).kind).toBe(
-      'smtp',
-    );
-    expect(() => mailerFromEnv({ RESEND_API_KEY: 'k' })).toThrow(/MAIL_FROM/);
+    expect(
+      mailerFromEnv({ SMTP_HOST: 'localhost', SMTP_PORT: '1025', MAIL_FROM_ADDRESS: 'a@b.c' }).kind,
+    ).toBe('smtp');
+    expect(() => mailerFromEnv({ RESEND_API_KEY: 'k' })).toThrow(/MAIL_FROM_ADDRESS/);
+    expect(() =>
+      mailerFromEnv({ SMTP_HOST: 'x', MAIL_FROM_ADDRESS: 'a@b.c', SMTP_PORT: 'no' }),
+    ).toThrow(/SMTP_PORT/);
   });
 
   it('prints to the console in development, and refuses to pretend in production', () => {

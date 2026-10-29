@@ -84,7 +84,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    # Production's startup script, so the suite runs the same sign-up and
+    # provider rules a real install does.
+    command: ["sh", "/stoop/entrypoint.sh"]
+    volumes:
+      - ../../../infra/auth/entrypoint.sh:/stoop/entrypoint.sh:ro
     environment:
+      APP_URL: http://127.0.0.1:3101
       GOTRUE_API_HOST: 0.0.0.0
       PORT: "9999"
       GOTRUE_DB_DRIVER: postgres
@@ -102,10 +110,11 @@ services:
       GOTRUE_PASSWORD_MIN_LENGTH: "12"
       # Set by the app's /auth/v1 proxy to the caller's address.
       GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
-      GOTRUE_SMTP_HOST: mailpit
-      GOTRUE_SMTP_PORT: "1025"
-      GOTRUE_SMTP_ADMIN_EMAIL: stoop@example.test
-      GOTRUE_SMTP_SENDER_NAME: Stoop
+      GOTRUE_URI_ALLOW_LIST: http://127.0.0.1:3101/**
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Stoop account
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM_ADDRESS: stoop@example.test
       # A test run signs up and sends mail far faster than any person.
       GOTRUE_RATE_LIMIT_EMAIL_SENT: "10000"
       GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "10000"

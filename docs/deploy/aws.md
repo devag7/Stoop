@@ -136,6 +136,7 @@ for name in POSTGRES_PASSWORD STOOP_API_PASSWORD AUTH_DB_PASSWORD VALKEY_PASSWOR
   echo "$name=$(openssl rand -hex 16)"
 done
 echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)"
+echo "AUTH_JWT_SECRET=$(openssl rand -hex 32)"
 echo "ENCRYPTION_MASTER_KEY=$(openssl rand -hex 32)"
 ```
 

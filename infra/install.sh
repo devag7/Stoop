@@ -317,7 +317,7 @@ place_file() {
 }
 
 install_files() {
-  mkdir -p "$INSTALL_DIR" "${INSTALL_DIR}/postgres" "${INSTALL_DIR}/certs" "${INSTALL_DIR}/backups"
+  mkdir -p "$INSTALL_DIR" "${INSTALL_DIR}/postgres" "${INSTALL_DIR}/auth" "${INSTALL_DIR}/certs" "${INSTALL_DIR}/backups"
   chmod 700 "$INSTALL_DIR"
   # The container reads ./certs as uid 10001; it must be able to traverse it.
   chmod 755 "${INSTALL_DIR}/certs"
@@ -325,12 +325,17 @@ install_files() {
 
   place_file "docker-compose.yml"
   place_file "postgres/init.sql"
+  place_file "postgres/auth-init.sql"
+  place_file "postgres/auth-owner.sql"
+  place_file "auth/entrypoint.sh"
   place_file ".env.example"
   place_file "backup.sh"
   place_file "restore.sh"
   place_file "README.md"
 
   chmod +x "${INSTALL_DIR}/backup.sh" "${INSTALL_DIR}/restore.sh"
+  # Read inside the sign-in container by its own user.
+  chmod 644 "${INSTALL_DIR}/auth/entrypoint.sh" "${INSTALL_DIR}/postgres/auth-init.sql"
 
   if [ -n "$SOURCE_DIR" ]; then
     ok "Configuration copied from $SOURCE_DIR"
@@ -359,7 +364,7 @@ env_has_secret() {
 env_is_complete() {
   local key
   for key in POSTGRES_PASSWORD STOOP_API_PASSWORD AUTH_DB_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
-             MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET ENCRYPTION_MASTER_KEY; do
+             MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET AUTH_JWT_SECRET ENCRYPTION_MASTER_KEY; do
     env_has_secret "$key" || return 1
   done
   return 0
@@ -367,7 +372,7 @@ env_is_complete() {
 
 write_env() {
   local dest="${INSTALL_DIR}/.env"
-  local pg_pw api_pw auth_db_pw valkey_pw minio_user minio_pw auth_secret master_key
+  local pg_pw api_pw auth_db_pw valkey_pw minio_user minio_pw auth_secret jwt_secret master_key
 
   pg_pw=$(rand_hex 24)
   api_pw=$(rand_hex 24)
@@ -376,6 +381,7 @@ write_env() {
   minio_user="stoop_$(rand_hex 4)"
   minio_pw=$(rand_hex 24)
   auth_secret=$(rand_hex 32)
+  jwt_secret=$(rand_hex 32)
   master_key=$(rand_hex 32)
 
   # umask so the file is never briefly world-readable between create and chmod.
@@ -430,30 +436,35 @@ MINIO_BROWSER=on
 
 # --- secrets ----------------------------------------------------------------
 BETTER_AUTH_SECRET=${auth_secret}
+# Signs sign-in tokens; shared by the sign-in server and the app.
+AUTH_JWT_SECRET=${jwt_secret}
 
 # Losing ENCRYPTION_MASTER_KEY makes every stored AI provider key permanently
 # undecryptable. There is no recovery path. Keep a copy off this machine.
 ENCRYPTION_MASTER_KEY=${master_key}
 
 # --- application ------------------------------------------------------------
-# The first account to sign up owns the first workspace. Set this to false once
-# your team has accounts, then: docker compose up -d
+# Sign-up needs email (below); without it people join by invitation link.
+# Set this to false once your team has accounts, then: docker compose up -d
 SIGNUP_ENABLED=true
 LOG_LEVEL=info
 
 # --- email (optional; leave empty to run without it) ------------------------
-SMTP_URL=
-SMTP_FROM=Stoop <no-reply@localhost>
-
-# --- telemetry (optional) ---------------------------------------------------
-STOOP_TELEMETRY=off
-OTEL_EXPORTER_OTLP_ENDPOINT=
+# See .env.example for examples, Resend included.
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USER=
+SMTP_PASSWORD=
+MAIL_FROM_ADDRESS=
+MAIL_FROM_NAME=Stoop
 
 # --- resource limits (see README.md) ----------------------------------------
 APP_CPU_LIMIT=2
 APP_MEMORY_LIMIT=1536m
 POSTGRES_CPU_LIMIT=2
 POSTGRES_MEMORY_LIMIT=1024m
+AUTH_CPU_LIMIT=1
+AUTH_MEMORY_LIMIT=256m
 VALKEY_CPU_LIMIT=1
 VALKEY_MEMORY_LIMIT=384m
 MINIO_CPU_LIMIT=1
@@ -479,7 +490,7 @@ setup_env() {
   if [ ! -f "$dest" ]; then
     NEW_INSTALL="yes"
     write_env
-    ok "Generated .env with 7 fresh secrets (mode 0600)"
+    ok "Generated .env with 8 fresh secrets (mode 0600)"
     return 0
   fi
 
@@ -494,6 +505,13 @@ setup_env() {
     warn "Your database was created before it existed, so create its role once:"
     warn "  set -a; . ./.env; set +a"
     warn "  docker compose exec -T -e AUTH_DB_PASSWORD postgres psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" < postgres/auth-init.sql"
+  fi
+
+  # Likewise the secret the sign-in server and the app share. Nothing was
+  # signed with it before, so adding it changes nothing that exists.
+  if ! env_has_secret AUTH_JWT_SECRET; then
+    (umask 077; printf '\n# Added by install.sh: signs sign-in tokens.\nAUTH_JWT_SECRET=%s\n' "$(rand_hex 32)" >> "$dest")
+    warn "Added AUTH_JWT_SECRET to your existing .env."
   fi
 
   if env_is_complete; then
@@ -514,7 +532,7 @@ setup_env() {
   warn "  ${backup}"
   warn "A new .env with freshly generated secrets was written."
   warn ""
-  warn "If the old file had settings you care about (APP_URL, SMTP_URL, resource"
+  warn "If the old file had settings you care about (APP_URL, SMTP_HOST, resource"
   warn "limits), copy them across by hand and run: docker compose up -d"
   warn ""
   warn "IMPORTANT: if the old file had a working ENCRYPTION_MASTER_KEY and you"
@@ -687,7 +705,7 @@ wait_for_health() {
     status=$(container_health app)
     case "$status" in
       healthy|running)
-        ok "All four containers are up"
+        ok "All four containers are up: app, database, sign-in and files"
         return 0
         ;;
       exited|dead)
@@ -741,6 +759,8 @@ print_success() {
   printf '       point a domain at this host and use a real certificate:\n'
   printf '       see "Adding a domain and real TLS" in %s/README.md\n' "$INSTALL_DIR"
   printf '    2. Create the first account. It becomes the workspace owner.\n'
+  printf '       Sign-up needs email: set SMTP_HOST and MAIL_FROM_ADDRESS in .env\n'
+  printf '       (see .env.example), then run docker compose up -d.\n'
   printf '    3. Invite your team, then set SIGNUP_ENABLED=false in .env and run\n'
   printf '       docker compose up -d to close public registration.\n'
   printf '    4. AI is optional and bring-your-own-key. Add a provider key in\n'

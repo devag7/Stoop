@@ -274,6 +274,16 @@ describe.skipIf(unreachable !== null)('profiles for sign-in accounts', () => {
     expect(direct[0]?.can).toBe(false);
   });
 
+  it('gives a profile to an account made while the triggers were not bound', async () => {
+    // The wrong boot order: GoTrue took a sign-up before the app had migrated.
+    await db.execute('drop trigger stoop_auth_user_created on auth.users');
+    const user = await createAccount({ email: address('early'), name: 'Early Bird' });
+    expect(await profile(user.id)).toBeUndefined();
+
+    await runMigrations(adminUrl);
+    expect(await profile(user.id)).toMatchObject({ name: 'Early Bird', email: address('early') });
+  });
+
   it('binds exactly three triggers however often the migrations run', async () => {
     await runMigrations(adminUrl);
     await runMigrations(adminUrl);

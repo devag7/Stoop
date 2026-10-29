@@ -2,7 +2,6 @@ import { appRouter, createCallerFactory } from '@stoop/api';
 import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
 import {
   AuthAttemptLimiter,
-  type RedeemAuthContext,
   type RedeemInvitationInput,
   betterAuthSessionResolver,
   createAuth,
@@ -25,7 +24,7 @@ import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
-import { registerAuthProxy, signInFromEnv } from './sign-in.js';
+import { type SignIn, registerAuthProxy, signInFromEnv } from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -238,13 +237,16 @@ export async function buildServer({
       });
     }
 
-    // Storage being down is reported, not fatal. Returning 503 here would make
-    // an orchestrator restart a server that is answering every request except
-    // file uploads — which fixes nothing and takes the rest down with it.
+    // Storage or sign-in being down is reported, not fatal. Returning 503 here
+    // would make an orchestrator restart a server that is answering every
+    // request except uploads or new sign-ins — which fixes nothing and takes
+    // the rest down with it. Signed-in people keep working without GoTrue.
+    const auth = await signInHealth(signIn);
     return {
-      status: storageReady ? 'ok' : 'degraded',
+      status: storageReady && auth !== 'unreachable' ? 'ok' : 'degraded',
       database: 'ok',
       storage: storageReady ? 'ok' : 'unreachable',
+      auth,
       realtime: realtime?.mode ?? (realtime ? 'valkey' : 'off'),
       environment: env.NODE_ENV,
     };
@@ -356,8 +358,8 @@ export async function buildServer({
   /**
    * Redeem an invitation as a brand-new account.
    *
-   * Outside `/api/auth/*` because better-auth's sign-up refuses when
-   * SIGNUP_ENABLED is off, and outside tRPC because tRPC's limiter keys on a
+   * Not GoTrue's sign-up, which is off on an install with no mail, and
+   * outside tRPC because tRPC's limiter keys on a
    * signed-in user and this caller has no account yet. So it takes the same
    * per-IP budget as sign-in instead: the token is 256 bits and cannot be
    * guessed, but an endpoint that creates accounts should not be free to hammer.
@@ -371,10 +373,14 @@ export async function buildServer({
       return reply.status(429).send({ error: 'Too many attempts. Wait a minute and try again.' });
     }
 
+    if (!signIn) {
+      return reply.status(503).send({ error: 'Sign-in is not set up on this server.' });
+    }
+
     try {
       const result = await redeemInvitation(
         db,
-        (await auth.$context) as unknown as RedeemAuthContext,
+        signIn.admin,
         request.body as RedeemInvitationInput,
       );
       return reply.status(201).send(result);
@@ -628,6 +634,25 @@ export async function buildServer({
   await registerWebApp(app);
 
   return app;
+}
+
+/**
+ * Whether the sign-in server answers. Self-hosted only: a hosted project is
+ * Supabase's to watch, and probing it would need its key on every poll.
+ */
+async function signInHealth(
+  signIn: SignIn | null,
+): Promise<'ok' | 'unreachable' | 'hosted' | 'off'> {
+  if (!signIn) return 'off';
+  if (signIn.kind === 'hosted') return 'hosted';
+  try {
+    const response = await fetch(`${signIn.internalUrl.replace(/\/+$/, '')}/health`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    return response.ok ? 'ok' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
 }
 
 /**

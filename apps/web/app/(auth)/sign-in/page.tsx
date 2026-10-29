@@ -1,8 +1,10 @@
 'use client';
 
+import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signIn } from '@/lib/auth-client';
+import { authErrorMessage, signIn, useAuthSettings } from '@/lib/auth-client';
+import { safeNextPath } from '@/lib/auth/next-path';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
@@ -21,13 +23,12 @@ function SignInForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const settings = useAuthSettings();
 
-  // Where the user was headed before being bounced here. Rejected unless it is
-  // a same-site path — an open redirect on a sign-in page is how credentials
-  // end up posted to somebody else's server.
+  // Where the user was headed before being bounced here, if it is a page on
+  // this site; see `safeNextPath`.
   const rawNext = params.get('next');
-  const isSameSitePath = rawNext?.startsWith('/') && !rawNext.startsWith('//');
-  const next = isSameSitePath ? (rawNext as string) : '/w';
+  const next = safeNextPath(rawNext);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -45,7 +46,7 @@ function SignInForm() {
     // A real navigation, not a client-side one.
     //
     // Sign-in is the one moment where the client router is the wrong tool. The
-    // session cookie is set by the response to the request above, and the
+    // session cookie has just been written by the call above, and the
     // router's cache still holds whatever the destination returned while signed
     // out — for `/w/anything` that is a redirect back to here. `push` alone
     // replays it; `push` with `refresh` races, and the user is left on this
@@ -75,6 +76,8 @@ function SignInForm() {
         </p>
       ) : null}
 
+      <ProviderButtons next={rawNext} onError={setError} />
+
       <TextField
         label="Email"
         type="email"
@@ -100,12 +103,18 @@ function SignInForm() {
         Sign in
       </Button>
 
-      <p className="text-center text-secondary text-sm">
-        No account?{' '}
-        <Link href="/sign-up" className="font-medium text-link hover:underline">
-          Create one
-        </Link>
-      </p>
+      {/* Only where sign-up is open: without email, people join by invitation. */}
+      {settings.data?.signUpOpen ? (
+        <p className="text-center text-secondary text-sm">
+          No account?{' '}
+          <Link
+            href={rawNext ? `/sign-up?next=${encodeURIComponent(next)}` : '/sign-up'}
+            className="font-medium text-link hover:underline"
+          >
+            Create one
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

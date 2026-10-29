@@ -1,15 +1,27 @@
 'use client';
 
+import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signUp } from '@/lib/auth-client';
+import { authErrorMessage, signUp, useAuthSettings } from '@/lib/auth-client';
 import Link from 'next/link';
-import { type FormEvent, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { type FormEvent, Suspense, useState } from 'react';
 
 /** Mirrors the server's minimum. Enforced there too — this is only feedback. */
 const MIN_PASSWORD = 12;
 
 export default function SignUpPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignUpForm />
+    </Suspense>
+  );
+}
+
+function SignUpForm() {
+  const next = useSearchParams().get('next');
+  const settings = useAuthSettings();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,7 +40,7 @@ export default function SignUpPage() {
     setBusy(true);
     setError('');
 
-    const result = await signUp.email({ name, email, password });
+    const result = await signUp.email({ name, email, password, next });
 
     if (result.error) {
       setError(authErrorMessage(result.error));
@@ -36,9 +48,11 @@ export default function SignUpPage() {
       return;
     }
 
-    // Verification is required before a session is issued, so there is nowhere
+    // The address is confirmed before a session is issued, so there is nowhere
     // to navigate yet. Say so plainly rather than dropping the user on a
-    // sign-in page that will reject them.
+    // sign-in page that will reject them. The same answer comes back for an
+    // address that already has an account, which is the point: this page does
+    // not tell a stranger who is registered.
     setDone(true);
     setBusy(false);
   }
@@ -52,12 +66,27 @@ export default function SignUpPage() {
           finish setting up your account.
         </p>
         <p className="text-sm text-tertiary leading-body">
-          Nothing arriving? On a fresh self-hosted install, email is only sent once{' '}
-          <code className="rounded bg-subtle px-1 py-0.5 font-mono text-xs">SMTP_URL</code> is set.
-          Until then, verify the account directly in the database.
+          Nothing arriving? Check your spam folder. The link works for an hour.
         </p>
         <Link href="/sign-in" className="font-medium text-link text-sm hover:underline">
           Back to sign in
+        </Link>
+      </div>
+    );
+  }
+
+  // Off without email (nobody could confirm an address) or by the operator's
+  // choice. Said up front, rather than after somebody has typed a password.
+  if (settings.data && !settings.data.signUpOpen) {
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="font-bold text-3xl text-primary tracking-tight">Joining by invitation</h1>
+        <p className="text-secondary text-sm leading-body">
+          This install isn't taking new accounts. Ask someone on your team for an invitation link;
+          it creates your account and adds you to the workspace in one step.
+        </p>
+        <Link href="/sign-in" className="font-medium text-link text-sm hover:underline">
+          Already have an account? Sign in
         </Link>
       </div>
     );
@@ -78,6 +107,8 @@ export default function SignUpPage() {
           {error}
         </p>
       ) : null}
+
+      <ProviderButtons next={next} onError={setError} />
 
       <TextField
         label="Name"

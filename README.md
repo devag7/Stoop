@@ -131,7 +131,7 @@ the browser tests against their own stack.
 
 The seed makes a chat workspace, "Acme Product", with #general, #random and
 #design, and two people: `dev@stoop.local` (owner) and `ada@stoop.local`
-(member), password `stoop-dev`. Sign in as each in two browsers to try DMs,
+(member), password `stoop-dev-pass`. Sign in as each in two browsers to try DMs,
 threads and huddles. These accounts are for development only; the seed refuses
 to run in production.
 

@@ -99,7 +99,7 @@ export {
 } from './supabase.js';
 
 export {
-  type RedeemAuthContext,
+  PASSWORD_LENGTH,
   type RedeemInvitationInput,
   redeemInvitation,
   redeemInvitationSchema,

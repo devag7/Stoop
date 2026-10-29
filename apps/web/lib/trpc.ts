@@ -1,6 +1,7 @@
 'use client';
 
 import { fence } from '@/components/realtime/RealtimeProvider';
+import { whenAuthReady } from '@/lib/auth-client';
 import { readSeqHeader } from '@/lib/realtime/fence';
 import type { AppRouter } from '@stoop/api';
 import { httpBatchLink } from '@trpc/client';
@@ -56,6 +57,9 @@ export function createTrpcClient() {
          * type of every procedure to carry a transport detail.
          */
         async fetch(input, init) {
+          // An expired access token is refreshed when the page loads; a request
+          // sent before that finishes would be answered as signed out.
+          await whenAuthReady();
           const response = await fetch(input, { ...init, credentials: 'include' });
           const seq = readSeqHeader(response);
           if (seq !== undefined) {

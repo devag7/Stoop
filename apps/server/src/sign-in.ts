@@ -4,6 +4,7 @@ import {
   createSupabaseVerifier,
   supabaseCookieReader,
 } from '@stoop/auth';
+import { type GoTrueAdmin, createGoTrueAdmin, serviceRoleToken } from '@stoop/db';
 import type { FastifyInstance } from 'fastify';
 
 import type { Env } from './env.js';
@@ -32,16 +33,20 @@ export type SignIn =
       internalUrl: string;
       jwtSecret: string;
       readCookie: SupabaseCookieReader;
+      /** Account administration (invitations, the seed): never exposed to browsers. */
+      admin: GoTrueAdmin;
     }
   | {
       kind: 'hosted';
       url: string;
       secretKey: string;
       readCookie: SupabaseCookieReader;
+      admin: GoTrueAdmin;
     };
 
 export function signInFromEnv(env: Env): SignIn | null {
   if (env.AUTH_JWT_SECRET && env.AUTH_INTERNAL_URL) {
+    const jwtSecret = env.AUTH_JWT_SECRET;
     return {
       kind: 'self-host',
       internalUrl: env.AUTH_INTERNAL_URL,
@@ -51,14 +56,25 @@ export function signInFromEnv(env: Env): SignIn | null {
       readCookie: supabaseCookieReader(
         createSupabaseVerifier({ supabaseUrl: env.APP_URL, jwtSecret: env.AUTH_JWT_SECRET }),
       ),
+      admin: createGoTrueAdmin({
+        url: env.AUTH_INTERNAL_URL,
+        token: () => serviceRoleToken(jwtSecret),
+      }),
     };
   }
   if (env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) {
+    const secretKey = env.SUPABASE_SECRET_KEY;
     return {
       kind: 'hosted',
       url: env.SUPABASE_URL,
       secretKey: env.SUPABASE_SECRET_KEY,
       readCookie: supabaseCookieReader(createSupabaseVerifier({ supabaseUrl: env.SUPABASE_URL })),
+      // Supabase's gateway takes the secret key as both apikey and bearer.
+      admin: createGoTrueAdmin({
+        url: `${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1`,
+        token: () => secretKey,
+        apikey: secretKey,
+      }),
     };
   }
   return null;

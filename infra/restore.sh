@@ -286,8 +286,8 @@ fi
 # -----------------------------------------------------------------------------
 # Stop the app
 # -----------------------------------------------------------------------------
-log "Stopping the app..."
-dc stop app >/dev/null 2>&1 || true
+log "Stopping the app and the sign-in server..."
+dc stop app auth >/dev/null 2>&1 || true
 
 # -----------------------------------------------------------------------------
 # Restore Postgres
@@ -312,6 +312,15 @@ if ! dc exec -T postgres pg_restore \
       "Then start the app again:  docker compose up -d"
 fi
 log "Database restored."
+
+# Restored with --no-owner, so the sign-in server's tables now belong to the
+# database owner, and GoTrue (its own role) could no longer read them.
+if ! dc exec -T postgres psql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" -X -q \
+      < "${INSTALL_DIR}/postgres/auth-owner.sql"; then
+  die "could not hand the sign-in tables back to their role" \
+      "The data is restored, but sign-in will fail until this runs:" \
+      "  cd ${INSTALL_DIR} && docker compose exec -T postgres psql -U ${POSTGRES_USER} -d ${POSTGRES_DB} < postgres/auth-owner.sql"
+fi
 
 # -----------------------------------------------------------------------------
 # Restore objects

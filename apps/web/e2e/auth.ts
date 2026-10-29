@@ -1,0 +1,117 @@
+import { createHmac } from 'node:crypto';
+
+import type { APIRequestContext, BrowserContext } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { createChunks, stringToBase64URL } from '@supabase/ssr';
+
+import { AUTH_JWT_SECRET, GOTRUE_URL, MAILPIT_URL, WEB_ORIGIN } from './env';
+
+/**
+ * Accounts and sessions on the suite's GoTrue.
+ *
+ * The specs about signing up and signing in drive the real forms. Everything
+ * else arranges an account and a session here, the way the browser would end
+ * up with one: GoTrue's password grant through the app's own `/auth/v1`, then
+ * the cookie `@supabase/ssr` writes (`sb-stoop-auth-token`, split into `.0`,
+ * `.1`… once it is longer than a browser keeps in one cookie).
+ */
+
+export const AUTH_COOKIE = 'sb-stoop-auth-token';
+
+/** A short-lived service-role token for GoTrue's admin API. Test stack only. */
+export function serviceToken(): string {
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const head = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
+    role: 'service_role',
+    iat: now,
+    exp: now + 300,
+  })}`;
+  return `${head}.${createHmac('sha256', AUTH_JWT_SECRET).update(head).digest('base64url')}`;
+}
+
+/** An account, unconfirmed unless asked, as an admin would create it. No email is sent. */
+export async function createGoTrueAccount(
+  request: APIRequestContext,
+  account: { name: string; email: string; password: string },
+  options: { confirmed?: boolean } = {},
+): Promise<string> {
+  const response = await request.post(`${GOTRUE_URL}/admin/users`, {
+    headers: { authorization: `Bearer ${serviceToken()}` },
+    data: {
+      email: account.email,
+      password: account.password,
+      email_confirm: options.confirmed ?? false,
+      user_metadata: { name: account.name },
+    },
+  });
+  expect(
+    response.ok(),
+    `creating ${account.email} failed: ${response.status()} ${await response.text()}`,
+  ).toBeTruthy();
+  return ((await response.json()) as { id: string }).id;
+}
+
+/** The session cookies a browser would hold after signing in. */
+export async function sessionCookies(
+  request: APIRequestContext,
+  account: { email: string; password: string },
+): Promise<{ name: string; value: string; url: string }[]> {
+  const response = await request.post(`${WEB_ORIGIN}/auth/v1/token?grant_type=password`, {
+    data: { email: account.email, password: account.password },
+  });
+  expect(
+    response.ok(),
+    `sign-in for ${account.email} failed: ${response.status()} ${await response.text()}`,
+  ).toBeTruthy();
+  const session = await response.text();
+  return createChunks(AUTH_COOKIE, `base64-${stringToBase64URL(session)}`).map(
+    ({ name, value }) => ({
+      name,
+      value,
+      url: WEB_ORIGIN,
+    }),
+  );
+}
+
+/** Signs a browser context in as `account`. */
+export async function signInContext(
+  context: BrowserContext,
+  account: { email: string; password: string },
+): Promise<void> {
+  await context.addCookies(await sessionCookies(context.request, account));
+}
+
+/**
+ * The newest email to `to` that Mailpit has caught, as plain text. Polls,
+ * because GoTrue sends after it has answered the request that caused it.
+ */
+export async function latestEmail(
+  request: APIRequestContext,
+  to: string,
+  timeoutMs = 15_000,
+): Promise<{ subject: string; text: string }> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const search = await request.get(
+      `${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+    );
+    const found = (await search.json()) as { messages?: { ID: string; Subject: string }[] };
+    const newest = found.messages?.[0];
+    if (newest) {
+      const message = await request.get(`${MAILPIT_URL}/api/v1/message/${newest.ID}`);
+      const body = (await message.json()) as { Text: string };
+      return { subject: newest.Subject, text: body.Text };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`no email to ${to} arrived within ${timeoutMs} ms`);
+}
+
+/** The first link in an email that goes through the sign-in server's /verify. */
+export function verifyLink(text: string): string {
+  const link = text.match(/https?:\/\/\S+\/auth\/v1\/verify\S+/)?.[0];
+  if (!link) throw new Error(`no confirmation link in:\n${text}`);
+  // Plain-text mail may wrap the address in brackets or end it with punctuation.
+  return link.replace(/[)>\].,]+$/, '').replaceAll('&amp;', '&');
+}
