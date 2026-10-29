@@ -295,11 +295,7 @@ services:
       # per-address limits are per person and not per app container.
       GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
       GOTRUE_MAILER_AUTOCONFIRM: "false"
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Stoop account
-      GOTRUE_MAILER_SUBJECTS_RECOVERY: Reset your Stoop password
-      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your Stoop sign-in link
-      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: Confirm your new email address for Stoop
-      GOTRUE_MAILER_SUBJECTS_INVITE: You have been invited to Stoop
+      # Email subjects and link lifetime: defaults in auth/entrypoint.sh.
       SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

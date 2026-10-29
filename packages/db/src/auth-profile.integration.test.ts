@@ -256,6 +256,25 @@ describe.skipIf(unreachable !== null)('profiles for sign-in accounts', () => {
     expect(await alive(claims.session_id, user.id)).toBe(false);
   });
 
+  it('takes a new password set by the command in SETUP.md, for an install with no email', async () => {
+    // "I forgot my password" without email: the operator runs this in the
+    // postgres container. GoTrue must accept the hash pgcrypto makes.
+    const email = address('forgot');
+    await createAccount({ email, password: 'the-old-long-password', emailConfirm: true });
+    await db.execute(
+      `update auth.users set encrypted_password = crypt('the-new-long-password', gen_salt('bf', 10)) where email = '${email}'`,
+    );
+
+    const grant = (password: string) =>
+      fetch(`${gotrueUrl}/token?grant_type=password`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      }).then((response) => response.status);
+    expect(await grant('the-new-long-password')).toBe(200);
+    expect(await grant('the-old-long-password')).toBe(400);
+  });
+
   it('lets the app ask its two questions, and nothing else', async () => {
     const humans = await asApp.execute<{ yes: boolean }>(
       'select public.stoop_has_human_users() as yes',

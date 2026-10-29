@@ -34,12 +34,13 @@ export function modeFor(pathname: string, base: string): ModeKey {
     case 'inbox':
       return 'activity';
     case 'settings':
-      // Teams is a workspace setting, not an agent one. It lives under
+      // Your profile, and Teams, are not agent settings. It lives under
       // `/settings` because that is where the route belongs, and under Home in
       // the rail because that is where a person looks for it — the two do not
       // have to agree, and making them agree would mean either a worse address
       // or a worse menu.
-      return pathname.startsWith(`${base}/settings/teams`) ||
+      return pathname.startsWith(`${base}/settings/profile`) ||
+        pathname.startsWith(`${base}/settings/teams`) ||
         pathname.startsWith(`${base}/settings/people`) ||
         pathname.startsWith(`${base}/settings/workspace`) ||
         pathname.startsWith(`${base}/settings/new-workspace`)

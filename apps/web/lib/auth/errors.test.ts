@@ -7,7 +7,10 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage({ code: 'invalid_credentials' })).toMatch(/do not match/);
     expect(authErrorMessage({ code: 'email_not_confirmed' })).toMatch(/confirm your address/);
     expect(authErrorMessage({ code: 'signup_disabled' })).toMatch(/invite you/);
-    expect(authErrorMessage({ code: 'over_email_send_rate_limit' })).toMatch(/Too many/);
+    expect(authErrorMessage({ code: 'over_request_rate_limit' })).toMatch(/Too many/);
+    // GoTrue sends one email per address per minute: say that, not "too many".
+    expect(authErrorMessage({ code: 'over_email_send_rate_limit' })).toMatch(/Wait a minute/);
+    expect(authErrorMessage({ code: 'same_password' })).toMatch(/different from your current/);
   });
 
   it('falls back on the status, then the message', () => {

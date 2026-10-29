@@ -1,14 +1,17 @@
 'use client';
 
 import { authErrorMessage, whenAuthReady } from '@/lib/auth-client';
+import { type CallbackOutcome, callbackOutcome, parseFlow } from '@/lib/auth/callback';
 import { safeNextPath } from '@/lib/auth/next-path';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 /**
- * Where the sign-in server sends people back to: the confirmation link in a
- * sign-up email, and the return from GitHub or Google.
+ * Where the sign-in server sends people back to: every link in its emails
+ * (sign-up confirmation, sign-in link, password reset, address change), and
+ * the return from GitHub or Google. `flow` says which; the app puts it in the
+ * link when it asks for one.
  *
  * The exchange itself happens in the browser, by supabase-js, when the client
  * starts on this page: it finds `?code=` in the address and trades it, with
@@ -27,11 +30,15 @@ export default function AuthCallbackPage() {
   );
 }
 
-type State = { kind: 'working' } | { kind: 'confirmed' } | { kind: 'failed'; message: string };
+type State =
+  | { kind: 'working' }
+  | { kind: 'done'; outcome: CallbackOutcome }
+  | { kind: 'failed'; message: string };
 
 function Callback() {
   const params = useSearchParams();
   const next = safeNextPath(params.get('next'));
+  const flow = parseFlow(params.get('flow'));
   const [state, setState] = useState<State>({ kind: 'working' });
 
   useEffect(() => {
@@ -49,20 +56,29 @@ function Callback() {
       return;
     }
 
+    // The first of the two address-change links: done on the server, and
+    // there is nothing to sign in with yet. Said even to somebody already
+    // signed in here, who would otherwise be sent on without being told.
+    const message = params.get('message') ?? fragment.get('message');
+    if (message) {
+      setState({ kind: 'done', outcome: callbackOutcome({ flow, message, next }) });
+      return;
+    }
+
     let alive = true;
     whenAuthReady().then((session) => {
       if (!alive) return;
       // A full load, as after any sign-in: see the sign-in page.
       if (session) window.location.assign(next);
-      // No session from a confirmation link means it was opened in another
-      // browser than the one that signed up, which holds the other half of the
-      // exchange. The address is confirmed all the same.
-      else setState({ kind: 'confirmed' });
+      // No session means the link was opened in another browser than the one
+      // that asked for it, which holds the other half of the exchange. What
+      // that leaves depends on what the link was for.
+      else setState({ kind: 'done', outcome: callbackOutcome({ flow, message: null, next }) });
     });
     return () => {
       alive = false;
     };
-  }, [params, next]);
+  }, [params, next, flow]);
 
   if (state.kind === 'working') {
     return (
@@ -73,18 +89,14 @@ function Callback() {
     );
   }
 
-  if (state.kind === 'confirmed') {
+  if (state.kind === 'done') {
+    const { outcome } = state;
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="font-bold text-3xl text-primary tracking-tight">You're confirmed</h1>
-        <p className="text-secondary text-sm leading-body">
-          Your email address is confirmed. Sign in to continue.
-        </p>
-        <Link
-          href={`/sign-in?next=${encodeURIComponent(next)}`}
-          className="font-medium text-link text-sm hover:underline"
-        >
-          Sign in
+        <h1 className="font-bold text-3xl text-primary tracking-tight">{outcome.title}</h1>
+        <p className="text-secondary text-sm leading-body">{outcome.body}</p>
+        <Link href={outcome.action.href} className="font-medium text-link text-sm hover:underline">
+          {outcome.action.label}
         </Link>
       </div>
     );
@@ -99,8 +111,11 @@ function Callback() {
       >
         {state.message}
       </p>
-      <Link href="/sign-in" className="font-medium text-link text-sm hover:underline">
-        Back to sign in
+      <Link
+        href={flow === 'recovery' ? '/forgot-password' : '/sign-in'}
+        className="font-medium text-link text-sm hover:underline"
+      >
+        {flow === 'recovery' ? 'Send a new link' : 'Back to sign in'}
       </Link>
     </div>
   );

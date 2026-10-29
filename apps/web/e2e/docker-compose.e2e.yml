@@ -111,7 +111,6 @@ services:
       # Set by the app's /auth/v1 proxy to the caller's address.
       GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
       GOTRUE_URI_ALLOW_LIST: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/**
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Stoop account
       # Empty in the fresh-install suite: a bare install has no mail server.
       SMTP_HOST: ${E2E_SMTP_HOST-mailpit}
       SMTP_PORT: "1025"
@@ -122,6 +121,9 @@ services:
       GOTRUE_RATE_LIMIT_VERIFY: "10000"
       GOTRUE_RATE_LIMIT_OTP: "10000"
       GOTRUE_RATE_LIMIT_SIGN_UP_SIGN_IN: "10000"
+      # One email per address per minute in production; tests send two in
+      # seconds (a reset after a sign-in link, an address change).
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
     ports:
       - "127.0.0.1:${E2E_GOTRUE_PORT:-59999}:9999"
     healthcheck:

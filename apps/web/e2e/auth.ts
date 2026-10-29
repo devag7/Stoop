@@ -1,10 +1,10 @@
 import { createHmac } from 'node:crypto';
 
-import type { APIRequestContext, BrowserContext } from '@playwright/test';
+import type { APIRequestContext, Browser, BrowserContext, Cookie } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { createChunks, stringToBase64URL } from '@supabase/ssr';
 
-import { AUTH_JWT_SECRET, GOTRUE_URL, MAILPIT_URL, WEB_ORIGIN } from './env';
+import { API_ORIGIN, AUTH_JWT_SECRET, GOTRUE_URL, MAILPIT_URL, WEB_ORIGIN } from './env';
 
 /**
  * Accounts and sessions on the suite's GoTrue.
@@ -89,15 +89,26 @@ export async function signInContext(
 export async function latestEmail(
   request: APIRequestContext,
   to: string,
-  timeoutMs = 15_000,
+  options: {
+    /**
+     * Only mail that arrived after this moment (ms since the epoch). Mailpit
+     * is never emptied, so a second email to the same address would otherwise
+     * be answered with the first.
+     */
+    after?: number;
+    /** Only mail with exactly this subject. */
+    subject?: string;
+    timeoutMs?: number;
+  } = {},
 ): Promise<{ subject: string; text: string }> {
+  const timeoutMs = options.timeoutMs ?? 15_000;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const search = await request.get(
-      `${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+    const newest = (await emailsTo(request, to)).find(
+      (message) =>
+        (options.after === undefined || Date.parse(message.Created) >= options.after - 250) &&
+        (options.subject === undefined || message.Subject === options.subject),
     );
-    const found = (await search.json()) as { messages?: { ID: string; Subject: string }[] };
-    const newest = found.messages?.[0];
     if (newest) {
       const message = await request.get(`${MAILPIT_URL}/api/v1/message/${newest.ID}`);
       const body = (await message.json()) as { Text: string };
@@ -106,6 +117,58 @@ export async function latestEmail(
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new Error(`no email to ${to} arrived within ${timeoutMs} ms`);
+}
+
+/** Every email Mailpit holds for `to`, newest first. */
+export async function emailsTo(
+  request: APIRequestContext,
+  to: string,
+): Promise<{ ID: string; Subject: string; Created: string }[]> {
+  const search = await request.get(
+    `${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
+  );
+  const found = (await search.json()) as {
+    messages?: { ID: string; Subject: string; Created: string }[];
+  };
+  return found.messages ?? [];
+}
+
+/**
+ * Whether these cookies can still open a live connection. The server asks the
+ * sign-in server's own records before it opens a socket, so this is how a test
+ * sees a session that has been ended elsewhere (sign-out, a password change).
+ */
+export async function socketOpens(browser: Browser, cookies: Cookie[]): Promise<boolean> {
+  const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+  await context.addCookies(cookies);
+  const page = await context.newPage();
+  await page.goto('/sign-in');
+  const opened = await page.evaluate(
+    (url) =>
+      new Promise<boolean>((resolve) => {
+        const socket = new WebSocket(url);
+        socket.onopen = () => {
+          socket.close();
+          resolve(true);
+        };
+        socket.onerror = () => resolve(false);
+        setTimeout(() => resolve(false), 10_000);
+      }),
+    `${API_ORIGIN.replace(/^http/, 'ws')}/api/realtime`,
+  );
+  await context.close();
+  return opened;
+}
+
+/** The status the sign-in server gives a password grant: 200 signs in, 400 is refused. */
+export async function passwordGrant(
+  request: APIRequestContext,
+  account: { email: string; password: string },
+): Promise<number> {
+  const response = await request.post(`${WEB_ORIGIN}/auth/v1/token?grant_type=password`, {
+    data: { email: account.email, password: account.password },
+  });
+  return response.status();
 }
 
 /** The first link in an email that goes through the sign-in server's /verify. */

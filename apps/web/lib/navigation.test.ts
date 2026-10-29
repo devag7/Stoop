@@ -18,10 +18,12 @@ describe('which rail item lights up', () => {
     expect(modeFor(`${BASE}/dms`, BASE)).toBe('dms');
   });
 
-  it('sends settings to agents, except teams', () => {
+  it('sends settings to agents, except your profile and the workspace ones', () => {
     expect(modeFor(`${BASE}/settings/ai`, BASE)).toBe('agents');
     expect(modeFor(`${BASE}/assistant`, BASE)).toBe('agents');
     expect(modeFor(`${BASE}/settings/teams`, BASE)).toBe('home');
+    // Your own profile is not an agent setting (it lit up Agents until Oct 29).
+    expect(modeFor(`${BASE}/settings/profile`, BASE)).toBe('home');
     expect(modeFor(`${BASE}/settings/people`, BASE)).toBe('home');
     expect(modeFor(`${BASE}/settings/workspace`, BASE)).toBe('home');
     expect(modeFor(`${BASE}/settings/new-workspace`, BASE)).toBe('home');

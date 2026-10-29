@@ -34,6 +34,25 @@ export GOTRUE_MAILER_URLPATHS_CONFIRMATION=/auth/v1/verify
 export GOTRUE_MAILER_URLPATHS_INVITE=/auth/v1/verify
 export GOTRUE_MAILER_URLPATHS_RECOVERY=/auth/v1/verify
 export GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE=/auth/v1/verify
+# (The sign-in link email uses the recovery path.)
+
+# What the emails say and how long their links last. Defaults only: an
+# operator's own value wins. Here rather than in each compose file, so every
+# stack, the e2e one included, sends the same mail.
+: "${GOTRUE_MAILER_SUBJECTS_CONFIRMATION:=Confirm your Stoop account}"
+: "${GOTRUE_MAILER_SUBJECTS_RECOVERY:=Reset your Stoop password}"
+: "${GOTRUE_MAILER_SUBJECTS_MAGIC_LINK:=Your Stoop sign-in link}"
+: "${GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE:=Confirm your new email address for Stoop}"
+: "${GOTRUE_MAILER_SUBJECTS_INVITE:=You have been invited to Stoop}"
+# An hour, as the screens say. GoTrue's own default is a day.
+: "${GOTRUE_MAILER_OTP_EXP:=3600}"
+export GOTRUE_MAILER_SUBJECTS_CONFIRMATION GOTRUE_MAILER_SUBJECTS_RECOVERY \
+  GOTRUE_MAILER_SUBJECTS_MAGIC_LINK GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE \
+  GOTRUE_MAILER_SUBJECTS_INVITE GOTRUE_MAILER_OTP_EXP
+# Changing the address needs a link from the old address as well as the new
+# one (GoTrue's default, stated so nobody turns it off by accident): a stolen
+# session alone cannot move the account somewhere it can reset the password.
+export GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED=true
 
 if [ -n "${SMTP_HOST:-}" ]; then
   [ -n "${MAIL_FROM_ADDRESS:-}" ] || fail "MAIL_FROM_ADDRESS is required when SMTP_HOST is set."

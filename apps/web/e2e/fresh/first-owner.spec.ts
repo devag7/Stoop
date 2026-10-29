@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { AUTH_JWT_SECRET } from '../env';
+import { AUTH_JWT_SECRET, WEB_ORIGIN } from '../env';
 
 /**
  * A bare self-hosted install: an empty database, and a sign-in server with
@@ -78,6 +78,26 @@ test('the first owner comes in through the setup link, and the link then closes'
   );
   await expect(page.getByRole('status').filter({ hasText: 'could not be sent' })).toHaveCount(0);
   expect(await page.getByLabel('Invite link').inputValue()).toContain('/invite/');
+
+  // Nothing that needs an email is offered as if it would arrive.
+  await page.goto('/w/fresh-team/settings/profile');
+  await expect(
+    page.getByText('Changing your address needs this install to send email.'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change password' })).toBeVisible();
+
+  // Signed out, there is no sign-in link to ask for, and a forgotten password
+  // is a question for whoever runs the install.
+  const visitor = await page.context().browser()?.newContext({ baseURL: WEB_ORIGIN });
+  if (!visitor) throw new Error('no browser');
+  const signedOut = await visitor.newPage();
+  await signedOut.goto('/sign-in');
+  await expect(signedOut.getByRole('link', { name: 'Forgot password?' })).toBeVisible();
+  await expect(signedOut.getByRole('button', { name: 'Email me a sign-in link' })).toHaveCount(0);
+  await signedOut.goto('/forgot-password');
+  await expect(signedOut.getByText('This install doesn’t send email')).toBeVisible();
+  await expect(signedOut.getByRole('button', { name: 'Send reset link' })).toHaveCount(0);
+  await visitor.close();
 
   // The link is spent: the page says so, and the API refuses even the right token.
   await page.goto(`/setup?token=${TOKEN}`);

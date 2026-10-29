@@ -28,8 +28,12 @@ export function authErrorMessage(error: AuthFailure | null): string {
       return 'Passwords need to be at least 12 characters.';
     case 'signup_disabled':
       return 'This install is not taking new accounts. Ask an admin to invite you.';
-    case 'over_request_rate_limit':
+    case 'same_password':
+      return 'Choose a password different from your current one.';
     case 'over_email_send_rate_limit':
+      // One email per address per minute, whatever it was for.
+      return 'We just sent you an email. Wait a minute before asking for another.';
+    case 'over_request_rate_limit':
       return 'Too many attempts. Wait a minute and try again.';
     case 'otp_expired':
     case 'flow_state_expired':

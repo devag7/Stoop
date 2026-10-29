@@ -260,6 +260,11 @@ function apiRewrites() {
       source: '/api/setup',
       destination: `${apiOrigin}/api/setup`,
     },
+    /** Which email-based sign-in screens the install can offer. */
+    {
+      source: '/api/sign-in/:path*',
+      destination: `${apiOrigin}/api/sign-in/:path*`,
+    },
     /**
      * The sign-in server (GoTrue), which the API process proxies at
      * `/auth/v1` on a self-hosted install. Browsers reach it at the app's own

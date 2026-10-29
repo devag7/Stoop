@@ -29,6 +29,15 @@ expect() {
 
 expect "email links under /auth/v1" "GOTRUE_MAILER_URLPATHS_CONFIRMATION=/auth/v1/verify"
 expect "reset links under /auth/v1" "GOTRUE_MAILER_URLPATHS_RECOVERY=/auth/v1/verify"
+expect "invite links under /auth/v1" "GOTRUE_MAILER_URLPATHS_INVITE=/auth/v1/verify"
+expect "address-change links under /auth/v1" "GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE=/auth/v1/verify"
+expect "reset email has Stoop's subject" "GOTRUE_MAILER_SUBJECTS_RECOVERY=Reset your Stoop password"
+expect "sign-in link email has Stoop's subject" "GOTRUE_MAILER_SUBJECTS_MAGIC_LINK=Your Stoop sign-in link"
+expect "address-change email has Stoop's subject" "GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE=Confirm your new email address for Stoop"
+expect "an operator's subject wins" "GOTRUE_MAILER_SUBJECTS_RECOVERY=Reset it" GOTRUE_MAILER_SUBJECTS_RECOVERY="Reset it"
+expect "links last an hour" "GOTRUE_MAILER_OTP_EXP=3600"
+expect "an operator's link life wins" "GOTRUE_MAILER_OTP_EXP=600" GOTRUE_MAILER_OTP_EXP=600
+expect "address change confirmed from both addresses" "GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED=true"
 expect "no SMTP: sign-up off" "GOTRUE_DISABLE_SIGNUP=true"
 expect "SMTP: sign-up on" "GOTRUE_DISABLE_SIGNUP=false" SMTP_HOST=smtp.example.com MAIL_FROM_ADDRESS=a@example.com
 expect "SMTP but SIGNUP_ENABLED=false: off" "GOTRUE_DISABLE_SIGNUP=true" SMTP_HOST=smtp.example.com MAIL_FROM_ADDRESS=a@example.com SIGNUP_ENABLED=false

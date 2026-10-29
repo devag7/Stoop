@@ -26,7 +26,13 @@ import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
 import { registerSetupRoutes } from './setup.js';
-import { type SignIn, registerAuthProxy, signInFromEnv } from './sign-in.js';
+import {
+  type SignIn,
+  registerAuthProxy,
+  registerSignInOptions,
+  signInFromEnv,
+  signInOptions,
+} from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -472,6 +478,8 @@ export async function buildServer({
     await registerAuthProxy(app, signIn.internalUrl);
     registerSetupRoutes(app, { db, signIn, limiter });
   }
+  // Which of the email-based sign-in screens this install can offer.
+  registerSignInOptions(app, signInOptions(signIn, mailer !== undefined));
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
   // verification, password reset.

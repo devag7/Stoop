@@ -104,6 +104,29 @@ export const CLIENT_IP_HEADER = 'x-stoop-client-ip';
  * outside. Cookies are not forwarded either, since GoTrue reads none and they
  * are the user's Stoop session.
  */
+/** What the sign-in screens may offer. Public: it says nothing about any account. */
+export interface SignInOptions {
+  /**
+   * Whether the sign-in server can send email: sign-in links, password resets
+   * and address changes. Self-hosted, that is exactly when SMTP is set up,
+   * which is when `infra/auth/entrypoint.sh` gives GoTrue a mail server too.
+   * Hosted Supabase always can.
+   */
+  email: boolean;
+}
+
+export function signInOptions(signIn: SignIn | null, smtpConfigured: boolean): SignInOptions {
+  if (signIn?.kind === 'hosted') return { email: true };
+  return { email: signIn?.kind === 'self-host' && smtpConfigured };
+}
+
+/** `GET /api/sign-in/options`. Not under `/api/auth`, which is better-auth's until it goes. */
+export function registerSignInOptions(app: FastifyInstance, options: SignInOptions): void {
+  app.get('/api/sign-in/options', async (_request, reply) => {
+    return reply.header('cache-control', 'no-store').send(options);
+  });
+}
+
 export async function registerAuthProxy(app: FastifyInstance, internalUrl: string): Promise<void> {
   await app.register(httpProxy, {
     upstream: internalUrl,

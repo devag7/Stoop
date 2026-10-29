@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckEmail } from '@/components/auth/CheckEmail';
 import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
@@ -59,19 +60,10 @@ function SignUpForm() {
 
   if (done) {
     return (
-      <div className="flex flex-col gap-4">
-        <h1 className="font-bold text-3xl text-primary tracking-tight">Check your email</h1>
-        <p className="text-secondary text-sm leading-body">
-          We sent a confirmation link to <span className="text-primary">{email}</span>. Open it to
-          finish setting up your account.
-        </p>
-        <p className="text-sm text-tertiary leading-body">
-          Nothing arriving? Check your spam folder. The link works for an hour.
-        </p>
-        <Link href="/sign-in" className="font-medium text-link text-sm hover:underline">
-          Back to sign in
-        </Link>
-      </div>
+      <CheckEmail
+        email={email}
+        purpose={{ what: 'a confirmation link', to: 'finish setting up your account' }}
+      />
     );
   }
 

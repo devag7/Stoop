@@ -5,7 +5,14 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { envSchema } from './env.js';
-import { CLIENT_IP_HEADER, isAdminPath, registerAuthProxy, signInFromEnv } from './sign-in.js';
+import {
+  CLIENT_IP_HEADER,
+  isAdminPath,
+  registerAuthProxy,
+  registerSignInOptions,
+  signInFromEnv,
+  signInOptions,
+} from './sign-in.js';
 
 /** The least a valid environment needs, so each case varies only sign-in. */
 const BASE = {
@@ -171,5 +178,35 @@ describe('the /auth/v1 proxy', () => {
     const response = await app.inject({ method: 'GET', url: '/auth/v1/%61dmin/users' });
     expect(response.statusCode).toBe(404);
     expect(seen).toBeNull();
+  });
+});
+
+describe('what the sign-in screens may offer', () => {
+  const parse = (extra: Record<string, string>) => {
+    const env = envSchema.safeParse({ ...BASE, ...extra });
+    if (!env.success) throw new Error('bad test environment');
+    return signInFromEnv(env.data);
+  };
+  const selfHost = () => parse({ AUTH_JWT_SECRET: SECRET, AUTH_INTERNAL_URL: 'http://auth:9999' });
+
+  it('offers email only when a self-hosted install has SMTP', () => {
+    expect(signInOptions(selfHost(), true)).toEqual({ email: true });
+    expect(signInOptions(selfHost(), false)).toEqual({ email: false });
+  });
+
+  it('always offers email on hosted Supabase, and never without a sign-in server', () => {
+    const hosted = parse({ SUPABASE_URL: 'https://abcd.supabase.co', SUPABASE_SECRET_KEY: 'k' });
+    expect(signInOptions(hosted, false)).toEqual({ email: true });
+    expect(signInOptions(null, true)).toEqual({ email: false });
+  });
+
+  it('answers anyone, uncached', async () => {
+    const app = Fastify();
+    registerSignInOptions(app, { email: true });
+    const response = await app.inject({ method: 'GET', url: '/api/sign-in/options' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ email: true });
+    expect(response.headers['cache-control']).toBe('no-store');
+    await app.close();
   });
 });

@@ -71,7 +71,11 @@ assistant that can read and write in your workspace (with your approval).
 
 ### You and your workspace
 
-- **Your profile** — full name, display name, timezone, and a profile picture.
+- **Your profile** — full name, display name, timezone, and a profile picture,
+  plus your email address and password (both ask for your current password).
+- **Signing in** with a password, or (when the install sends email) with a
+  one-time link emailed to you. **Forgot password?** on the sign-in page sends
+  a reset link.
 - **Sign out**, from the menu under your avatar.
 - **Workspace logo**, name, description and timezone.
 - **People** — invite someone by email (or with a link to pass on when the
@@ -106,8 +110,7 @@ AI turn leaves an audit record.
 
 ### Not here yet
 
-These are planned, **not available today**: sign-in through Supabase with real
-email (sign-up confirmation, password reset), paid plans on the hosted
+These are planned, **not available today**: paid plans on the hosted
 version, creating documents in the app, and an Android app.
 
 **One app, two editions.** Self-hosted (the default), the home page goes
@@ -157,7 +160,8 @@ without it, you copy the link from the screen and send it yourself. No email
 is needed for that either.
 
 **Email is optional.** Set it up if you want people to sign up on their own,
-or later to reset forgotten passwords by email. In `~/stoop/.env`:
+reset a forgotten password themselves, sign in with an emailed link, change
+their address, and get invitations in their inbox. In `~/stoop/.env`:
 
 ```bash
 SMTP_HOST=smtp.resend.com        # any SMTP service works; Resend has a free tier
@@ -689,8 +693,22 @@ restrictive network you may need `STOOP_ICE_SERVERS`.
 
 **I forgot my password**
 
-There is no password reset yet — it needs email. For the sample accounts, run
-the seed again (Part 2, Step 6); it puts `stoop-dev-pass` back.
+If the install sends email: click **Forgot password?** on the sign-in page.
+The link that arrives works for an hour, in the browser you asked from.
+
+If it doesn't send email, whoever runs it sets a new password by hand. In
+`~/stoop` (use the person's address and a new password of at least 12
+characters):
+
+```bash
+docker compose exec postgres psql -U stoop -d stoop -c \
+  "update auth.users set encrypted_password = crypt('NEW-PASSWORD', gen_salt('bf', 10)) where email = 'person@example.com'"
+```
+
+It prints `UPDATE 1` when it found the account. Tell the person their new
+password; they can change it in their profile once they're in. For the sample
+accounts on your own computer, running the seed again (Part 2, Step 6) also
+puts `stoop-dev-pass` back.
 
 **Starting over from nothing** (deletes all data)
 

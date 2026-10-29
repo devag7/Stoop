@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@stoop/ui';
-import { type InputHTMLAttributes, useId } from 'react';
+import { type InputHTMLAttributes, type Ref, useId } from 'react';
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {
   label: string;
@@ -11,6 +11,8 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   hint?: string;
   /** Text pinned inside the left edge — e.g. a URL prefix on a slug field. */
   prefix?: string;
+  /** To focus or check the input from outside (React 19 passes it as a prop). */
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function TextField({
@@ -18,6 +20,7 @@ export function TextField({
   error,
   hint,
   prefix,
+  ref,
   className,
   required,
   ...props
@@ -49,6 +52,7 @@ export function TextField({
           </span>
         ) : null}
         <input
+          ref={ref}
           id={id}
           required={required}
           // aria-invalid drives the screen-reader announcement; the border

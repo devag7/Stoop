@@ -307,7 +307,7 @@ pnpm dev                         # web :3001, API :3000
   Dev mail lands in Mailpit (http://localhost:8025). The seed creates its two
   accounts through GoTrue's admin API, so GoTrue must be up. `APP_URL`/`BETTER_AUTH_URL` must be
   the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
-  `/api/ai`, `/api/invitations`, `/api/media`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
+  `/api/ai`, `/api/invitations`, `/api/media`, `/api/setup`, `/api/sign-in`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
 - Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
   and set `VALKEY_URL`). e2e stack: Postgres 55432, MinIO 59000, GoTrue 59999,
@@ -360,6 +360,18 @@ pnpm dev                         # web :3001, API :3000
   applies; the link is always shown too. The main e2e stack sends to Mailpit
   (the collaboration spec reads the invitation there), the fresh one does not.
   Dev: root `.env` `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`.
+  Step 7: sign-in link (`signIn.link`, existing accounts only; `otp_disabled`
+  answered as sent), `/forgot-password`, `/reset-password` (form only for a
+  session whose token has `amr: recovery`, `lib/auth/recovery.ts`), and
+  Profile's "Email and password" (`AccountSecurity.tsx`; current password
+  checked with a throwaway grant). Every email link carries `flow=` so
+  `/auth/callback` says the right thing when opened in another browser
+  (`lib/auth/callback.ts`). `GET /api/sign-in/options` → `{ email }` hides
+  what can't arrive. Subjects, one-hour links and secure email change are
+  defaults in `infra/auth/entrypoint.sh` (all stacks). GoTrue facts from the
+  spike: one email per address per minute (e2e sets 1s), a password change
+  ends every other session, an address change needs both links. No-email
+  reset is the SQL in SETUP.md, tested in `auth-profile.integration.test.ts`.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;

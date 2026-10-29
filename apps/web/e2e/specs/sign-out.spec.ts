@@ -1,6 +1,4 @@
-import type { Browser, Cookie } from '@playwright/test';
-
-import { API_ORIGIN, WEB_ORIGIN } from '../env';
+import { socketOpens } from '../auth';
 import { expect, test } from '../fixtures';
 
 /**
@@ -12,28 +10,6 @@ import { expect, test } from '../fixtures';
  * opens one. This opens a socket with the cookies from before sign-out, in a
  * browser that never signed out itself.
  */
-
-async function socketOpens(browser: Browser, cookies: Cookie[]): Promise<boolean> {
-  const context = await browser.newContext({ baseURL: WEB_ORIGIN });
-  await context.addCookies(cookies);
-  const page = await context.newPage();
-  await page.goto('/sign-in');
-  const opened = await page.evaluate(
-    (url) =>
-      new Promise<boolean>((resolve) => {
-        const socket = new WebSocket(url);
-        socket.onopen = () => {
-          socket.close();
-          resolve(true);
-        };
-        socket.onerror = () => resolve(false);
-        setTimeout(() => resolve(false), 10_000);
-      }),
-    `${API_ORIGIN.replace(/^http/, 'ws')}/api/realtime`,
-  );
-  await context.close();
-  return opened;
-}
 
 test('signing out closes the door to live connections', async ({
   page,

@@ -41,7 +41,18 @@ const CANARY_TABLES = ['users', 'workspaces', 'members', 'channels', 'threads', 
  * do with compilation. Paying it once, here, in series, removes a whole class
  * of flake that looks exactly like an application bug.
  */
-const ROUTES = ['/', '/sign-in', '/sign-up', '/w', '/w/warm-up', '/w/warm-up/c/warm-up'];
+const ROUTES = [
+  '/',
+  '/sign-in',
+  '/sign-up',
+  '/forgot-password',
+  '/reset-password',
+  '/auth/callback',
+  '/w',
+  '/w/warm-up',
+  '/w/warm-up/c/warm-up',
+  '/w/warm-up/settings/profile',
+];
 
 export default async function globalSetup(): Promise<void> {
   await assertDatabaseIsUsable();

@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 
+import type { CallbackFlow } from './auth/callback';
 import type { AuthConfig } from './auth/config';
 import { type AuthFailure, authErrorMessage } from './auth/errors';
 import { safeNextPath } from './auth/next-path';
@@ -83,6 +84,24 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState>({ session: null, ready: false });
 
+/**
+ * The raw sign-in session, for the few screens that need more than
+ * `useSession`'s shape: Profile reads the pending address change and whether
+ * the account has a password at all.
+ */
+export function useAuthSession(): AuthState {
+  return useContext(AuthContext);
+}
+
+/**
+ * Whether the account can sign in with a password. One made through GitHub
+ * or Google has none until it sets one, so there is no current password to
+ * ask for.
+ */
+export function hasPassword(session: Session | null): boolean {
+  return Boolean(session?.user.identities?.some((identity) => identity.provider === 'email'));
+}
+
 /** Holds the session for the page, and follows sign-in, refresh and sign-out. */
 export function AuthProvider({
   config: given,
@@ -151,9 +170,13 @@ export function useSession(): { data: { user: SessionUser } | null; isPending: b
 const failure = (error: { code?: string; message?: string; status?: number } | null) =>
   error ? { code: error.code, message: error.message, status: error.status } : null;
 
-/** Where GoTrue sends people back to, with the page they were headed for. */
-export function callbackUrl(next: string | null | undefined): string {
-  return `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNextPath(next))}`;
+/**
+ * Where GoTrue sends people back to, with the page they were headed for and
+ * what the link was for, so `/auth/callback` can say the right thing when it
+ * is opened in another browser (`lib/auth/callback.ts`).
+ */
+export function callbackUrl(next: string | null | undefined, flow: CallbackFlow): string {
+  return `${window.location.origin}/auth/callback?flow=${flow}&next=${encodeURIComponent(safeNextPath(next))}`;
 }
 
 export const signIn = {
@@ -169,11 +192,90 @@ export const signIn = {
   ): Promise<{ error: AuthFailure | null }> {
     const { error } = await supabase().auth.signInWithOAuth({
       provider,
-      options: { redirectTo: callbackUrl(next) },
+      options: { redirectTo: callbackUrl(next, 'signin') },
     });
     return { error: failure(error) };
   },
+
+  /**
+   * Emails a one-time sign-in link. Existing accounts only: an account made
+   * from a link would have no name, and sign-up is where people choose one.
+   *
+   * An address with no account is answered exactly like one with, so this
+   * screen never tells a stranger who has an account here.
+   */
+  async link(input: { email: string; next?: string | null }): Promise<{
+    error: AuthFailure | null;
+  }> {
+    const { error } = await supabase().auth.signInWithOtp({
+      email: input.email,
+      options: { shouldCreateUser: false, emailRedirectTo: callbackUrl(input.next, 'magiclink') },
+    });
+    if (error?.code === 'otp_disabled') return { error: null };
+    return { error: failure(error) };
+  },
 };
+
+/**
+ * Emails a link that signs the person in on `/reset-password`. GoTrue answers
+ * the same whether or not the address has an account.
+ */
+export async function requestPasswordReset(email: string): Promise<{ error: AuthFailure | null }> {
+  const { error } = await supabase().auth.resetPasswordForEmail(email, {
+    redirectTo: callbackUrl('/reset-password', 'recovery'),
+  });
+  return { error: failure(error) };
+}
+
+/**
+ * Sets a new password for whoever is signed in. GoTrue keeps this session and
+ * ends every other one, so a stolen session elsewhere stops working.
+ */
+export async function setPassword(password: string): Promise<{ error: AuthFailure | null }> {
+  const { error } = await supabase().auth.updateUser({ password });
+  return { error: failure(error) };
+}
+
+/**
+ * Starts an address change. Nothing changes until a link sent to the old
+ * address and one sent to the new are both opened (secure email change,
+ * `infra/auth/entrypoint.sh`).
+ */
+export async function changeEmail(
+  email: string,
+  next: string,
+): Promise<{ error: AuthFailure | null }> {
+  const { error } = await supabase().auth.updateUser(
+    { email },
+    { emailRedirectTo: callbackUrl(next, 'email_change') },
+  );
+  return { error: failure(error) };
+}
+
+/**
+ * Whether `password` is this account's current one, before Profile changes
+ * the password or the address: somebody at an unlocked laptop should not be
+ * able to take the account over. Asked of the sign-in server directly, so the
+ * session in this browser is left alone, and the throwaway session the check
+ * creates is ended at once.
+ */
+export async function checkPassword(email: string, password: string): Promise<boolean> {
+  const headers = { 'content-type': 'application/json', apikey: config.key ?? SELF_HOSTED_KEY };
+  const response = await fetch(`${authUrl()}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) return false;
+  const { access_token: token } = (await response.json()) as { access_token?: string };
+  if (token) {
+    await fetch(`${authUrl()}/auth/v1/logout?scope=local`, {
+      method: 'POST',
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    }).catch(() => undefined);
+  }
+  return true;
+}
 
 export const signUp = {
   /**
@@ -190,7 +292,7 @@ export const signUp = {
     const { error } = await supabase().auth.signUp({
       email: input.email,
       password: input.password,
-      options: { data: { name: input.name }, emailRedirectTo: callbackUrl(input.next) },
+      options: { data: { name: input.name }, emailRedirectTo: callbackUrl(input.next, 'signup') },
     });
     return { error: failure(error) };
   },
@@ -231,6 +333,24 @@ export function useAuthSettings() {
           google: body.external?.google === true,
         },
       };
+    },
+  });
+}
+
+/**
+ * Whether this install sends email, so the screens offer sign-in links,
+ * password resets and address changes only where they can arrive.
+ * Undefined while loading; treat that as "not yet", not as "no".
+ */
+export function useSignInOptions() {
+  return useQuery({
+    queryKey: ['sign-in-options'],
+    staleTime: 5 * 60_000,
+    retry: 1,
+    async queryFn(): Promise<{ email: boolean }> {
+      const response = await fetch('/api/sign-in/options');
+      if (!response.ok) throw new Error(`sign-in options: ${response.status}`);
+      return (await response.json()) as { email: boolean };
     },
   });
 }

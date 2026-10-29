@@ -1,14 +1,15 @@
 'use client';
 
+import { CheckEmail } from '@/components/auth/CheckEmail';
 import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signIn, useAuthSettings } from '@/lib/auth-client';
+import { authErrorMessage, signIn, useAuthSettings, useSignInOptions } from '@/lib/auth-client';
 import { safeNextPath } from '@/lib/auth/next-path';
 import { useSetupNeeded } from '@/lib/auth/setup';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { type FormEvent, Suspense, useState } from 'react';
+import { type FormEvent, Suspense, useRef, useState } from 'react';
 
 export default function SignInPage() {
   return (
@@ -24,7 +25,12 @@ function SignInForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
+  const emailField = useRef<HTMLInputElement>(null);
   const settings = useAuthSettings();
+  const options = useSignInOptions();
   const setupNeeded = useSetupNeeded();
 
   // Where the user was headed before being bounced here, if it is a page on
@@ -62,6 +68,35 @@ function SignInForm() {
     window.location.assign(next);
   }
 
+  /** The other way in: a one-time link to the address typed above. */
+  async function sendLink() {
+    setError('');
+    if (!email.trim() || !emailField.current?.checkValidity()) {
+      setEmailError('Enter your email address first.');
+      emailField.current?.focus();
+      return;
+    }
+    setEmailError('');
+    setSendingLink(true);
+    const result = await signIn.link({ email: email.trim(), next: rawNext });
+    setSendingLink(false);
+    if (result.error) {
+      setError(authErrorMessage(result.error));
+      return;
+    }
+    setLinkSent(true);
+  }
+
+  if (linkSent) {
+    return (
+      <CheckEmail
+        email={email.trim()}
+        purpose={{ what: 'a sign-in link', to: 'sign in' }}
+        note="It only arrives if this address has an account. Nothing there? Check your spam folder. The link works for an hour, in this browser."
+      />
+    );
+  }
+
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-1">
@@ -88,29 +123,55 @@ function SignInForm() {
       <ProviderButtons next={rawNext} onError={setError} />
 
       <TextField
+        ref={emailField}
         label="Email"
         type="email"
         name="email"
         autoComplete="email"
         required
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailError('');
+        }}
         placeholder="you@example.com"
+        {...(emailError ? { error: emailError } : {})}
       />
 
-      <TextField
-        label="Password"
-        type="password"
-        name="password"
-        autoComplete="current-password"
-        required
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
+      <div className="flex flex-col gap-1.5">
+        <TextField
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Link
+          href="/forgot-password"
+          className="self-end font-medium text-link text-sm hover:underline"
+        >
+          Forgot password?
+        </Link>
+      </div>
 
       <Button type="submit" loading={busy} className="w-full">
         Sign in
       </Button>
+
+      {/* Only where the install sends email: the link has to arrive. */}
+      {options.data?.email ? (
+        <Button
+          type="button"
+          variant="secondary"
+          loading={sendingLink}
+          className="w-full"
+          onClick={() => void sendLink()}
+        >
+          Email me a sign-in link
+        </Button>
+      ) : null}
 
       {/* Only where sign-up is open: without email, people join by invitation. */}
       {settings.data?.signUpOpen ? (
