@@ -89,6 +89,15 @@ export {
 } from './session.js';
 
 export {
+  type FirstOwnerInput,
+  createFirstOwner,
+  firstOwnerSchema,
+  needsFirstOwner,
+  setupToken,
+  setupTokenMatches,
+} from './setup.js';
+
+export {
   STOOP_AUTH_COOKIE,
   type SupabaseClaims,
   type SupabaseCookieReader,

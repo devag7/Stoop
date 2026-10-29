@@ -140,10 +140,22 @@ passwords for you, and prints the address when it is ready — normally
 Your browser will warn about the certificate the first time. That is expected:
 the certificate is self-signed because nobody else issued it. Click through it.
 
-**Making the first account — read this.** Sign-up needs email: without it
-nobody could confirm their address, so the sign-up page says the install is
-taking accounts by invitation only. Before you sign up, give Stoop an email
-account to send from. In `~/stoop/.env`:
+**Making the first account.** The installer ends by printing a setup link,
+`https://…/setup?token=…`. Open it, enter your name, email and a password, and
+you are the owner: no email needs to be sent for this. The link works only
+until the first account exists. Lost it? From the install folder:
+
+```bash
+cd ~/stoop
+docker compose logs app | grep setup
+```
+
+You are then asked to create your workspace. Everyone after you joins **by
+invitation** (People → Invite people): they open the link, create their
+account there, and are in. No email is needed for that either.
+
+**Email is optional.** Set it up if you want people to sign up on their own,
+or later to reset forgotten passwords by email. In `~/stoop/.env`:
 
 ```bash
 SMTP_HOST=smtp.resend.com        # any SMTP service works; Resend has a free tier
@@ -153,13 +165,8 @@ SMTP_PASSWORD=your-api-key
 MAIL_FROM_ADDRESS=stoop@yourdomain.com
 ```
 
-Then `docker compose up -d`, open the address, and sign up: the confirmation
-email arrives, and its link signs you in. The first account owns the first
-workspace. (A one-time setup link that needs no email is coming next.)
-
-Then sign in, and Stoop asks you to create your workspace. Everyone after you
-joins **by invitation** (People → Invite people): they open the link, create
-their account there, and are in — no email needed.
+Then `docker compose up -d`. Without it, sign-up stays off and the sign-up page
+tells visitors to ask for an invitation.
 
 **Everyday commands**, run inside the install folder (`~/stoop`):
 

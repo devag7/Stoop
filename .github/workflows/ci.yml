@@ -105,10 +105,13 @@ jobs:
       # The API server runs from `dist`, so the suite needs a build first.
       - run: pnpm build
       - run: pnpm --filter @stoop/web exec playwright install --with-deps chromium
-      # `globalSetup` brings up Postgres, Valkey and MinIO through
+      # `e2e/stack.mjs` brings up Postgres, GoTrue, Mailpit and MinIO through
       # `e2e/docker-compose.e2e.yml` and applies the migrations. Docker is
       # already on the runner, so this needs no services block of its own.
       - run: pnpm test:e2e
+      # A bare install, on a second stack: empty database, no mail. The first
+      # owner comes in through the setup link.
+      - run: pnpm --filter @stoop/web test:e2e:fresh
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

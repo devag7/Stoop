@@ -739,11 +739,24 @@ wait_for_health() {
 # -----------------------------------------------------------------------------
 # Report
 # -----------------------------------------------------------------------------
+# The one-time link that creates the first owner: an HMAC of a fixed label
+# under AUTH_JWT_SECRET, the same value the app derives and logs
+# (packages/auth/src/setup.ts; a test there runs this pipeline and compares).
+setup_token() {
+  local secret
+  secret=$(env_get AUTH_JWT_SECRET "")
+  [ -n "$secret" ] || return 1
+  printf '%s' 'stoop:first-owner:v1' \
+    | openssl dgst -sha256 -hmac "$secret" -binary \
+    | openssl base64 -A | tr '+/' '-_' | tr -d '=' | cut -c1-32
+}
+
 print_success() {
-  local http https url
+  local http https url token
   http=$(env_get HTTP_PORT 3000)
   https=$(env_get HTTPS_PORT 8443)
   url=$(env_get APP_URL "https://localhost:${https}")
+  token=$(setup_token || true)
 
   printf '\n'
   printf '%s%s  Stoop is running.%s\n\n' "$C_GREEN" "$C_BOLD" "$C_RESET"
@@ -758,9 +771,15 @@ print_success() {
   printf '       it is self-signed. Click through it. To make the warning go away,\n'
   printf '       point a domain at this host and use a real certificate:\n'
   printf '       see "Adding a domain and real TLS" in %s/README.md\n' "$INSTALL_DIR"
-  printf '    2. Create the first account. It becomes the workspace owner.\n'
-  printf '       Sign-up needs email: set SMTP_HOST and MAIL_FROM_ADDRESS in .env\n'
-  printf '       (see .env.example), then run docker compose up -d.\n'
+  if [ -n "$token" ]; then
+    printf '    2. Create the owner account (no email needed). Open:\n'
+    printf '         %s%s/setup?token=%s%s\n' "$C_BOLD" "${url%/}" "$token" "$C_RESET"
+    printf '       The link works until the first account exists. Lost it later?\n'
+    printf '       docker compose logs app | grep setup\n'
+  else
+    printf '    2. Create the owner account from the setup link in:\n'
+    printf '       docker compose logs app | grep setup\n'
+  fi
   printf '    3. Invite your team, then set SIGNUP_ENABLED=false in .env and run\n'
   printf '       docker compose up -d to close public registration.\n'
   printf '    4. AI is optional and bring-your-own-key. Add a provider key in\n'

@@ -249,6 +249,18 @@ function apiRewrites() {
       destination: `${apiOrigin}/api/media/:path*`,
     },
     /**
+     * The one-time setup link that creates a self-hosted install's first
+     * owner. A Fastify route, like invitation redeem, for the same reason.
+     */
+    {
+      source: '/api/setup/:path*',
+      destination: `${apiOrigin}/api/setup/:path*`,
+    },
+    {
+      source: '/api/setup',
+      destination: `${apiOrigin}/api/setup`,
+    },
+    /**
      * The sign-in server (GoTrue), which the API process proxies at
      * `/auth/v1` on a self-hosted install. Browsers reach it at the app's own
      * address, as supabase-js expects, so in a split-origin setup it has to

@@ -24,6 +24,7 @@ import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
+import { registerSetupRoutes } from './setup.js';
 import { type SignIn, registerAuthProxy, signInFromEnv } from './sign-in.js';
 import { registerWebApp } from './web.js';
 
@@ -442,9 +443,11 @@ export async function buildServer({
     }
   });
 
-  // A self-hosted GoTrue, reached by browsers at APP_URL/auth/v1.
+  // A self-hosted GoTrue, reached by browsers at APP_URL/auth/v1, and the
+  // one-time link that creates the install's first owner.
   if (signIn?.kind === 'self-host') {
     await registerAuthProxy(app, signIn.internalUrl);
+    registerSetupRoutes(app, { db, signIn, limiter });
   }
 
   // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,

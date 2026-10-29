@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { authErrorMessage, signIn, useAuthSettings } from '@/lib/auth-client';
 import { safeNextPath } from '@/lib/auth/next-path';
+import { useSetupNeeded } from '@/lib/auth/setup';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
@@ -24,6 +25,7 @@ function SignInForm() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const settings = useAuthSettings();
+  const setupNeeded = useSetupNeeded();
 
   // Where the user was headed before being bounced here, if it is a page on
   // this site; see `safeNextPath`.
@@ -66,6 +68,13 @@ function SignInForm() {
         <h1 className="font-bold text-3xl text-primary tracking-tight">Sign in</h1>
         <p className="text-secondary text-sm">Welcome back.</p>
       </div>
+
+      {setupNeeded.data ? (
+        <p className="rounded-md border border-border-subtle bg-subtle px-3 py-2 text-secondary text-sm leading-body">
+          This install has no accounts yet. Create the owner account from the setup link the
+          installer printed.
+        </p>
+      ) : null}
 
       {error ? (
         <p

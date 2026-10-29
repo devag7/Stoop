@@ -10,6 +10,8 @@ import {
 import { loadEnv } from './env.js';
 import { createMemoryRateLimiter, createValkeyRateLimiter } from './rate-limit.js';
 import { buildServer } from './server.js';
+import { announceSetupLink } from './setup.js';
+import { signInFromEnv } from './sign-in.js';
 import { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
 import { createValkeyConnections } from './valkey.js';
 
@@ -128,6 +130,10 @@ async function main(): Promise<void> {
     { url: env.APP_URL, tls: Boolean(https), realtime: shared.mode },
     `Stoop is listening on ${https ? 'https' : 'http'}://${env.HOST}:${port}`,
   );
+
+  // While nobody has an account, say where the one-time setup link is. Warn
+  // level, so it shows with LOG_LEVEL=warn too.
+  await announceSetupLink(db, signInFromEnv(env), env.APP_URL, app.log);
 
   /**
    * Graceful shutdown.

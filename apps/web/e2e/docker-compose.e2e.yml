@@ -43,7 +43,7 @@ services:
       - ../../../infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
       - ../../../infra/postgres/auth-init.sql:/docker-entrypoint-initdb.d/20-auth.sql:ro
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${E2E_POSTGRES_PORT:-55432}:5432"
     # fsync off: this database is thrown away after every run, and durability
     # costs more wall-clock time here than everything else in setup combined.
     command:
@@ -69,7 +69,7 @@ services:
       MINIO_ROOT_PASSWORD: stoop_e2e_secret
     command: ["server", "/data"]
     ports:
-      - "127.0.0.1:59000:9000"
+      - "127.0.0.1:${E2E_MINIO_PORT:-59000}:9000"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
       interval: 2s
@@ -92,17 +92,17 @@ services:
     volumes:
       - ../../../infra/auth/entrypoint.sh:/stoop/entrypoint.sh:ro
     environment:
-      APP_URL: http://127.0.0.1:3101
+      APP_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}
       GOTRUE_API_HOST: 0.0.0.0
       PORT: "9999"
       GOTRUE_DB_DRIVER: postgres
       GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:stoop_e2e_auth@postgres:5432/stoop_e2e?sslmode=disable
       # The web origin the suite drives (e2e/env.ts WEB_ORIGIN). The issuer
       # must equal APP_URL/auth/v1 or the app refuses every token.
-      GOTRUE_SITE_URL: http://127.0.0.1:3101
-      API_EXTERNAL_URL: http://127.0.0.1:3101/auth/v1
+      GOTRUE_SITE_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}
+      API_EXTERNAL_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/auth/v1
       GOTRUE_JWT_SECRET: stoop-e2e-jwt-secret-not-for-production
-      GOTRUE_JWT_ISSUER: http://127.0.0.1:3101/auth/v1
+      GOTRUE_JWT_ISSUER: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/auth/v1
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_EXP: "3600"
       GOTRUE_JWT_ADMIN_ROLES: service_role
@@ -110,9 +110,10 @@ services:
       GOTRUE_PASSWORD_MIN_LENGTH: "12"
       # Set by the app's /auth/v1 proxy to the caller's address.
       GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
-      GOTRUE_URI_ALLOW_LIST: http://127.0.0.1:3101/**
+      GOTRUE_URI_ALLOW_LIST: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/**
       GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Stoop account
-      SMTP_HOST: mailpit
+      # Empty in the fresh-install suite: a bare install has no mail server.
+      SMTP_HOST: ${E2E_SMTP_HOST-mailpit}
       SMTP_PORT: "1025"
       MAIL_FROM_ADDRESS: stoop@example.test
       # A test run signs up and sends mail far faster than any person.
@@ -122,7 +123,7 @@ services:
       GOTRUE_RATE_LIMIT_OTP: "10000"
       GOTRUE_RATE_LIMIT_SIGN_UP_SIGN_IN: "10000"
     ports:
-      - "127.0.0.1:59999:9999"
+      - "127.0.0.1:${E2E_GOTRUE_PORT:-59999}:9999"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
       interval: 2s
@@ -134,8 +135,8 @@ services:
     # v1.27.11, MIT.
     image: axllent/mailpit@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
     ports:
-      - "127.0.0.1:51025:1025"
-      - "127.0.0.1:58025:8025"
+      - "127.0.0.1:${E2E_MAILPIT_SMTP_PORT:-51025}:1025"
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-58025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 2s

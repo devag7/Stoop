@@ -3,10 +3,12 @@ import {
   API_ORIGIN,
   COMPOSE_FILE,
   MIGRATION_DATABASE_URL,
+  NEXT_DIST_DIR,
   REPO_ROOT,
   USING_EXTERNAL_DATABASE,
   WEB_ORIGIN,
   WEB_PORT,
+  composeEnvironment,
   serverEnvironment,
 } from './e2e/env';
 
@@ -146,6 +148,7 @@ export default defineConfig({
       url: `${API_ORIGIN}/api/health`,
       env: {
         ...serverEnvironment(),
+        ...composeEnvironment(),
         E2E_MIGRATION_DATABASE_URL: MIGRATION_DATABASE_URL,
         // Unset when the caller supplied their own database: their stack,
         // their lifecycle, and `docker compose` has no business touching it.
@@ -169,7 +172,7 @@ export default defineConfig({
         STOOP_API_ORIGIN: API_ORIGIN,
         // Its own build directory, so an e2e run and a `pnpm dev` in the same
         // checkout do not overwrite each other's `.next` manifests.
-        NEXT_DIST_DIR: '.next-e2e',
+        NEXT_DIST_DIR,
       },
       reuseExistingServer: !isCI,
       stdout: 'pipe',

@@ -306,7 +306,8 @@ pnpm dev                         # web :3001, API :3000
 - Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
   and set `VALKEY_URL`). e2e stack: Postgres 55432, MinIO 59000, GoTrue 59999,
   Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
-  the default self-host shape.
+  the default self-host shape. The fresh-install stack (`E2E_FRESH=1`):
+  Postgres 55442, MinIO 59010, GoTrue 59989, Mailpit 51035/58035, app 3110/3111.
 - **Sign-in (Phase 2, in progress):** GoTrue (`supabase/auth`, pinned digest)
   owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
   role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
@@ -339,6 +340,13 @@ pnpm dev                         # web :3001, API :3000
   API, sessions via `e2e/auth.ts` (`signInContext`; cookie chunked like
   `@supabase/ssr`), sign-up through Mailpit. better-auth stays on the server,
   unused by the web, until step 8.
+  Step 5: first owner by setup link: `packages/auth/src/setup.ts` (token =
+  HMAC of `stoop:first-owner:v1` under `AUTH_JWT_SECRET`, first 32 base64url
+  characters; `install.sh` derives the same with openssl, and a test pins the
+  two), `apps/server/src/setup.ts` (`GET /api/setup`, `POST /api/setup/owner`,
+  self-host only, advisory lock, 403/410), the boot log line, and the `/setup` page.
+  `pnpm --filter @stoop/web test:e2e:fresh` runs `e2e/fresh/` on a second
+  stack (`E2E_FRESH=1`: own ports, emptied first, no SMTP), as CI does.
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
@@ -452,8 +460,3 @@ pnpm dev                         # web :3001, API :3000
 - `workspace.removeMember` never publishes on `topics.membership`, so a removed
   person's open socket is not cut off (both gateways handle the event; nothing
   sends it).
-- **A fresh self-hosted install with no SMTP still cannot create its first
-  account** (Oct 29). With SMTP set, sign-up, the confirmation email and
-  sign-in work (Phase 2 step 4). Without it, GoTrue sign-up is off and an
-  invitation needs an existing member. Phase 2 step 5 (the one-time setup
-  link) closes it.

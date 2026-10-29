@@ -159,11 +159,11 @@ If you have considered it and still want root, set `STOOP_ALLOW_ROOT=1`.
 2. **Click through the certificate warning.** The certificate is self-signed,
    so your browser cannot vouch for it. This is expected. To make the warning
    go away for real, see [Adding a domain and real TLS](#adding-a-domain-and-real-tls).
-3. **Create the first account.** It becomes the owner of the first workspace.
-   Sign-up needs email to confirm the address: set `SMTP_HOST`,
-   `MAIL_FROM_ADDRESS` and friends in `.env` first (see `.env.example`), then
-   `docker compose up -d`. Without email, sign-up is off and people join by
-   invitation link; a one-time setup link for the first account is coming.
+3. **Create the first account** from the setup link the installer printed
+   (`APP_URL/setup?token=…`; `docker compose logs app | grep setup` shows it
+   again). It becomes the owner, needs no email, and stops working once it is
+   used. Everyone else joins by invitation link. Email (`SMTP_HOST` and
+   friends in `.env`) is optional: it turns on self sign-up.
 4. **Close registration** once your team has signed up: set
    `SIGNUP_ENABLED=false` in `.env` and run `docker compose up -d`.
 5. **AI is optional.** Nothing is configured, nothing phones home, and every
