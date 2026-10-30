@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
-import { MARKDOWN_PAGES, markdownName } from './lib/markdown-pages';
 
 /**
  * Fill in anything missing from the repository's `.env`.
@@ -64,6 +63,23 @@ const storageOrigin = (() => {
     return null;
   }
 })();
+
+/**
+ * The public pages with a Markdown version. The same list as
+ * `lib/markdown-pages.ts`, which `lib/site.ts` reads; `next-config.test.ts`
+ * fails if the two differ.
+ *
+ * Copied rather than imported because this file must import nothing local.
+ * Next only resolves a `.ts` import here when the process runs from this
+ * directory, and the image starts the server from `/app`: an import made the
+ * published image crash on boot with "Cannot find module" (Oct 2026).
+ */
+const MARKDOWN_PAGES = ['/', '/slack-alternative', '/pricing', '/self-host', '/contact'];
+
+/** `/pricing` → `pricing`; `/` → `index`. Same as `lib/markdown-pages.ts`. */
+function markdownName(path: string): string {
+  return path === '/' ? 'index' : path.slice(1);
+}
 
 /**
  * Markdown versions of the public pages, for AI agents (`lib/content/markdown.ts`).

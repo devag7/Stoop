@@ -75,6 +75,8 @@ Thumbs.db
 # typechecks anything inside apps/web during `next build` — so a work-in-progress
 # spec would otherwise break the production image.
 **/e2e/
-**/playwright.config.ts
+# Every Playwright config (the main and the fresh-install one), because the
+# fresh one imports the main one and would not type-check without it.
+**/playwright*.config.ts
 **/playwright-report/
 **/test-results/

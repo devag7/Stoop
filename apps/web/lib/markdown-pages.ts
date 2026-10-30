@@ -1,10 +1,10 @@
 /**
  * The public pages that have a Markdown version for AI agents.
  *
- * A module with no imports on purpose: `next.config.ts` reads it to build the
- * `/<page>.md` and `Accept: text/markdown` rewrites, and a config file that
- * pulled in the plan catalogue would drag workspace packages into Next's
- * config loader. `lib/site.ts` reads it too, so there is one list.
+ * `lib/site.ts` reads it. `next.config.ts` keeps its own copy for the
+ * `/<page>.md` and `Accept: text/markdown` rewrites, because the config may
+ * import nothing local (see the note there); `next-config.test.ts` keeps the
+ * two equal.
  */
 export const MARKDOWN_PAGES = ['/', '/slack-alternative', '/pricing', '/self-host', '/contact'];
 
