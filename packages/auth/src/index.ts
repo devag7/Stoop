@@ -67,6 +67,7 @@ export {
   readClientIp,
   readRequestInfo,
   resolveActor,
+  resolveTicketPrincipal,
 } from './session.js';
 
 export {

@@ -4,6 +4,7 @@ import {
   type RateLimiter,
   type SecretSealer,
   type StorageSigner,
+  type TicketIssuer,
   appRouter,
 } from '@stoop/api';
 import { type AttemptLimiter, AuthAttemptLimiter, type ResolveActorDeps } from '@stoop/auth';
@@ -43,6 +44,8 @@ export interface Services {
   /** False when object storage did not answer at boot. Reported, never fatal. */
   storageReady: boolean;
   bus?: RealtimeBus;
+  /** Edge tickets. Hosted only; self-host's own socket reads the cookie. */
+  tickets?: TicketIssuer;
   /** What `/api/health` reports as `realtime`. */
   realtimeMode: string;
 }
@@ -60,6 +63,7 @@ export interface ServiceInputs {
    */
   attempts?: AttemptLimiter;
   bus?: RealtimeBus;
+  tickets?: TicketIssuer;
   realtimeMode?: string;
 }
 
@@ -119,6 +123,7 @@ export function createServices(inputs: ServiceInputs): Services {
     ...(inputs.storage ? { storage: inputs.storage } : {}),
     storageReady: inputs.storageReady ?? true,
     ...(bus ? { bus } : {}),
+    ...(inputs.tickets ? { tickets: inputs.tickets } : {}),
     realtimeMode: inputs.realtimeMode ?? (bus ? 'valkey' : 'off'),
   };
 }

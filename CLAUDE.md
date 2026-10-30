@@ -187,6 +187,11 @@ Key mechanics:
   `channel.byId` every time. Topics `stp:1:<workspaceId>:<scope>[:<id>]`.
   Event types must be `letters.letters` (validated at emit). Notification events
   carry no body.
+  Hosted, the socket is the edge's (another host, no cookie): the browser gets a
+  60-second Ed25519 ticket from `realtime.ticket` / `realtime.collabTicket` (human
+  sessions only; it names the GoTrue `sessionId` now on `Session`) and sends it as
+  the first frame or the Hocuspocus token. `resolveTicketPrincipal` is the edge
+  callbacks' live-session check.
 - **Activity, notifications, inbox** are written inside the mutation's transaction.
 - **Private channels** are a query predicate (public, or a membership row with
   `leftAt` null), not RLS. Invisible ⇒ NOT_FOUND. Posting requires membership.

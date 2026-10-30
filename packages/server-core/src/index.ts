@@ -44,3 +44,4 @@ export {
   createPostgresRateLimiter,
   createTieredRateLimiter,
 } from './postgres-rate-limit.js';
+export { createTicketIssuer } from './tickets.js';

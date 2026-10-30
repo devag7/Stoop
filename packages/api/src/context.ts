@@ -215,6 +215,24 @@ export interface MailSender {
   send(mail: OutboundMail): Promise<void>;
 }
 
+/**
+ * Signs the short tickets the hosted edge accepts (`@stoop/realtime/ticket`).
+ *
+ * An interface for the same reason `StorageSigner` is one: the private key is
+ * the server's to hold, and the procedure layer decides only who may have a
+ * ticket for what. Absent on self-host, where the socket is the server's own
+ * and reads the session cookie instead.
+ */
+export interface TicketIssuer {
+  issue(claims: {
+    aud: 'realtime' | 'collab';
+    uid: string;
+    sid: string;
+    ws: string;
+    doc?: string;
+  }): Promise<{ ticket: string; expiresAt: string }>;
+}
+
 /** Where a failure nobody can be told about is written down. Fastify's logger fits. */
 export interface ProcedureLog {
   warn(details: Record<string, unknown>, message: string): void;
@@ -298,6 +316,9 @@ export interface Context {
 
   /** See `MailSender`. */
   mailer?: MailSender;
+
+  /** See `TicketIssuer`. Hosted only. */
+  tickets?: TicketIssuer;
 
   /**
    * The address people reach this install at, for links that leave the app in

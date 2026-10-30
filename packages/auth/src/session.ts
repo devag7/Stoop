@@ -197,7 +197,11 @@ export async function resolveActor(
     const person = claims ? await supabasePerson(db, claims, requireLiveSession) : null;
     if (person) {
       return {
-        session: { userId: person.id, email: person.email },
+        session: {
+          userId: person.id,
+          email: person.email,
+          ...(claims ? { sessionId: claims.sessionId } : {}),
+        },
         actor: { kind: 'human', userId: person.id },
         request: requestInfo,
         credential: 'cookie',
@@ -209,6 +213,32 @@ export async function resolveActor(
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The person an edge ticket names, if they are still signed in.
+ *
+ * The hosted edge calls the app back as a ticket's holder (`uid` and `sid`
+ * from the ticket it verified). This is the same check a self-hosted socket
+ * gets on upgrade: the account exists, is not deleted, and that sign-in
+ * session has not ended. Null otherwise, and the caller answers as if the
+ * person were nobody.
+ */
+export async function resolveTicketPrincipal(
+  db: Database,
+  principal: { uid: string; sid: string },
+): Promise<{ session: Session; actor: Actor } | null> {
+  if (!UUID.test(principal.uid)) return null;
+  const person = await supabasePerson(
+    db,
+    { userId: principal.uid.toLowerCase(), sessionId: principal.sid, email: null },
+    true,
+  );
+  if (!person) return null;
+  return {
+    session: { userId: person.id, email: person.email, sessionId: principal.sid },
+    actor: { kind: 'human', userId: person.id },
+  };
+}
 
 /**
  * The profile behind a verified Supabase token, or null.
