@@ -7,7 +7,7 @@ stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Where things stand (Oct 27, 2026)
+## 1. Where things stand (Oct 30, 2026)
 
 **Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
 open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
@@ -36,23 +36,26 @@ made it; `docs/PROJECT.md` §phases has the durable version.
   and every `<head>`; everything else is `noindex`; JSON-LD graph in
   `lib/json-ld.ts`; page copy in `lib/content/`. Analytics: Vercel Web Analytics
   (cookieless) + GA4 after consent (`GA_MEASUREMENT_ID`), public pages only.
+- Phase 1e docs (PR #2, `62b423f`).
+- Phase 2 (PR #3, merge `739bc70`): sign-in through GoTrue (Supabase Auth),
+  email over SMTP, first owner by setup link, invitations / sign-in links /
+  password reset / address change by email, better-auth removed. Details in §7.
 - Built for later phases, not wired in yet: `packages/shared/src/plans.ts`,
-  `packages/billing` (Razorpay), `packages/mail` (Resend / SMTP / console),
-  `packages/auth/src/supabase.ts`, `apps/edge` (Cloudflare Worker).
+  `packages/billing` (Razorpay), `apps/edge` (Cloudflare Worker).
 
 **Outside the repo:**
 - Vercel project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
   `team_G6PEG9HDqG9zrCJTKHE2TbTR`): root `apps/web`, `STOOP_EDITION=cloud`,
-  Vercel login on every URL, **not connected to git and no domain** until launch.
+  Vercel login on every URL. Connected to git (deploys `main`; READY on
+  Oct 30), **no custom domain** until launch.
 - Search Console: the `devshipit.com` Domain property (TXT on Cloudflare)
   already covers the subdomain; submit the sitemap at launch.
 - Supabase: the free org allows two active projects and both are used
   (jantahr, rentwise). Creating `stoop` needs the owner to pause one or upgrade.
 
-**Next:** Phase 1e docs (this file, README, PROJECT.md, SETUP.md…), then
-Phase 2 (Supabase Auth + Resend, built against local GoTrue), Phase 3 (hosted
-on Vercel). Android (Expo, as in Jantahr 2.0) is Phase 7. Nothing goes on the
-domain until sign-in and chat work in the cloud (owner's decision, Oct 27).
+**Next:** Phase 3 (hosted on Vercel), after the owner confirms. Android
+(Expo, as in Jantahr 2.0) is Phase 7. Nothing goes on the domain until sign-in
+and chat work in the cloud (owner's decision, Oct 27).
 
 Agent Reach is installed per container, not in the repo
 (`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
@@ -399,6 +402,14 @@ pnpm dev                         # web :3001, API :3000
 - `apps/server` loads `@stoop/api` and `@stoop/auth` from **dist**: rebuild
   them and restart after edits (`tsx watch` only watches `apps/server/src`).
 - Never run `next build` while `next dev` is running (corrupts `.next`).
+- `apps/web/next.config.ts` must import nothing local. Next resolves a local
+  `.ts` import there only when the process runs from `apps/web`; the image
+  runs the server from `/app`, and every image from Oct 27 to 30 crashed on
+  boot with "Cannot find module './lib/markdown-pages'". Vercel and e2e run
+  from `apps/web`, so only Release's smoke test saw it. Guarded by
+  `apps/server/src/web.test.ts` and `apps/web/lib/next-config.test.ts`.
+- Release (image build + smoke test) runs only on `main`, never on PRs:
+  read it after every merge.
 - `pnpm test:e2e` rewrites the tracked `apps/web/next-env.d.ts` — revert it before
   committing.
 - A push to `main` cancels the running CI's e2e job. Push after the last run
@@ -466,6 +477,8 @@ pnpm dev                         # web :3001, API :3000
 | Sep 20–21 | Mac work: audit, feature folders, Slack features (message menu, reminders, scheduled messages, slash commands, search modifiers, Threads page), free hosting guide |
 | Oct 25–26 | Cloud: `apps/edge` Worker, tickets, `harden.sql`, plans, billing and mail packages; the pivot to Stoop approved |
 | Oct 26–27 | Phase 0 merge; Phase 1 (task management removed, fresh baseline, chat seed, rename); design system and chat polish; landing and legal pages; SEO/GEO/AEO; analytics; PR #1 merged to `main` |
+| Oct 28 | Phase 1e docs merged (PR #2) |
+| Oct 28–30 | Phase 2: Valkey optional, GoTrue sign-in, first-owner setup link, email (invitations, sign-in links, reset, address change), better-auth removed; PR #3 merged to `main`; release image fixed (it had not started since Oct 27) |
 
 ## 10. Open items
 
