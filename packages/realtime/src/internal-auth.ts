@@ -104,7 +104,16 @@ export async function signedFetch(
   secret: string,
   url: string,
   body: unknown,
-  init: { fetch?: typeof fetch; timeoutMs?: number } = {},
+  init: {
+    fetch?: typeof fetch;
+    timeoutMs?: number;
+    /**
+     * Sent as well, never instead: the content type and signature always win.
+     * For a platform's own gate in front of the app, such as Vercel's
+     * deployment-protection bypass.
+     */
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<Response> {
   const text = JSON.stringify(body);
   const target = new URL(url);
@@ -116,7 +125,11 @@ export async function signedFetch(
   const doFetch = init.fetch ?? fetch;
   return doFetch(target.toString(), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', [SIGNATURE_HEADER]: signature },
+    headers: {
+      ...init.headers,
+      'content-type': 'application/json',
+      [SIGNATURE_HEADER]: signature,
+    },
     body: text,
     signal: AbortSignal.timeout(init.timeoutMs ?? 5000),
   });

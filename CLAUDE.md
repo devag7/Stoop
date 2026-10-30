@@ -192,6 +192,20 @@ Key mechanics:
   sessions only; it names the GoTrue `sessionId` now on `Session`) and sends it as
   the first frame or the Hocuspocus token. `resolveTicketPrincipal` is the edge
   callbacks' live-session check.
+  The edge calls the app back on `/api/internal/{realtime/authorize, collab/load,
+  collab/save, tick}` (`server-core/src/http/internal.ts`): HMAC over method,
+  path and exact body with `EDGE_INTERNAL_KEY` (404 without one), then the
+  ticket's person re-checked, then procedures run as them. A caller rethrows
+  procedure errors as `TRPCError`, so read the code from either (`failureCode`;
+  checking only `AppError` turned every private channel into a 500). Vercel's
+  deployment protection blocks those calls unless the edge has
+  `VERCEL_PROTECTION_BYPASS`.
+- **Job clock (hosted)**: no timers on Vercel. The edge's Ticker DO calls
+  `/api/internal/tick`; `createClock` runs one pass of reminders, scheduled
+  messages and (one) scheduled agent, answers `more` when a batch came back
+  full and `nextDueAt` from `stoop_next_due_at()` (migration `0008`, mirrors
+  the claim rules). Model calls time out at `MODEL_CALL_TIMEOUT_MS` (60 s) so
+  a pass stays under the function cap.
 - **Activity, notifications, inbox** are written inside the mutation's transaction.
 - **Private channels** are a query predicate (public, or a membership row with
   `leftAt` null), not RLS. Invisible ⇒ NOT_FOUND. Posting requires membership.
@@ -471,11 +485,10 @@ pnpm dev                         # web :3001, API :3000
     against a stand-in app; in CI).
   - Sockets on the edge authenticate with a first-frame ticket, not the cookie
     (the edge is another host); recorded in the PROJECT.md decision log.
-  - Next: app side — `/api/internal/{realtime/authorize, collab/load,
-    collab/save, tick}`, `realtime.ticket` / `document.collabTicket`
-    procedures, Next route handler on Vercel, pooler-safe DB client
-    (`prepare:false`, SSL), Postgres rate limiter, mailer, client ticket auth
-    + per-workspace socket routing (Phase 3, after Supabase Auth in Phase 2).
+  - Done in Phase 3 so far: `server-core`, pooler-safe client, shared rate
+    limits, tickets, the internal endpoints and the job clock.
+  - Next: Next route handler on Vercel (`STOOP_HOSTED`), client ticket auth
+    + per-workspace socket routing, the hosted e2e job.
 
 ## 9. History
 

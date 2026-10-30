@@ -45,3 +45,10 @@ export {
   createTieredRateLimiter,
 } from './postgres-rate-limit.js';
 export { createTicketIssuer } from './tickets.js';
+export { type Clock, type ClockOptions, createClock } from './clock.js';
+export {
+  edgeAuthorizeRoute,
+  edgeCollabLoadRoute,
+  edgeCollabSaveRoute,
+  edgeTickRoute,
+} from './http/internal.js';

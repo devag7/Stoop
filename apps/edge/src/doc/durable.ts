@@ -14,7 +14,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 import { importTicketPublicKey, verifyTicket } from '@stoop/realtime';
 
-import { createAppClient } from '../app-client.js';
+import { appClientFor } from '../app-client.js';
 import type { Env } from '../env.js';
 import { type DocRoom, type Editor, createDocRoom } from './core.js';
 
@@ -50,10 +50,7 @@ export class DocRoomObject extends DurableObject<Env> {
     const parsed = parseRoom(this.name);
     if (!parsed || !this.name) throw new Error('doc: no room bound yet');
     const { workspaceId, documentId } = parsed;
-    const app = createAppClient({
-      apiOrigin: this.env.API_ORIGIN,
-      secret: this.env.EDGE_INTERNAL_KEY,
-    });
+    const app = appClientFor(this.env);
     const sql = this.sql;
     const socket = (id: string) => this.ctx.getWebSockets(id)[0];
 

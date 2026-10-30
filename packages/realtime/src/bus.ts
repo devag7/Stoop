@@ -55,6 +55,12 @@ export interface Subscription {
 
 export interface RealtimeBus {
   publish(event: RealtimeEvent): Promise<void>;
+  /**
+   * Everything one transaction committed, in one go. Optional: the HTTP bus to
+   * the hosted edge has it (one signed request instead of one per event); the
+   * Valkey and in-memory buses publish one at a time.
+   */
+  publishMany?(events: readonly RealtimeEvent[]): Promise<void>;
   subscribe(topic: Topic, listener: Listener): Promise<Subscription>;
   /** How many topics this process currently holds. Diagnostics and tests. */
   size(): number;

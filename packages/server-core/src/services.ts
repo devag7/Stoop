@@ -46,6 +46,11 @@ export interface Services {
   bus?: RealtimeBus;
   /** Edge tickets. Hosted only; self-host's own socket reads the cookie. */
   tickets?: TicketIssuer;
+  /**
+   * `EDGE_INTERNAL_KEY`: what the edge signs its calls back to the app with.
+   * Hosted only; without it the internal endpoints answer 404.
+   */
+  edgeKey?: string;
   /** What `/api/health` reports as `realtime`. */
   realtimeMode: string;
 }
@@ -64,6 +69,7 @@ export interface ServiceInputs {
   attempts?: AttemptLimiter;
   bus?: RealtimeBus;
   tickets?: TicketIssuer;
+  edgeKey?: string;
   realtimeMode?: string;
 }
 
@@ -124,6 +130,7 @@ export function createServices(inputs: ServiceInputs): Services {
     storageReady: inputs.storageReady ?? true,
     ...(bus ? { bus } : {}),
     ...(inputs.tickets ? { tickets: inputs.tickets } : {}),
+    ...(inputs.edgeKey ? { edgeKey: inputs.edgeKey } : {}),
     realtimeMode: inputs.realtimeMode ?? (bus ? 'valkey' : 'off'),
   };
 }

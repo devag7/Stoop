@@ -56,7 +56,7 @@ const TICK_MS = 60_000;
 const LEASE_MINUTES = 15;
 
 /** Claimed per tick. A bound on how much one instance takes on at once. */
-const BATCH = 5;
+export const AGENT_BATCH = 5;
 
 interface DueAgent extends Record<string, unknown> {
   id: string;
@@ -86,6 +86,12 @@ export interface SchedulerOptions {
   log: Log;
   /** Absent disables the scheduler entirely — see `createScheduler`. */
   enabled: boolean;
+  /**
+   * Agents claimed per pass. The hosted clock takes one at a time: a pass
+   * must finish inside one serverless call, and the clock comes straight back
+   * when a pass was full.
+   */
+  batch?: number;
 }
 
 export interface Scheduler {
@@ -228,7 +234,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
         select * from public.stoop_claim_due_agents(
           ${now.toISOString()}::timestamptz,
           make_interval(mins => ${LEASE_MINUTES}),
-          ${BATCH}
+          ${options.batch ?? AGENT_BATCH}
         )
       `);
 

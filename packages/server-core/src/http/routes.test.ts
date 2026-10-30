@@ -1,8 +1,10 @@
+import { APP_INTERNAL_PATHS, SIGNATURE_HEADER, signInternalRequest } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 
 import type { Services } from '../services.js';
 import { aiToolsRoute, aiTurnRoute } from './ai.js';
 import { healthRoute } from './health.js';
+import { edgeTickRoute } from './internal.js';
 import { redeemInvitationRoute } from './invitations.js';
 import { mediaRoute } from './media.js';
 import type { RouteInfo } from './respond.js';
@@ -130,5 +132,42 @@ describe('/api/invitations/redeem', () => {
       info,
     );
     expect(response.status).toBe(503);
+  });
+});
+
+describe('/api/internal/tick', () => {
+  const key = 'an-edge-internal-key-of-at-least-32-characters';
+  const clock = { tick: async () => ({ nextDueAt: '2026-10-30T12:00:00.000Z', more: false }) };
+  const tick = (signature: string | null) =>
+    edgeTickRoute(services({ edgeKey: key }), clock)(
+      new Request(url(APP_INTERNAL_PATHS.tick), {
+        method: 'POST',
+        body: '{}',
+        headers: signature ? { [SIGNATURE_HEADER]: signature } : {},
+      }),
+      info,
+    );
+
+  it('runs a pass for the edge and says when to come back', async () => {
+    const signature = await signInternalRequest(key, {
+      method: 'POST',
+      path: APP_INTERNAL_PATHS.tick,
+      body: '{}',
+    });
+    const response = await tick(signature);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ nextDueAt: '2026-10-30T12:00:00.000Z', more: false });
+  });
+
+  it('refuses anyone else', async () => {
+    expect((await tick(null)).status).toBe(401);
+  });
+
+  it('is not there on an app with no edge key', async () => {
+    const response = await edgeTickRoute(services(), clock)(
+      new Request(url(APP_INTERNAL_PATHS.tick), { method: 'POST', body: '{}' }),
+      info,
+    );
+    expect(response.status).toBe(404);
   });
 });

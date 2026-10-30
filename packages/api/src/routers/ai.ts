@@ -64,6 +64,16 @@ function client(
 type AiGatewayClient = NonNullable<WorkspaceContext['ai']>['client'];
 
 /**
+ * How long one model call may take before it is abandoned.
+ *
+ * A provider that hangs used to hold the request (and, on the hosted app, a
+ * serverless function capped at 300 seconds) until something else gave up.
+ * A minute is long for a single completion and short enough that a scheduled
+ * agent's pass still fits the hosted clock's budget most of the time.
+ */
+export const MODEL_CALL_TIMEOUT_MS = 60_000;
+
+/**
  * The tables that carry an `embedding` column.
  *
  * A table rather than near-identical procedures. Channels are absent
@@ -328,6 +338,7 @@ export const aiRouter = router({
       const credential = await openProviderKey(ctx, input.provider as AiProvider);
 
       const completion = await client(ctx, input.provider, credential).complete({
+        signal: AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
         model: input.model,
         messages: input.messages,
         maxTokens: input.maxTokens,
@@ -386,6 +397,7 @@ export const aiRouter = router({
       }
 
       const result = await client(ctx, input.provider, credential).embed({
+        signal: AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
         model,
         input: input.input,
       });
@@ -491,6 +503,7 @@ export const aiRouter = router({
 
       const credential = await openProviderKey(ctx, choice.provider);
       const result = await client(ctx, credential.provider, credential).embed({
+        signal: AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
         model: choice.model,
         input: usable.map((row) => row.text),
       });
@@ -547,6 +560,7 @@ export const aiRouter = router({
 
         const credential = await openProviderKey(ctx, choice.provider);
         const result = await client(ctx, credential.provider, credential).embed({
+          signal: AbortSignal.timeout(MODEL_CALL_TIMEOUT_MS),
           model: choice.model,
           input: [input.q],
         });
