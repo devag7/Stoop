@@ -13,12 +13,12 @@
  *
  * ## 2. Every test gets its own rate-limit budget
  *
- * better-auth meters `/sign-in/email` and `/sign-up/email` at ten attempts per
- * minute *per client IP* (`RATE_LIMITS.authAttemptsPerMinute`). Every worker
- * here comes from 127.0.0.1, so without intervention the eleventh sign-in of a
- * run gets a 429 and the failure looks like a broken login form. Each test
- * therefore presents its own `X-Forwarded-For`, which is what better-auth keys
- * the limiter on.
+ * The server meters invitation redeem and the setup link at ten attempts per
+ * minute *per client IP* (`AUTH_ATTEMPTS_PER_MINUTE`). Every worker here
+ * comes from 127.0.0.1, so without intervention a busy run gets a 429 and the
+ * failure looks like a broken form. Each test therefore presents its own
+ * `X-Forwarded-For`, which is what that limiter keys on. (The sign-in server
+ * has its own limits, raised for the suite in `docker-compose.e2e.yml`.)
  *
  * The header is attached only to requests aimed at this app — via an explicit
  * header on the API helpers, and a route handler for requests the browser makes

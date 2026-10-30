@@ -104,7 +104,6 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
   const resolve = (cookie: string | null, requireLiveSession = false) =>
     resolveActor(new Request('http://localhost/', { headers: cookie ? { cookie } : {} }), {
       db: asApp,
-      cookieSession: async () => null,
       supabase: supabase(),
       requireLiveSession,
     });

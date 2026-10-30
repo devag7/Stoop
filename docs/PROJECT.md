@@ -243,11 +243,11 @@ All dependencies are permissive, except libvips (LGPL, §3).
 | Database | PostgreSQL 17 + pgvector, Drizzle ORM, Postgres full-text search |
 | Cache, pub/sub, rate limits | Valkey 8 |
 | Collaborative docs | Yjs + Hocuspocus, TipTap 3 editor |
-| Auth | better-auth today; Supabase Auth from Phase 2 (`packages/auth/src/supabase.ts` is written, not wired) |
+| Auth | Supabase Auth (GoTrue): self-hosted in compose, Supabase's own when hosted. People sign in only through it; programs use `stp_` API tokens |
 | Files | S3 API (AWS SDK); MinIO in compose, R2 when hosted |
 | AI | Raw `fetch` adapters for Anthropic, Google and OpenAI-compatible APIs. No SDKs |
 | MCP | `@modelcontextprotocol/sdk` (stdio) |
-| Email | `packages/mail`: Resend HTTP API, SMTP (nodemailer) or console. Not wired yet |
+| Email | Sign-in mail: GoTrue over SMTP (Resend works). The app's own mail (invitations): `packages/mail`, SMTP |
 | Billing | `packages/billing`: Razorpay over `fetch`. Not wired yet |
 | Edge | Cloudflare Workers + Durable Objects (`wrangler`) |
 | Analytics (cloud public pages only) | Vercel Web Analytics, GA4 after consent |
@@ -284,11 +284,13 @@ one search, one inbox and one set of permissions.
 ### Tables that exist now (29)
 
 From `packages/db/src/schema/*.ts`. Migrations are a fresh baseline:
-`0000_extensions`, `0001_initial_schema` (generated), `0002_row_level_security`.
+`0000_extensions`, `0001_initial_schema` (generated), `0002_row_level_security`,
+then `0003`–`0006` for the sign-in server (profile triggers, claim batch limits,
+profile backfill, and dropping the old sign-in tables).
 
 | file | tables |
 |---|---|
-| `identity.ts` | `users`, `sessions`, `accounts`, `verifications`, `organizations`, `workspaces`, `members`, `teams`, `team_members`, `invitations` |
+| `identity.ts` | `users`, `organizations`, `workspaces`, `members`, `teams`, `team_members`, `invitations` |
 | `chat.ts` | `channels`, `channel_members`, `threads`, `messages`, `reactions`, `channel_bookmarks`, `saved_items`, `scheduled_messages` |
 | `documents.ts` | `documents`, `document_links` |
 | `files.ts` | `attachments` |
@@ -296,11 +298,12 @@ From `packages/db/src/schema/*.ts`. Migrations are a fresh baseline:
 | `ai.ts` | `agents`, `ai_keys`, `ai_audit_log`, `ai_approvals` |
 
 - **Tenant-scoped (RLS forced):** the 23 tables with a `workspace_id`.
-- **Not tenant-scoped:** `users`, `sessions`, `accounts`, `verifications`,
-  `organizations`, `workspaces`. Reads of these before a workspace is known go
-  through `SECURITY DEFINER` functions with a pinned `search_path`.
-- `sessions`, `accounts` and `verifications` belong to better-auth and go away in
-  Phase 2.
+- **Not tenant-scoped:** `users`, `organizations`, `workspaces`. Reads of these
+  before a workspace is known go through `SECURITY DEFINER` functions with a
+  pinned `search_path`.
+- Accounts, passwords and sessions live in the sign-in server's own `auth`
+  schema. Triggers on `auth.users` (migration `0003`) keep a `users` profile in
+  step under the same id.
 - **Planned:** `subscriptions` and `billing_events` (Phase 5), `push_devices`
   (Phase 7).
 
@@ -507,8 +510,8 @@ stands on. Kickoff notes are in `docs/history/`.
 | 1c | Fresh migration baseline (`0000`–`0002`) | done |
 | 1d | Chat seed; #general for every workspace; chat MCP prompts | done |
 | — | Design system (`DESIGN.md`), Slack-level polish, landing and legal pages, SEO, analytics; merged to `main` in PR #1 | done (Oct 27) |
-| 1e | Rewrite the docs for Stoop | in progress |
-| 2 | Supabase Auth with emails through Resend; better-auth removed; auth screens | planned |
+| 1e | Rewrite the docs for Stoop | done |
+| 2 | Supabase Auth (GoTrue) with email over SMTP/Resend; first-owner setup link; invitations, sign-in links, password reset and address change by email; better-auth removed | done (Oct 30; Helm sign-in waits for Phase 6) |
 | 3 | Hosted on Vercel with the edge Worker: ticket procedures, internal endpoints, pooler-safe DB client, Postgres rate limiter | planned |
 | 4 | Later to-dos, workflows for chat, docs created in the UI, AI digests | planned |
 | 5 | Plan limits in the choke point; Razorpay billing | planned |
@@ -542,7 +545,7 @@ apps/
 packages/
   db/        Drizzle schema, migrations, seed, migrate runner
   api/       tRPC routers, Zod, permissions — the choke point
-  auth/      sessions, API tokens, invitations; Supabase verifier (unwired)
+  auth/      Supabase sign-in sessions, API tokens, invitations, first-owner setup
   ai/        tool registry and agent runtime
   realtime/  topics, bus, presence, huddles, edge tickets and protocol
   billing/   Razorpay rules and client (unwired)
@@ -676,8 +679,9 @@ changed one, the entry says so.
 | 18 | **Sockets on the hosted edge authenticate with a first-frame Ed25519 ticket, not the cookie** | Decision: the app checks membership through the choke point and issues a ticket valid for 60 seconds, signed with Ed25519 (`packages/realtime/src/ticket.ts`); the browser sends it as the socket's first frame; the edge verifies it with only the public key. Why: the edge is another host and never sees the app's cookie, and it must not reach the database. Ed25519 means the edge holds nothing that can mint a ticket. The first frame, not the URL, because query strings end up in access logs. Overrides: "sockets authenticate by session cookie on upgrade", for the hosted edge only. Self-host keeps the cookie. | Oct 26, 2026 |
 | 19 | **AI crawlers, training bots included, are allowed on the public pages** | Decision: `robots` allows every agent on the public pages of the cloud edition and disallows `/w`, `/api`, `/invite` and `/agent-markdown`. Self-host disallows everything. Why: the owner's choice; being known to AI assistants is worth more than withholding marketing copy. Overrides: nothing earlier; recorded because it is a deliberate, reversible choice. | Oct 27, 2026 |
 | 20 | **Analytics: Vercel Web Analytics without cookies, GA4 only after consent, public pages only** | Decision: Vercel Web Analytics counts visits to `PUBLIC_PAGES` without cookies. GA4 loads only after the visitor clicks Allow, with ad signals off and query strings stripped. Neither runs in the app (`/w`), on sign-in or invite pages, or on self-host. Why: the owner wants to measure the public pages, and an app holding private conversations must not carry trackers. Overrides: the earlier "no analytics until the owner chooses one" default. | Oct 27, 2026 |
-| 22 | **The first owner of a self-hosted install comes in through a derived setup link** | Decision: `install.sh` prints `APP_URL/setup?token=…`, the token being an HMAC of a fixed label under `AUTH_JWT_SECRET`. The server logs it at boot while nobody has an account, and accepts it only then: the check and the account creation share an advisory lock, so two at once make one owner. Sign-up itself needs SMTP and is off without it. Why: a bare install has no mail server, sign-up without one would create accounts nobody can confirm, and an invitation needs someone already inside. Deriving the token stores nothing new, and anyone holding the secret can already administer accounts. Alternatives rejected: an unauthenticated "first visitor becomes owner" (anyone who reaches the port first wins), a CLI-only command (the owner asked for a link). | Oct 29, 2026 |
 | 21 | **Public pages exist only when `STOOP_EDITION=cloud`** | Decision: the landing page, pricing, comparison, self-host, contact and legal pages render only in the cloud edition; self-host is the default, its `/` points to sign-in and the rest are not found. Read at request time, so one image serves both. Why: a self-hosted install is somebody's team chat, and nobody arriving there needs to be sold anything. Overrides: nothing; before this there was no landing page. | Oct 27, 2026 |
+| 22 | **The first owner of a self-hosted install comes in through a derived setup link** | Decision: `install.sh` prints `APP_URL/setup?token=…`, the token being an HMAC of a fixed label under `AUTH_JWT_SECRET`. The server logs it at boot while nobody has an account, and accepts it only then: the check and the account creation share an advisory lock, so two at once make one owner. Sign-up itself needs SMTP and is off without it. Why: a bare install has no mail server, sign-up without one would create accounts nobody can confirm, and an invitation needs someone already inside. Deriving the token stores nothing new, and anyone holding the secret can already administer accounts. Alternatives rejected: an unauthenticated "first visitor becomes owner" (anyone who reaches the port first wins), a CLI-only command (the owner asked for a link). | Oct 29, 2026 |
+| 23 | **One sign-in system: Supabase Auth. better-auth is removed** | Decision: people sign in only through GoTrue (self-hosted) or Supabase Auth (hosted); programs use `stp_` API tokens. better-auth, its `/api/auth` routes, its `BETTER_AUTH_*` settings and its three tables (migration `0006`) are gone. A server started with no sign-in server configured boots, warns that nobody can sign in, and accepts API tokens only. The Helm chart has no sign-in server until Phase 6, and says so. Why: a second, unused way in is attack surface and confusion with no benefit; the web had used GoTrue only since step 4. Overrides: entry 15's "auth moves" is now done. | Oct 30, 2026 |
 
 ---
 

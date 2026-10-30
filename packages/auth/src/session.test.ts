@@ -6,8 +6,6 @@ import { type StoredApiToken, generateApiToken, hashApiToken } from './api-token
 import {
   APPROVAL_HEADER,
   AuthAttemptLimiter,
-  type CookieSessionResolver,
-  betterAuthSessionResolver,
   readBearerToken,
   readClientIp,
   resolveActor,
@@ -22,8 +20,6 @@ import {
 const USER_ID = '22222222-2222-4222-8222-222222222222';
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-01-01T00:00:00.000Z');
-
-const anonymous: CookieSessionResolver = async () => null;
 
 /** `user: null` models a token whose owner row has since been soft-deleted. */
 function makeTokenDb(
@@ -113,33 +109,10 @@ describe('resolveActor', () => {
   it('returns an anonymous context when no credential is presented', async () => {
     const resolved = await resolveActor(request(), {
       db: makeTokenDb(undefined),
-      cookieSession: anonymous,
       now: NOW,
     });
 
     expect(resolved).toMatchObject({ session: null, actor: null, credential: null });
-  });
-
-  it('maps a cookie session onto the Context shape', async () => {
-    const cookieSession: CookieSessionResolver = async () => ({
-      user: { id: USER_ID, email: 'dev@x.io' },
-      session: { activeWorkspaceId: WORKSPACE_ID },
-    });
-
-    const resolved = await resolveActor(request({ 'user-agent': 'Firefox' }), {
-      db: makeTokenDb(undefined),
-      cookieSession,
-      now: NOW,
-    });
-
-    expect(resolved.session).toEqual({
-      userId: USER_ID,
-      email: 'dev@x.io',
-      activeWorkspaceId: WORKSPACE_ID,
-    });
-    expect(resolved.actor).toEqual({ kind: 'human', userId: USER_ID });
-    expect(resolved.request.userAgent).toBe('Firefox');
-    expect(resolved.credential).toBe('cookie');
   });
 
   it('maps an API token onto the same shape, scoped to the token workspace', async () => {
@@ -147,7 +120,7 @@ describe('resolveActor', () => {
 
     const resolved = await resolveActor(
       request({ authorization: `Bearer ${generated.token}`, 'x-real-ip': '203.0.113.7' }),
-      { db: makeTokenDb(storedToken(generated.tokenHash)), cookieSession: anonymous, now: NOW },
+      { db: makeTokenDb(storedToken(generated.tokenHash)), now: NOW },
     );
 
     expect(resolved.session).toEqual({
@@ -171,37 +144,16 @@ describe('resolveActor', () => {
     expect(resolved.apiToken).not.toHaveProperty('tokenHash');
   });
 
-  it('gives a cookie session a human, which is the whole distinction', async () => {
-    // The other half of the pair above. If both were agents nothing in the
-    // product would work; if both were humans nothing would be confirmed.
-    const cookieSession: CookieSessionResolver = async () => ({
-      user: { id: USER_ID, email: 'dev@x.io' },
-      session: { activeWorkspaceId: null },
-    });
-
-    const resolved = await resolveActor(request(), {
-      db: makeTokenDb(undefined),
-      cookieSession,
-      now: NOW,
-    });
-
-    expect(resolved.actor).toEqual({ kind: 'human', userId: USER_ID });
-  });
-
   it('carries the approval token through for confirm-before-write', async () => {
-    const cookieSession: CookieSessionResolver = async () => ({
-      user: { id: USER_ID, email: 'dev@x.io' },
-      session: { activeWorkspaceId: null },
-    });
-
+    // Read from the request whoever is calling. (A browser session becoming a
+    // human is proven against the real sign-in server in
+    // supabase-session.integration.test.ts.)
     const resolved = await resolveActor(request({ [APPROVAL_HEADER]: 'approval-123' }), {
       db: makeTokenDb(undefined),
-      cookieSession,
       now: NOW,
     });
 
     expect(resolved.request.approvalToken).toBe('approval-123');
-    expect(resolved.session?.activeWorkspaceId).toBeUndefined();
   });
 
   it('rejects a revoked token rather than silently downgrading to anonymous', async () => {
@@ -210,7 +162,6 @@ describe('resolveActor', () => {
 
     const failure = resolveActor(request({ authorization: `Bearer ${generated.token}` }), {
       db: makeTokenDb(stored),
-      cookieSession: anonymous,
       now: NOW,
     });
 
@@ -224,7 +175,6 @@ describe('resolveActor', () => {
     await expect(
       resolveActor(request({ authorization: `Bearer ${generated.token}` }), {
         db: makeTokenDb(storedToken(generated.tokenHash), null),
-        cookieSession: anonymous,
         now: NOW,
       }),
     ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
@@ -235,7 +185,6 @@ describe('resolveActor', () => {
     const generated = generateApiToken();
     const deps = {
       db: makeTokenDb(storedToken(generated.tokenHash)),
-      cookieSession: anonymous,
       limiter,
       now: NOW,
     };
@@ -273,37 +222,6 @@ describe('AuthAttemptLimiter', () => {
     limiter.check('a', 0);
     limiter.prune(5000);
     expect(limiter.check('a', 5001).allowed).toBe(true);
-  });
-});
-
-describe('betterAuthSessionResolver', () => {
-  it('narrows a better-auth response at runtime instead of trusting its shape', async () => {
-    const resolver = betterAuthSessionResolver({
-      api: {
-        getSession: async () => ({
-          user: { id: USER_ID, email: 'dev@x.io', extra: 'ignored' },
-          session: { activeWorkspaceId: WORKSPACE_ID, token: 'should-not-leak' },
-        }),
-      },
-    });
-
-    const result = await resolver(new Headers());
-    expect(result).toEqual({
-      user: { id: USER_ID, email: 'dev@x.io' },
-      session: { activeWorkspaceId: WORKSPACE_ID },
-    });
-    // Only the two fields we asked for survive — the session token does not.
-    expect(JSON.stringify(result)).not.toContain('should-not-leak');
-  });
-
-  it('treats a malformed or absent session as signed out', async () => {
-    const nullResolver = betterAuthSessionResolver({ api: { getSession: async () => null } });
-    const junkResolver = betterAuthSessionResolver({
-      api: { getSession: async () => ({ user: { id: 42 } }) },
-    });
-
-    expect(await nullResolver(new Headers())).toBeNull();
-    expect(await junkResolver(new Headers())).toBeNull();
   });
 });
 

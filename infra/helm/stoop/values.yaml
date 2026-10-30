@@ -75,10 +75,6 @@ secrets:
   s3AccessKeyId: ""
   s3SecretAccessKey: ""
 
-  # Signs session cookies. Rotating it signs everybody out; losing it is
-  # survivable.
-  betterAuthSecret: ""
-
   # Envelope-encrypts every workspace's AI provider keys at rest. Losing this
   # makes every stored provider key permanently undecryptable — they cannot be
   # recovered from a database backup, only re-entered by hand. Back it up
@@ -96,7 +92,6 @@ database:
   poolMax: 20
 
 app:
-  signupEnabled: true
   logLevel: info
   # Behind an ingress the client address arrives in a header, and auth rate
   # limiting keys on it. Off means every request looks like it came from the

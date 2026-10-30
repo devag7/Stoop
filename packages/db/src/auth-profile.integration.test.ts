@@ -293,10 +293,15 @@ describe.skipIf(unreachable !== null)('profiles for sign-in accounts', () => {
     expect(direct[0]?.can).toBe(false);
   });
 
-  it('gives a profile to an account made while the triggers were not bound', async () => {
-    // The wrong boot order: GoTrue took a sign-up before the app had migrated.
-    await db.execute('drop trigger stoop_auth_user_created on auth.users');
+  it('gives a profile to an account that has none, as after the wrong boot order', async () => {
+    // GoTrue took a sign-up before the app had migrated, so no trigger made
+    // a profile. Imitated by removing this one account's profile, not by
+    // dropping the trigger: every package's tests share this database and
+    // run at once, and a dropped trigger (or one re-bound mid-test by another
+    // package's migrations) broke whichever test was signing up at that
+    // moment. Found Oct 30, when two full runs failed in two different places.
     const user = await createAccount({ email: address('early'), name: 'Early Bird' });
+    await db.execute(`delete from users where id = '${user.id}'`);
     expect(await profile(user.id)).toBeUndefined();
 
     await runMigrations(adminUrl);

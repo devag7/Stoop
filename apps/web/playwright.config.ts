@@ -22,7 +22,8 @@ import {
  *
  * ## Two servers, because that is the shape of the app
  *
- * `apps/server` is the Fastify process that owns tRPC and better-auth;
+ * `apps/server` is the Fastify process that owns tRPC and proxies the sign-in
+ * server;
  * `apps/web` is Next, which forwards `/api/*` to it through the rewrites in
  * `next.config.ts`. Testing against one merged origin would be testing a
  * topology that does not exist.
@@ -168,7 +169,7 @@ export default defineConfig({
       env: {
         ...serverEnvironment(),
         PORT: String(WEB_PORT),
-        // Installs the `/api/trpc` and `/api/auth` rewrites in next.config.ts.
+        // Installs the `/api/trpc`, `/auth/v1` and other rewrites in next.config.ts.
         STOOP_API_ORIGIN: API_ORIGIN,
         // Its own build directory, so an e2e run and a `pnpm dev` in the same
         // checkout do not overwrite each other's `.next` manifests.

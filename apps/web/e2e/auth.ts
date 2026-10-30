@@ -119,7 +119,15 @@ export async function latestEmail(
   throw new Error(`no email to ${to} arrived within ${timeoutMs} ms`);
 }
 
-/** Every email Mailpit holds for `to`, newest first. */
+/**
+ * Every email Mailpit holds for exactly `to`, newest first.
+ *
+ * Mailpit's `to:` search matches part of an address, so a search for
+ * `ada@x.test` also returns mail to `moved-ada@x.test`. The address-change
+ * test sends to both, and picked the wrong one whenever it arrived last (it
+ * passed or failed by arrival order until Oct 30). Filtered here to the exact
+ * recipient.
+ */
 export async function emailsTo(
   request: APIRequestContext,
   to: string,
@@ -128,9 +136,12 @@ export async function emailsTo(
     `${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`,
   );
   const found = (await search.json()) as {
-    messages?: { ID: string; Subject: string; Created: string }[];
+    messages?: { ID: string; Subject: string; Created: string; To?: { Address: string }[] }[];
   };
-  return found.messages ?? [];
+  const wanted = to.toLowerCase();
+  return (found.messages ?? []).filter((message) =>
+    (message.To ?? []).some((recipient) => recipient.Address.toLowerCase() === wanted),
+  );
 }
 
 /**

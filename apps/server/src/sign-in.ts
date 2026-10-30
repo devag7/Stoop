@@ -22,8 +22,8 @@ import type { Env } from './env.js';
  *   - hosted: Supabase's own project. Browsers talk to it directly, and tokens
  *     are checked against the project's published keys.
  *
- * Neither, while better-auth still signs people in: the server behaves exactly
- * as before.
+ * Neither: nobody can sign in, and only API tokens work. `index.ts` warns at
+ * boot.
  */
 
 export type SignIn =
@@ -120,7 +120,7 @@ export function signInOptions(signIn: SignIn | null, smtpConfigured: boolean): S
   return { email: signIn?.kind === 'self-host' && smtpConfigured };
 }
 
-/** `GET /api/sign-in/options`. Not under `/api/auth`, which is better-auth's until it goes. */
+/** `GET /api/sign-in/options`. */
 export function registerSignInOptions(app: FastifyInstance, options: SignInOptions): void {
   app.get('/api/sign-in/options', async (_request, reply) => {
     return reply.header('cache-control', 'no-store').send(options);

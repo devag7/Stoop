@@ -1,10 +1,9 @@
 /**
  * Request → actor.
  *
- * Three credentials reach the same shape. A browser presents a Supabase Auth
- * session cookie, or (until better-auth is removed) a better-auth one; Claude
- * Desktop, Claude Code and the REST facade present a personal API token as a
- * bearer header (docs/PROJECT.md §8). All of them resolve to the
+ * Two credentials reach the same shape. A browser presents a Supabase Auth
+ * session cookie; Claude Desktop, Claude Code and the REST facade present a
+ * personal API token as a bearer header (docs/PROJECT.md §8). All of them resolve to the
  * `Actor` / `Session` pair that `@stoop/api`'s `Context` expects, and from
  * that point on nothing downstream can tell which door the caller came through.
  *
@@ -40,9 +39,10 @@ const WINDOW_MS = 60_000;
 /**
  * Sliding-window limiter for credential presentation.
  *
- * better-auth meters its own routes (see `rateLimit` in `auth.ts`), but a
- * bearer token never touches those routes — without this, token guessing would
- * be the one unmetered path into the system. In-memory by design: it protects a
+ * The sign-in server meters its own routes, but a bearer token, a setup link
+ * and an invitation never touch them: without this, guessing any of the three
+ * would be an unmetered path into the system. The limit is
+ * `AUTH_ATTEMPTS_PER_MINUTE`. In-memory by design: it protects a
  * single process, and the deployment guide puts a shared limiter at the proxy
  * for multi-instance installs.
  */
@@ -82,51 +82,6 @@ export class AuthAttemptLimiter {
       else this.hits.set(key, recent);
     }
   }
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Cookie sessions                                                            */
-/* -------------------------------------------------------------------------- */
-
-/** The slice of a better-auth session this package actually consumes. */
-export interface CookieSession {
-  user: { id: string; email: string };
-  session: { activeWorkspaceId?: string | null };
-}
-
-export type CookieSessionResolver = (headers: Headers) => Promise<CookieSession | null>;
-
-function isCookieSession(value: unknown): value is CookieSession {
-  if (typeof value !== 'object' || value === null) return false;
-  const { user } = value as { user?: unknown };
-  if (typeof user !== 'object' || user === null) return false;
-  const { id, email } = user as { id?: unknown; email?: unknown };
-  return typeof id === 'string' && id.length > 0 && typeof email === 'string';
-}
-
-function readActiveWorkspaceId(value: CookieSession): string | undefined {
-  const active = value.session?.activeWorkspaceId;
-  return typeof active === 'string' && active.length > 0 ? active : undefined;
-}
-
-/**
- * Adapt a better-auth instance to {@link CookieSessionResolver}.
- *
- * The response is narrowed at runtime rather than asserted: better-auth's
- * `getSession` return type widens with every plugin, and an authentication
- * boundary is the wrong place to trust a structural cast.
- */
-export function betterAuthSessionResolver(auth: {
-  api: { getSession: (context: { headers: Headers }) => Promise<unknown> };
-}): CookieSessionResolver {
-  return async (headers) => {
-    const result = await auth.api.getSession({ headers });
-    if (!isCookieSession(result)) return null;
-    return {
-      user: { id: result.user.id, email: result.user.email },
-      session: { activeWorkspaceId: result.session?.activeWorkspaceId ?? null },
-    };
-  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -183,11 +138,9 @@ export interface ResolvedActor {
 
 export interface ResolveActorDeps {
   db: Database;
-  /** Usually `betterAuthSessionResolver(auth)`. */
-  cookieSession: CookieSessionResolver;
   /**
-   * Supabase Auth, when the install is configured for it: reads and verifies
-   * the session cookie. Tried before `cookieSession`.
+   * Supabase Auth: reads and verifies the session cookie. Absent when no
+   * sign-in server is configured, and then only API tokens work.
    */
   supabase?: SupabaseCookieReader;
   /**
@@ -222,14 +175,7 @@ export async function resolveActor(
   request: Request,
   deps: ResolveActorDeps,
 ): Promise<ResolvedActor> {
-  const {
-    db,
-    cookieSession,
-    supabase,
-    requireLiveSession = false,
-    limiter,
-    now = new Date(),
-  } = deps;
+  const { db, supabase, requireLiveSession = false, limiter, now = new Date() } = deps;
   const headers = request.headers;
   const requestInfo = readRequestInfo(headers);
 
@@ -251,22 +197,7 @@ export async function resolveActor(
     }
   }
 
-  const cookie = await cookieSession(headers);
-  if (!cookie) {
-    return { session: null, actor: null, request: requestInfo, credential: null };
-  }
-
-  const activeWorkspaceId = readActiveWorkspaceId(cookie);
-  return {
-    session: {
-      userId: cookie.user.id,
-      email: cookie.user.email,
-      ...(activeWorkspaceId ? { activeWorkspaceId } : {}),
-    },
-    actor: { kind: 'human', userId: cookie.user.id },
-    request: requestInfo,
-    credential: 'cookie',
-  };
+  return { session: null, actor: null, request: requestInfo, credential: null };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

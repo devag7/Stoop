@@ -133,7 +133,15 @@ async function main(): Promise<void> {
 
   // While nobody has an account, say where the one-time setup link is. Warn
   // level, so it shows with LOG_LEVEL=warn too.
-  await announceSetupLink(db, signInFromEnv(env), env.APP_URL, app.log);
+  const signIn = signInFromEnv(env);
+  await announceSetupLink(db, signIn, env.APP_URL, app.log);
+  // And when there is no sign-in server at all, say that nobody can sign in,
+  // rather than leave an operator wondering why the sign-in page fails.
+  if (!signIn) {
+    app.log.warn(
+      'No sign-in server is configured (AUTH_JWT_SECRET and AUTH_INTERNAL_URL, or SUPABASE_URL and SUPABASE_SECRET_KEY): nobody can sign in; only API tokens work.',
+    );
+  }
 
   /**
    * Graceful shutdown.

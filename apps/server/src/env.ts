@@ -110,13 +110,10 @@ const schema = z
     TLS_CERT_FILE: z.string().default('/app/certs/server.crt'),
     TLS_KEY_FILE: z.string().default('/app/certs/server.key'),
 
-    // -- Auth ----------------------------------------------------------------
-    BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
-    BETTER_AUTH_URL: z.string().url().optional(),
-
     // -- Sign-in through Supabase Auth (GoTrue) -------------------------------
     //
-    // One of two shapes, or neither while better-auth still signs people in:
+    // One of two shapes. With neither, nobody can sign in: only API tokens
+    // work (the release smoke test boots this way; index.ts says so at boot).
     //
     //   Self-hosted GoTrue: AUTH_JWT_SECRET and AUTH_INTERNAL_URL. Browsers
     //   reach GoTrue at APP_URL/auth/v1, which this server proxies to
@@ -139,11 +136,13 @@ const schema = z
     SUPABASE_SECRET_KEY: z.preprocess(unsetIfEmpty, z.string().min(1).optional()),
 
     /**
-     * Sign-in attempts allowed per minute, per source address.
+     * Attempts per minute, per source address, at the doors this server
+     * guards itself: an API token, the first-owner setup link, an invitation.
+     * (Password and link sign-ins are metered by the sign-in server.)
      *
-     * Ten by default, which is right for one person guessing one password and
-     * wrong for fifty people behind one office NAT — to this limiter they are one
-     * caller. Raising it is an operator's decision, made knowingly.
+     * Ten by default, which is right for one person guessing and wrong for
+     * fifty people behind one office NAT: to this limiter they are one caller.
+     * Raising it is an operator's decision, made knowingly.
      */
     AUTH_ATTEMPTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).optional(),
 
@@ -213,22 +212,6 @@ const schema = z
     /** The address mail comes from. Required with SMTP_HOST. */
     MAIL_FROM_ADDRESS: z.preprocess(unsetIfEmpty, z.string().email().optional()),
     MAIL_FROM_NAME: z.preprocess(unsetIfEmpty, z.string().min(1).default('Stoop')),
-
-    /**
-     * Whether strangers can create an account. Most self-hosted instances are
-     * for one team, so leaving this open is how an internal tracker ends up with
-     * sign-ups from the internet.
-     */
-    SIGNUP_ENABLED: z
-      .enum(['true', 'false'])
-      .default('true')
-      .transform((v) => v === 'true'),
-
-    // -- OAuth (all optional — the server must boot with none of them set) ---
-    GITHUB_CLIENT_ID: z.string().optional(),
-    GITHUB_CLIENT_SECRET: z.string().optional(),
-    GOOGLE_CLIENT_ID: z.string().optional(),
-    GOOGLE_CLIENT_SECRET: z.string().optional(),
 
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   })

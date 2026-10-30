@@ -1,5 +1,9 @@
 Stoop is installing.
 
+NOTE: this chart does not run a sign-in server yet (planned for Phase 6), so
+nobody can sign in to this install; only API tokens work. Use the Docker
+Compose install for a team until then.
+
 {{- if .Values.ingress.enabled }}
 It will be reachable at {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.ingress.host }}
 {{- else }}

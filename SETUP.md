@@ -215,7 +215,6 @@ STOOP_API_PASSWORD=...
 AUTH_DB_PASSWORD=...
 MINIO_ROOT_USER=stoop
 MINIO_ROOT_PASSWORD=...          # at least 8 characters
-BETTER_AUTH_SECRET=...           # openssl rand -hex 32
 AUTH_JWT_SECRET=...              # openssl rand -hex 32
 ENCRYPTION_MASTER_KEY=...        # openssl rand -hex 32
 APP_URL=http://localhost:3001    # the address you will open; the sign-in server needs it too
@@ -251,7 +250,6 @@ passwords you just put in `infra/.env`:
 ```bash
 DATABASE_URL=postgres://stoop:YOUR_POSTGRES_PASSWORD@127.0.0.1:5432/stoop
 APP_URL=http://localhost:3001
-BETTER_AUTH_SECRET=YOUR_BETTER_AUTH_SECRET
 AUTH_JWT_SECRET=YOUR_AUTH_JWT_SECRET
 AUTH_INTERNAL_URL=http://127.0.0.1:9999
 ENCRYPTION_MASTER_KEY=YOUR_ENCRYPTION_MASTER_KEY
@@ -565,9 +563,12 @@ These live in `.env`. The installer writes most of them for you.
 | Setting | What it is |
 | --- | --- |
 | `DATABASE_URL` | Where PostgreSQL is. (The Docker install builds this for you.) |
-| `BETTER_AUTH_SECRET` | Signs login cookies. 32+ characters. Changing it logs everyone out. |
+| `AUTH_JWT_SECRET` | Signs sign-in tokens; shared by the sign-in server and the app. 32+ characters. Changing it signs everyone out. |
 | `ENCRYPTION_MASTER_KEY` | Encrypts AI keys. 32+ characters. **Back this up — there is no recovery.** |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | File storage login. (Docker: taken from `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`.) |
+
+An older `.env` may still have a `BETTER_AUTH_SECRET` line, from before Stoop
+had its own sign-in server. Nothing reads it any more; you can delete it.
 
 ### Addresses and networking
 
@@ -601,7 +602,7 @@ These live in `.env`. The installer writes most of them for you.
 | --- | --- | --- |
 | `SIGNUP_ENABLED` | `true` | Whether strangers can register. Needs email set up; turn off after setup. |
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. |
-| `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Sign-in attempts per address per minute. |
+| `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Attempts per address per minute at an API token, the setup link or an invitation. (The sign-in server limits password and link sign-ins itself.) |
 | `AGENT_SCHEDULER_ENABLED` | on | Whether this machine runs scheduled agents. |
 | `DUE_JOBS_ENABLED` | on | Whether this machine delivers reminders and sends scheduled messages. Off everywhere = they never arrive. |
 | `STOOP_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |

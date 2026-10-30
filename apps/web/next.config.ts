@@ -8,7 +8,7 @@ import { MARKDOWN_PAGES, markdownName } from './lib/markdown-pages';
  *
  * Next reads `.env` from its own project directory, and the one people fill in
  * lives at the root of the monorepo — so `STOOP_API_ORIGIN` was undefined
- * here, `rewrites()` returned nothing, and every `/api/auth` call was answered
+ * here, `rewrites()` returned nothing, and every call to the API was answered
  * by Next with a 404. Signing up looked broken while the API next door was
  * fine.
  *
@@ -133,8 +133,8 @@ const nextConfig: NextConfig = {
   /**
    * The API origin, made visible to the browser.
    *
-   * The rewrites below forward `/api/trpc` and `/api/auth`, which is why the
-   * client can use relative paths for both. A WebSocket upgrade cannot be
+   * The rewrites below forward `/api/trpc`, `/auth/v1` and the rest, which is
+   * why the client can use relative paths for them. A WebSocket upgrade cannot be
    * forwarded that way — a rewrite is an HTTP proxy rule, and the upgrade stops
    * being HTTP the moment the handshake completes. So in a split-origin setup
    * the realtime client has to dial the API directly, and needs to know where
@@ -213,17 +213,6 @@ function apiRewrites() {
     {
       source: '/api/trpc/:path*',
       destination: `${apiOrigin}/api/trpc/:path*`,
-    },
-    /**
-     * better-auth lives on the same separate process, and `lib/auth-client`
-     * talks to it at the relative path `/api/auth` for the same
-     * cookie-and-CORS reasons as tRPC above. Without this second rule every
-     * sign-in and sign-up POST is answered by Next with a 404, so nobody can
-     * authenticate in development at all.
-     */
-    {
-      source: '/api/auth/:path*',
-      destination: `${apiOrigin}/api/auth/:path*`,
     },
     /**
      * The assistant turn, which is not a tRPC procedure — a turn is a loop of

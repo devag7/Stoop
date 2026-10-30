@@ -7,10 +7,10 @@ import { expect, test } from '../fixtures';
  * Supabase Auth through the real server: GoTrue reached at the app's own
  * address, and its session accepted by the API.
  *
- * At the HTTP level on purpose. The pages still decide "signed in" through
- * better-auth until the web client switches over, so what this proves is the
- * server half: the `/auth/v1` proxy (through Next's rewrite to the API process,
- * as in development), and a GoTrue session cookie authenticating a procedure.
+ * At the HTTP level on purpose: what this proves is the server half, which the
+ * screens' specs take for granted. The `/auth/v1` proxy (through Next's
+ * rewrite to the API process, as in development), and a GoTrue session cookie
+ * authenticating a procedure.
  */
 
 const PASSWORD = 'a-long-enough-password';

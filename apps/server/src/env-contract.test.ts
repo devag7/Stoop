@@ -110,7 +110,6 @@ describe('the environment contract', () => {
       'AUTH_DB_PASSWORD',
       'VALKEY_PASSWORD',
       'MINIO_ROOT_PASSWORD',
-      'BETTER_AUTH_SECRET',
       'AUTH_JWT_SECRET',
       'SMTP_PASSWORD',
       'GITHUB_CLIENT_SECRET',

@@ -81,8 +81,6 @@ export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
  *
  * These are test values on a loopback-only stack. They are not credentials.
  */
-export const BETTER_AUTH_SECRET = 'stoop-e2e-better-auth-secret-not-a-real-one';
-
 /**
  * The sign-in server from `docker-compose.e2e.yml`, and the JWT secret it was
  * started with (GOTRUE_JWT_SECRET there). Test values on a loopback-only stack.
@@ -126,10 +124,8 @@ export function serverEnvironment(): Record<string, string> {
     HOST,
     PORT: String(API_PORT),
     APP_URL: WEB_ORIGIN,
-    BETTER_AUTH_URL: API_ORIGIN,
-    BETTER_AUTH_SECRET,
-    // GoTrue beside better-auth, as on a self-hosted install mid-migration:
-    // both sessions are accepted, and /auth/v1 is proxied to GoTrue.
+    // The sign-in server (GoTrue), proxied at /auth/v1 as on a self-hosted
+    // install.
     AUTH_JWT_SECRET,
     AUTH_INTERNAL_URL: GOTRUE_URL,
     // The app's own email (invitations) goes to the same Mailpit as GoTrue's.
@@ -149,10 +145,9 @@ export function serverEnvironment(): Record<string, string> {
     /**
      * Raised, because the suite is not a realistic client.
      *
-     * Four workers sign in dozens of accounts from 127.0.0.1 in seconds, which
-     * to a per-address limiter is one caller brute-forcing. The default of 10
-     * is correct and the suite was tripping it — an intermittent failure that
-     * looked like a broken redirect and was the limiter doing its job.
+     * Four workers redeem invitations and use the setup link from 127.0.0.1
+     * in seconds, which to a per-address limiter is one caller guessing. The
+     * default of 10 is correct for people; the suite would trip it.
      */
     AUTH_ATTEMPTS_PER_MINUTE: '1000',
     S3_ENDPOINT,

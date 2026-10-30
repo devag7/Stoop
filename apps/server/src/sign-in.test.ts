@@ -17,7 +17,6 @@ import {
 /** The least a valid environment needs, so each case varies only sign-in. */
 const BASE = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
-  BETTER_AUTH_SECRET: 'b'.repeat(32),
   ENCRYPTION_MASTER_KEY: 'e'.repeat(32),
   S3_ACCESS_KEY_ID: 'a',
   S3_SECRET_ACCESS_KEY: 's',
@@ -27,7 +26,7 @@ const SECRET = 'j'.repeat(40);
 describe('choosing how people sign in', () => {
   const parse = (extra: Record<string, string>) => envSchema.safeParse({ ...BASE, ...extra });
 
-  it('runs on better-auth alone when nothing is set, and treats empty settings as unset', () => {
+  it('runs with no sign-in server when nothing is set, and treats empty settings as unset', () => {
     const env = parse({ AUTH_JWT_SECRET: '', AUTH_INTERNAL_URL: '', SUPABASE_URL: '' });
     expect(env.success).toBe(true);
     expect(env.success && signInFromEnv(env.data)).toBeNull();

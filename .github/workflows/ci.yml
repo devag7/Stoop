@@ -141,7 +141,6 @@ jobs:
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
-            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
             --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
             > /tmp/rendered.yaml
           # Rendering to something Kubernetes would reject is still a failure,
@@ -158,7 +157,6 @@ jobs:
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
-            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
             --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
             --set 'app.iceServers[0].urls=turn:turn.example.com:3478' \
             --set 'app.iceServers[0].username=stoop' \

@@ -3,8 +3,6 @@ import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
 import {
   AuthAttemptLimiter,
   type RedeemInvitationInput,
-  betterAuthSessionResolver,
-  createAuth,
   readClientIp,
   redeemInvitation,
   resolveActor,
@@ -226,19 +224,19 @@ export async function buildServer({
     // to whatever sits in front anyway.
   });
 
-  const auth = createAuth({ db, env: process.env });
-  const cookieSession = betterAuthSessionResolver(auth);
-  const limiter = new AuthAttemptLimiter();
+  // Guesses at an API token, the setup link or an invitation, per address.
+  const limiter = new AuthAttemptLimiter(env.AUTH_ATTEMPTS_PER_MINUTE);
 
   /**
-   * Supabase Auth, when configured. Its cookie is tried before better-auth's,
-   * and both work side by side until better-auth is removed.
+   * Supabase Auth: the one way people sign in. Without it (no
+   * `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`, and no hosted Supabase), only API
+   * tokens work; `index.ts` says so at boot and `/api/health` reports
+   * `auth: off`.
    */
   const signIn = signInFromEnv(env);
   /** What every request is resolved with: one place, so no route forgets a credential. */
   const identity = {
     db,
-    cookieSession,
     limiter,
     ...(signIn ? { supabase: signIn.readCookie } : {}),
   };
@@ -481,19 +479,6 @@ export async function buildServer({
   // Which of the email-based sign-in screens this install can offer.
   registerSignInOptions(app, signInOptions(signIn, mailer !== undefined));
 
-  // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
-  // verification, password reset.
-  app.route({
-    method: ['GET', 'POST'],
-    url: '/api/auth/*',
-    async handler(request, reply) {
-      const response = await auth.handler(toWebRequest(request.raw, request.body));
-      reply.status(response.status);
-      response.headers.forEach((value, key) => reply.header(key, value));
-      return reply.send(response.body ? await response.text() : null);
-    },
-  });
-
   const bus = realtime?.bus;
 
   /**
@@ -597,11 +582,7 @@ export async function buildServer({
     // The check that stops any page on the internet opening an authenticated
     // socket to this server with the user's cookies. A WebSocket handshake is
     // not subject to the same-origin policy, so nothing else would.
-    const allowedOrigins = [
-      env.APP_URL,
-      ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : []),
-      ...loopbackAliases(env.APP_URL, env.NODE_ENV),
-    ];
+    const allowedOrigins = [env.APP_URL, ...loopbackAliases(env.APP_URL, env.NODE_ENV)];
 
     const gateway = createGateway({
       db,
@@ -721,8 +702,7 @@ function loopbackAliases(appUrl: string, nodeEnv: string): string[] {
 }
 
 /**
- * Adapt a Node request into the web `Request` that better-auth and
- * `resolveActor` expect.
+ * Adapt a Node request into the web `Request` that `resolveActor` expects.
  */
 function toWebRequest(
   req: { method?: string; url?: string; headers: NodeJS.Dict<string | string[]> },

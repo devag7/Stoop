@@ -76,7 +76,6 @@ services:
       # tokens are issued for APP_URL/auth/v1 and checked against it, and links
       # in emails point at it.
       APP_URL: ${APP_URL:-https://localhost:8443}
-      BETTER_AUTH_URL: ${APP_URL:-https://localhost:8443}
 
       # This is the self-hosted edition: no landing page, pricing or billing,
       # and the root path goes straight to sign-in. Only the hosted service at
@@ -120,7 +119,6 @@ services:
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
       S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
 
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
       # The sign-in server. The secret is the one GoTrue signs tokens with, so
       # the app checks every request without asking it.
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
@@ -128,8 +126,6 @@ services:
       # Envelope-encrypts per-workspace AI provider keys at rest (PROJECT.md §7).
       # Lose this and every stored provider key becomes undecryptable.
       ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:?ENCRYPTION_MASTER_KEY is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
-
-      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
 
       # Scheduled agents run in the app process. Set to `false` on all but one
       # replica if you would rather keep model spend on a single machine — the
@@ -140,19 +136,10 @@ services:
       # Reminders and scheduled messages come due on a timer in the app process.
       DUE_JOBS_ENABLED: ${DUE_JOBS_ENABLED:-true}
 
-      # Sign-in attempts per minute, per source address. Raise it if your team
-      # shares one egress address — to this limiter, an office behind one NAT
-      # is a single caller.
+      # Attempts per minute, per source address, at an API token, the setup
+      # link or an invitation. Raise it if your team shares one egress address:
+      # to this limiter, an office behind one NAT is a single caller.
       AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-10}
-
-      # Optional single sign-on. Leave empty to run on email and password only.
-      # Setting only one half of a pair is a boot failure by design — silently
-      # disabling a sign-in method an operator believes they enabled surfaces
-      # as user reports rather than an error they can see.
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
-      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
 
       # Email. The same account sends sign-in emails (see the auth service).
       SMTP_HOST: ${SMTP_HOST:-}

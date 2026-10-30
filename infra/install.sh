@@ -364,7 +364,7 @@ env_has_secret() {
 env_is_complete() {
   local key
   for key in POSTGRES_PASSWORD STOOP_API_PASSWORD AUTH_DB_PASSWORD VALKEY_PASSWORD MINIO_ROOT_USER \
-             MINIO_ROOT_PASSWORD BETTER_AUTH_SECRET AUTH_JWT_SECRET ENCRYPTION_MASTER_KEY; do
+             MINIO_ROOT_PASSWORD AUTH_JWT_SECRET ENCRYPTION_MASTER_KEY; do
     env_has_secret "$key" || return 1
   done
   return 0
@@ -372,7 +372,7 @@ env_is_complete() {
 
 write_env() {
   local dest="${INSTALL_DIR}/.env"
-  local pg_pw api_pw auth_db_pw valkey_pw minio_user minio_pw auth_secret jwt_secret master_key
+  local pg_pw api_pw auth_db_pw valkey_pw minio_user minio_pw jwt_secret master_key
 
   pg_pw=$(rand_hex 24)
   api_pw=$(rand_hex 24)
@@ -380,7 +380,6 @@ write_env() {
   valkey_pw=$(rand_hex 24)
   minio_user="stoop_$(rand_hex 4)"
   minio_pw=$(rand_hex 24)
-  auth_secret=$(rand_hex 32)
   jwt_secret=$(rand_hex 32)
   master_key=$(rand_hex 32)
 
@@ -435,7 +434,6 @@ S3_REGION=us-east-1
 MINIO_BROWSER=on
 
 # --- secrets ----------------------------------------------------------------
-BETTER_AUTH_SECRET=${auth_secret}
 # Signs sign-in tokens; shared by the sign-in server and the app.
 AUTH_JWT_SECRET=${jwt_secret}
 

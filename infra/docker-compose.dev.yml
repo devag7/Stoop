@@ -33,7 +33,6 @@ services:
       NODE_ENV: development
       LOG_LEVEL: ${LOG_LEVEL:-debug}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      BETTER_AUTH_URL: ${APP_URL:-http://localhost:3000}
       TLS_ENABLED: "false"
       # Next.js file watching over a bind mount needs polling on macOS/Windows.
       WATCHPACK_POLLING: ${WATCHPACK_POLLING:-true}

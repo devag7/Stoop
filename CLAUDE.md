@@ -117,7 +117,7 @@ model for billing, the landing page and the Android app; port patterns, not
 code, unless the file's git authors are all the owner.
 
 Non-negotiables (PROJECT.md §2): TypeScript end to end · **four containers** (app,
-Postgres+pgvector, Valkey, MinIO) — a fifth required container gets redesigned ·
+Postgres+pgvector, GoTrue, MinIO; Valkey optional since Oct 28) — a fifth required container gets redesigned ·
 clean copyright · the AI never invents data · the agent runs as the user · one
 command to install.
 
@@ -133,12 +133,12 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 
 ```
 apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
-apps/server  Fastify: tRPC, better-auth, WS realtime gateway, Hocuspocus (in-process),
+apps/server  Fastify: tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway, Hocuspocus (in-process),
              AI turn route, agent scheduler, automations; mounts Next as a catch-all
 apps/mcp     MCP server over stdio, published as @stoop/mcp
 packages/db        Drizzle schema, migrations (drizzle/), seed, migrate runner
 packages/api       tRPC routers + Zod + RBAC — THE CHOKE POINT
-packages/auth      better-auth config, sessions, API tokens, invitation redeem
+packages/auth      GoTrue sessions, API tokens, invitation redeem, first-owner setup
 packages/ai        tool registry derived from router .meta({ ai }), agent runtime
 packages/realtime  event topics, refcounted bus, presence (Valkey)
 packages/shared    shared types/constants;  packages/ui  tokens + design system
@@ -305,8 +305,8 @@ pnpm dev                         # web :3001, API :3000
   GoTrue gets), `AUTH_INTERNAL_URL=http://127.0.0.1:9999`. GoTrue reads
   `APP_URL` from the same file, and its issuer must be `APP_URL/auth/v1`.
   Dev mail lands in Mailpit (http://localhost:8025). The seed creates its two
-  accounts through GoTrue's admin API, so GoTrue must be up. `APP_URL`/`BETTER_AUTH_URL` must be
-  the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
+  accounts through GoTrue's admin API, so GoTrue must be up. `APP_URL` must be
+  the **browser** origin. Next only installs its `/api/trpc`,
   `/api/ai`, `/api/invitations`, `/api/media`, `/api/setup`, `/api/sign-in`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
 - Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
@@ -314,7 +314,7 @@ pnpm dev                         # web :3001, API :3000
   Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
   the default self-host shape. The fresh-install stack (`E2E_FRESH=1`):
   Postgres 55442, MinIO 59010, GoTrue 59989, Mailpit 51035/58035, app 3110/3111.
-- **Sign-in (Phase 2, in progress):** GoTrue (`supabase/auth`, pinned digest)
+- **Sign-in (Phase 2, done Oct 30):** GoTrue (`supabase/auth`, pinned digest)
   owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
   role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
   the base compose now refuses to start Postgres without that password.
@@ -327,7 +327,7 @@ pnpm dev                         # web :3001, API :3000
   is set, and the verifier requires `APP_URL/auth/v1`). It skips loudly
   without them. Server side (step 3): `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`
   (self-host) or `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (hosted) turn it on;
-  `resolveActor` tries the `sb-stoop-auth-token` cookie before better-auth's,
+  `resolveActor` reads an `stp_` bearer token, else the `sb-stoop-auth-token` cookie,
   sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
   proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
   `X-Stoop-Client-Ip` for GoTrue's rate limits).
@@ -344,8 +344,7 @@ pnpm dev                         # web :3001, API :3000
   `restore.sh` runs `postgres/auth-owner.sql`, because a `--no-owner` restore
   would leave GoTrue unable to read its own tables. e2e: accounts via the admin
   API, sessions via `e2e/auth.ts` (`signInContext`; cookie chunked like
-  `@supabase/ssr`), sign-up through Mailpit. better-auth stays on the server,
-  unused by the web, until step 8.
+  `@supabase/ssr`), sign-up through Mailpit.
   Step 5: first owner by setup link: `packages/auth/src/setup.ts` (token =
   HMAC of `stoop:first-owner:v1` under `AUTH_JWT_SECRET`, first 32 base64url
   characters; `install.sh` derives the same with openssl, and a test pins the
@@ -372,6 +371,15 @@ pnpm dev                         # web :3001, API :3000
   spike: one email per address per minute (e2e sets 1s), a password change
   ends every other session, an address change needs both links. No-email
   reset is the SQL in SETUP.md, tested in `auth-profile.integration.test.ts`.
+  Step 8 (Oct 30): better-auth removed (code, `/api/auth`, `BETTER_AUTH_*`,
+  tables dropped by generated `0006`; `users.email_verified` stays). No
+  sign-in server configured = API tokens only, warned at boot. The Helm chart
+  has no GoTrue until Phase 6 and says so. `AUTH_ATTEMPTS_PER_MINUTE` now sets
+  the server's own limiter (tokens, setup link, redeem). Hosted email templates
+  in `infra/supabase/templates/` (`hosted.md` step 5). Tests share one
+  database and one GoTrue across packages running at once: never mutate
+  shared state like triggers in a test (a dropped trigger broke other
+  packages' sign-ups, Oct 30).
 - **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
   `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
@@ -478,7 +486,7 @@ pnpm dev                         # web :3001, API :3000
   with a real embeddings key, document backlinks with real data.
 - Watch: flaky `assistant.spec.ts:110` (hydration race).
 - Decisions waiting on the owner: whether the PR attribution footer is wanted.
-- Owner's chores: rotate `BETTER_AUTH_SECRET` (low-entropy locally), run the AWS or
+- Owner's chores: run the AWS or
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
 - `session.activeWorkspaceId` is never written.

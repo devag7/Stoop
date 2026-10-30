@@ -72,11 +72,10 @@ pnpm --filter @stoop/edge keys
 ```
 
 It prints three values and says where each one goes. Keep the window open for
-the next steps; nothing is saved to disk. Also make two more secrets the app
+the next steps; nothing is saved to disk. Also make one more secret the app
 needs, the same way as for self-host:
 
 ```bash
-openssl rand -hex 32   # BETTER_AUTH_SECRET
 openssl rand -hex 32   # ENCRYPTION_MASTER_KEY — keep a copy somewhere safe;
                        # without it, saved AI keys cannot be read again
 ```
@@ -165,11 +164,38 @@ Optional, for huddles behind strict firewalls: Cloudflare dashboard → Realtime
 TURN → create a key, put its id in `TURN_KEY_ID` in `wrangler.jsonc`, and run
 `npx wrangler secret put TURN_KEY_API_TOKEN`.
 
-## Step 5 — email (Resend)
+## Step 5 — email (Resend) and the sign-in emails
 
 Add `<your-domain>` in Resend and create the DNS records it shows you in
-Cloudflare. Create an API key with sending access only. **(coming)** — the app
-does not send email yet; see "Still to come" below.
+Cloudflare. Create an API key with sending access only. You paste it into
+Supabase yourself; it never needs to go anywhere else.
+
+Then, in the Supabase dashboard, under **Authentication**:
+
+1. **Emails → SMTP settings**: turn on custom SMTP. Host `smtp.resend.com`,
+   port `465`, user `resend`, password the Resend API key, sender
+   `stoop@<your-domain>`, name `Stoop`.
+2. **Emails → Templates**: for each one, paste the file from
+   `infra/supabase/templates/` and set the subject. The subject is also
+   written at the top of each file.
+
+   | Template | File | Subject |
+   |---|---|---|
+   | Confirm sign up | `confirm-signup.html` | Confirm your Stoop account |
+   | Magic link | `magic-link.html` | Your Stoop sign-in link |
+   | Reset password | `reset-password.html` | Reset your Stoop password |
+   | Change email address | `change-email.html` | Confirm your new email address for Stoop |
+   | Invite user | `invite.html` | You have been invited to Stoop |
+
+3. **URL configuration**: Site URL `https://<your-domain>`, and redirect URLs
+   `https://<your-domain>/**`. Every email link comes back through
+   `/auth/callback`.
+4. **Sign In / Providers → Email**: keep "Confirm email" and "Secure email
+   change" on, and set the email OTP expiry to `3600` (an hour, which is what
+   the screens tell people).
+
+Self-hosted installs need none of this: their sign-in server sends the same
+emails, with the same subjects, through the SMTP settings in `.env`.
 
 ## Step 6 — the app (Vercel) **(coming)**
 
@@ -205,12 +231,9 @@ Tracked in the plan, in this order:
 1. **Hosted mode in the app** — the API on Vercel, the `/api/internal/*`
    endpoints the Worker calls, tickets for sockets and documents, the scheduler
    pass behind the Worker's clock, and database settings for Supabase's pooler.
-2. **Email** — verification and password-reset emails. Self-host has the same
-   gap today: sign-up asks for an email to be verified and nothing sends one.
-   Until this lands, people join by invitation.
-3. **A deploy workflow** — migrations, hardening, Worker and app in order, plus a
+2. **A deploy workflow** — migrations, hardening, Worker and app in order, plus a
    nightly database backup to R2.
-4. **An end-to-end run of the whole suite in hosted mode**, in CI.
+3. **An end-to-end run of the whole suite in hosted mode**, in CI.
 
 ## When something is wrong
 
