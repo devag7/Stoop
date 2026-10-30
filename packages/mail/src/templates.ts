@@ -34,7 +34,7 @@ function layout(
   const button = action
     ? `<p style="margin:28px 0"><a href="${escapeHtml(safeUrl(action.url))}" style="background:#B3401F;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px;display:inline-block">${escapeHtml(action.label)}</a></p>`
     : '';
-  return `<!doctype html><html><body style="margin:0;padding:32px 16px;background:#faf7f2;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f1a17">
+  return `<!doctype html><html><body style="margin:0;padding:32px 16px;background:#faf7f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1f1a17">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px;padding:32px" cellpadding="0" cellspacing="0"><tr><td>
 <p style="margin:0 0 24px;font-weight:800;font-size:20px;color:#B3401F">${escapeHtml(product)}</p>

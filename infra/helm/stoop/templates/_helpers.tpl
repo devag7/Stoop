@@ -81,12 +81,8 @@ parameter rather than part of this.
   value: "3000"
 - name: PUBLIC_URL
   value: {{ required "stoop: publicUrl is required — auth callbacks and notification links are built from it." .Values.publicUrl | quote }}
-- name: BETTER_AUTH_URL
-  value: {{ .Values.publicUrl | quote }}
 - name: LOG_LEVEL
   value: {{ .Values.app.logLevel | quote }}
-- name: SIGNUP_ENABLED
-  value: {{ .Values.app.signupEnabled | quote }}
 - name: TRUST_PROXY
   value: {{ .Values.app.trustProxy | quote }}
 - name: STOOP_ICE_SERVERS
@@ -101,7 +97,7 @@ parameter rather than part of this.
   value: {{ .Values.storage.bucket | quote }}
 - name: S3_FORCE_PATH_STYLE
   value: {{ .Values.storage.forcePathStyle | quote }}
-{{- range $key, $env := dict "databaseUrl" "DATABASE_URL" "valkeyUrl" "VALKEY_URL" "s3AccessKeyId" "S3_ACCESS_KEY_ID" "s3SecretAccessKey" "S3_SECRET_ACCESS_KEY" "betterAuthSecret" "BETTER_AUTH_SECRET" "encryptionMasterKey" "ENCRYPTION_MASTER_KEY" }}
+{{- range $key, $env := dict "databaseUrl" "DATABASE_URL" "valkeyUrl" "VALKEY_URL" "s3AccessKeyId" "S3_ACCESS_KEY_ID" "s3SecretAccessKey" "S3_SECRET_ACCESS_KEY" "encryptionMasterKey" "ENCRYPTION_MASTER_KEY" }}
 - name: {{ $env }}
   valueFrom:
     secretKeyRef:

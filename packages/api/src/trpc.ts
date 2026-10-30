@@ -14,7 +14,7 @@ import { TRPCError, initTRPC } from '@trpc/server';
 import type { TRPC_ERROR_CODE_KEY } from '@trpc/server/rpc';
 import superjson from 'superjson';
 import type { ZodError } from 'zod';
-import type { Context, WorkspaceContext } from './context.js';
+import type { AfterCommitTask, Context, ProcedureLog, WorkspaceContext } from './context.js';
 import { createEventCollector, publishAll } from './events.js';
 import { fingerprintArgs, spendApproval } from './lib/approvals.js';
 import type { ProcedureMeta } from './meta.js';
@@ -251,26 +251,57 @@ const authed = middleware(async ({ ctx, next }) => {
     throw new TRPCError({ code: 'UNAUTHORIZED', cause: errors.unauthenticated() });
   }
 
+  // This is the outermost transaction, so this is where "after commit" means
+  // it. `workspaceScoped` opens its own inside this one, and that is only a
+  // savepoint: when it finishes nothing has committed yet, and every lock it
+  // took (the workspace write counter's among them) is still held.
+  const tasks: AfterCommitTask[] = [];
+  const afterCommit = (task: AfterCommitTask) => {
+    tasks.push(task);
+  };
+
   // Named so its return type can be referred to below. The context tRPC hands
   // downstream is inferred from this call, and an explicit annotation anywhere
   // on the way out erases it — every procedure then sees the unnarrowed context
   // and nothing compiles.
-  const call = (tx: Transaction) => next({ ctx: { ...ctx, db: tx, session, actor } });
+  const call = (tx: Transaction) => next({ ctx: { ...ctx, db: tx, session, actor, afterCommit } });
 
   let outcome: Awaited<ReturnType<typeof call>> | undefined;
 
   try {
-    return await ctx.db.transaction(async (tx) => {
+    const result = await ctx.db.transaction(async (tx) => {
       await tx.execute(sql`select set_config('stoop.user_id', ${actor.userId}, true)`);
       outcome = await call(tx);
       if (!outcome.ok) throw new Rollback();
       return outcome;
     });
+    await runAfterCommit(tasks, ctx.log);
+    return result;
   } catch (error) {
     if (error instanceof Rollback && outcome) return outcome;
     throw error;
   }
 });
+
+/**
+ * Run what a request queued for after its commit, one at a time, in order.
+ *
+ * A failure is written down and the rest still run: the request's writes have
+ * landed, and turning that into an error would tell the caller a change failed
+ * that did not.
+ */
+async function runAfterCommit(tasks: AfterCommitTask[], log: ProcedureLog | undefined) {
+  for (const task of tasks) {
+    try {
+      await task();
+    } catch (error) {
+      log?.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        'stoop: work queued after a commit failed',
+      );
+    }
+  }
+}
 
 /**
  * Resolves the workspace and the caller's role in it, once, for the whole
@@ -349,6 +380,9 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
 
   // See the note in `authed`: naming the call is what keeps the narrowed
   // context inferable through a try/catch.
+  // The procedure's own after-commit work, run after its events go out.
+  const tasks: AfterCommitTask[] = [];
+
   const call = (tx: Transaction, workspace: WorkspaceContext['workspace'], role: Role) =>
     next({
       ctx: {
@@ -359,6 +393,9 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
         workspace,
         role,
         emit: collector.emit,
+        afterCommit: (task: AfterCommitTask) => {
+          tasks.push(task);
+        },
       } satisfies WorkspaceContext,
     });
 
@@ -421,10 +458,18 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
       return outcome;
     });
 
-    // Published only now: inside the transaction a subscriber could read a
-    // change that had not landed, and if the transaction then rolled back, one
-    // that never would.
-    await publishAll(ctx.bus, committed);
+    // Published only once the request has committed, which is not yet: this
+    // transaction is a savepoint inside `authed`'s, so it is handed to that one
+    // to run after the real commit. Inside the transaction a subscriber could
+    // read a change that had not landed, and if it then rolled back, one that
+    // never would. Until Oct 29 this published here, before the commit.
+    const afterwards = async () => {
+      await publishAll(ctx.bus, committed);
+      await runAfterCommit(tasks, ctx.log);
+    };
+    // Always set behind `authed`; without it, this transaction is the outer one.
+    if (ctx.afterCommit) ctx.afterCommit(afterwards);
+    else await afterwards();
     return result;
   } catch (error) {
     if (error instanceof Rollback && outcome) return outcome;

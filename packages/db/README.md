@@ -188,7 +188,7 @@ Creates a small chat workspace:
 - a direct message between the two people.
 
 Credentials are printed at the end. They come from `SEED_EMAIL` and
-`SEED_PASSWORD`, defaulting to `dev@stoop.local` / `stoop-dev`.
+`SEED_PASSWORD`, defaulting to `dev@stoop.local` / `stoop-dev-pass`.
 
 It is idempotent: every id is derived from a fixed string, so a second run
 updates the same rows. Edit `src/seed.ts`, re-run, and you see the change.
@@ -311,10 +311,13 @@ one with `TEST_DATABASE_URL`.
 
 ### What is deliberately not protected
 
-Six tables have no `workspace_id` and are global by design:
+Three tables have no `workspace_id` and are global by design:
 
-- `users`, `sessions`, `accounts`, `verifications` — better-auth reads them
-  while signing someone in, before any workspace is known.
+- `users` — the profile behind every sign-in account, read while signing
+  someone in, before any workspace is known. The accounts themselves live in
+  the sign-in server's own `auth` schema (migration `0003` keeps the two in
+  step; `0006` dropped the old sign-in system's `sessions`, `accounts` and
+  `verifications`).
 - `organizations` — the parent of workspaces, above the tenancy boundary.
 - `workspaces` — the workspace row *is* the tenant, and the workspace switcher
   must list a person's workspaces before a scope exists.

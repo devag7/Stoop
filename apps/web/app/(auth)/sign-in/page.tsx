@@ -1,11 +1,15 @@
 'use client';
 
+import { CheckEmail } from '@/components/auth/CheckEmail';
+import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signIn } from '@/lib/auth-client';
+import { authErrorMessage, signIn, useAuthSettings, useSignInOptions } from '@/lib/auth-client';
+import { safeNextPath } from '@/lib/auth/next-path';
+import { useSetupNeeded } from '@/lib/auth/setup';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { type FormEvent, Suspense, useState } from 'react';
+import { type FormEvent, Suspense, useRef, useState } from 'react';
 
 export default function SignInPage() {
   return (
@@ -21,13 +25,18 @@ function SignInForm() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
+  const emailField = useRef<HTMLInputElement>(null);
+  const settings = useAuthSettings();
+  const options = useSignInOptions();
+  const setupNeeded = useSetupNeeded();
 
-  // Where the user was headed before being bounced here. Rejected unless it is
-  // a same-site path — an open redirect on a sign-in page is how credentials
-  // end up posted to somebody else's server.
+  // Where the user was headed before being bounced here, if it is a page on
+  // this site; see `safeNextPath`.
   const rawNext = params.get('next');
-  const isSameSitePath = rawNext?.startsWith('/') && !rawNext.startsWith('//');
-  const next = isSameSitePath ? (rawNext as string) : '/w';
+  const next = safeNextPath(rawNext);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -45,7 +54,7 @@ function SignInForm() {
     // A real navigation, not a client-side one.
     //
     // Sign-in is the one moment where the client router is the wrong tool. The
-    // session cookie is set by the response to the request above, and the
+    // session cookie has just been written by the call above, and the
     // router's cache still holds whatever the destination returned while signed
     // out — for `/w/anything` that is a redirect back to here. `push` alone
     // replays it; `push` with `refresh` races, and the user is left on this
@@ -59,12 +68,48 @@ function SignInForm() {
     window.location.assign(next);
   }
 
+  /** The other way in: a one-time link to the address typed above. */
+  async function sendLink() {
+    setError('');
+    if (!email.trim() || !emailField.current?.checkValidity()) {
+      setEmailError('Enter your email address first.');
+      emailField.current?.focus();
+      return;
+    }
+    setEmailError('');
+    setSendingLink(true);
+    const result = await signIn.link({ email: email.trim(), next: rawNext });
+    setSendingLink(false);
+    if (result.error) {
+      setError(authErrorMessage(result.error));
+      return;
+    }
+    setLinkSent(true);
+  }
+
+  if (linkSent) {
+    return (
+      <CheckEmail
+        email={email.trim()}
+        purpose={{ what: 'a sign-in link', to: 'sign in' }}
+        note="It only arrives if this address has an account. Nothing there? Check your spam folder. The link works for an hour, in this browser."
+      />
+    );
+  }
+
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-1">
         <h1 className="font-bold text-3xl text-primary tracking-tight">Sign in</h1>
         <p className="text-secondary text-sm">Welcome back.</p>
       </div>
+
+      {setupNeeded.data ? (
+        <p className="rounded-md border border-border-subtle bg-subtle px-3 py-2 text-secondary text-sm leading-body">
+          This install has no accounts yet. Create the owner account from the setup link the
+          installer printed.
+        </p>
+      ) : null}
 
       {error ? (
         <p
@@ -75,37 +120,71 @@ function SignInForm() {
         </p>
       ) : null}
 
+      <ProviderButtons next={rawNext} onError={setError} />
+
       <TextField
+        ref={emailField}
         label="Email"
         type="email"
         name="email"
         autoComplete="email"
         required
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setEmailError('');
+        }}
         placeholder="you@example.com"
+        {...(emailError ? { error: emailError } : {})}
       />
 
-      <TextField
-        label="Password"
-        type="password"
-        name="password"
-        autoComplete="current-password"
-        required
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
+      <div className="flex flex-col gap-1.5">
+        <TextField
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Link
+          href="/forgot-password"
+          className="self-end font-medium text-link text-sm hover:underline"
+        >
+          Forgot password?
+        </Link>
+      </div>
 
       <Button type="submit" loading={busy} className="w-full">
         Sign in
       </Button>
 
-      <p className="text-center text-secondary text-sm">
-        No account?{' '}
-        <Link href="/sign-up" className="font-medium text-link hover:underline">
-          Create one
-        </Link>
-      </p>
+      {/* Only where the install sends email: the link has to arrive. */}
+      {options.data?.email ? (
+        <Button
+          type="button"
+          variant="secondary"
+          loading={sendingLink}
+          className="w-full"
+          onClick={() => void sendLink()}
+        >
+          Email me a sign-in link
+        </Button>
+      ) : null}
+
+      {/* Only where sign-up is open: without email, people join by invitation. */}
+      {settings.data?.signUpOpen ? (
+        <p className="text-center text-secondary text-sm">
+          No account?{' '}
+          <Link
+            href={rawNext ? `/sign-up?next=${encodeURIComponent(next)}` : '/sign-up'}
+            className="font-medium text-link hover:underline"
+          >
+            Create one
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

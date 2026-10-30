@@ -102,4 +102,21 @@ test.describe('open redirect', () => {
       await expect(page).toHaveURL('/w');
     });
   }
+
+  test('the sign-in callback holds to the same rule', async ({ page, signedIn }) => {
+    expect(signedIn.email).toBeTruthy();
+    await page.goto(`/auth/callback?next=${encodeURIComponent('//evil.example')}`);
+    await expect(page).toHaveURL('/w');
+  });
+});
+
+test('a page deep inside a workspace sends a signed-out visitor to sign-in, and back', async ({
+  page,
+}) => {
+  // Answered before anything renders: the shell never shows to a stranger.
+  const response = await page.request.get('/w/acme/c/123?thread=9', { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toContain(
+    `/sign-in?next=${encodeURIComponent('/w/acme/c/123?thread=9')}`,
+  );
 });

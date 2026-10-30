@@ -1,15 +1,10 @@
 /**
  * Identity & tenancy.
  *
- * `users`, `sessions`, `accounts` and `verifications` are the better-auth core
- * tables. They keep better-auth's field semantics exactly; only the physical
- * names differ (plural table names, snake_case columns), which better-auth
- * absorbs through its drizzle adapter options:
- *
- *   betterAuth({
- *     database: drizzleAdapter(db, { provider: 'pg', usePlural: true, schema }),
- *     advanced: { database: { generateId: false } }, // let Postgres default the uuid
- *   })
+ * `users` is the profile behind every account. Accounts themselves (email,
+ * password, sessions) belong to the sign-in server, GoTrue, in the `auth`
+ * schema; migration 0003 keeps a `users` row in step with each one, under the
+ * same id.
  *
  * Tenancy: organization -> workspace -> everything else. `workspace_id` is the
  * RLS boundary on every downstream table; see README.
@@ -31,7 +26,7 @@ import { primaryId, softDelete, timestamps } from './_shared.js';
 import { invitationStatusEnum, teamRoleEnum, workspaceRoleEnum } from './enums.js';
 
 /* -------------------------------------------------------------------------- */
-/*  better-auth core                                                           */
+/*  People                                                                     */
 /* -------------------------------------------------------------------------- */
 
 export const users = pgTable(
@@ -40,10 +35,10 @@ export const users = pgTable(
     id: primaryId(),
     name: text('name').notNull(),
     email: text('email').notNull(),
+    /** Copied from the sign-in server by the 0003 triggers. */
     emailVerified: boolean('email_verified').notNull().default(false),
     image: text('image'),
 
-    // Stoop additions (declared to better-auth via `user.additionalFields`).
     displayName: text('display_name'),
     timezone: text('timezone').notNull().default('UTC'),
     locale: text('locale').notNull().default('en'),
@@ -57,86 +52,6 @@ export const users = pgTable(
   (table) => [
     uniqueIndex('users_email_uq').on(table.email),
     index('users_last_seen_idx').on(table.lastSeenAt),
-  ],
-);
-
-export const sessions = pgTable(
-  'sessions',
-  {
-    id: primaryId(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    token: text('token').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
-    ipAddress: text('ip_address'),
-    userAgent: text('user_agent'),
-    /** better-auth organization plugin equivalent — the workspace in focus. */
-    activeWorkspaceId: uuid('active_workspace_id'),
-    ...timestamps(),
-  },
-  (table) => [
-    uniqueIndex('sessions_token_uq').on(table.token),
-    index('sessions_user_idx').on(table.userId),
-    index('sessions_expires_idx').on(table.expiresAt),
-  ],
-);
-
-export const accounts = pgTable(
-  'accounts',
-  {
-    id: primaryId(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    /**
-     * Who vouched for this identity.
-     *
-     * An OIDC provider's `iss` claim, or a synthetic stand-in for the providers
-     * that have none: `local:credential` for a password, `local:oauth:<id>` for
-     * an OAuth provider without an issuer. better-auth derives it and treats
-     * `(issuer, account_id)` as the identity key — `provider_id` alone is not
-     * unique once one provider id can front several issuers, which is exactly
-     * the multi-tenant OIDC case.
-     */
-    issuer: text('issuer').notNull(),
-    /** Provider-side account identifier (subject claim, or the user id for credentials). */
-    accountId: text('account_id').notNull(),
-    providerId: text('provider_id').notNull(),
-    accessToken: text('access_token'),
-    refreshToken: text('refresh_token'),
-    idToken: text('id_token'),
-    accessTokenExpiresAt: timestamp('access_token_expires_at', {
-      withTimezone: true,
-      mode: 'date',
-    }),
-    refreshTokenExpiresAt: timestamp('refresh_token_expires_at', {
-      withTimezone: true,
-      mode: 'date',
-    }),
-    scope: text('scope'),
-    /** Argon2/scrypt hash for the credential provider. Never a plaintext secret. */
-    password: text('password'),
-    ...timestamps(),
-  },
-  (table) => [
-    uniqueIndex('accounts_issuer_account_uq').on(table.issuer, table.accountId),
-    index('accounts_user_idx').on(table.userId),
-  ],
-);
-
-export const verifications = pgTable(
-  'verifications',
-  {
-    id: primaryId(),
-    identifier: text('identifier').notNull(),
-    value: text('value').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
-    ...timestamps(),
-  },
-  (table) => [
-    index('verifications_identifier_idx').on(table.identifier),
-    index('verifications_expires_idx').on(table.expiresAt),
   ],
 );
 
@@ -364,26 +279,12 @@ export const invitationsRelations = relations(invitations, ({ one }) => ({
   invitedBy: one(users, { fields: [invitations.invitedById], references: [users.id] }),
 }));
 
-export const sessionsRelations = relations(sessions, ({ one }) => ({
-  user: one(users, { fields: [sessions.userId], references: [users.id] }),
-}));
-
-export const accountsRelations = relations(accounts, ({ one }) => ({
-  user: one(users, { fields: [accounts.userId], references: [users.id] }),
-}));
-
 /* -------------------------------------------------------------------------- */
 /*  Inferred types                                                             */
 /* -------------------------------------------------------------------------- */
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
-export type Session = typeof sessions.$inferSelect;
-export type NewSession = typeof sessions.$inferInsert;
-export type Account = typeof accounts.$inferSelect;
-export type NewAccount = typeof accounts.$inferInsert;
-export type Verification = typeof verifications.$inferSelect;
-export type NewVerification = typeof verifications.$inferInsert;
 export type Organization = typeof organizations.$inferSelect;
 export type NewOrganization = typeof organizations.$inferInsert;
 export type Workspace = typeof workspaces.$inferSelect;

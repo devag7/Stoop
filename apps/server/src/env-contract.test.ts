@@ -106,9 +106,14 @@ describe('the environment contract', () => {
     // password that is in a public repository.
     const secrets = [
       'POSTGRES_PASSWORD',
+      'STOOP_API_PASSWORD',
+      'AUTH_DB_PASSWORD',
       'VALKEY_PASSWORD',
       'MINIO_ROOT_PASSWORD',
-      'BETTER_AUTH_SECRET',
+      'AUTH_JWT_SECRET',
+      'SMTP_PASSWORD',
+      'GITHUB_CLIENT_SECRET',
+      'GOOGLE_CLIENT_SECRET',
       'ENCRYPTION_MASTER_KEY',
     ];
     const text = readFileSync(EXAMPLE, 'utf8');

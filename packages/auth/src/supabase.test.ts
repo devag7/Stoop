@@ -2,7 +2,12 @@ import { stringToBase64URL } from '@supabase/ssr';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { accessTokenFromCookies, createSupabaseVerifier, supabaseStorageKey } from './supabase.js';
+import {
+  STOOP_AUTH_COOKIE,
+  accessTokenFromCookies,
+  createSupabaseVerifier,
+  supabaseCookieReader,
+} from './supabase.js';
 
 const URL_HOSTED = 'https://abcdxyz.supabase.co';
 const ISSUER = `${URL_HOSTED}/auth/v1`;
@@ -106,12 +111,11 @@ describe('verifying Supabase access tokens', () => {
 });
 
 describe('reading the session cookie @supabase/ssr writes', () => {
-  const key = supabaseStorageKey(URL_HOSTED);
+  const key = STOOP_AUTH_COOKIE;
   const session = (access: string) => JSON.stringify({ access_token: access, refresh_token: 'r' });
 
-  it('derives the cookie name the way supabase-js does', () => {
-    expect(key).toBe('sb-abcdxyz-auth-token');
-    expect(supabaseStorageKey('http://localhost:54321')).toBe('sb-localhost-auth-token');
+  it('uses one fixed name, whatever the project URL', () => {
+    expect(key).toBe('sb-stoop-auth-token');
   });
 
   it('reads a plain cookie and a base64url one', async () => {
@@ -134,5 +138,25 @@ describe('reading the session cookie @supabase/ssr writes', () => {
     expect(await accessTokenFromCookies('unrelated=1', key)).toBeNull();
     expect(await accessTokenFromCookies(`${key}=base64-%%%`, key)).toBeNull();
     expect(await accessTokenFromCookies(`${key}={not json`, key)).toBeNull();
+  });
+});
+
+describe('the cookie reader', () => {
+  const cookie = (access: string) =>
+    `${STOOP_AUTH_COOKIE}=base64-${stringToBase64URL(JSON.stringify({ access_token: access }))}`;
+
+  it('returns the claims of a signed-in user from the cookie', async () => {
+    const read = supabaseCookieReader(verifier);
+    const claims = await read(new Headers({ cookie: cookie(await token()) }));
+    expect(claims?.userId).toBe(USER);
+  });
+
+  it('ignores the same session under another cookie name', async () => {
+    const read = supabaseCookieReader(verifier);
+    const other = `sb-abcdxyz-auth-token=base64-${stringToBase64URL(
+      JSON.stringify({ access_token: await token() }),
+    )}`;
+    expect(await read(new Headers({ cookie: other }))).toBeNull();
+    expect(await read(new Headers())).toBeNull();
   });
 });

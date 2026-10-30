@@ -71,11 +71,15 @@ assistant that can read and write in your workspace (with your approval).
 
 ### You and your workspace
 
-- **Your profile** — full name, display name, timezone, and a profile picture.
+- **Your profile** — full name, display name, timezone, and a profile picture,
+  plus your email address and password (both ask for your current password).
+- **Signing in** with a password, or (when the install sends email) with a
+  one-time link emailed to you. **Forgot password?** on the sign-in page sends
+  a reset link.
 - **Sign out**, from the menu under your avatar.
 - **Workspace logo**, name, description and timezone.
-- **People** — invite someone with a link, set roles (owner, admin, member,
-  guest), remove people.
+- **People** — invite someone by email (or with a link to pass on when the
+  install has no email), set roles (owner, admin, member, guest), remove people.
 - **Teams** — named groups you can mention.
 - **Multiple workspaces**, with a switcher.
 - **Light and dark theme.** **Search** across messages, channels and documents. Narrow it with
@@ -106,8 +110,7 @@ AI turn leaves an audit record.
 
 ### Not here yet
 
-These are planned, **not available today**: sign-in through Supabase with real
-email (sign-up confirmation, password reset), paid plans on the hosted
+These are planned, **not available today**: paid plans on the hosted
 version, creating documents in the app, and an Android app.
 
 **One app, two editions.** Self-hosted (the default), the home page goes
@@ -133,26 +136,43 @@ curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh 
 > pull the private app image, so log in to the registry first (see
 > [`docs/deploy/aws.md`](docs/deploy/aws.md), Step 5).
 
-This starts four containers (the app, PostgreSQL, Valkey, MinIO), generates all
+This starts four containers (the app, PostgreSQL, the sign-in server, MinIO), generates all
 passwords for you, and prints the address when it is ready — normally
 `https://localhost:8443`.
 
 Your browser will warn about the certificate the first time. That is expected:
 the certificate is self-signed because nobody else issued it. Click through it.
 
-**Making the first account — read this.** Email is not wired up yet, so
-sign-up ends at "Check your email" and no email ever arrives. Confirm the
-account yourself, from the install folder:
+**Making the first account.** The installer ends by printing a setup link,
+`https://…/setup?token=…`. Open it, enter your name, email and a password, and
+you are the owner: no email needs to be sent for this. The link works only
+until the first account exists. Lost it? From the install folder:
 
 ```bash
 cd ~/stoop
-docker compose exec postgres psql -U stoop -d stoop \
-  -c "UPDATE users SET email_verified = true WHERE email = 'you@example.com';"
+docker compose logs app | grep setup
 ```
 
-Then sign in, and Stoop asks you to create your workspace. Everyone after you
-joins **by invitation** (People → Invite people): they open the link, create
-their account there, and are in — no email needed.
+You are then asked to create your workspace. Everyone after you joins **by
+invitation** (People → Invite people): they open the link, create their
+account there, and are in. With email set up, Stoop sends them the link;
+without it, you copy the link from the screen and send it yourself. No email
+is needed for that either.
+
+**Email is optional.** Set it up if you want people to sign up on their own,
+reset a forgotten password themselves, sign in with an emailed link, change
+their address, and get invitations in their inbox. In `~/stoop/.env`:
+
+```bash
+SMTP_HOST=smtp.resend.com        # any SMTP service works; Resend has a free tier
+SMTP_PORT=465
+SMTP_USER=resend
+SMTP_PASSWORD=your-api-key
+MAIL_FROM_ADDRESS=stoop@yourdomain.com
+```
+
+Then `docker compose up -d`. Without it, sign-up stays off and the sign-up page
+tells visitors to ask for an invitation.
 
 **Everyday commands**, run inside the install folder (`~/stoop`):
 
@@ -192,29 +212,34 @@ Then edit `infra/.env` and fill in these values. For each password,
 ```bash
 POSTGRES_PASSWORD=...
 STOOP_API_PASSWORD=...
-VALKEY_PASSWORD=...
+AUTH_DB_PASSWORD=...
 MINIO_ROOT_USER=stoop
 MINIO_ROOT_PASSWORD=...          # at least 8 characters
-BETTER_AUTH_SECRET=...           # openssl rand -hex 32
+AUTH_JWT_SECRET=...              # openssl rand -hex 32
 ENCRYPTION_MASTER_KEY=...        # openssl rand -hex 32
+APP_URL=http://localhost:3001    # the address you will open; the sign-in server needs it too
 ```
 
-**Step 3 — start only the database, cache and file storage**
+**Step 3 — start the database, file storage and sign-in**
 
 The dev compose file is an *overlay* on the main one, so both are passed. Name
-the three services explicitly — without the names it also starts the whole app
+the services explicitly — without the names it also starts the whole app
 in a container on port 3000, which then fights the `pnpm dev` you are about to
 run.
 
 ```bash
 cd infra
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres valkey minio
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres minio auth mailpit
 cd ..
 ```
 
-That gives you PostgreSQL on 5432, Valkey on 6379, and MinIO on 9000 (its
-console is on 9001). If one of those ports is already taken on your machine,
-change `DEV_POSTGRES_PORT`, `DEV_VALKEY_PORT`, `DEV_MINIO_PORT` or
+That gives you PostgreSQL on 5432, MinIO on 9000 (its console is on 9001), the
+sign-in server on 9999, and Mailpit, which catches every email instead of
+sending it: open **http://localhost:8025** to read sign-up confirmations and
+invitations.
+Valkey is not needed: one app process keeps presence and live updates in its
+own memory. If one of those ports is already taken on your machine,
+change `DEV_POSTGRES_PORT`, `DEV_MINIO_PORT` or
 `DEV_MINIO_CONSOLE_PORT` in `infra/.env`, and use the new number in Step 4.
 
 **Step 4 — create a `.env` file in the project root**
@@ -224,9 +249,9 @@ passwords you just put in `infra/.env`:
 
 ```bash
 DATABASE_URL=postgres://stoop:YOUR_POSTGRES_PASSWORD@127.0.0.1:5432/stoop
-VALKEY_URL=redis://:YOUR_VALKEY_PASSWORD@127.0.0.1:6379/0
 APP_URL=http://localhost:3001
-BETTER_AUTH_SECRET=YOUR_BETTER_AUTH_SECRET
+AUTH_JWT_SECRET=YOUR_AUTH_JWT_SECRET
+AUTH_INTERNAL_URL=http://127.0.0.1:9999
 ENCRYPTION_MASTER_KEY=YOUR_ENCRYPTION_MASTER_KEY
 S3_ENDPOINT=http://127.0.0.1:9000
 S3_ACCESS_KEY_ID=YOUR_MINIO_ROOT_USER
@@ -235,11 +260,21 @@ S3_BUCKET=stoop
 S3_FORCE_PATH_STYLE=true
 SIGNUP_ENABLED=true
 STOOP_API_ORIGIN=http://localhost:3000
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+MAIL_FROM_ADDRESS=stoop@localhost
 ```
+
+The three `SMTP_` and `MAIL_` lines send the app's own email (invitations)
+to Mailpit too. Leave them out and inviting gives you a link to copy instead.
 
 `STOOP_API_ORIGIN` is what lets the web app (port 3001) reach the API
 (port 3000) while they are two processes. Without it, sign-in, file uploads and
 profile pictures all fail with a 404.
+
+`AUTH_JWT_SECRET` must be the same value as in `infra/.env`, and `APP_URL` the
+same address in both files: the sign-in server issues tokens for
+`APP_URL/auth/v1`, and the app refuses any token issued for another address.
 
 Want to see the hosted version's landing and pricing pages? Add
 `STOOP_EDITION=cloud`. Leave it out and the home page goes straight to sign-in.
@@ -269,12 +304,13 @@ thread, reactions, and a direct message — plus two accounts to try things with
 
 | Email | Password | Role |
 | --- | --- | --- |
-| `dev@stoop.local` | `stoop-dev` | Owner |
-| `ada@stoop.local` | `stoop-dev` | Member |
+| `dev@stoop.local` | `stoop-dev-pass` | Owner |
+| `ada@stoop.local` | `stoop-dev-pass` | Member |
 
-These two are already confirmed, so the email problem above does not apply to
-them. Running the seed again is safe, and resets both passwords. It refuses to
-run in production.
+These two are already confirmed, so you can sign in straight away. The seed
+creates them in the sign-in server, which must be running (Step 3), and reads
+`AUTH_INTERNAL_URL` and `AUTH_JWT_SECRET` from your `.env`. Running it again is
+safe, and resets both passwords. It refuses to run in production.
 
 **Step 7 — start it**
 
@@ -527,9 +563,12 @@ These live in `.env`. The installer writes most of them for you.
 | Setting | What it is |
 | --- | --- |
 | `DATABASE_URL` | Where PostgreSQL is. (The Docker install builds this for you.) |
-| `BETTER_AUTH_SECRET` | Signs login cookies. 32+ characters. Changing it logs everyone out. |
+| `AUTH_JWT_SECRET` | Signs sign-in tokens; shared by the sign-in server and the app. 32+ characters. Changing it signs everyone out. |
 | `ENCRYPTION_MASTER_KEY` | Encrypts AI keys. 32+ characters. **Back this up — there is no recovery.** |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | File storage login. (Docker: taken from `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD`.) |
+
+An older `.env` may still have a `BETTER_AUTH_SECRET` line, from before Stoop
+had its own sign-in server. Nothing reads it any more; you can delete it.
 
 ### Addresses and networking
 
@@ -550,6 +589,7 @@ These live in `.env`. The installer writes most of them for you.
 | `POSTGRES_USER` / `POSTGRES_DB` | `stoop` | Database name and owner. |
 | `POSTGRES_PASSWORD` | generated | Database password. |
 | `STOOP_API_PASSWORD` | generated | Password for the limited database login the app itself uses. |
+| `AUTH_DB_PASSWORD` | generated | Password for the sign-in server's own database login. It can reach only its own `auth` tables. |
 | `DATABASE_POOL_MAX` | `20` | Maximum database connections. |
 | `VALKEY_URL` / `VALKEY_PASSWORD` | — | Cache and queues. |
 | `S3_ENDPOINT` | `http://minio:9000` | File storage address. |
@@ -560,14 +600,15 @@ These live in `.env`. The installer writes most of them for you.
 
 | Setting | Default | What it is |
 | --- | --- | --- |
-| `SIGNUP_ENABLED` | `true` | Whether strangers can register. Turn off after setup. |
+| `SIGNUP_ENABLED` | `true` | Whether strangers can register. Needs email set up; turn off after setup. |
 | `LOG_LEVEL` | `info` | `trace`, `debug`, `info`, `warn`, `error`, `fatal`. |
-| `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Sign-in attempts per address per minute. |
+| `AUTH_ATTEMPTS_PER_MINUTE` | `10` | Attempts per address per minute at an API token, the setup link or an invitation. (The sign-in server limits password and link sign-ins itself.) |
 | `AGENT_SCHEDULER_ENABLED` | on | Whether this machine runs scheduled agents. |
 | `DUE_JOBS_ENABLED` | on | Whether this machine delivers reminders and sends scheduled messages. Off everywhere = they never arrive. |
 | `STOOP_ICE_SERVERS` | `[]` | STUN/TURN servers for huddles across difficult networks. |
 | `GITHUB_CLIENT_ID` / `_SECRET`, `GOOGLE_CLIENT_ID` / `_SECRET` | empty | Optional "sign in with GitHub / Google". Set both halves or neither. |
-| `SMTP_URL`, `SMTP_FROM` | empty | Accepted, but **not used yet** — Stoop sends no email. Invitations are links you copy. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | empty | The mail server for confirmation, sign-in and invitation emails. Empty means no email: sign-up is off, and inviting gives you a link to pass on yourself. |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | empty, `Stoop` | Who the email comes from. Required with `SMTP_HOST`. |
 | `BACKUP_KEEP` | `14` | How many backups to keep. |
 
 **AI keys are not here.** They are added in the app, per workspace, and stored
@@ -586,8 +627,16 @@ docker compose logs app    # what did it say?
 
 **Sign-up says "Check your email" and nothing arrives**
 
-Expected for now: Stoop cannot send email yet. Confirm the account in the
-database (Part 2, "Making the first account"), or have someone invite you.
+On your own machine (the developer way), it went to Mailpit: open
+http://localhost:8025. On a Docker install, check the `SMTP_*` settings in
+`.env`, then look at what the sign-in server said:
+
+```bash
+docker compose logs auth
+```
+
+No email at all? Have someone already in the workspace invite you: the link
+creates your account without one.
 
 **I can log in on my machine but my colleague cannot stay logged in**
 
@@ -645,8 +694,22 @@ restrictive network you may need `STOOP_ICE_SERVERS`.
 
 **I forgot my password**
 
-There is no password reset yet — it needs email. For the sample accounts, run
-the seed again (Part 2, Step 6); it puts `stoop-dev` back.
+If the install sends email: click **Forgot password?** on the sign-in page.
+The link that arrives works for an hour, in the browser you asked from.
+
+If it doesn't send email, whoever runs it sets a new password by hand. In
+`~/stoop` (use the person's address and a new password of at least 12
+characters):
+
+```bash
+docker compose exec postgres psql -U stoop -d stoop -c \
+  "update auth.users set encrypted_password = crypt('NEW-PASSWORD', gen_salt('bf', 10)) where email = 'person@example.com'"
+```
+
+It prints `UPDATE 1` when it found the account. Tell the person their new
+password; they can change it in their profile once they're in. For the sample
+accounts on your own computer, running the seed again (Part 2, Step 6) also
+puts `stoop-dev-pass` back.
 
 **Starting over from nothing** (deletes all data)
 

@@ -226,7 +226,7 @@ describe.skipIf(unreachable !== null)('runMigrations', () => {
       // `docker compose pull && up` on that database. Before the adoption step
       // this threw `type "actor_type" already exists` and the server never
       // started.
-      await expect(runMigrations(url)).resolves.toBeUndefined();
+      await expect(runMigrations(url)).resolves.toEqual({ authHooks: false });
 
       const after = await inspect(url);
       expect(after.adopted).toBe(MIGRATION_COUNT);

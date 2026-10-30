@@ -2,7 +2,7 @@
  * `@stoop/auth` — identity for Stoop.
  *
  * ```ts
- * import { createAuth, resolveActor, betterAuthSessionResolver } from '@stoop/auth';
+ * import { resolveActor, supabaseCookieReader } from '@stoop/auth';
  * ```
  *
  * This package authenticates. It does not authorize: role checks live in
@@ -10,23 +10,6 @@
  * point (docs/PROJECT.md §4). The one exception is the last-owner invariant in
  * `organization.ts`, which is a data-integrity rule rather than a permission.
  */
-
-export {
-  COOKIE_PREFIX,
-  SESSION_COOKIE_CACHE_SECONDS,
-  SESSION_EXPIRY_SECONDS,
-  SESSION_UPDATE_AGE_SECONDS,
-  VERIFICATION_TOKEN_TTL_SECONDS,
-  type Auth,
-  type AuthEnv,
-  type AuthEnvSource,
-  type CreateAuthOptions,
-  type SendAuthEmail,
-  authEnvSchema,
-  createAuth,
-  readAuthEnv,
-  resolveSocialProviders,
-} from './auth.js';
 
 export {
   API_TOKEN_PREFIX,
@@ -76,12 +59,9 @@ export {
 export {
   APPROVAL_HEADER,
   AuthAttemptLimiter,
-  type CookieSession,
-  type CookieSessionResolver,
   type CredentialKind,
   type ResolveActorDeps,
   type ResolvedActor,
-  betterAuthSessionResolver,
   readBearerToken,
   readClientIp,
   readRequestInfo,
@@ -89,7 +69,26 @@ export {
 } from './session.js';
 
 export {
-  type RedeemAuthContext,
+  type FirstOwnerInput,
+  createFirstOwner,
+  firstOwnerSchema,
+  needsFirstOwner,
+  setupToken,
+  setupTokenMatches,
+} from './setup.js';
+
+export {
+  STOOP_AUTH_COOKIE,
+  type SupabaseClaims,
+  type SupabaseCookieReader,
+  type SupabaseVerifier,
+  accessTokenFromCookies,
+  createSupabaseVerifier,
+  supabaseCookieReader,
+} from './supabase.js';
+
+export {
+  PASSWORD_LENGTH,
   type RedeemInvitationInput,
   redeemInvitation,
   redeemInvitationSchema,

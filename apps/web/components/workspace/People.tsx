@@ -13,10 +13,11 @@ import { type FormEvent, useEffect, useState } from 'react';
 /**
  * Who is in this workspace, and how more people get in.
  *
- * There is no mail server on a stock install, so an invitation is a link. It is
- * shown exactly once, right after it is made, because the server keeps only a
- * digest of the token and cannot show it again — which is also why a lost link
- * is fixed by revoking and inviting again rather than by "resend".
+ * An invitation is a link. When the install sends email, the server mails it to
+ * the invited address; either way it is shown here exactly once, right after it
+ * is made, because the server keeps only a digest of the token and cannot show
+ * it again. That is also why a lost link is fixed by revoking and inviting
+ * again rather than by "resend".
  *
  * Everyone can see the member list; only admins and owners see the controls.
  * The API refuses them for anybody else regardless — hiding them only avoids
@@ -52,7 +53,7 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
 
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
-  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [link, setLink] = useState<{ email: string; url: string; emailed: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -66,6 +67,7 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
       setLink({
         email: result.invitation.email,
         url: `${window.location.origin}/invite/${workspaceId}/${result.token}`,
+        emailed: result.emailed,
       });
       setCopied(false);
       setEmail('');
@@ -101,6 +103,7 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
 
   const list = members.data?.members ?? [];
   const invitations = pending.data?.invitations ?? [];
+  const sendsEmail = pending.data?.sendsEmail === true;
 
   return (
     <Page>
@@ -108,7 +111,11 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
       <PageBody variant="form">
         {canManage ? (
           <PageSection
-            description="Invite someone with a link — they open it, sign in or create an account, and they are in."
+            description={
+              sendsEmail
+                ? 'We email them a link. They open it, sign in or create an account, and they are in.'
+                : 'This install doesn’t send email, so you get a link to pass on. They open it, sign in or create an account, and they are in.'
+            }
             title="Invite someone"
           >
             <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
@@ -138,7 +145,7 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
                 </select>
               </label>
               <Button type="submit" loading={invite.isPending} disabled={!email.trim()}>
-                Create invite link
+                {sendsEmail ? 'Send invitation' : 'Create invite link'}
               </Button>
             </form>
             <p className="text-secondary text-sm">{ROLE_HINT[role]}</p>
@@ -147,10 +154,21 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
 
             {link ? (
               <div className="flex flex-col gap-2 rounded-lg border border-border-accent bg-accent-subtle p-3">
-                <p className="text-accent-subtle-text text-sm">
-                  Send this link to <span className="font-semibold">{link.email}</span>. It works
-                  once, for that address, for seven days — and it will not be shown again.
-                </p>
+                <output className="block text-accent-subtle-text text-sm">
+                  {link.emailed ? (
+                    <>
+                      Invitation emailed to <span className="font-semibold">{link.email}</span>. The
+                      link works once, for that address, for seven days. You can also send it
+                      yourself; it won’t be shown again.
+                    </>
+                  ) : (
+                    <>
+                      {sendsEmail ? 'The email could not be sent. ' : null}
+                      Send this link to <span className="font-semibold">{link.email}</span>. It
+                      works once, for that address, for seven days, and it won’t be shown again.
+                    </>
+                  )}
+                </output>
                 <div className="flex items-center gap-2">
                   <input
                     aria-label="Invite link"

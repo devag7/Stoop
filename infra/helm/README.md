@@ -1,5 +1,11 @@
 # Stoop on Kubernetes
 
+> **No sign-in server yet.** Stoop's people sign in through a sign-in server
+> (GoTrue, Supabase Auth). The Docker Compose install runs one; this chart does
+> not yet, so an install from it has no way for a person to sign in, and only
+> API tokens work. Adding it is planned for Phase 6 (`docs/PROJECT.md`). Until
+> then, use the Compose install for a team.
+
 This chart deploys the **application**. Postgres, Valkey and object storage are
 expected to already exist.
 
@@ -67,7 +73,6 @@ secrets:
   valkeyUrl: redis://:…@valkey:6379/0
   s3AccessKeyId: …
   s3SecretAccessKey: …
-  betterAuthSecret: "$(openssl rand -hex 32)"
   encryptionMasterKey: "$(openssl rand -hex 32)"
 ```
 
@@ -76,7 +81,7 @@ default nobody changes, so the chart refuses to render without them rather than
 generating one.
 
 With sealed-secrets, External Secrets or a vault, set `existingSecret` to the
-name of a Secret carrying those seven keys and leave `secrets` empty.
+name of a Secret carrying those six keys and leave `secrets` empty.
 
 ## The one that cannot be recovered
 

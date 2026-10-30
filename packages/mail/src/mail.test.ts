@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createConsoleMailer, createResendMailer, mailerFromEnv } from './mailer.js';
+import { createConsoleMailer, createResendMailer, fromHeader, mailerFromEnv } from './mailer.js';
 import { escapeHtml, invitationEmail } from './templates.js';
 
 describe('Resend', () => {
@@ -47,15 +47,25 @@ describe('Resend', () => {
   });
 });
 
+describe('the sender', () => {
+  it('quotes the name, so a comma in it is not a second address', () => {
+    expect(fromHeader('Acme, Inc', 'chat@acme.test')).toBe('"Acme, Inc" <chat@acme.test>');
+    expect(fromHeader('Say "hi" \\o/', 'a@b.c')).toBe('"Say hi o/" <a@b.c>');
+  });
+});
+
 describe('choosing a mailer', () => {
   it('prefers Resend, then SMTP, and needs a sender for either', () => {
     expect(
-      mailerFromEnv({ RESEND_API_KEY: 'k', SMTP_URL: 'smtp://x', MAIL_FROM: 'a@b.c' }).kind,
+      mailerFromEnv({ RESEND_API_KEY: 'k', SMTP_HOST: 'x', MAIL_FROM_ADDRESS: 'a@b.c' }).kind,
     ).toBe('resend');
-    expect(mailerFromEnv({ SMTP_URL: 'smtp://localhost:1025', MAIL_FROM: 'a@b.c' }).kind).toBe(
-      'smtp',
-    );
-    expect(() => mailerFromEnv({ RESEND_API_KEY: 'k' })).toThrow(/MAIL_FROM/);
+    expect(
+      mailerFromEnv({ SMTP_HOST: 'localhost', SMTP_PORT: '1025', MAIL_FROM_ADDRESS: 'a@b.c' }).kind,
+    ).toBe('smtp');
+    expect(() => mailerFromEnv({ RESEND_API_KEY: 'k' })).toThrow(/MAIL_FROM_ADDRESS/);
+    expect(() =>
+      mailerFromEnv({ SMTP_HOST: 'x', MAIL_FROM_ADDRESS: 'a@b.c', SMTP_PORT: 'no' }),
+    ).toThrow(/SMTP_PORT/);
   });
 
   it('prints to the console in development, and refuses to pretend in production', () => {
@@ -83,6 +93,16 @@ describe('the invitation email', () => {
     acceptUrl: 'https://stoop.devshipit.com/invite/ws/tok',
     expiresInDays: 7,
   };
+
+  it('keeps every style attribute whole', () => {
+    // A double quote inside style="…" ends the attribute: the font list and
+    // the colour after it were dropped, and the email rendered in Times.
+    const mail = invitationEmail(base);
+    for (const [, style] of mail.html.matchAll(/style="([^"]*)"/g)) {
+      expect(style).not.toMatch(/[,:]$/);
+    }
+    expect(mail.html).toMatch(/<body style="[^"]*sans-serif;color:#1f1a17"/);
+  });
 
   it('says who invited whom, links to the invitation, and has a text part', () => {
     const mail = invitationEmail(base);

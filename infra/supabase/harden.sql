@@ -57,18 +57,24 @@ $$;
 -- The migrations already revoke these from PUBLIC; restated here because a
 -- Supabase default privilege can re-grant them to the API roles directly,
 -- which a revoke from PUBLIC does not touch.
+--
+-- Trigger functions (the profile sync on `auth.users`) are revoked and never
+-- granted: only the trigger calls them, and a trigger needs no EXECUTE grant.
 DO $$
 DECLARE
   fn regprocedure;
+  is_trigger boolean;
 BEGIN
-  FOR fn IN
-    SELECT p.oid::regprocedure
+  FOR fn, is_trigger IN
+    SELECT p.oid::regprocedure, p.prorettype = 'trigger'::regtype
     FROM pg_proc p
     JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public' AND p.prosecdef
   LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO stoop_app', fn);
+    IF NOT is_trigger THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO stoop_app', fn);
+    END IF;
   END LOOP;
 END
 $$;

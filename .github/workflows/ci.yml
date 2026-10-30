@@ -46,6 +46,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # How the sign-in server is started from .env (sign-up only with SMTP,
+      # providers only in pairs, email link paths).
+      - run: sh infra/auth/entrypoint.test.sh
+      # The sign-in server (GoTrue) on the test database, before migrating, so
+      # the profile triggers are bound and then tested with the real server
+      # doing the inserting. Same pinned image as compose.
+      - name: Start GoTrue
+        env:
+          PGPASSWORD: postgres
+          AUTH_DB_PASSWORD: auth-ci-only
+        run: |
+          psql -h localhost -U postgres -d stoop_test -X -q -f infra/postgres/auth-init.sql
+          docker run -d --name gotrue --network host \
+            -e GOTRUE_DB_DRIVER=postgres \
+            -e GOTRUE_DB_DATABASE_URL="postgres://supabase_auth_admin:${AUTH_DB_PASSWORD}@127.0.0.1:5432/stoop_test?sslmode=disable" \
+            -e GOTRUE_API_HOST=127.0.0.1 -e PORT=9999 \
+            -e GOTRUE_SITE_URL=http://localhost:3000 -e API_EXTERNAL_URL=http://localhost:3000/auth/v1 \
+            -e GOTRUE_JWT_ISSUER=http://localhost:3000/auth/v1 \
+            -e GOTRUE_JWT_SECRET=ci-gotrue-jwt-secret-not-for-production \
+            -e GOTRUE_JWT_ADMIN_ROLES=service_role -e GOTRUE_JWT_AUD=authenticated \
+            -e GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated -e GOTRUE_DISABLE_SIGNUP=true \
+            supabase/auth@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b
+          for _ in $(seq 1 60); do
+            curl -sf http://127.0.0.1:9999/health && exit 0
+            sleep 1
+          done
+          docker logs gotrue
+          exit 1
       - run: pnpm db:migrate
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/stoop_test
@@ -53,6 +81,8 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/stoop_test
           VALKEY_URL: redis://localhost:6379
+          TEST_GOTRUE_URL: http://127.0.0.1:9999
+          TEST_GOTRUE_JWT_SECRET: ci-gotrue-jwt-secret-not-for-production
       # The hosted-mode edge in the real Workers runtime (wrangler dev → workerd),
       # against a stand-in app that checks every signature. Self-host never runs
       # this code; the cores are unit-tested above, this proves the glue.
@@ -75,10 +105,13 @@ jobs:
       # The API server runs from `dist`, so the suite needs a build first.
       - run: pnpm build
       - run: pnpm --filter @stoop/web exec playwright install --with-deps chromium
-      # `globalSetup` brings up Postgres, Valkey and MinIO through
+      # `e2e/stack.mjs` brings up Postgres, GoTrue, Mailpit and MinIO through
       # `e2e/docker-compose.e2e.yml` and applies the migrations. Docker is
       # already on the runner, so this needs no services block of its own.
       - run: pnpm test:e2e
+      # A bare install, on a second stack: empty database, no mail. The first
+      # owner comes in through the setup link.
+      - run: pnpm --filter @stoop/web test:e2e:fresh
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -108,7 +141,6 @@ jobs:
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
-            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
             --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
             > /tmp/rendered.yaml
           # Rendering to something Kubernetes would reject is still a failure,
@@ -125,7 +157,6 @@ jobs:
             --set secrets.valkeyUrl=redis://valkey:6379 \
             --set secrets.s3AccessKeyId=key \
             --set secrets.s3SecretAccessKey=secret \
-            --set secrets.betterAuthSecret=0123456789abcdef0123456789abcdef \
             --set secrets.encryptionMasterKey=0123456789abcdef0123456789abcdef \
             --set 'app.iceServers[0].urls=turn:turn.example.com:3478' \
             --set 'app.iceServers[0].username=stoop' \

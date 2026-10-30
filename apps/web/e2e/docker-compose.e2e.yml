@@ -8,7 +8,8 @@
 #
 # WHY A SEPARATE FILE rather than reusing infra/docker-compose.dev.yml:
 #
-#   * Ports. Every port here is deliberately non-default (55432 / 56379 / 59000)
+#   * Ports. Every port here is deliberately non-default (55432 / 59000 /
+#     59999 for GoTrue / 51025 and 58025 for Mailpit)
 #     so a running `pnpm dev` stack is never disturbed, and so a test run can
 #     never accidentally write to the database you were demoing from.
 #   * Volumes. There are none. The whole point is that `down -v` is not needed —
@@ -36,10 +37,13 @@ services:
       POSTGRES_DB: stoop_e2e
       # Consumed by init.sql's `\getenv` to create the stoop_api login role.
       STOOP_API_PASSWORD: stoop_e2e_api
+      # Consumed by auth-init.sql to create the sign-in server's role.
+      AUTH_DB_PASSWORD: stoop_e2e_auth
     volumes:
       - ../../../infra/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ../../../infra/postgres/auth-init.sql:/docker-entrypoint-initdb.d/20-auth.sql:ro
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${E2E_POSTGRES_PORT:-55432}:5432"
     # fsync off: this database is thrown away after every run, and durability
     # costs more wall-clock time here than everything else in setup combined.
     command:
@@ -51,17 +55,9 @@ services:
       - -c
       - synchronous_commit=off
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U stoop -d stoop_e2e"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
-  valkey:
-    image: valkey/valkey:8-alpine
-    ports:
-      - "127.0.0.1:56379:6379"
-    healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
+      # Over TCP: the init scripts run on a socket-only server, and a socket
+      # check would call that ready before GoTrue could connect.
+      test: ["CMD-SHELL", "pg_isready -U stoop -d stoop_e2e -h 127.0.0.1"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -73,9 +69,78 @@ services:
       MINIO_ROOT_PASSWORD: stoop_e2e_secret
     command: ["server", "/data"]
     ports:
-      - "127.0.0.1:59000:9000"
+      - "127.0.0.1:${E2E_MINIO_PORT:-59000}:9000"
     healthcheck:
       test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Supabase Auth, the same pinned image as production. It creates its tables
+  # in the `auth` schema on start, before /health answers, so `up --wait` has
+  # them in place when the migrator binds the profile triggers.
+  auth:
+    image: supabase/auth@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    # Production's startup script, so the suite runs the same sign-up and
+    # provider rules a real install does.
+    command: ["sh", "/stoop/entrypoint.sh"]
+    volumes:
+      - ../../../infra/auth/entrypoint.sh:/stoop/entrypoint.sh:ro
+    environment:
+      APP_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}
+      GOTRUE_API_HOST: 0.0.0.0
+      PORT: "9999"
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:stoop_e2e_auth@postgres:5432/stoop_e2e?sslmode=disable
+      # The web origin the suite drives (e2e/env.ts WEB_ORIGIN). The issuer
+      # must equal APP_URL/auth/v1 or the app refuses every token.
+      GOTRUE_SITE_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}
+      API_EXTERNAL_URL: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/auth/v1
+      GOTRUE_JWT_SECRET: stoop-e2e-jwt-secret-not-for-production
+      GOTRUE_JWT_ISSUER: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/auth/v1
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_PASSWORD_MIN_LENGTH: "12"
+      # Set by the app's /auth/v1 proxy to the caller's address.
+      GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
+      GOTRUE_URI_ALLOW_LIST: ${E2E_WEB_ORIGIN:-http://127.0.0.1:3101}/**
+      # Empty in the fresh-install suite: a bare install has no mail server.
+      SMTP_HOST: ${E2E_SMTP_HOST-mailpit}
+      SMTP_PORT: "1025"
+      MAIL_FROM_ADDRESS: stoop@example.test
+      # A test run signs up and sends mail far faster than any person.
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "10000"
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: "10000"
+      GOTRUE_RATE_LIMIT_VERIFY: "10000"
+      GOTRUE_RATE_LIMIT_OTP: "10000"
+      GOTRUE_RATE_LIMIT_SIGN_UP_SIGN_IN: "10000"
+      # One email per address per minute in production; tests send two in
+      # seconds (a reset after a sign-in link, an address change).
+      GOTRUE_SMTP_MAX_FREQUENCY: 1s
+    ports:
+      - "127.0.0.1:${E2E_GOTRUE_PORT:-59999}:9999"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # Catches every email GoTrue and the app send. Tests read it over its API.
+  mailpit:
+    # v1.27.11, MIT.
+    image: axllent/mailpit@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    ports:
+      - "127.0.0.1:${E2E_MAILPIT_SMTP_PORT:-51025}:1025"
+      - "127.0.0.1:${E2E_MAILPIT_PORT:-58025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 2s
       timeout: 3s
       retries: 30

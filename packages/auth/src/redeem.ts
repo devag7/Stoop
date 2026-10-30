@@ -19,41 +19,38 @@
  * must be the invited one, and an address that already has an account is
  * refused rather than taken over.
  *
- * ## Why not better-auth's sign-up endpoint
+ * ## Why the admin API, not GoTrue's sign-up
  *
- * It refuses outright when `SIGNUP_ENABLED` is off — which is precisely the
- * install where invitations are the only way in. So this uses better-auth's own
- * password hasher and adapter (the same calls its sign-up handler makes) and
- * skips only the switch, not the scheme.
+ * Sign-up refuses outright when it is switched off (no mail, or
+ * `SIGNUP_ENABLED=false`), which is precisely the install where invitations
+ * are the only way in, and it would send a confirmation email the invitation
+ * already stands in for. So the account is created through GoTrue's admin API,
+ * already confirmed, and the profile trigger (migration 0003) makes its
+ * `users` row.
  */
 
-import { type Database, and, eq, invitations, users, withWorkspaceScope } from '@stoop/db';
+import {
+  type Database,
+  type GoTrueAdmin,
+  GoTrueError,
+  and,
+  eq,
+  invitations,
+  isNull,
+  sql,
+  users,
+  withWorkspaceScope,
+} from '@stoop/db';
 import { errors } from '@stoop/shared';
 import { z } from 'zod';
 
 import { acceptInvitation, hashInvitationToken } from './organization.js';
 
-/** The slice of better-auth's context this needs. Structural, so tests can fake it. */
-export interface RedeemAuthContext {
-  password: {
-    hash(password: string): Promise<string>;
-    config: { minPasswordLength: number; maxPasswordLength: number };
-  };
-  internalAdapter: {
-    findUserByEmail(email: string): Promise<{ user: { id: string } } | null>;
-    createUser(
-      user: { email: string; name: string; emailVerified: boolean },
-      context?: { method: string },
-    ): Promise<{ id: string } | null>;
-    linkAccount(account: {
-      userId: string;
-      providerId: string;
-      issuer: string;
-      accountId: string;
-      password: string;
-    }): Promise<unknown>;
-  };
-}
+/**
+ * Password length, as GoTrue enforces it: 12 is GOTRUE_PASSWORD_MIN_LENGTH in
+ * every stack, and 72 bytes is bcrypt's limit, past which GoTrue refuses.
+ */
+export const PASSWORD_LENGTH = { min: 12, max: 72 } as const;
 
 export const redeemInvitationSchema = z.object({
   workspaceId: z.uuid(),
@@ -65,18 +62,9 @@ export const redeemInvitationSchema = z.object({
 
 export type RedeemInvitationInput = z.input<typeof redeemInvitationSchema>;
 
-/**
- * The issuer better-auth derives for a local password account.
- *
- * Seeded accounts use the same string (see `packages/db/src/seed.ts`); a
- * different one produces a row the credential provider cannot find, which
- * presents as "wrong password" for a password that is correct.
- */
-const LOCAL_CREDENTIAL_ISSUER = 'local:credential';
-
 export async function redeemInvitation(
   db: Database,
-  auth: RedeemAuthContext,
+  gotrue: GoTrueAdmin,
   input: RedeemInvitationInput,
   now: Date = new Date(),
 ): Promise<{ userId: string; workspaceId: string }> {
@@ -84,10 +72,10 @@ export async function redeemInvitation(
   if (!parsed.success) throw errors.invalid('Some values were not valid.');
   const data = parsed.data;
 
-  const { minPasswordLength, maxPasswordLength } = auth.password.config;
-  if (data.password.length < minPasswordLength || data.password.length > maxPasswordLength) {
+  const bytes = Buffer.byteLength(data.password, 'utf8');
+  if (data.password.length < PASSWORD_LENGTH.min || bytes > PASSWORD_LENGTH.max) {
     throw errors.invalid(
-      `Use a password between ${minPasswordLength} and ${maxPasswordLength} characters.`,
+      `Use a password between ${PASSWORD_LENGTH.min} and ${PASSWORD_LENGTH.max} characters.`,
     );
   }
 
@@ -125,42 +113,57 @@ export async function redeemInvitation(
 
   // An address that already has an account signs in and accepts. Creating
   // anything here would be taking that account over with a new password.
-  const existing = await auth.internalAdapter.findUserByEmail(data.email);
-  if (existing?.user) {
-    throw errors.conflict('An account already exists for this address. Sign in to accept.', {
+  const accountExists = () =>
+    errors.conflict('An account already exists for this address. Sign in to accept.', {
       reason: 'account_exists',
     });
+  const [profile] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(sql`lower(${users.email}) = ${data.email}`, isNull(users.deletedAt)))
+    .limit(1);
+  if (profile) throw accountExists();
+
+  let userId: string;
+  try {
+    const created = await gotrue.createUser({
+      email: data.email,
+      password: data.password,
+      emailConfirm: true,
+      name: data.name,
+    });
+    userId = created.id;
+  } catch (error) {
+    if (error instanceof GoTrueError) {
+      // An account GoTrue has and Stoop has no profile for yet still belongs
+      // to somebody.
+      if (error.code === 'email_exists' || error.code === 'user_already_exists') {
+        throw accountExists();
+      }
+      if (error.code === 'weak_password' || error.status === 422) {
+        throw errors.invalid(error.message);
+      }
+    }
+    throw error;
   }
 
-  // Hashed before the user row exists, as better-auth's own sign-up does, so a
-  // hasher failure cannot leave an account with no password behind.
-  const hash = await auth.password.hash(data.password);
-
-  const user = await auth.internalAdapter.createUser(
-    { email: data.email, name: data.name, emailVerified: true },
-    { method: 'email-password' },
-  );
-  if (!user) throw errors.internal('the account could not be created');
-
-  await auth.internalAdapter.linkAccount({
-    userId: user.id,
-    providerId: 'credential',
-    issuer: LOCAL_CREDENTIAL_ISSUER,
-    accountId: user.id,
-    password: hash,
-  });
-
-  // `createUser` goes through better-auth's adapter, which is not ours to trust
-  // with a field it may normalise; set verification explicitly as well.
-  await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
-
-  const membership = await withWorkspaceScope(db, data.workspaceId, (tx) =>
-    acceptInvitation(
-      tx as unknown as Database,
-      { token: data.token, userId: user.id, email: data.email },
-      now,
-    ),
-  );
-
-  return { userId: user.id, workspaceId: membership.workspaceId };
+  try {
+    const membership = await withWorkspaceScope(db, data.workspaceId, (tx) =>
+      acceptInvitation(
+        tx as unknown as Database,
+        { token: data.token, userId, email: data.email },
+        now,
+      ),
+    );
+    return { userId, workspaceId: membership.workspaceId };
+  } catch (error) {
+    // Not left behind: an account that exists but could not join would be a
+    // stranger with a password, and the invitation is still there to retry.
+    await gotrue.deleteUser(userId).catch(() => {});
+    await db
+      .delete(users)
+      .where(eq(users.id, userId))
+      .catch(() => {});
+    throw error;
+  }
 }

@@ -24,6 +24,8 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 
 const COMPOSE_FILE = process.env.E2E_COMPOSE_FILE;
+const PROJECT = process.env.E2E_COMPOSE_PROJECT ?? 'stoop-e2e';
+const FRESH = process.env.E2E_FRESH === '1';
 const MIGRATION_DATABASE_URL = process.env.E2E_MIGRATION_DATABASE_URL;
 const MIGRATOR = 'packages/db/dist/migrate.js';
 
@@ -34,9 +36,16 @@ async function main() {
 
 async function startServices() {
   try {
+    // The fresh-install suite needs a database nobody has used: a run left
+    // behind by the last one would already have its owner.
+    if (FRESH) {
+      await run('docker', ['compose', '-p', PROJECT, '-f', COMPOSE_FILE, 'down', '-v'], {
+        maxBuffer: 32 * 1024 * 1024,
+      });
+    }
     await run(
       'docker',
-      ['compose', '-f', COMPOSE_FILE, 'up', '-d', '--wait', '--wait-timeout', '120'],
+      ['compose', '-p', PROJECT, '-f', COMPOSE_FILE, 'up', '-d', '--wait', '--wait-timeout', '120'],
       { maxBuffer: 32 * 1024 * 1024 },
     );
   } catch (error) {
@@ -45,7 +54,7 @@ async function startServices() {
       '',
       detail(error),
       '',
-      'This suite needs Postgres, Valkey and MinIO. Start a Docker daemon and',
+      'This suite needs Postgres, MinIO, GoTrue and Mailpit. Start a Docker daemon and',
       'try again, or bring them up by hand:',
       '',
       `  docker compose -f ${COMPOSE_FILE} up -d --wait`,

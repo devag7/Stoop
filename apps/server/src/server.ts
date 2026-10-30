@@ -2,15 +2,13 @@ import { appRouter, createCallerFactory } from '@stoop/api';
 import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
 import {
   AuthAttemptLimiter,
-  type RedeemAuthContext,
   type RedeemInvitationInput,
-  betterAuthSessionResolver,
-  createAuth,
   readClientIp,
   redeemInvitation,
   resolveActor,
 } from '@stoop/auth';
 import type { Database } from '@stoop/db';
+import { createSmtpMailer, fromHeader } from '@stoop/mail';
 import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
 import { AppError } from '@stoop/shared';
 import type { TRPCError } from '@trpc/server';
@@ -25,6 +23,14 @@ import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
 import { createSecretSealer } from './secrets.js';
+import { registerSetupRoutes } from './setup.js';
+import {
+  type SignIn,
+  registerAuthProxy,
+  registerSignInOptions,
+  signInFromEnv,
+  signInOptions,
+} from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -72,6 +78,11 @@ export interface BuildServerOptions {
     huddles?: HuddleStore;
     /** Cross-process signalling. Absent means huddles work within one process. */
     relay?: SignalRelay;
+    /**
+     * Where the shared state lives: Valkey (any number of replicas), or this
+     * process's memory (one replica only). Reported by `/api/health`.
+     */
+    mode?: 'valkey' | 'in-process';
   };
   /**
    * TLS material. Fastify only accepts this at construction, which is why it
@@ -136,6 +147,25 @@ export async function buildServer({
   const ai = createAiGateway();
 
   /**
+   * Email from the app itself: invitations, for now.
+   *
+   * The same SMTP settings GoTrue sends its sign-up mail with. None means no
+   * email, never a console stand-in: an invitation that only reached a log
+   * would look sent to the admin who sent it. The invite screen shows the link
+   * either way. Hosted Resend works here too, as `smtp.resend.com`.
+   */
+  const mailer =
+    env.SMTP_HOST && env.MAIL_FROM_ADDRESS
+      ? createSmtpMailer({
+          host: env.SMTP_HOST,
+          ...(env.SMTP_PORT ? { port: env.SMTP_PORT } : {}),
+          ...(env.SMTP_USER ? { user: env.SMTP_USER } : {}),
+          ...(env.SMTP_PASSWORD ? { password: env.SMTP_PASSWORD } : {}),
+          from: fromHeader(env.MAIL_FROM_NAME, env.MAIL_FROM_ADDRESS),
+        })
+      : undefined;
+
+  /**
    * Request throttling.
    *
    * Falls back to a per-process limiter when none is supplied, so a server
@@ -194,9 +224,22 @@ export async function buildServer({
     // to whatever sits in front anyway.
   });
 
-  const auth = createAuth({ db, env: process.env });
-  const cookieSession = betterAuthSessionResolver(auth);
-  const limiter = new AuthAttemptLimiter();
+  // Guesses at an API token, the setup link or an invitation, per address.
+  const limiter = new AuthAttemptLimiter(env.AUTH_ATTEMPTS_PER_MINUTE);
+
+  /**
+   * Supabase Auth: the one way people sign in. Without it (no
+   * `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`, and no hosted Supabase), only API
+   * tokens work; `index.ts` says so at boot and `/api/health` reports
+   * `auth: off`.
+   */
+  const signIn = signInFromEnv(env);
+  /** What every request is resolved with: one place, so no route forgets a credential. */
+  const identity = {
+    db,
+    limiter,
+    ...(signIn ? { supabase: signIn.readCookie } : {}),
+  };
 
   /**
    * Liveness and readiness.
@@ -219,13 +262,20 @@ export async function buildServer({
       });
     }
 
-    // Storage being down is reported, not fatal. Returning 503 here would make
-    // an orchestrator restart a server that is answering every request except
-    // file uploads — which fixes nothing and takes the rest down with it.
+    // Storage or sign-in being down is reported, not fatal. Returning 503 here
+    // would make an orchestrator restart a server that is answering every
+    // request except uploads or new sign-ins — which fixes nothing and takes
+    // the rest down with it. Signed-in people keep working without GoTrue.
+    const auth = await signInHealth(signIn);
     return {
-      status: storageReady ? 'ok' : 'degraded',
+      status: storageReady && auth !== 'unreachable' ? 'ok' : 'degraded',
       database: 'ok',
       storage: storageReady ? 'ok' : 'unreachable',
+      auth,
+      realtime: realtime?.mode ?? (realtime ? 'valkey' : 'off'),
+      // Configured, not probed: an SMTP round trip per health check would be
+      // a cost on someone else's server.
+      mail: mailer ? 'smtp' : 'off',
       environment: env.NODE_ENV,
     };
   });
@@ -244,11 +294,7 @@ export async function buildServer({
    * procedure layer trusts it.
    */
   app.post('/api/ai/turn', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw, request.body), {
-      db,
-      cookieSession,
-      limiter,
-    });
+    const resolved = await resolveActor(toWebRequest(request.raw, request.body), identity);
 
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
@@ -306,11 +352,7 @@ export async function buildServer({
    * permission again when the call arrives.
    */
   app.get('/api/ai/tools', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw), {
-      db,
-      cookieSession,
-      limiter,
-    });
+    const resolved = await resolveActor(toWebRequest(request.raw), identity);
 
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
@@ -344,8 +386,8 @@ export async function buildServer({
   /**
    * Redeem an invitation as a brand-new account.
    *
-   * Outside `/api/auth/*` because better-auth's sign-up refuses when
-   * SIGNUP_ENABLED is off, and outside tRPC because tRPC's limiter keys on a
+   * Not GoTrue's sign-up, which is off on an install with no mail, and
+   * outside tRPC because tRPC's limiter keys on a
    * signed-in user and this caller has no account yet. So it takes the same
    * per-IP budget as sign-in instead: the token is 256 bits and cannot be
    * guessed, but an endpoint that creates accounts should not be free to hammer.
@@ -359,10 +401,14 @@ export async function buildServer({
       return reply.status(429).send({ error: 'Too many attempts. Wait a minute and try again.' });
     }
 
+    if (!signIn) {
+      return reply.status(503).send({ error: 'Sign-in is not set up on this server.' });
+    }
+
     try {
       const result = await redeemInvitation(
         db,
-        (await auth.$context) as unknown as RedeemAuthContext,
+        signIn.admin,
         request.body as RedeemInvitationInput,
       );
       return reply.status(201).send(result);
@@ -404,7 +450,7 @@ export async function buildServer({
       return reply.status(503).send({ error: 'This deployment has no object storage.' });
     }
 
-    const resolved = await resolveActor(toWebRequest(request.raw), { db, cookieSession, limiter });
+    const resolved = await resolveActor(toWebRequest(request.raw), identity);
     if (!resolved.session || !resolved.actor) {
       return reply.status(401).send({ error: 'Sign in to continue.' });
     }
@@ -424,18 +470,14 @@ export async function buildServer({
     }
   });
 
-  // better-auth owns everything under /api/auth — sign-in, OAuth callbacks,
-  // verification, password reset.
-  app.route({
-    method: ['GET', 'POST'],
-    url: '/api/auth/*',
-    async handler(request, reply) {
-      const response = await auth.handler(toWebRequest(request.raw, request.body));
-      reply.status(response.status);
-      response.headers.forEach((value, key) => reply.header(key, value));
-      return reply.send(response.body ? await response.text() : null);
-    },
-  });
+  // A self-hosted GoTrue, reached by browsers at APP_URL/auth/v1, and the
+  // one-time link that creates the install's first owner.
+  if (signIn?.kind === 'self-host') {
+    await registerAuthProxy(app, signIn.internalUrl);
+    registerSetupRoutes(app, { db, signIn, limiter });
+  }
+  // Which of the email-based sign-in screens this install can offer.
+  registerSignInOptions(app, signInOptions(signIn, mailer !== undefined));
 
   const bus = realtime?.bus;
 
@@ -470,7 +512,7 @@ export async function buildServer({
     trpcOptions: {
       router: appRouter,
       createContext: async ({ req }: CreateFastifyContextOptions): Promise<Context> => {
-        const resolved = await resolveActor(toWebRequest(req), { db, cookieSession, limiter });
+        const resolved = await resolveActor(toWebRequest(req), identity);
         return {
           db,
           session: resolved.session,
@@ -481,6 +523,9 @@ export async function buildServer({
           secrets,
           ai,
           limits,
+          ...(mailer ? { mailer } : {}),
+          appUrl: env.APP_URL,
+          log: req.log,
           // Filled in by the choke point with the workspace write counter this
           // request observed, and read back out by `responseMeta` below.
           observed: {},
@@ -537,11 +582,7 @@ export async function buildServer({
     // The check that stops any page on the internet opening an authenticated
     // socket to this server with the user's cookies. A WebSocket handshake is
     // not subject to the same-origin policy, so nothing else would.
-    const allowedOrigins = [
-      env.APP_URL,
-      ...(env.BETTER_AUTH_URL ? [env.BETTER_AUTH_URL] : []),
-      ...loopbackAliases(env.APP_URL, env.NODE_ENV),
-    ];
+    const allowedOrigins = [env.APP_URL, ...loopbackAliases(env.APP_URL, env.NODE_ENV)];
 
     const gateway = createGateway({
       db,
@@ -556,10 +597,11 @@ export async function buildServer({
       // not subject to the same-origin policy, so nothing else would.
       allowedOrigins,
       resolve: async (request) => {
+        // A socket outlives its token's next refresh, so it also asks whether
+        // the sign-in it was opened with has been signed out.
         const resolved = await resolveActor(toWebRequest(request), {
-          db,
-          cookieSession,
-          limiter,
+          ...identity,
+          requireLiveSession: true,
         });
         return { session: resolved.session, actor: resolved.actor };
       },
@@ -579,10 +621,11 @@ export async function buildServer({
       router: appRouter,
       allowedOrigins,
       resolve: async (request) => {
+        // A socket outlives its token's next refresh, so it also asks whether
+        // the sign-in it was opened with has been signed out.
         const resolved = await resolveActor(toWebRequest(request), {
-          db,
-          cookieSession,
-          limiter,
+          ...identity,
+          requireLiveSession: true,
         });
         return { session: resolved.session, actor: resolved.actor };
       },
@@ -609,6 +652,25 @@ export async function buildServer({
   await registerWebApp(app);
 
   return app;
+}
+
+/**
+ * Whether the sign-in server answers. Self-hosted only: a hosted project is
+ * Supabase's to watch, and probing it would need its key on every poll.
+ */
+async function signInHealth(
+  signIn: SignIn | null,
+): Promise<'ok' | 'unreachable' | 'hosted' | 'off'> {
+  if (!signIn) return 'off';
+  if (signIn.kind === 'hosted') return 'hosted';
+  try {
+    const response = await fetch(`${signIn.internalUrl.replace(/\/+$/, '')}/health`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    return response.ok ? 'ok' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
 }
 
 /**
@@ -640,8 +702,7 @@ function loopbackAliases(appUrl: string, nodeEnv: string): string[] {
 }
 
 /**
- * Adapt a Node request into the web `Request` that better-auth and
- * `resolveActor` expect.
+ * Adapt a Node request into the web `Request` that `resolveActor` expects.
  */
 function toWebRequest(
   req: { method?: string; url?: string; headers: NodeJS.Dict<string | string[]> },

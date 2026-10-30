@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 import { closeDb, createDb } from '@stoop/db';
 import {
   createHuddleStore,
+  createInProcessValkey,
   createPresenceStore,
   createSignalRelay,
   createValkeyBus,
 } from '@stoop/realtime';
 import { loadEnv } from './env.js';
-import { createValkeyRateLimiter } from './rate-limit.js';
+import { createMemoryRateLimiter, createValkeyRateLimiter } from './rate-limit.js';
 import { buildServer } from './server.js';
+import { announceSetupLink } from './setup.js';
+import { signInFromEnv } from './sign-in.js';
 import { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
 import { createValkeyConnections } from './valkey.js';
 
@@ -57,32 +60,29 @@ async function main(): Promise<void> {
   /**
    * Live updates.
    *
-   * Connected, not awaited. `createValkeyConnections` starts the attempt and
-   * retries on its own, so the gateway is wired up immediately and begins
-   * working the moment Valkey answers. Blocking here would mean a Valkey that
-   * comes up two seconds after the app does costs a failed boot, and the
-   * one-command install promise cannot survive that kind of ordering
-   * dependency — the same reason storage above is degraded rather than fatal.
+   * Two backends behind one set of stores. With `VALKEY_URL`, presence, huddle
+   * rosters and the event fan-out live in Valkey and any number of replicas
+   * share them. Without it they live in this process's memory, which is
+   * exactly right for the single process a self-hosted install runs and keeps
+   * that install at four containers (app, Postgres, file storage, sign-in).
+   *
+   * Valkey is connected, not awaited: `createValkeyConnections` retries on its
+   * own, so a Valkey that comes up two seconds late costs nothing — the same
+   * reason storage above is degraded rather than fatal.
    */
-  const valkey = createValkeyConnections({
-    url: env.VALKEY_URL,
-    onError: (error, role) => {
-      // Logged, never thrown: an unhandled 'error' on an ioredis client would
-      // take the process down for an optional dependency.
-      console.warn(`Valkey (${role}) is not reachable: ${describeError(error)}`);
-    },
-  });
+  const shared = env.VALKEY_URL ? valkeyBackend(env.VALKEY_URL) : inProcessBackend();
 
   const realtime = {
+    mode: shared.mode,
     bus: createValkeyBus({
-      publisher: valkey.publisher,
-      subscriber: valkey.subscriber,
+      publisher: shared.publisher,
+      subscriber: shared.subscriber,
       onListenerError: (error, event) => {
         console.error(`realtime: a listener for ${event.type} threw: ${describeError(error)}`);
       },
     }),
-    presence: createPresenceStore({ client: valkey.commands }),
-    huddles: createHuddleStore({ client: valkey.commands }),
+    presence: createPresenceStore({ client: shared.commands }),
+    huddles: createHuddleStore({ client: shared.commands }),
     /**
      * Signalling shares the bus's two pub/sub connections rather than opening a
      * fourth and fifth. Both fan-outs see every message on that subscriber; the
@@ -91,8 +91,8 @@ async function main(): Promise<void> {
      * not on a channel it subscribed to.
      */
     relay: createSignalRelay({
-      publisher: valkey.publisher,
-      subscriber: valkey.subscriber,
+      publisher: shared.publisher,
+      subscriber: shared.subscriber,
       onError: (error) => {
         console.error(`realtime: the huddle relay threw: ${describeError(error)}`);
       },
@@ -111,11 +111,11 @@ async function main(): Promise<void> {
     env,
     db,
     storageReady,
-    // Valkey-backed, so several replicas share one budget rather than each
-    // granting the full limit. It fails open if Valkey is unreachable — a rate
-    // limiter that failed closed would turn a cache outage into a total one,
-    // and what it protects here is cost and load, never access.
-    limits: createValkeyRateLimiter(valkey.commands),
+    // With Valkey, replicas share one budget, and it fails open if Valkey is
+    // unreachable: a limiter that failed closed would turn a cache outage into
+    // a total one, and what it protects is cost and load, never access. Without
+    // Valkey there is one process, so its own memory is the whole budget.
+    limits: shared.limits,
     // Wired even when the bucket check failed: storage may come back, and the
     // procedures fail per call rather than being absent for the process's life.
     storage: createStorageSigner(storage, env.S3_BUCKET),
@@ -127,9 +127,21 @@ async function main(): Promise<void> {
   await app.listen({ port, host: env.HOST });
 
   app.log.info(
-    { url: env.APP_URL, tls: Boolean(https) },
+    { url: env.APP_URL, tls: Boolean(https), realtime: shared.mode },
     `Stoop is listening on ${https ? 'https' : 'http'}://${env.HOST}:${port}`,
   );
+
+  // While nobody has an account, say where the one-time setup link is. Warn
+  // level, so it shows with LOG_LEVEL=warn too.
+  const signIn = signInFromEnv(env);
+  await announceSetupLink(db, signIn, env.APP_URL, app.log);
+  // And when there is no sign-in server at all, say that nobody can sign in,
+  // rather than leave an operator wondering why the sign-in page fails.
+  if (!signIn) {
+    app.log.warn(
+      'No sign-in server is configured (AUTH_JWT_SECRET and AUTH_INTERNAL_URL, or SUPABASE_URL and SUPABASE_SECRET_KEY): nobody can sign in; only API tokens work.',
+    );
+  }
 
   /**
    * Graceful shutdown.
@@ -159,7 +171,7 @@ async function main(): Promise<void> {
       // process died.
       await app.close();
       await realtime.bus.close();
-      await valkey.close();
+      await shared.close();
       await closeDb(db);
       storage.destroy();
       process.exit(0);
@@ -171,6 +183,39 @@ async function main(): Promise<void> {
 
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
+}
+
+/** Presence, rosters, fan-out and rate limits in Valkey, shared by every replica. */
+function valkeyBackend(url: string) {
+  const valkey = createValkeyConnections({
+    url,
+    onError: (error, role) => {
+      // Logged, never thrown: an unhandled 'error' on an ioredis client would
+      // take the process down over a dependency the app can run without.
+      console.warn(`Valkey (${role}) is not reachable: ${describeError(error)}`);
+    },
+  });
+  return {
+    mode: 'valkey' as const,
+    commands: valkey.commands,
+    publisher: valkey.publisher,
+    subscriber: valkey.subscriber,
+    limits: createValkeyRateLimiter(valkey.commands),
+    close: () => valkey.close(),
+  };
+}
+
+/** The same, in this process's memory. Correct for one replica only. */
+function inProcessBackend() {
+  const memory = createInProcessValkey();
+  return {
+    mode: 'in-process' as const,
+    commands: memory.commands,
+    publisher: memory.publisher,
+    subscriber: memory.subscriber,
+    limits: createMemoryRateLimiter(),
+    close: () => memory.close(),
+  };
 }
 
 /**

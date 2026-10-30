@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountSecurity } from '@/components/settings/AccountSecurity';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
@@ -223,6 +224,10 @@ export function ProfileSettings({ workspaceSlug }: { workspaceSlug: string }) {
                 </div>
               </form>
             </PageSection>
+
+            {me.data ? (
+              <AccountSecurity email={me.data.email} workspaceSlug={workspaceSlug} />
+            ) : null}
           </>
         )}
       </PageBody>

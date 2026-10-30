@@ -13,12 +13,12 @@
  *
  * ## 2. Every test gets its own rate-limit budget
  *
- * better-auth meters `/sign-in/email` and `/sign-up/email` at ten attempts per
- * minute *per client IP* (`RATE_LIMITS.authAttemptsPerMinute`). Every worker
- * here comes from 127.0.0.1, so without intervention the eleventh sign-in of a
- * run gets a 429 and the failure looks like a broken login form. Each test
- * therefore presents its own `X-Forwarded-For`, which is what better-auth keys
- * the limiter on.
+ * The server meters invitation redeem and the setup link at ten attempts per
+ * minute *per client IP* (`AUTH_ATTEMPTS_PER_MINUTE`). Every worker here
+ * comes from 127.0.0.1, so without intervention a busy run gets a 429 and the
+ * failure looks like a broken form. Each test therefore presents its own
+ * `X-Forwarded-For`, which is what that limiter keys on. (The sign-in server
+ * has its own limits, raised for the suite in `docker-compose.e2e.yml`.)
  *
  * The header is attached only to requests aimed at this app — via an explicit
  * header on the API helpers, and a route handler for requests the browser makes
@@ -33,6 +33,7 @@
 import { test as base, expect } from '@playwright/test';
 import type { APIResponse } from '@playwright/test';
 import postgres from 'postgres';
+import { createGoTrueAccount, signInContext } from './auth';
 import { MIGRATION_DATABASE_URL, WEB_ORIGIN } from './env';
 
 /** Comfortably over the app's twelve-character minimum. */
@@ -61,15 +62,14 @@ export type Database = ReturnType<typeof postgres>;
  * costs a page load each time.
  */
 export interface App {
-  /** Creates the account. It cannot sign in until its address is verified. */
-  createAccount(account: Account): Promise<void>;
   /**
-   * Confirm an address the way a self-hoster without SMTP has to.
-   * `requireEmailVerification` is on and is not configurable per deployment,
-   * so there is no session to be had until this row changes — which is exactly
-   * what the sign-up screen tells you to do.
+   * Creates the account in GoTrue, as an admin would, with its address not yet
+   * confirmed: it cannot sign in until `verifyEmail`. No email is sent.
    */
+  createAccount(account: Account): Promise<void>;
+  /** Confirms the address, as opening the confirmation link would. */
   verifyEmail(email: string): Promise<void>;
+  /** Signs this page's browser context in: GoTrue's password grant, then the cookie. */
   signIn(account: Account): Promise<void>;
   /** Creates the caller's first workspace and lands the browser inside it. */
   createFirstWorkspace(slug: string): Promise<Workspace>;
@@ -257,36 +257,20 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
     await use({
       async createAccount(account) {
-        const response = await post('/api/auth/sign-up/email', {
-          name: account.name,
-          email: account.email,
-          password: account.password,
-        });
-        expect(
-          response.ok(),
-          `sign-up for ${account.email} failed: ${response.status()} ${await response.text()}`,
-        ).toBeTruthy();
+        await createGoTrueAccount(page.request, account);
       },
 
       async verifyEmail(email) {
+        // GoTrue's own row; the profile trigger copies the confirmation across.
         const rows = await db`
-          update users set email_verified = true where email = ${email} returning id
+          update auth.users set email_confirmed_at = now()
+           where email = ${email.toLowerCase()} returning id
         `;
-        expect(
-          rows.length,
-          `no user row for ${email} — sign-up reported success but created nothing`,
-        ).toBe(1);
+        expect(rows.length, `no account for ${email}`).toBe(1);
       },
 
       async signIn(account) {
-        const response = await post('/api/auth/sign-in/email', {
-          email: account.email,
-          password: account.password,
-        });
-        expect(
-          response.ok(),
-          `sign-in for ${account.email} failed: ${response.status()} ${await response.text()}`,
-        ).toBeTruthy();
+        await signInContext(page.context(), account);
       },
 
       async createFirstWorkspace(slug) {

@@ -117,7 +117,7 @@ model for billing, the landing page and the Android app; port patterns, not
 code, unless the file's git authors are all the owner.
 
 Non-negotiables (PROJECT.md §2): TypeScript end to end · **four containers** (app,
-Postgres+pgvector, Valkey, MinIO) — a fifth required container gets redesigned ·
+Postgres+pgvector, GoTrue, MinIO; Valkey optional since Oct 28) — a fifth required container gets redesigned ·
 clean copyright · the AI never invents data · the agent runs as the user · one
 command to install.
 
@@ -133,12 +133,12 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 
 ```
 apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
-apps/server  Fastify: tRPC, better-auth, WS realtime gateway, Hocuspocus (in-process),
+apps/server  Fastify: tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway, Hocuspocus (in-process),
              AI turn route, agent scheduler, automations; mounts Next as a catch-all
 apps/mcp     MCP server over stdio, published as @stoop/mcp
 packages/db        Drizzle schema, migrations (drizzle/), seed, migrate runner
 packages/api       tRPC routers + Zod + RBAC — THE CHOKE POINT
-packages/auth      better-auth config, sessions, API tokens, invitation redeem
+packages/auth      GoTrue sessions, API tokens, invitation redeem, first-owner setup
 packages/ai        tool registry derived from router .meta({ ai }), agent runtime
 packages/realtime  event topics, refcounted bus, presence (Valkey)
 packages/shared    shared types/constants;  packages/ui  tokens + design system
@@ -169,6 +169,12 @@ Key mechanics:
   (not a SEQUENCE — `nextval` follows allocation order, not commit order). Bumped
   last before commit; events publish after commit; the client gets it in the
   `x-stoop-seq` header and fences stale reads per tab.
+- **After commit**: `ctx.afterCommit(task)` runs work (email, events) after the
+  *outermost* transaction commits, which is `authed`'s: `workspaceScoped`'s is
+  only a savepoint inside it, still holding the counter's row lock (events
+  published there until Oct 29). Never on rollback; a failed task is logged via
+  `ctx.log` and the request still succeeds. A task reports back by setting a
+  field on the returned object (`invitation.create` → `emailed`).
 - **Realtime**: the socket is not a data path. Writes are tRPC/HTTP; the socket
   carries fan-out, presence, cursors, typing, huddle signalling. It authenticates by
   session cookie on upgrade (never a query-string token), checks Origin (don't
@@ -207,7 +213,7 @@ Key mechanics:
 - **Huddles**: WebRTC mesh (≤6 peers), media never touches the server. Need a secure
   context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
-- **Rate limits**: Valkey-backed, fail open, before `authed`.
+- **Rate limits**: Valkey-backed with Valkey, in-memory without (one replica), fail open, before `authed`.
   `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
 - **Degrade, don't die**: only the DB is a hard dependency. `/api/health` returns
   200 "degraded" if S3/Valkey are down, 503 only for the DB.
@@ -264,6 +270,10 @@ as an account skill) plus this repo's habits:
   in-flight request (two real bugs).
 - Drizzle: use `inArray`, not `= ANY(${arr})`. `exists()` does not parenthesise a
   raw `sql` fragment. A raw `sql` template can't bind a JS `Date`.
+- Claim queues with `WITH picked AS MATERIALIZED (SELECT … FOR UPDATE SKIP
+  LOCKED LIMIT n) UPDATE … FROM picked`, never `WHERE id IN (SELECT … LIMIT n)`:
+  the planner may re-run that subquery per row and claim more than `n`
+  (migration `0004`; it depended on table statistics).
 - Dates stay `YYYY-MM-DD` strings (`new Date('YYYY-MM-DD')` is UTC midnight).
 - Commit messages: conventional prefix with scope (`feat(work):`, `fix(dev):`…),
   a plain-English subject saying what the user gets, and a long body explaining
@@ -280,7 +290,7 @@ Requirements: Node 22, pnpm 10, Docker.
 ```bash
 pnpm install
 # infra: from infra/, with the root .env
-docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres valkey minio
+docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file ../.env up -d postgres minio auth mailpit
 pnpm build                       # seed runs dist/seed.js; web types against package dist
 pnpm db:migrate
 pnpm --filter @stoop/db seed
@@ -288,15 +298,93 @@ pnpm dev                         # web :3001, API :3000
 ```
 
 - **Logins (dev seed only):** `dev@stoop.local` (owner) and
-  `ada@stoop.local` (member), password `stoop-dev`, workspace
+  `ada@stoop.local` (member), password `stoop-dev-pass`, workspace
   "Acme Product" (`acme-product`). The seed refuses to run in production.
 - Root `.env` for local dev: `APP_URL=http://localhost:3001`,
-  `STOOP_API_ORIGIN=http://localhost:3000`. `APP_URL`/`BETTER_AUTH_URL` must be
-  the **browser** origin. Next only installs its `/api/trpc`, `/api/auth`,
-  `/api/ai`, `/api/invitations`, `/api/media` rewrites when `STOOP_API_ORIGIN` is set;
+  `STOOP_API_ORIGIN=http://localhost:3000`, `AUTH_JWT_SECRET` (the same value
+  GoTrue gets), `AUTH_INTERNAL_URL=http://127.0.0.1:9999`. GoTrue reads
+  `APP_URL` from the same file, and its issuer must be `APP_URL/auth/v1`.
+  Dev mail lands in Mailpit (http://localhost:8025). The seed creates its two
+  accounts through GoTrue's admin API, so GoTrue must be up. `APP_URL` must be
+  the **browser** origin. Next only installs its `/api/trpc`,
+  `/api/ai`, `/api/invitations`, `/api/media`, `/api/setup`, `/api/sign-in`, `/auth/v1` rewrites when `STOOP_API_ORIGIN` is set;
   `/api/health` is on :3000 only.
-- Dev ports: Postgres 5433, Valkey 6380, MinIO 9002/9003. e2e stack: 55432 / 56379 /
-  59000, app 3100/3101.
+- Dev ports: Postgres 5433, MinIO 9002/9003 (Valkey 6380 only if you start it
+  and set `VALKEY_URL`). e2e stack: Postgres 55432, MinIO 59000, GoTrue 59999,
+  Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
+  the default self-host shape. The fresh-install stack (`E2E_FRESH=1`):
+  Postgres 55442, MinIO 59010, GoTrue 59989, Mailpit 51035/58035, app 3110/3111.
+- **Sign-in (Phase 2, done Oct 30):** GoTrue (`supabase/auth`, pinned digest)
+  owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
+  role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
+  the base compose now refuses to start Postgres without that password.
+  Migration `0003` keeps `public.users` in step through triggers on
+  `auth.users`, bound by `runMigrations` after every run (GoTrue may start
+  after the app); since `0005` that run also creates any missing profile. `auth-profile.integration.test.ts` needs a real GoTrue:
+  `TEST_GOTRUE_URL` + `TEST_GOTRUE_JWT_SECRET` (CI starts one; locally run the
+  image with `--network host` against the test database after applying
+  `auth-init.sql`; GoTrue tokens carry no issuer unless `GOTRUE_JWT_ISSUER`
+  is set, and the verifier requires `APP_URL/auth/v1`). It skips loudly
+  without them. Server side (step 3): `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`
+  (self-host) or `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (hosted) turn it on;
+  `resolveActor` reads an `stp_` bearer token, else the `sb-stoop-auth-token` cookie,
+  sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
+  proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
+  `X-Stoop-Client-Ip` for GoTrue's rate limits).
+  Step 4: the web signs in through GoTrue only (`lib/auth-client.ts`,
+  `@supabase/ssr` with the fixed cookie name; runtime `AuthConfig` from the
+  root layout, page origin on self-host); `/auth/callback` (PKCE, in the
+  browser) and `/auth/confirm` (token hash); `middleware.ts` guards `/w`;
+  tRPC waits for `whenAuthReady()`. Invitation redeem creates the account
+  through the GoTrue admin API. Compose has the `auth` service, started by
+  `infra/auth/entrypoint.sh` (sign-up only with SMTP; providers only with both
+  halves; email links under `/auth/v1/verify`, which GoTrue gets wrong by
+  default). Mail settings are `SMTP_HOST/PORT/USER/PASSWORD` and
+  `MAIL_FROM_ADDRESS/NAME` (the old `SMTP_URL`/`SMTP_FROM` are gone).
+  `restore.sh` runs `postgres/auth-owner.sql`, because a `--no-owner` restore
+  would leave GoTrue unable to read its own tables. e2e: accounts via the admin
+  API, sessions via `e2e/auth.ts` (`signInContext`; cookie chunked like
+  `@supabase/ssr`), sign-up through Mailpit.
+  Step 5: first owner by setup link: `packages/auth/src/setup.ts` (token =
+  HMAC of `stoop:first-owner:v1` under `AUTH_JWT_SECRET`, first 32 base64url
+  characters; `install.sh` derives the same with openssl, and a test pins the
+  two), `apps/server/src/setup.ts` (`GET /api/setup`, `POST /api/setup/owner`,
+  self-host only, advisory lock, 403/410), the boot log line, and the `/setup` page.
+  `pnpm --filter @stoop/web test:e2e:fresh` runs `e2e/fresh/` on a second
+  stack (`E2E_FRESH=1`: own ports, emptied first, no SMTP), as CI does.
+  Step 6: the app emails invitations when `SMTP_HOST` + `MAIL_FROM_ADDRESS`
+  are set (`server.ts` builds the mailer, `ctx.mailer`/`ctx.appUrl`;
+  templates via `@stoop/mail/templates`, so `@stoop/api` never loads
+  nodemailer). `invitation.list` returns `sendsEmail` and People says which
+  applies; the link is always shown too. The main e2e stack sends to Mailpit
+  (the collaboration spec reads the invitation there), the fresh one does not.
+  Dev: root `.env` `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`.
+  Step 7: sign-in link (`signIn.link`, existing accounts only; `otp_disabled`
+  answered as sent), `/forgot-password`, `/reset-password` (form only for a
+  session whose token has `amr: recovery`, `lib/auth/recovery.ts`), and
+  Profile's "Email and password" (`AccountSecurity.tsx`; current password
+  checked with a throwaway grant). Every email link carries `flow=` so
+  `/auth/callback` says the right thing when opened in another browser
+  (`lib/auth/callback.ts`). `GET /api/sign-in/options` → `{ email }` hides
+  what can't arrive. Subjects, one-hour links and secure email change are
+  defaults in `infra/auth/entrypoint.sh` (all stacks). GoTrue facts from the
+  spike: one email per address per minute (e2e sets 1s), a password change
+  ends every other session, an address change needs both links. No-email
+  reset is the SQL in SETUP.md, tested in `auth-profile.integration.test.ts`.
+  Step 8 (Oct 30): better-auth removed (code, `/api/auth`, `BETTER_AUTH_*`,
+  tables dropped by generated `0006`; `users.email_verified` stays). No
+  sign-in server configured = API tokens only, warned at boot. The Helm chart
+  has no GoTrue until Phase 6 and says so. `AUTH_ATTEMPTS_PER_MINUTE` now sets
+  the server's own limiter (tokens, setup link, redeem). Hosted email templates
+  in `infra/supabase/templates/` (`hosted.md` step 5). Tests share one
+  database and one GoTrue across packages running at once: never mutate
+  shared state like triggers in a test (a dropped trigger broke other
+  packages' sign-ups, Oct 30).
+- **Valkey is optional** (Oct 28). Without `VALKEY_URL` the server uses
+  `createInProcessValkey` (`packages/realtime/src/memory-store.ts`) for
+  presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
+  `/api/health` reports `realtime: in-process`. Correct for one replica only;
+  more than one needs Valkey (compose profile `valkey`).
 - Gates: `pnpm lint` (Biome 1.9), `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
   `pnpm license:check`. CI jobs: Lint·Typecheck·Test, End to end, Helm chart,
   License policy, Provenance guard; Release builds multi-arch on native runners and
@@ -398,16 +486,10 @@ pnpm dev                         # web :3001, API :3000
   with a real embeddings key, document backlinks with real data.
 - Watch: flaky `assistant.spec.ts:110` (hydration race).
 - Decisions waiting on the owner: whether the PR attribution footer is wanted.
-- Owner's chores: rotate `BETTER_AUTH_SECRET` (low-entropy locally), run the AWS or
+- Owner's chores: run the AWS or
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
 - `session.activeWorkspaceId` is never written.
 - `workspace.removeMember` never publishes on `topics.membership`, so a removed
   person's open socket is not cut off (both gateways handle the event; nothing
   sends it).
-- **A fresh self-hosted install cannot create its first account.**
-  `requireEmailVerification: true` is hard-coded in `packages/auth/src/auth.ts`
-  and `apps/server/src/server.ts` never passes a mailer, so sign-up sends no
-  verification mail and sign-in is refused; `install.sh`'s "create the first
-  account" step dead-ends. The seed and e2e hide it (they create users
-  directly). Phase 2 must fix it (first owner works with no SMTP set).

@@ -92,9 +92,9 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
       `select id from public.stoop_claim_due_reminders('${at.toISOString()}'::timestamptz, ${limit})`,
     );
 
-  const claimScheduled = (at: Date, lease = '5 minutes') =>
+  const claimScheduled = (at: Date, lease = '5 minutes', limit = 50) =>
     asAppRole.execute<{ id: string; attempts: number }>(
-      `select id, attempts from public.stoop_claim_due_scheduled_messages('${at.toISOString()}'::timestamptz, interval '${lease}', 50)`,
+      `select id, attempts from public.stoop_claim_due_scheduled_messages('${at.toISOString()}'::timestamptz, interval '${lease}', ${limit})`,
     );
 
   const scheduledRow = async (id: string) => {
@@ -246,6 +246,15 @@ describe.skipIf(unreachable !== null)('the reminder and scheduled-message claims
       const id = await schedule(minutesFrom(at, -1));
       expect((await claimScheduled(at)).map((row) => row.id)).toContain(id);
       expect((await claimScheduled(minutesFrom(at, 1))).map((row) => row.id)).not.toContain(id);
+    });
+
+    it('honours the batch limit, even when several are due at the same instant', async () => {
+      // Same timestamp on purpose: with ties, a subquery the planner re-runs
+      // could pick different rows each time (migration 0004).
+      const at = new Date();
+      const due = minutesFrom(at, -1);
+      for (let index = 0; index < 3; index++) await schedule(due);
+      expect(await claimScheduled(at, '5 minutes', 2)).toHaveLength(2);
     });
 
     it('takes back one whose process died, once the lease has expired', async () => {

@@ -35,6 +35,8 @@ function makeDb(options: { failCommit?: boolean } = {}) {
   const committed: { seq: number; rows: number }[] = [];
   /** `seq` as it stood when each event was handed to the bus. */
   const publishedAt: number[] = [];
+  /** How many transactions had committed when each event was handed over. */
+  const commitsAtPublish: number[] = [];
 
   const tx = {
     execute: async () => [],
@@ -91,6 +93,7 @@ function makeDb(options: { failCommit?: boolean } = {}) {
     state,
     committed,
     publishedAt,
+    commitsAtPublish,
     tx,
   };
 }
@@ -116,11 +119,17 @@ function makeContext(overrides: { failCommit?: boolean; actor?: Partial<Actor> }
 async function watch(
   bus: ReturnType<typeof createInMemoryBus>,
   received: RealtimeEvent[],
-  database: { state: { seq: number }; publishedAt: number[] },
+  database: {
+    state: { seq: number };
+    publishedAt: number[];
+    committed?: unknown[];
+    commitsAtPublish?: number[];
+  },
 ) {
   await bus.subscribe(topics.document(WORKSPACE_ID, DOC_ID), (event) => {
     received.push(event);
     database.publishedAt.push(database.state.seq);
+    database.commitsAtPublish?.push(database.committed?.length ?? 0);
   });
 }
 
@@ -189,7 +198,10 @@ describe('publishing', () => {
     await createCaller(harness.context).move({ workspaceId: WORKSPACE_ID });
 
     expect(harness.received).toHaveLength(1);
-    expect(harness.committed).toHaveLength(2); // the outer and the scoped one
+    // Both had committed at the moment of publishing: the scoped transaction
+    // is a savepoint inside the outer one, and until Oct 29 this published
+    // between the two, while the outer transaction still held its locks.
+    expect(harness.commitsAtPublish).toEqual([2]);
   });
 
   it('publishes nothing when the procedure fails', async () => {

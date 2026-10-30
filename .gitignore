@@ -3,6 +3,7 @@ dist/
 build/
 .next/
 .next-e2e/
+.next-e2e-fresh/
 .next-*/
 out/
 coverage/

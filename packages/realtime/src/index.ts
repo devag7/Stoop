@@ -59,6 +59,14 @@ export {
 } from './huddle.js';
 
 export {
+  type InProcessCommands,
+  type InProcessPublisher,
+  type InProcessSubscriber,
+  type InProcessValkey,
+  createInProcessValkey,
+} from './memory-store.js';
+
+export {
   TICKET_TTL_SECONDS,
   TICKET_VERSION,
   type IssueTicketInput,

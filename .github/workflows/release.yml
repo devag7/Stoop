@@ -244,7 +244,6 @@ jobs:
             -e S3_ENDPOINT="http://localhost:9000" \
             -e S3_ACCESS_KEY_ID="stoop" \
             -e S3_SECRET_ACCESS_KEY="smoketestsecret" \
-            -e BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
             -e ENCRYPTION_MASTER_KEY="$(openssl rand -hex 32)" \
             -e PORT=3000 \
             "$IMAGE"

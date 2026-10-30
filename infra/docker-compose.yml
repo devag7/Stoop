@@ -1,15 +1,24 @@
 # Stoop — production compose file.
 #
-# Four containers. That is the contract (docs/PROJECT.md §13). Anything that
-# would add a fifth gets redesigned or made optional. No exceptions.
+# Four containers at most. That is the contract (docs/PROJECT.md §2). Anything
+# that would add a fifth gets redesigned or made optional. No exceptions.
 #
 #   app       Node 22 — Next.js web + tRPC + WS gateway + Hocuspocus, one process
 #   postgres  PostgreSQL 17 + pgvector
-#   valkey    cache, BullMQ queue, pub/sub
+#   auth      Supabase Auth (GoTrue): accounts, passwords, sign-in emails
 #   minio     S3-compatible object storage
 #
+# Optional, off by default:
+#
+#   valkey    shared presence, huddle rosters and live-update fan-out, for
+#             running more than one app replica. One app process keeps these
+#             in its own memory, so a normal install does not need it. To turn
+#             it on: COMPOSE_PROFILES=valkey and VALKEY_URL in .env (see
+#             .env.example), then `docker compose up -d`.
+#
 # Only `app` publishes ports, and by default only to 127.0.0.1. Postgres,
-# Valkey and MinIO are reachable *only* on the internal Docker network — they
+# the sign-in server, Valkey and MinIO are reachable *only* on the internal
+# Docker network (browsers reach sign-in through the app at /auth/v1) — they
 # have no host port mapping at all, so a misconfigured firewall cannot expose
 # them. Use infra/docker-compose.dev.yml if you need them on the host.
 #
@@ -41,7 +50,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      valkey:
+      # Healthy means GoTrue has created its tables, so the app's first boot
+      # can link Stoop profiles to them (migration 0003).
+      auth:
         condition: service_healthy
       minio:
         condition: service_healthy
@@ -61,10 +72,10 @@ services:
       PORT: "3000"
       HTTPS_PORT: "8443"
 
-      # Public origin. Must match how users actually reach the server, or
-      # better-auth cookies and OAuth callbacks will be rejected.
+      # Public origin. Must match how users actually reach the server: sign-in
+      # tokens are issued for APP_URL/auth/v1 and checked against it, and links
+      # in emails point at it.
       APP_URL: ${APP_URL:-https://localhost:8443}
-      BETTER_AUTH_URL: ${APP_URL:-https://localhost:8443}
 
       # This is the self-hosted edition: no landing page, pricing or billing,
       # and the root path goes straight to sign-in. Only the hosted service at
@@ -88,7 +99,9 @@ services:
       MIGRATION_DATABASE_URL: postgres://${POSTGRES_USER:-stoop}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@postgres:5432/${POSTGRES_DB:-stoop}?sslmode=disable
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
 
-      VALKEY_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@valkey:6379/0
+      # Empty by default: presence and live updates stay in the app process.
+      # Set it only with the `valkey` profile (see the header).
+      VALKEY_URL: ${VALKEY_URL:-}
 
       # Huddle audio goes browser to browser and never through this server, so
       # the two peers have to find a path between themselves. On one LAN they
@@ -106,12 +119,13 @@ services:
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
       S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
 
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?BETTER_AUTH_SECRET is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      # The sign-in server. The secret is the one GoTrue signs tokens with, so
+      # the app checks every request without asking it.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      AUTH_INTERNAL_URL: http://auth:9999
       # Envelope-encrypts per-workspace AI provider keys at rest (PROJECT.md §7).
       # Lose this and every stored provider key becomes undecryptable.
       ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:?ENCRYPTION_MASTER_KEY is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
-
-      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
 
       # Scheduled agents run in the app process. Set to `false` on all but one
       # replica if you would rather keep model spend on a single machine — the
@@ -122,22 +136,18 @@ services:
       # Reminders and scheduled messages come due on a timer in the app process.
       DUE_JOBS_ENABLED: ${DUE_JOBS_ENABLED:-true}
 
-      # Sign-in attempts per minute, per source address. Raise it if your team
-      # shares one egress address — to this limiter, an office behind one NAT
-      # is a single caller.
+      # Attempts per minute, per source address, at an API token, the setup
+      # link or an invitation. Raise it if your team shares one egress address:
+      # to this limiter, an office behind one NAT is a single caller.
       AUTH_ATTEMPTS_PER_MINUTE: ${AUTH_ATTEMPTS_PER_MINUTE:-10}
 
-      # Optional single sign-on. Leave empty to run on email and password only.
-      # Setting only one half of a pair is a boot failure by design — silently
-      # disabling a sign-in method an operator believes they enabled surfaces
-      # as user reports rather than an error they can see.
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
-      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-
-      SMTP_URL: ${SMTP_URL:-}
-      SMTP_FROM: ${SMTP_FROM:-Stoop <no-reply@localhost>}
+      # Email. The same account sends sign-in emails (see the auth service).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Stoop}
 
     volumes:
       - ./certs:/app/certs:ro
@@ -181,6 +191,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-stoop}
       # Read by init.sql via \getenv to create the stoop_api login role.
       STOOP_API_PASSWORD: ${STOOP_API_PASSWORD:?STOOP_API_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      # Read by auth-init.sql to create the role the sign-in server connects as.
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
       POSTGRES_INITDB_ARGS: "--data-checksums"
       PGDATA: /var/lib/postgresql/data/pgdata
     command:
@@ -203,6 +215,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
       # Runs ONCE, on an empty data directory. Editing it later does nothing.
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      # The sign-in server's role and schema. Also once only: on an existing
+      # volume, apply it by hand (see the file's header).
+      - ./postgres/auth-init.sql:/docker-entrypoint-initdb.d/20-auth.sql:ro
     networks:
       - stoop
     shm_size: 256mb
@@ -224,21 +239,101 @@ services:
           memory: ${POSTGRES_MEMORY_LIMIT:-1024m}
 
   # ---------------------------------------------------------------------------
-  # 3/4 — valkey. Cache + BullMQ + pub/sub.
-  # maxmemory-policy is noeviction on purpose: BullMQ job state must never be
-  # silently evicted. If Valkey fills up, jobs fail loudly instead of vanishing.
+  # 3/4 — auth. Supabase Auth (GoTrue): accounts, passwords, confirmation and
+  # reset emails, GitHub/Google sign-in. Its tables live in the `auth` schema
+  # of the same database, under its own role (postgres/auth-init.sql), and it
+  # creates them itself on start. Browsers reach it through the app at
+  # APP_URL/auth/v1; it publishes no port of its own.
+  #
+  # auth/entrypoint.sh turns the settings below into GoTrue's: sign-up is off
+  # unless SMTP is configured (and SIGNUP_ENABLED is not false), and each
+  # sign-in provider is on only when both of its settings are set.
+  # ---------------------------------------------------------------------------
+  auth:
+    # supabase/auth v2.197.0, Apache-2.0.
+    image: ${AUTH_IMAGE:-supabase/auth@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b}
+    <<: *default-restart
+    logging: *default-logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "/stoop/entrypoint.sh"]
+    environment:
+      APP_URL: ${APP_URL:-https://localhost:8443}
+      GOTRUE_API_HOST: 0.0.0.0
+      PORT: "9999"
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}@postgres:5432/${POSTGRES_DB:-stoop}?sslmode=disable
+      GOTRUE_SITE_URL: ${APP_URL:-https://localhost:8443}
+      # Where links in emails point, and the address tokens are issued for.
+      # The app refuses any token whose issuer is not APP_URL/auth/v1.
+      API_EXTERNAL_URL: ${APP_URL:-https://localhost:8443}/auth/v1
+      GOTRUE_JWT_ISSUER: ${APP_URL:-https://localhost:8443}/auth/v1
+      GOTRUE_URI_ALLOW_LIST: ${APP_URL:-https://localhost:8443}/**
+      GOTRUE_JWT_SECRET: ${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      # An hour. Sign-out reaches open sockets at once; an HTTP request can
+      # still use a signed-out token until it expires.
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_PASSWORD_MIN_LENGTH: "12"
+      # The app's /auth/v1 proxy puts the caller's address here, so the
+      # per-address limits are per person and not per app container.
+      GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip
+      GOTRUE_MAILER_AUTOCONFIRM: "false"
+      # Email subjects and link lifetime: defaults in auth/entrypoint.sh.
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Stoop}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - ./auth/entrypoint.sh:/stoop/entrypoint.sh:ro
+    networks:
+      - stoop
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9999/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      # It applies its own migrations before /health answers.
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${AUTH_CPU_LIMIT:-1}"
+          memory: ${AUTH_MEMORY_LIMIT:-256m}
+
+  # ---------------------------------------------------------------------------
+  # Optional — valkey, behind the `valkey` profile. Shared state for more than
+  # one app replica. maxmemory-policy is noeviction so a full Valkey fails
+  # loudly rather than silently dropping presence or rosters.
   # ---------------------------------------------------------------------------
   valkey:
     image: valkey/valkey:8-alpine
+    profiles: [valkey]
     <<: *default-restart
     logging: *default-logging
     # No `ports:` — intentional. Valkey is internal-network only.
     environment:
-      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?VALKEY_PASSWORD is not set. Run ./install.sh, or copy .env.example to .env and fill it in.}
+      # Not `:?` — compose checks every service's variables, including ones
+      # whose profile is off. The command below refuses to start without it.
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
     command:
       - sh
       - -c
       - >-
+        [ -n "$$VALKEY_PASSWORD" ] || { echo 'VALKEY_PASSWORD is not set; see .env.example' >&2; exit 1; };
         exec valkey-server
         --requirepass "$$VALKEY_PASSWORD"
         --appendonly yes

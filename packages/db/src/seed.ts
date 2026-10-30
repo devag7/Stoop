@@ -25,25 +25,24 @@
  * (`users`, `organizations`, `workspaces`) are written outside it — see the
  * migration header for why those are exempt.
  *
- * ## Password hashing
+ * ## Accounts
  *
- * The `accounts.password` hash has to be one better-auth's credential provider
- * will accept, and better-auth lives a layer above this package. Rather than
- * invert the dependency, {@link hashPassword} reproduces its scheme exactly:
- * scrypt, N=16384 r=16 p=1 dkLen=64, NFKC-normalised password, random 16-byte
- * hex salt, stored as `salt:hexkey`. That is a real coupling; it is written down
- * here so it is findable, and `verifySeedPassword` below lets a test pin it.
- * If sign-in with the seeded credentials ever stops working, check this first.
+ * Sign-in belongs to GoTrue (Supabase Auth), so the two people are created
+ * through its admin API with the same fixed ids every time, and their
+ * passwords are set there; the profile trigger (migration 0003) makes the
+ * matching `users` rows, which this then fills in. That needs GoTrue running
+ * and its address and secret: AUTH_INTERNAL_URL and AUTH_JWT_SECRET, the same
+ * settings the app reads.
  */
 
-import { createHash, randomBytes, scrypt as scryptCallback } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { type Database, closeDb, createDb } from './client.js';
+import { type GoTrueAdmin, createGoTrueAdmin, serviceRoleToken } from './gotrue.js';
 import {
   type MessageMention,
-  accounts,
   channelMembers,
   channels,
   members,
@@ -84,49 +83,6 @@ function stableId(name: string): string {
     hex.slice(16, 20),
     hex.slice(20, 32),
   ].join('-');
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Passwords                                                                  */
-/* -------------------------------------------------------------------------- */
-
-/** better-auth's parameters, byte for byte. See the module header. */
-const SCRYPT = { N: 16384, r: 16, p: 1, dkLen: 64 } as const;
-
-// `promisify(scrypt)` resolves to the three-argument overload and loses the
-// options bag, so the wrapper is written out.
-const scrypt = (password: string, salt: string): Promise<Buffer> =>
-  new Promise((resolve, reject) => {
-    scryptCallback(
-      password,
-      salt,
-      SCRYPT.dkLen,
-      {
-        N: SCRYPT.N,
-        r: SCRYPT.r,
-        p: SCRYPT.p,
-        // Node's default maxmem is 32 MiB and these parameters need 32 MiB
-        // exactly, so the default fails by a hair. better-auth doubles it too.
-        maxmem: 128 * SCRYPT.N * SCRYPT.r * 2,
-      },
-      (error, key) => (error ? reject(error) : resolve(key)),
-    );
-  });
-
-function derive(password: string, salt: string): Promise<Buffer> {
-  return scrypt(password.normalize('NFKC'), salt);
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString('hex');
-  return `${salt}:${(await derive(password, salt)).toString('hex')}`;
-}
-
-/** The verification half, exported so a test can pin the format. */
-export async function verifySeedPassword(hash: string, password: string): Promise<boolean> {
-  const [salt, key] = hash.split(':');
-  if (!salt || !key) return false;
-  return (await derive(password, salt)).toString('hex') === key;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -359,8 +315,47 @@ function directSlug(...userIds: string[]): string {
   return `dm:${[...userIds].sort().join(':')}`;
 }
 
-export async function seed(db: Database, credentials: SeedCredentials): Promise<SeedResult> {
-  const passwordHash = await hashPassword(credentials.password);
+/**
+ * The sign-in account behind a seeded person, created or brought back to the
+ * seed's address and password. Confirmed, so a local install needs no mail.
+ */
+async function ensureAccount(
+  gotrue: GoTrueAdmin,
+  person: { id: string; email: string; password: string; name: string },
+): Promise<void> {
+  const existing = await gotrue.getUser(person.id);
+  if (existing) {
+    await gotrue.updateUser(person.id, {
+      email: person.email,
+      password: person.password,
+      emailConfirm: true,
+    });
+  } else {
+    await gotrue.createUser({ ...person, emailConfirm: true });
+  }
+}
+
+export async function seed(
+  db: Database,
+  gotrue: GoTrueAdmin,
+  credentials: SeedCredentials,
+): Promise<SeedResult> {
+  /* --- Accounts, in GoTrue. The profile trigger makes the users rows. ---- */
+
+  await ensureAccount(gotrue, {
+    id: USER_ID,
+    email: credentials.email,
+    password: credentials.password,
+    name: 'Dev Owner',
+  });
+  // The same development password as the owner. Two passwords to remember for
+  // two fake people on a local install is friction with no benefit.
+  await ensureAccount(gotrue, {
+    id: SECOND_USER_ID,
+    email: SECOND_USER_EMAIL,
+    password: credentials.password,
+    name: 'Ada Lovelace',
+  });
 
   /* --- Global tables: no workspace_id, no policy, written directly. ------- */
 
@@ -377,28 +372,7 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
     })
     .onConflictDoUpdate({
       target: users.id,
-      set: { name: 'Dev Owner', email: credentials.email, emailVerified: true },
-    });
-
-  // better-auth's credential provider looks this up by (issuer, accountId), and
-  // derives `local:credential` as the issuer for a password account. Seeding a
-  // different string here produces a row the credential provider cannot find,
-  // which presents as "wrong password" for a password that is perfectly correct.
-  await db
-    .insert(accounts)
-    .values({
-      id: stableId('account:owner-credential'),
-      userId: USER_ID,
-      issuer: 'local:credential',
-      accountId: USER_ID,
-      providerId: 'credential',
-      password: passwordHash,
-    })
-    .onConflictDoUpdate({
-      target: accounts.id,
-      // Rehashed every run: the salt is random, so the stored hash differs each
-      // time even when the password does not. That is correct, not churn.
-      set: { password: passwordHash },
+      set: { name: 'Dev Owner', displayName: 'Dev', email: credentials.email, emailVerified: true },
     });
 
   await db
@@ -413,22 +387,13 @@ export async function seed(db: Database, credentials: SeedCredentials): Promise<
     })
     .onConflictDoUpdate({
       target: users.id,
-      set: { name: 'Ada Lovelace', email: SECOND_USER_EMAIL, emailVerified: true },
+      set: {
+        name: 'Ada Lovelace',
+        displayName: 'Ada',
+        email: SECOND_USER_EMAIL,
+        emailVerified: true,
+      },
     });
-
-  await db
-    .insert(accounts)
-    .values({
-      id: stableId('account:ada-credential'),
-      userId: SECOND_USER_ID,
-      issuer: 'local:credential',
-      accountId: SECOND_USER_ID,
-      providerId: 'credential',
-      // The same development password as the owner. Two passwords to remember
-      // for two fake people on a local install is friction with no benefit.
-      password: passwordHash,
-    })
-    .onConflictDoUpdate({ target: accounts.id, set: { password: passwordHash } });
 
   await db
     .insert(organizations)
@@ -727,15 +692,32 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const gotrueUrl = process.env.AUTH_INTERNAL_URL;
+  const jwtSecret = process.env.AUTH_JWT_SECRET;
+  if (!gotrueUrl || !jwtSecret) {
+    console.error(
+      [
+        'AUTH_INTERNAL_URL and AUTH_JWT_SECRET are not set. Cannot seed.',
+        '',
+        'The seed creates its two accounts in the sign-in server (GoTrue). Start it',
+        '(from infra/: docker compose ... up -d postgres minio auth mailpit) and set',
+        'both in the root .env, as SETUP.md describes.',
+      ].join('\n'),
+    );
+    process.exit(1);
+  }
+
   const credentials: SeedCredentials = {
     email: process.env.SEED_EMAIL ?? 'dev@stoop.local',
-    password: process.env.SEED_PASSWORD ?? 'stoop-dev',
+    // Twelve characters at least: the sign-in server refuses shorter.
+    password: process.env.SEED_PASSWORD ?? 'stoop-dev-pass',
   };
 
   const db = createDb(url, { max: 1 });
+  const gotrue = createGoTrueAdmin({ url: gotrueUrl, token: () => serviceRoleToken(jwtSecret) });
 
   try {
-    const result = await seed(db, credentials);
+    const result = await seed(db, gotrue, credentials);
 
     console.log('');
     console.log('  Seeded.');
