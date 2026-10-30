@@ -106,7 +106,7 @@ describe.skipIf(unreachable !== null)('profiles for sign-in accounts', () => {
   };
 
   beforeAll(async () => {
-    const result = await runMigrations(adminUrl);
+    const result = await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     expect(result.authHooks).toBe(true);
     db = createDb(adminUrl);
     gotrue = createGoTrueAdmin({ url: gotrueUrl, token: () => serviceRoleToken(secret) });
@@ -304,13 +304,13 @@ describe.skipIf(unreachable !== null)('profiles for sign-in accounts', () => {
     await db.execute(`delete from users where id = '${user.id}'`);
     expect(await profile(user.id)).toBeUndefined();
 
-    await runMigrations(adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     expect(await profile(user.id)).toMatchObject({ name: 'Early Bird', email: address('early') });
   });
 
   it('binds exactly three triggers however often the migrations run', async () => {
-    await runMigrations(adminUrl);
-    await runMigrations(adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     const rows = await db.execute<{ tgname: string }>(
       `select tgname from pg_trigger
         where tgrelid = 'auth.users'::regclass and tgname like 'stoop_auth_user_%'

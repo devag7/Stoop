@@ -20,7 +20,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createFirstOwner, needsFirstOwner, setupToken, setupTokenMatches } from './setup.js';
 
-const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+// A direct connection when one is given: this file runs the migrator, which
+// holds a session-level lock that a transaction pooler cannot keep.
+const ADMIN_URL =
+  process.env.TEST_MIGRATION_DATABASE_URL ??
+  process.env.TEST_DATABASE_URL ??
+  process.env.DATABASE_URL;
 const PASSWORD = 'a-long-enough-password';
 
 describe('the setup token', () => {

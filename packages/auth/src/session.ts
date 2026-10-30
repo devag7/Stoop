@@ -36,17 +36,25 @@ import type { SupabaseClaims, SupabaseCookieReader } from './supabase.js';
 
 const WINDOW_MS = 60_000;
 
+/** How many attempts a caller may make. Sync or async, so callers `await` it. */
+export interface AttemptLimiter {
+  check(
+    key: string,
+    now?: number,
+  ): { allowed: boolean; retryAfter: number } | Promise<{ allowed: boolean; retryAfter: number }>;
+}
+
 /**
  * Sliding-window limiter for credential presentation.
  *
  * The sign-in server meters its own routes, but a bearer token, a setup link
  * and an invitation never touch them: without this, guessing any of the three
  * would be an unmetered path into the system. The limit is
- * `AUTH_ATTEMPTS_PER_MINUTE`. In-memory by design: it protects a
- * single process, and the deployment guide puts a shared limiter at the proxy
- * for multi-instance installs.
+ * `AUTH_ATTEMPTS_PER_MINUTE`. In memory: it protects one process, which is
+ * what a self-hosted install runs. The hosted app, many short-lived instances,
+ * uses a Postgres-backed `AttemptLimiter` instead (`@stoop/server-core`).
  */
-export class AuthAttemptLimiter {
+export class AuthAttemptLimiter implements AttemptLimiter {
   private readonly hits = new Map<string, number[]>();
 
   constructor(
@@ -152,7 +160,7 @@ export interface ResolveActorDeps {
    * again within the hour, so it does not pay for the check.
    */
   requireLiveSession?: boolean;
-  limiter?: AuthAttemptLimiter;
+  limiter?: AttemptLimiter;
   now?: Date;
 }
 
@@ -237,7 +245,7 @@ async function resolveApiToken(
   presented: string,
   context: {
     db: Database;
-    limiter: AuthAttemptLimiter | undefined;
+    limiter: AttemptLimiter | undefined;
     now: Date;
     requestInfo: RequestInfo;
   },
@@ -248,7 +256,7 @@ async function resolveApiToken(
     // Keyed on the client address, not the token: keying on the credential
     // would let an attacker sidestep the limit by varying their guesses.
     const key = `api_token:${requestInfo.ip ?? 'unknown'}`;
-    const verdict = limiter.check(key, now.getTime());
+    const verdict = await limiter.check(key, now.getTime());
     if (!verdict.allowed) throw errors.rateLimited(verdict.retryAfter);
   }
 

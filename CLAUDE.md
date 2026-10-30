@@ -219,7 +219,13 @@ Key mechanics:
   context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
 - **Rate limits**: Valkey-backed with Valkey, in-memory without (one replica), fail open, before `authed`.
-  `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
+  Hosted (many instances, no Valkey): `api:` stays per instance, `ai:`/`auth:`/`import:`
+  and credential guesses go to Postgres (`stoop_rate_limit_hit`, migration `0007`,
+  `createTieredRateLimiter`). `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
+- **Poolers**: `DATABASE_POOL_MODE=transaction` behind a transaction pooler (Supabase 6543,
+  PgBouncer) turns prepared statements off. TLS comes from the URL (`?sslmode=require`);
+  never pass `ssl: false` with a hosted URL, it overrides the URL. Migrations need a direct
+  or session connection (they hold a session advisory lock).
 - **Degrade, don't die**: only the DB is a hard dependency. `/api/health` returns
   200 "degraded" if S3/Valkey are down, 503 only for the DB.
 - **Env contract**: a variable exists only if code reads it. It must match across
@@ -391,7 +397,9 @@ pnpm dev                         # web :3001, API :3000
   `/api/health` reports `realtime: in-process`. Correct for one replica only;
   more than one needs Valkey (compose profile `valkey`).
 - Gates: `pnpm lint` (Biome 1.9), `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
-  `pnpm license:check`. CI jobs: Lint·Typecheck·Test, End to end, Helm chart,
+  `pnpm license:check`. CI jobs: Lint·Typecheck·Test (which also reruns the database
+  suites through PgBouncer in transaction mode, `.github/pgbouncer/`, with migrations on
+  `TEST_MIGRATION_DATABASE_URL`), End to end, Helm chart,
   License policy, Provenance guard; Release builds multi-arch on native runners and
   smoke-tests the image; Deploy is inert until `DEPLOY_HOST`/`DEPLOY_SSH_KEY`/
   `DEPLOY_KNOWN_HOSTS` exist.

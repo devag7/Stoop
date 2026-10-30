@@ -58,6 +58,7 @@ export {
 
 export {
   APPROVAL_HEADER,
+  type AttemptLimiter,
   AuthAttemptLimiter,
   type CredentialKind,
   type ResolveActorDeps,

@@ -109,7 +109,7 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
     });
 
   beforeAll(async () => {
-    const migrated = await runMigrations(adminUrl);
+    const migrated = await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     expect(migrated.authHooks).toBe(true);
     admin = createDb(adminUrl);
     gotrue = createGoTrueAdmin({ url: gotrueUrl, token: () => serviceRoleToken(secret) });

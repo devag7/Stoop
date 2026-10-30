@@ -50,6 +50,13 @@
       "when": 1793330369391,
       "tag": "0006_drop_old_sign_in_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793373947122,
+      "tag": "0007_shared_rate_limits",
+      "breakpoints": true
     }
   ]
 }

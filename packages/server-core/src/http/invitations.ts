@@ -24,7 +24,7 @@ const STATUS: Partial<Record<string, number>> = {
 export function redeemInvitationRoute(services: Services): RouteHandler {
   return async (request, { ip, log }) => {
     const address = readClientIp(request.headers) ?? ip ?? 'unknown';
-    const verdict = services.attempts.check(`invitation_redeem:${address}`);
+    const verdict = await services.attempts.check(`invitation_redeem:${address}`);
     if (!verdict.allowed) {
       return json(
         429,

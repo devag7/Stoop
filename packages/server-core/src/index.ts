@@ -39,3 +39,8 @@ export { healthRoute } from './http/health.js';
 export { redeemInvitationRoute } from './http/invitations.js';
 export { MEDIA_PREFIX, mediaRoute } from './http/media.js';
 export { signInOptionsRoute } from './http/sign-in-options.js';
+export {
+  attemptLimiterFrom,
+  createPostgresRateLimiter,
+  createTieredRateLimiter,
+} from './postgres-rate-limit.js';

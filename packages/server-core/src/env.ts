@@ -33,6 +33,13 @@ const schema = z
     DATABASE_URL: z.string().url('DATABASE_URL must be a postgres:// connection string'),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).default(20),
     /**
+     * `transaction` behind a transaction-mode pooler (Supabase's port 6543,
+     * PgBouncer): no named prepared statements, which would be missing on the
+     * next transaction's server connection. TLS comes from the URL
+     * (`?sslmode=require`), not from here.
+     */
+    DATABASE_POOL_MODE: z.enum(['session', 'transaction']).default('session'),
+    /**
      * Optional. Unset, the app keeps presence, huddle rosters and the live-update
      * fan-out in its own memory: right for the one process a self-hosted install
      * runs, wrong for several replicas, which must share a Valkey.

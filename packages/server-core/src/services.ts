@@ -6,7 +6,7 @@ import {
   type StorageSigner,
   appRouter,
 } from '@stoop/api';
-import { AuthAttemptLimiter, type ResolveActorDeps } from '@stoop/auth';
+import { type AttemptLimiter, AuthAttemptLimiter, type ResolveActorDeps } from '@stoop/auth';
 import type { Database } from '@stoop/db';
 import { createSmtpMailer, fromHeader } from '@stoop/mail';
 import type { RealtimeBus } from '@stoop/realtime';
@@ -33,7 +33,7 @@ export interface Services {
   /** What every request is resolved with: one place, so no route forgets a credential. */
   identity: ResolveActorDeps;
   /** Guesses at an API token, the setup link or an invitation, per address. */
-  attempts: AuthAttemptLimiter;
+  attempts: AttemptLimiter;
   limits: RateLimiter;
   secrets: SecretSealer;
   ai: AiGateway;
@@ -54,6 +54,11 @@ export interface ServiceInputs {
   storageReady?: boolean;
   /** Falls back to a per-process limiter: throttled rather than unlimited. */
   limits?: RateLimiter;
+  /**
+   * Guesses at credentials, per address. Defaults to this process's memory,
+   * which is right for one process; the hosted app passes a shared one.
+   */
+  attempts?: AttemptLimiter;
   bus?: RealtimeBus;
   realtimeMode?: string;
 }
@@ -93,7 +98,7 @@ export function createServices(inputs: ServiceInputs): Services {
    * work, and `/api/health` reports `auth: off`.
    */
   const signIn = signInFromEnv(env);
-  const attempts = new AuthAttemptLimiter(env.AUTH_ATTEMPTS_PER_MINUTE);
+  const attempts = inputs.attempts ?? new AuthAttemptLimiter(env.AUTH_ATTEMPTS_PER_MINUTE);
 
   return {
     env,

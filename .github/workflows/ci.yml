@@ -83,6 +83,28 @@ jobs:
           VALKEY_URL: redis://localhost:6379
           TEST_GOTRUE_URL: http://127.0.0.1:9999
           TEST_GOTRUE_JWT_SECRET: ci-gotrue-jwt-secret-not-for-production
+      # The database suites again, through a transaction-mode pooler, which is
+      # how the hosted app reaches Supabase (port 6543). Catches anything that
+      # leans on a session: prepared statements, session settings, locks.
+      # Migrations keep a direct connection, as they do in production.
+      - name: Test through PgBouncer (transaction mode)
+        run: |
+          docker run -d --name pgbouncer --network host \
+            -v "$PWD/.github/pgbouncer:/etc/pgbouncer:ro" --entrypoint pgbouncer \
+            edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d \
+            /etc/pgbouncer/pgbouncer.ini
+          for _ in $(seq 1 30); do
+            PGPASSWORD=postgres psql -h 127.0.0.1 -p 6432 -U postgres -d stoop_test -XtAc 'select 1' && break
+            sleep 1
+          done
+          pnpm exec turbo run test --filter=@stoop/db --filter=@stoop/api --filter=@stoop/auth \
+            --filter=@stoop/server-core --filter=@stoop/server
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:6432/stoop_test
+          DATABASE_POOL_MODE: transaction
+          TEST_MIGRATION_DATABASE_URL: postgres://postgres:postgres@localhost:5432/stoop_test
+          TEST_GOTRUE_URL: http://127.0.0.1:9999
+          TEST_GOTRUE_JWT_SECRET: ci-gotrue-jwt-secret-not-for-production
       # The hosted-mode edge in the real Workers runtime (wrangler dev → workerd),
       # against a stand-in app that checks every signature. Self-host never runs
       # this code; the cores are unit-tested above, this proves the glue.

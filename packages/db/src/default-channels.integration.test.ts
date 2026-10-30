@@ -68,7 +68,7 @@ describe.skipIf(unreachable !== null)('#general and default channels', () => {
   const second = randomUUID();
 
   beforeAll(async () => {
-    await runMigrations(adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(
