@@ -1,6 +1,6 @@
 import type { Database } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import { createReminderJob } from './reminders.js';
 import { createScheduledMessageJob } from './scheduled-messages.js';
@@ -27,7 +27,7 @@ export interface Jobs {
 export interface JobsOptions {
   db: Database;
   bus?: RealtimeBus | undefined;
-  log: FastifyBaseLogger;
+  log: Log;
   /** Absent disables the timer entirely; `tick` still works for a test. */
   enabled: boolean;
 }

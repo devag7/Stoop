@@ -111,7 +111,7 @@ export const agentRouter = router({
          *
          * This said the scheduler honours the list except for tools marked
          * `risk: 'destructive'`. It does not honour any of it, on purpose, and
-         * says why at the top of `apps/server/src/ai/scheduler.ts`: naming a
+         * says why at the top of `packages/server-core/src/ai/scheduler.ts`: naming a
          * tool in a column once is not an act of approval by a person, and
          * treating it as one is the thing confirm-before-write exists to stop.
          * Every mutation a scheduled agent proposes waits for a human, and the

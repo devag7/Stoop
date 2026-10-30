@@ -10,27 +10,28 @@ import {
 import type { Database } from '@stoop/db';
 import { createSmtpMailer, fromHeader } from '@stoop/mail';
 import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
+import {
+  type Env,
+  REDACTED_PATHS,
+  type SignIn,
+  createAgentDriver,
+  createAiGateway,
+  createMemoryRateLimiter,
+  createSecretSealer,
+  signInFromEnv,
+  signInOptions,
+  startJobs,
+  startScheduler,
+  turnRequestSchema,
+} from '@stoop/server-core';
 import { AppError } from '@stoop/shared';
 import type { TRPCError } from '@trpc/server';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
-import { createAiGateway } from './ai/index.js';
-import { startScheduler } from './ai/scheduler.js';
-import type { Env } from './env.js';
-import { startJobs } from './jobs/index.js';
-import { createMemoryRateLimiter } from './rate-limit.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
-import { createSecretSealer } from './secrets.js';
 import { registerSetupRoutes } from './setup.js';
-import {
-  type SignIn,
-  registerAuthProxy,
-  registerSignInOptions,
-  signInFromEnv,
-  signInOptions,
-} from './sign-in.js';
+import { registerAuthProxy, registerSignInOptions } from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -90,35 +91,6 @@ export interface BuildServerOptions {
    */
   https?: { key: Buffer; cert: Buffer };
 }
-
-/**
- * What must never reach the log. Redaction is cheaper than an incident.
- *
- * Two of these are latent rather than live: nothing currently logs a provider
- * credential or a sealed row. They are here because the first person to add a
- * diagnostic near the AI path would otherwise print a plaintext API key, and
- * that is a decision nobody would be making on purpose.
- *
- * `*.credential` rather than `*.key`, deliberately. The plaintext provider key
- * is reached as `credential.key` (`ResolvedProviderKey`), while `key` on its
- * own is also an object-storage key or an idempotency key — the very things a
- * log line needs to find the request it describes. Censoring the container
- * keeps the credential out without blinding the log.
- *
- * `server.redact.test.ts` pins this list to those field names, so renaming the
- * field or trimming an entry fails rather than quietly widening what prints.
- */
-export const REDACTED_PATHS = [
-  'req.headers.authorization',
-  'req.headers.cookie',
-  'res.headers["set-cookie"]',
-  '*.password',
-  '*.token',
-  '*.apiKey',
-  '*.credential',
-  '*.secret',
-  '*.ciphertext',
-] as const;
 
 export async function buildServer({
   env,

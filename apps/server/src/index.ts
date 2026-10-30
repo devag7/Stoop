@@ -7,12 +7,18 @@ import {
   createSignalRelay,
   createValkeyBus,
 } from '@stoop/realtime';
-import { loadEnv } from './env.js';
-import { createMemoryRateLimiter, createValkeyRateLimiter } from './rate-limit.js';
+import {
+  EnvError,
+  createMemoryRateLimiter,
+  createStorageClient,
+  createStorageSigner,
+  ensureBucket,
+  loadEnv,
+  signInFromEnv,
+} from '@stoop/server-core';
 import { buildServer } from './server.js';
 import { announceSetupLink } from './setup.js';
-import { signInFromEnv } from './sign-in.js';
-import { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
+import { createValkeyRateLimiter } from './valkey-rate-limit.js';
 import { createValkeyConnections } from './valkey.js';
 
 /**
@@ -22,8 +28,21 @@ import { createValkeyConnections } from './valkey.js';
  * a broken deployment fails immediately and visibly rather than accepting
  * traffic it cannot serve.
  */
+function environment() {
+  try {
+    return loadEnv();
+  } catch (error) {
+    // Written for whoever is staring at a container that will not start.
+    if (error instanceof EnvError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
 async function main(): Promise<void> {
-  const env = loadEnv();
+  const env = environment();
   const db = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_MAX });
 
   // The bucket is created here rather than by an `mc` sidecar — that sidecar

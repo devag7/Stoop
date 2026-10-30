@@ -142,7 +142,7 @@ export interface AiEmbeddingResult {
  *
  * Not every provider does both. Anthropic has no embeddings endpoint at all, so
  * its `embed` refuses rather than pretending — see the note in
- * `apps/server/src/ai/anthropic.ts`.
+ * `packages/server-core/src/ai/anthropic.ts`.
  */
 export interface AiProviderClient {
   complete(request: AiCompletionRequest): Promise<AiCompletion>;

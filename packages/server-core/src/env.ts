@@ -279,7 +279,8 @@ function fillFromEnvFile(): void {
   if (typeof load !== 'function') return;
 
   const here = dirname(fileURLToPath(import.meta.url));
-  // `src/env.ts` and `dist/env.js` are both two directories below apps/server.
+  // `src/env.ts` and `dist/env.js` are both two directories below
+  // packages/server-core, so the repository root is three up.
   const candidates = [resolve(here, '../../..', '.env'), resolve(process.cwd(), '.env')];
 
   for (const candidate of candidates) {
@@ -294,22 +295,17 @@ function fillFromEnvFile(): void {
   }
 }
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  if (cached) return cached;
+/**
+ * The environment is not valid. Thrown rather than exiting, because this
+ * package also runs inside a serverless function, where `process.exit` takes
+ * the whole instance down instead of failing one request with a message.
+ * `apps/server/src/index.ts` prints it and exits, as it always did.
+ */
+export class EnvError extends Error {
+  readonly issues: string;
 
-  // Only when reading the real environment: a caller that passes its own object
-  // is a test, and a test must not pick up whatever is in the developer's file.
-  if (source === process.env) fillFromEnvFile();
-
-  const parsed = schema.safeParse(source);
-
-  if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((issue) => `  ${issue.path.join('.') || '(root)'}: ${issue.message}`)
-      .join('\n');
-
-    // Written for whoever is staring at a container that will not start.
-    console.error(
+  constructor(issues: string) {
+    super(
       [
         '',
         'Stoop cannot start — the environment is not valid.',
@@ -322,7 +318,26 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         '',
       ].join('\n'),
     );
-    process.exit(1);
+    this.name = 'EnvError';
+    this.issues = issues;
+  }
+}
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  if (cached) return cached;
+
+  // Only when reading the real environment: a caller that passes its own object
+  // is a test, and a test must not pick up whatever is in the developer's file.
+  if (source === process.env) fillFromEnvFile();
+
+  const parsed = schema.safeParse(source);
+
+  if (!parsed.success) {
+    throw new EnvError(
+      parsed.error.issues
+        .map((issue) => `  ${issue.path.join('.') || '(root)'}: ${issue.message}`)
+        .join('\n'),
+    );
   }
 
   cached = parsed.data;

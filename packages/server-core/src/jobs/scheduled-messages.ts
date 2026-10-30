@@ -2,7 +2,7 @@ import { appRouter, createCallerFactory } from '@stoop/api';
 import type { Context } from '@stoop/api';
 import { type Database, eq, sql, workspaces } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import { notifyFromTimer } from './notify.js';
 
@@ -51,7 +51,7 @@ export interface DueScheduledMessage extends Record<string, unknown> {
 export interface ScheduledMessageJobOptions {
   db: Database;
   bus?: RealtimeBus | undefined;
-  log: FastifyBaseLogger;
+  log: Log;
 }
 
 export interface ScheduledMessageJob {

@@ -223,7 +223,7 @@ This means:
   not RLS. Invisible means NOT_FOUND.
 - **Degrade, don't die.** Only the database is a hard dependency (decision 11).
 - **No setting unless code reads it.** Env vars must match across
-  `apps/server/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
+  `packages/server-core/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
   and Helm; `env-contract.test.ts` checks it (decision 13).
 
 ---
@@ -365,7 +365,7 @@ same list is served at `GET /api/ai/tools` for MCP.
 ### Bring-your-own keys
 
 - Stored per workspace, AES-256-GCM with a per-row key derived by HKDF from
-  `ENCRYPTION_MASTER_KEY` (`apps/server/src/secrets.ts`). Never returned, never
+  `ENCRYPTION_MASTER_KEY` (`packages/server-core/src/secrets.ts`). Never returned, never
   logged. No master key means keys cannot be stored.
 - Providers: Anthropic, Google, and OpenAI-compatible APIs (OpenAI, OpenRouter,
   Azure OpenAI, Ollama).
@@ -376,7 +376,7 @@ same list is served at `GET /api/ai/tools` for MCP.
 ### Scheduled agents
 
 A cron schedule, a fixed prompt, a tool allowlist and a run-as member
-(`apps/server/src/ai/scheduler.ts`). The summary can be posted to a channel.
+(`packages/server-core/src/ai/scheduler.ts`). The summary can be posted to a channel.
 Nobody is watching an unattended run, so its writes become proposals that wait
 for a person. `agents.auto_approve_tools` is stored but deliberately not honoured.
 

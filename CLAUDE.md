@@ -136,8 +136,10 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 
 ```
 apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
-apps/server  Fastify: tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway, Hocuspocus (in-process),
-             AI turn route, agent scheduler, automations; mounts Next as a catch-all
+apps/server  Fastify (self-host): tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway,
+             Hocuspocus (in-process), AI turn route; mounts Next as a catch-all
+packages/server-core  the server minus the framework: env, storage, sealing, rate limits,
+             sign-in mode, AI adapters + agent driver + scheduler, due jobs, document text
 apps/mcp     MCP server over stdio, published as @stoop/mcp
 packages/db        Drizzle schema, migrations (drizzle/), seed, migrate runner
 packages/api       tRPC routers + Zod + RBAC — THE CHOKE POINT
@@ -221,7 +223,7 @@ Key mechanics:
 - **Degrade, don't die**: only the DB is a hard dependency. `/api/health` returns
   200 "degraded" if S3/Valkey are down, 503 only for the DB.
 - **Env contract**: a variable exists only if code reads it. It must match across
-  `apps/server/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
+  `packages/server-core/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
   (and Helm); `env-contract.test.ts` enforces it.
 
 ---
@@ -331,8 +333,8 @@ pnpm dev                         # web :3001, API :3000
   without them. Server side (step 3): `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`
   (self-host) or `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (hosted) turn it on;
   `resolveActor` reads an `stp_` bearer token, else the `sb-stoop-auth-token` cookie,
-  sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
-  proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
+  sockets also call `stoop_auth_session_alive`, `packages/server-core/src/sign-in.ts`
+  picks the mode, and `apps/server/src/sign-in.ts` proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
   `X-Stoop-Client-Ip` for GoTrue's rate limits).
   Step 4: the web signs in through GoTrue only (`lib/auth-client.ts`,
   `@supabase/ssr` with the fixed cookie name; runtime `AuthConfig` from the
@@ -399,8 +401,8 @@ pnpm dev                         # web :3001, API :3000
 - Read each gate's exit code (`cmd; echo "lint=$?"`). Twice "lint ok" was printed by
   an `echo` after a failing command and CI went red.
 - `biome check --write` silently skips "unsafe" fixes.
-- `apps/server` loads `@stoop/api` and `@stoop/auth` from **dist**: rebuild
-  them and restart after edits (`tsx watch` only watches `apps/server/src`).
+- `apps/server` loads `@stoop/api`, `@stoop/auth` and `@stoop/server-core` from
+  **dist**: rebuild them and restart after edits (`tsx watch` only watches `apps/server/src`).
 - Never run `next build` while `next dev` is running (corrupts `.next`).
 - `apps/web/next.config.ts` must import nothing local. Next resolves a local
   `.ts` import there only when the process runs from `apps/web`; the image

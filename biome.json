@@ -29,8 +29,7 @@
         "**/*.config.*",
         "packages/db/src/migrate.ts",
         "packages/db/src/seed.ts",
-        "apps/server/src/index.ts",
-        "apps/server/src/env.ts"
+        "apps/server/src/index.ts"
       ],
       "linter": {
         "rules": {

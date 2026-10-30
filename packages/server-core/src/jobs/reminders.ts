@@ -10,7 +10,7 @@ import {
   workspaces,
 } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import { type TimerNotification, notifyFromTimer } from './notify.js';
 
@@ -39,7 +39,7 @@ export interface DueReminder extends Record<string, unknown> {
 export interface ReminderJobOptions {
   db: Database;
   bus?: RealtimeBus | undefined;
-  log: FastifyBaseLogger;
+  log: Log;
 }
 
 export interface ReminderJob {

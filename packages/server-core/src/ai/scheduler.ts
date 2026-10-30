@@ -3,7 +3,7 @@ import type { Context } from '@stoop/api';
 import { type Database, sql } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
 import { CronExpressionParser } from 'cron-parser';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import type { AgentDriver } from './driver.js';
 
@@ -83,7 +83,7 @@ export interface SchedulerOptions {
    * the channel but nobody watching that channel sees it until they reload.
    */
   bus?: RealtimeBus;
-  log: FastifyBaseLogger;
+  log: Log;
   /** Absent disables the scheduler entirely — see `createScheduler`. */
   enabled: boolean;
 }

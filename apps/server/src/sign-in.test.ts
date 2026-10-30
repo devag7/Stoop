@@ -4,14 +4,12 @@ import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { envSchema } from './env.js';
+import { envSchema, signInFromEnv, signInOptions } from '@stoop/server-core';
 import {
   CLIENT_IP_HEADER,
   isAdminPath,
   registerAuthProxy,
   registerSignInOptions,
-  signInFromEnv,
-  signInOptions,
 } from './sign-in.js';
 
 /** The least a valid environment needs, so each case varies only sign-in. */

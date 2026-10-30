@@ -11,7 +11,7 @@ import type { Database } from '@stoop/db';
 import { AppError } from '@stoop/shared';
 import type { FastifyInstance } from 'fastify';
 
-import type { SignIn } from './sign-in.js';
+import type { SignIn } from '@stoop/server-core';
 
 /**
  * The one-time setup link that creates a self-hosted install's first owner.
