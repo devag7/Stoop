@@ -464,6 +464,9 @@ importers:
       '@stoop/db':
         specifier: workspace:*
         version: link:../db
+      '@stoop/mail':
+        specifier: workspace:*
+        version: link:../mail
       '@stoop/realtime':
         specifier: workspace:*
         version: link:../realtime

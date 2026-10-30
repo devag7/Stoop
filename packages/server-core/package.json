@@ -28,6 +28,7 @@
     "@stoop/api": "workspace:*",
     "@stoop/auth": "workspace:*",
     "@stoop/db": "workspace:*",
+    "@stoop/mail": "workspace:*",
     "@stoop/realtime": "workspace:*",
     "@stoop/shared": "workspace:*",
     "cron-parser": "^5.10.0",

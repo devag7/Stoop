@@ -1,5 +1,4 @@
 import httpProxy from '@fastify/http-proxy';
-import type { SignInOptions } from '@stoop/server-core';
 import type { FastifyInstance } from 'fastify';
 
 /** Where browsers reach GoTrue on a self-hosted install. */
@@ -26,13 +25,6 @@ export const CLIENT_IP_HEADER = 'x-stoop-client-ip';
  * outside. Cookies are not forwarded either, since GoTrue reads none and they
  * are the user's Stoop session.
  */
-/** `GET /api/sign-in/options`. */
-export function registerSignInOptions(app: FastifyInstance, options: SignInOptions): void {
-  app.get('/api/sign-in/options', async (_request, reply) => {
-    return reply.header('cache-control', 'no-store').send(options);
-  });
-}
-
 export async function registerAuthProxy(app: FastifyInstance, internalUrl: string): Promise<void> {
   await app.register(httpProxy, {
     upstream: internalUrl,

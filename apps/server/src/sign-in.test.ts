@@ -4,13 +4,15 @@ import type { AddressInfo } from 'node:net';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { envSchema, signInFromEnv, signInOptions } from '@stoop/server-core';
 import {
-  CLIENT_IP_HEADER,
-  isAdminPath,
-  registerAuthProxy,
-  registerSignInOptions,
-} from './sign-in.js';
+  type Services,
+  envSchema,
+  signInFromEnv,
+  signInOptions,
+  signInOptionsRoute,
+} from '@stoop/server-core';
+import { mountRoute } from './fetch-route.js';
+import { CLIENT_IP_HEADER, isAdminPath, registerAuthProxy } from './sign-in.js';
 
 /** The least a valid environment needs, so each case varies only sign-in. */
 const BASE = {
@@ -197,9 +199,17 @@ describe('what the sign-in screens may offer', () => {
     expect(signInOptions(null, true)).toEqual({ email: false });
   });
 
-  it('answers anyone, uncached', async () => {
+  it('answers anyone, uncached, through the shared route', async () => {
+    // Also the adapter's test: status, headers and body all have to survive the
+    // trip from a web Response back out through Fastify.
+    const hosted = parse({ SUPABASE_URL: 'https://abcd.supabase.co', SUPABASE_SECRET_KEY: 'k' });
     const app = Fastify();
-    registerSignInOptions(app, { email: true });
+    mountRoute(
+      app,
+      'GET',
+      '/api/sign-in/options',
+      signInOptionsRoute({ signIn: hosted } as unknown as Services),
+    );
     const response = await app.inject({ method: 'GET', url: '/api/sign-in/options' });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ email: true });
