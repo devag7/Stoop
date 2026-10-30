@@ -174,13 +174,17 @@ export async function buildServer({
    */
   const limits = suppliedLimits ?? createMemoryRateLimiter();
 
+  const bus = realtime?.bus;
+
   /**
    * The assistant.
    *
    * Built once: the tool registry is a read of the router, and the router does
-   * not change while the process is running.
+   * not change while the process is running. Given the bus, so a change the
+   * assistant makes (once approved) reaches open tabs like any other write.
+   * Without it those writes were silent until the next refresh.
    */
-  const agent = createAgentDriver({ db, router: appRouter, secrets, ai });
+  const agent = createAgentDriver({ db, router: appRouter, secrets, ai, ...(bus ? { bus } : {}) });
 
   const app = Fastify({
     ...(https ? { https } : {}),
@@ -479,8 +483,6 @@ export async function buildServer({
   // Which of the email-based sign-in screens this install can offer.
   registerSignInOptions(app, signInOptions(signIn, mailer !== undefined));
 
-  const bus = realtime?.bus;
-
   /**
    * Scheduled agents, on a timer in this process.
    *
@@ -492,6 +494,7 @@ export async function buildServer({
   const scheduler = startScheduler({
     db,
     agent,
+    ...(bus ? { bus } : {}),
     log: app.log,
     enabled: env.AGENT_SCHEDULER_ENABLED,
   });

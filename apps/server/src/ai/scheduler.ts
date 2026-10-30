@@ -1,6 +1,7 @@
 import { appRouter, createCallerFactory } from '@stoop/api';
 import type { Context } from '@stoop/api';
 import { type Database, sql } from '@stoop/db';
+import type { RealtimeBus } from '@stoop/realtime';
 import { CronExpressionParser } from 'cron-parser';
 import type { FastifyBaseLogger } from 'fastify';
 
@@ -77,6 +78,11 @@ interface DueAgent extends Record<string, unknown> {
 export interface SchedulerOptions {
   db: Database;
   agent: AgentDriver;
+  /**
+   * Where the delivered summary is announced. Without it the message lands in
+   * the channel but nobody watching that channel sees it until they reload.
+   */
+  bus?: RealtimeBus;
   log: FastifyBaseLogger;
   /** Absent disables the scheduler entirely — see `createScheduler`. */
   enabled: boolean;
@@ -159,6 +165,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       session: { userId: due.run_as_user_id, email: `agent:${due.name}` },
       actor: { kind: 'human', userId: due.run_as_user_id },
       request: {},
+      ...(options.bus ? { bus: options.bus } : {}),
       observed: {},
     };
 
