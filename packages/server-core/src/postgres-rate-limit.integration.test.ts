@@ -93,6 +93,19 @@ describe.skipIf(unreachable !== null)('rate limits shared through Postgres', () 
     }
   });
 
+  it('never tells a caller to wait longer than the window', async () => {
+    // The race the burst above hits now and then, made certain: a caller whose
+    // transaction began before another caller opened the window (its now() is
+    // earlier than the window's start) once heard 61 s in a 60 s window.
+    const key = `${prefix}:early`;
+    await admin.execute(`select * from public.stoop_rate_limit_hit('${key}', 1, 60, now())`);
+    const [row] = await admin.execute<{ allowed: boolean; retry_after: number }>(
+      `select * from public.stoop_rate_limit_hit('${key}', 1, 60, now() - interval '5 seconds')`,
+    );
+    expect(row?.allowed).toBe(false);
+    expect(row?.retry_after).toBe(60);
+  });
+
   it('starts counting again once the window has passed', async () => {
     const limiter = createPostgresRateLimiter(asAppRole);
     expect((await limiter.check(`${prefix}:window`, 1, 1)).allowed).toBe(true);
