@@ -8,6 +8,8 @@ import {
   createRealtimeClient,
 } from '@/lib/realtime/client';
 import { type Fence, createFence } from '@/lib/realtime/fence';
+import { createRoutedClient } from '@/lib/realtime/routed';
+import { trpc } from '@/lib/trpc';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -30,6 +32,11 @@ interface RealtimeContextValue {
   client: RealtimeClient | null;
   fence: Fence;
   state: ConnectionState;
+  /**
+   * Hosted: the edge Worker's origin, where live updates and document rooms
+   * are. Null on a self-hosted install, where both are on the app itself.
+   */
+  edgeUrl: string | null;
 }
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
@@ -44,13 +51,30 @@ const RealtimeContext = createContext<RealtimeContextValue | null>(null);
  */
 export const fence = createFence();
 
-export function RealtimeProvider({ children }: { children: React.ReactNode }) {
+export function RealtimeProvider({
+  edgeUrl = null,
+  children,
+}: {
+  edgeUrl?: string | null;
+  children: React.ReactNode;
+}) {
   const [state, setState] = useState<ConnectionState>('closed');
   const clientRef = useRef<RealtimeClient | null>(null);
-  const [, force] = useState(0);
+  const [version, force] = useState(0);
+  const utils = trpc.useUtils();
+  const ticketsRef = useRef(utils.client.realtime.ticket);
+  ticketsRef.current = utils.client.realtime.ticket;
 
   useEffect(() => {
-    const client = createRealtimeClient({ url: realtimeUrl(), fence });
+    // Hosted: one socket per workspace on the edge, each opened with a ticket,
+    // because the edge is another host and never sees the session cookie.
+    const client = edgeUrl
+      ? createRoutedClient({
+          edgeUrl,
+          fence,
+          ticket: async (workspaceId) => (await ticketsRef.current.mutate({ workspaceId })).ticket,
+        })
+      : createRealtimeClient({ url: realtimeUrl(), fence });
     clientRef.current = client;
     const stop = client.onStateChange(setState);
     // The provider rendered before the client existed; one re-render hands it
@@ -62,11 +86,15 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       client.close();
       clientRef.current = null;
     };
-  }, []);
+  }, [edgeUrl]);
 
+  // `version` as well as `state`: a hosted client stays `closed` until
+  // something subscribes, and nothing can subscribe to a client it was never
+  // handed. Keyed on `state` alone, the routed client never reached anyone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the re-render that hands over the client.
   const value = useMemo<RealtimeContextValue>(
-    () => ({ client: clientRef.current, fence, state }),
-    [state],
+    () => ({ client: clientRef.current, fence, state, edgeUrl }),
+    [state, version, edgeUrl],
   );
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;

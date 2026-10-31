@@ -1,6 +1,7 @@
 import { THEME_BOOTSTRAP_SCRIPT } from '@/components/ui/ThemeToggle';
 import { authConfigFromEnv } from '@/lib/auth/config';
 import { siteUrl } from '@/lib/edition';
+import { realtimeConfigFromEnv } from '@/lib/realtime/config';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
 import type { Metadata } from 'next';
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // hosted project's address is configuration, not code.
   await connection();
   const auth = authConfigFromEnv();
+  const realtime = realtimeConfigFromEnv();
 
   return (
     <html
@@ -87,7 +89,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           two stacked headers. The routes outside a workspace — the signpost at
           `/`, the pickers, the auth screens — carry whatever chrome they need.
         */}
-        <Providers auth={auth}>{children}</Providers>
+        <Providers auth={auth} realtime={realtime}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

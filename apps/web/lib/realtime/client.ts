@@ -84,7 +84,21 @@ export interface RealtimeClientOptions {
   /** Injected so tests do not wait in real time. */
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  /**
+   * Hosted only: a fresh ticket for this socket (`realtime.ticket`).
+   *
+   * The edge is another host and never sees the session cookie, so the first
+   * frame on its socket is a ticket, and nothing else is accepted until it
+   * answers `ready`. Unset (self-host), the socket is authenticated by the
+   * cookie on upgrade and none of this applies.
+   */
+  authenticate?: () => Promise<string>;
 }
+
+/** The edge closed the socket because its ticket was missing, bad or stale. */
+export const CLOSE_NEEDS_TICKET = 4401;
+/** The edge closed the socket because this person may no longer be here. */
+export const CLOSE_REVOKED = 4403;
 
 /** The slice of `WebSocket` this uses. Keeps the fake in tests small. */
 export interface WebSocketLike {
@@ -203,6 +217,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   let reconnectTimer: unknown;
   let presenceTimer: unknown;
   let disposed = false;
+  /** Hosted: the edge said `ready`. Nothing but the ticket is sent before it. */
+  let authed = false;
   let myConnectionId: string | undefined;
   let ice: RTCIceServer[] = [];
 
@@ -214,36 +230,70 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
 
   function send(frame: unknown): void {
     if (!socket || socket.readyState !== 1) return;
+    // Before `ready` the edge would close the socket on anything but the
+    // ticket. Whatever matters is recorded in `wanted`, `announced` and
+    // `joined`, and is replayed the moment it answers.
+    if (options.authenticate && !authed) return;
     socket.send(JSON.stringify(frame));
+  }
+
+  /** Re-declare everything this tab was watching, on a socket that can hear it. */
+  function replay(): void {
+    // A view that never learned the connection dropped must not have to.
+    for (const topic of wanted.keys()) send({ t: 'subscribe', topic });
+    for (const [workspaceId, location] of announced) {
+      send({ t: 'presence', workspaceId, ...(location ? { location } : {}) });
+    }
+    for (const call of joined.values()) {
+      send({
+        t: 'huddle',
+        action: 'join',
+        workspaceId: call.workspaceId,
+        channelId: call.channelId,
+        muted: call.muted,
+        sharing: call.sharing,
+      });
+    }
   }
 
   function connect(): void {
     if (disposed || state === 'connecting' || state === 'open') return;
     setState('connecting');
 
+    const authenticate = options.authenticate;
+    if (!authenticate) {
+      open(undefined);
+      return;
+    }
+    // A new ticket for every connection: one lasts a minute, and the last
+    // socket may have been closed precisely because its ticket went stale.
+    authenticate().then(
+      (ticket) => {
+        if (disposed) return;
+        open(ticket);
+      },
+      () => {
+        if (disposed) return;
+        setState('closed');
+        scheduleReconnect();
+      },
+    );
+  }
+
+  function open(ticket: string | undefined): void {
     const next = socketFactory(options.url);
     socket = next;
+    authed = false;
 
     next.onopen = () => {
+      if (ticket !== undefined) {
+        // The ticket and nothing else; `ready` opens the rest.
+        next.send(JSON.stringify({ t: 'auth', ticket }));
+        return;
+      }
       attempts = 0;
       setState('open');
-
-      // Re-declare everything this tab was watching. A view that never learned
-      // the connection dropped must not have to.
-      for (const topic of wanted.keys()) send({ t: 'subscribe', topic });
-      for (const [workspaceId, location] of announced) {
-        send({ t: 'presence', workspaceId, ...(location ? { location } : {}) });
-      }
-      for (const call of joined.values()) {
-        send({
-          t: 'huddle',
-          action: 'join',
-          workspaceId: call.workspaceId,
-          channelId: call.channelId,
-          muted: call.muted,
-          sharing: call.sharing,
-        });
-      }
+      replay();
     };
 
     next.onmessage = (message) => {
@@ -251,9 +301,21 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       handle(message.data);
     };
 
-    next.onclose = () => {
-      socket = undefined;
+    next.onclose = (event) => {
+      if (socket === next) socket = undefined;
+      authed = false;
       setState('closed');
+      const code = (event as { code?: number } | null)?.code;
+      if (ticket !== undefined && code === CLOSE_REVOKED) {
+        // Not coming back: this person's access to the workspace ended.
+        // Reconnecting would only be refused again, forever.
+        disposed = true;
+        clearTimer(presenceTimer);
+        for (const listener of [...errorListeners]) {
+          listener({ code: 'revoked', message: 'You no longer have access to this workspace.' });
+        }
+        return;
+      }
       scheduleReconnect();
     };
 
@@ -286,6 +348,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         myConnectionId = frame.connectionId as string | undefined;
         const servers = frame.iceServers;
         ice = Array.isArray(servers) ? (servers as RTCIceServer[]) : [];
+        if (options.authenticate && !authed) {
+          // The edge accepted the ticket: now the socket is really open.
+          authed = true;
+          attempts = 0;
+          setState('open');
+          replay();
+        }
         return;
       }
 

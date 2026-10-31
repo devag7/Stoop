@@ -503,7 +503,20 @@ pnpm dev                         # web :3001, API :3000
     hosted: `/api/setup*`, `/auth/v1` (browsers go to Supabase). `server-core`
     is in `serverExternalPackages`, so Next does not bundle it. S3 checksums
     are `WHEN_REQUIRED` everywhere (R2 refuses SDK checksums on presigned PUTs).
-  - Next: client ticket auth + per-workspace socket routing, the hosted e2e job.
+  - The browser side (step 8): `realtimeConfigFromEnv` (root layout →
+    `Providers` → `RealtimeProvider edgeUrl`, read per request) is
+    `{edgeUrl}` only with `STOOP_HOSTED=true` and `EDGE_URL`. Hosted,
+    `lib/realtime/routed.ts` holds one ticketed socket per workspace
+    (`/realtime?ws=`; topic → workspace from `stp:1:<ws>:`), each a
+    `createRealtimeClient` with `authenticate`: ticket first frame, nothing
+    else until `ready`, 4401 → new ticket, 4403 → stop and a `revoked`
+    error. `DocumentEditor` uses `/collab?room=<ws>:<doc>` with a
+    `realtime.collabTicket` token and rebuilds the provider after a refusal
+    (≤ 5, then "Can't connect"); the count resets on `onSynced`, not on
+    `connected` (that fires before authentication). `RealtimeProvider`'s
+    context memo must include the forced re-render, or a client that stays
+    `closed` until first use is never handed to anyone.
+  - Next: the hosted e2e job (step 9).
 
 ## 9. History
 

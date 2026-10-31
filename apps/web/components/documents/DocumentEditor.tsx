@@ -1,14 +1,17 @@
 'use client';
 
+import { useRealtime } from '@/components/realtime/RealtimeProvider';
 import { useSession } from '@/lib/auth-client';
+import { socketOrigin } from '@/lib/realtime/config';
 import { cursorColorFor } from '@/lib/realtime/cursor-color';
+import { trpc } from '@/lib/trpc';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { Placeholder } from '@tiptap/extensions';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Y from 'yjs';
 
 /**
@@ -31,7 +34,14 @@ export interface DocumentEditorProps {
   enabled?: boolean;
 }
 
-type Status = 'connecting' | 'connected' | 'disconnected';
+type Status = 'connecting' | 'connected' | 'disconnected' | 'refused';
+
+/**
+ * Hosted: how many times a refused ticket is retried before the editor says
+ * it cannot connect. A ticket lasts a minute, so one refusal is usually a
+ * stale one and the next works; five in a row is not going to.
+ */
+const MAX_TICKET_RETRIES = 5;
 
 export function DocumentEditor({ workspaceId, documentId, enabled = true }: DocumentEditorProps) {
   const { data: session } = useSession();
@@ -58,15 +68,52 @@ export function DocumentEditor({ workspaceId, documentId, enabled = true }: Docu
 
   const [provider, setProvider] = useState<HocuspocusProvider | null>(null);
 
+  const { edgeUrl } = useRealtime();
+  const utils = trpc.useUtils();
+  const collabTicketRef = useRef(utils.client.realtime.collabTicket);
+  collabTicketRef.current = utils.client.realtime.collabTicket;
+  /** Bumped to build a fresh provider after the edge refused a ticket. */
+  const [attempt, setAttempt] = useState(0);
+  const refusals = useRef(0);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is the rebuild.
   useEffect(() => {
     if (!enabled) return;
 
+    const room = `${workspaceId}:${documentId}`;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * Hosted: the room is on the edge, another host that never sees the
+     * session cookie, so the token is a real one, a short ticket for this one
+     * document, fetched fresh for every connection. When the edge refuses it,
+     * the provider gives up for good, so a new one is built instead.
+     */
+    const hosted = edgeUrl
+      ? {
+          url: `${socketOrigin(edgeUrl)}/collab?room=${encodeURIComponent(room)}`,
+          token: async () =>
+            (await collabTicketRef.current.mutate({ workspaceId, id: documentId })).ticket,
+          onAuthenticationFailed: () => {
+            refusals.current += 1;
+            if (refusals.current > MAX_TICKET_RETRIES) {
+              setStatus('refused');
+              return;
+            }
+            retry = setTimeout(
+              () => setAttempt((n) => n + 1),
+              Math.min(10_000, 500 * 2 ** refusals.current),
+            );
+          },
+        }
+      : null;
+
     const socket = new HocuspocusProvider({
-      url: collabUrl(),
+      url: hosted?.url ?? collabUrl(),
       // The server parses this and authorizes against the workspace half. A
       // document id alone would leave it to look the workspace up outside any
       // scope. See `parseRoom`.
-      name: `${workspaceId}:${documentId}`,
+      name: room,
       document: ydoc,
       /**
        * Not a credential.
@@ -82,9 +129,15 @@ export function DocumentEditor({ workspaceId, documentId, enabled = true }: Docu
        * session token here instead would move a credential out of an
        * httpOnly cookie and into a message body, which is a downgrade.
        */
-      token: 'cookie',
+      token: hosted?.token ?? 'cookie',
+      ...(hosted ? { onAuthenticationFailed: hosted.onAuthenticationFailed } : {}),
       onStatus: ({ status: next }) => {
         setStatus(next === 'connected' ? 'connected' : 'connecting');
+      },
+      // Synced only after the server accepted the token. `connected` comes
+      // earlier, on the bare socket, so counting from it would never stop.
+      onSynced: () => {
+        refusals.current = 0;
       },
       onDisconnect: () => setStatus('disconnected'),
     });
@@ -95,10 +148,11 @@ export function DocumentEditor({ workspaceId, documentId, enabled = true }: Docu
       // `destroy` and not just `disconnect`: the provider holds observers on the
       // Y.Doc, and leaving them attached keeps the whole document alive for as
       // long as the tab is open, once per room ever visited.
+      if (retry) clearTimeout(retry);
       socket.destroy();
       setProvider(null);
     };
-  }, [workspaceId, documentId, ydoc, enabled]);
+  }, [workspaceId, documentId, ydoc, enabled, edgeUrl, attempt]);
 
   const editor = useEditor(
     {
@@ -192,7 +246,9 @@ function ConnectionNotice({ status }: { status: Status }) {
     >
       {status === 'connecting'
         ? 'Connecting to the document…'
-        : 'Disconnected. Your changes are kept here and will sync when the connection is back.'}
+        : status === 'refused'
+          ? "Can't connect to this document. Reload the page to try again; if it keeps happening, you may no longer have access to it."
+          : 'Disconnected. Your changes are kept here and will sync when the connection is back.'}
     </p>
   );
 }
