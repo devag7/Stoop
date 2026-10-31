@@ -297,7 +297,11 @@ as an account skill) plus this repo's habits:
 - **Migrations are generated** (`pnpm db:generate`), never hand-written, so snapshots
   stay chained.
 - React Query: **cancel then invalidate** after a write, or a refresh joins a stale
-  in-flight request (two real bugs).
+  in-flight request (three real bugs). A first load with no data yet is joined,
+  not restarted, even with `cancelRefetch`; that was the long "flaky"
+  `assistant.spec.ts:110` (a saved AI key never appeared; fixed Oct 31, pinned
+  by "a key saved while the list is still loading", which holds the response
+  with `route.fetch()` then `fulfill`, since holding the request hides the race).
 - Drizzle: use `inArray`, not `= ANY(${arr})`. `exists()` does not parenthesise a
   raw `sql` fragment. A raw `sql` template can't bind a JS `Date`.
 - Claim queues with `WITH picked AS MATERIALIZED (SELECT … FOR UPDATE SKIP
@@ -525,7 +529,6 @@ pnpm dev                         # web :3001, API :3000
   Sensitive.
 - Unverified: huddles with real microphones across two machines, semantic search
   with a real embeddings key, document backlinks with real data.
-- Watch: flaky `assistant.spec.ts:110` (hydration race).
 - Decisions waiting on the owner: whether the PR attribution footer is wanted.
 - Owner's chores: run the AWS or
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
