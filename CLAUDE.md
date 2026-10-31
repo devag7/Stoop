@@ -135,7 +135,8 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 ## 4. Architecture
 
 ```
-apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
+apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — the UI; hosted, also the API
+             (one catch-all route over server-core, off unless STOOP_HOSTED=true)
 apps/server  Fastify (self-host): tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway,
              Hocuspocus (in-process), AI turn route; mounts Next as a catch-all
 packages/server-core  the server minus the framework: env, storage, sealing, rate limits,
@@ -490,9 +491,19 @@ pnpm dev                         # web :3001, API :3000
   - Sockets on the edge authenticate with a first-frame ticket, not the cookie
     (the edge is another host); recorded in the PROJECT.md decision log.
   - Done in Phase 3 so far: `server-core`, pooler-safe client, shared rate
-    limits, tickets, the internal endpoints and the job clock.
-  - Next: Next route handler on Vercel (`STOOP_HOSTED`), client ticket auth
-    + per-workspace socket routing, the hosted e2e job.
+    limits, tickets, the internal endpoints, the job clock, and the API inside
+    Next: `apps/web/app/api/[...path]/route.ts` → `lib/hosted-api.ts`, inert
+    (404, server never loaded) unless `STOOP_HOSTED=true`; then
+    `@stoop/server-core/hosted` (`createHostedApp`, `loadHostedEnv`) builds
+    everything once per instance. Hosted settings on top of the shared ones:
+    `STOOP_HOSTED`, `EDGE_URL`, `EDGE_INTERNAL_KEY`, `EDGE_TICKET_PRIVATE_KEY`
+    (they are not in `.env.example`: self-host never reads them). Only
+    `x-real-ip` is trusted there (`trustedRequest` drops `cf-connecting-ip`
+    and `x-forwarded-for`, which a client can set on Vercel). Not served
+    hosted: `/api/setup*`, `/auth/v1` (browsers go to Supabase). `server-core`
+    is in `serverExternalPackages`, so Next does not bundle it. S3 checksums
+    are `WHEN_REQUIRED` everywhere (R2 refuses SDK checksums on presigned PUTs).
+  - Next: client ticket auth + per-workspace socket routing, the hosted e2e job.
 
 ## 9. History
 

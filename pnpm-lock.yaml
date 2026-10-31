@@ -183,6 +183,9 @@ importers:
       '@stoop/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
+      '@stoop/server-core':
+        specifier: workspace:*
+        version: link:../../packages/server-core
       '@stoop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -473,9 +476,15 @@ importers:
       '@stoop/shared':
         specifier: workspace:*
         version: link:../shared
+      '@trpc/server':
+        specifier: ^11.0.0
+        version: 11.18.0(typescript@5.9.3)
       cron-parser:
         specifier: ^5.10.0
         version: 5.10.0
+      pino:
+        specifier: ^10.3.1
+        version: 10.3.1
       yjs:
         specifier: ^13.6.20
         version: 13.6.32

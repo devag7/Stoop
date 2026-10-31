@@ -22,6 +22,14 @@ export function createStorageClient(env: Env): S3Client {
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
     forcePathStyle: env.S3_FORCE_PATH_STYLE,
+    /**
+     * Checksums only where S3 requires one. Newer SDKs add a CRC32 to every
+     * upload by default, including presigned PUTs, whose checksum would then
+     * have to match a body the browser has not sent yet. Cloudflare R2 (the
+     * hosted edition's store) refuses those; MinIO does not care either way.
+     */
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
     credentials: {
       accessKeyId: env.S3_ACCESS_KEY_ID,
       secretAccessKey: env.S3_SECRET_ACCESS_KEY,

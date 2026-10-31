@@ -13,6 +13,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./hosted": {
+      "types": "./dist/hosted-entry.d.ts",
+      "import": "./dist/hosted-entry.js",
+      "default": "./dist/hosted-entry.js"
     }
   },
   "scripts": {
@@ -31,7 +36,9 @@
     "@stoop/mail": "workspace:*",
     "@stoop/realtime": "workspace:*",
     "@stoop/shared": "workspace:*",
+    "@trpc/server": "^11.0.0",
     "cron-parser": "^5.10.0",
+    "pino": "^10.3.1",
     "yjs": "^13.6.20",
     "zod": "^4.0.0"
   },

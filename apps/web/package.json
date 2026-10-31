@@ -23,6 +23,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@stoop/api": "workspace:*",
     "@stoop/realtime": "workspace:*",
+    "@stoop/server-core": "workspace:*",
     "@stoop/shared": "workspace:*",
     "@stoop/ui": "workspace:*",
     "@supabase/ssr": "0.12.7",
