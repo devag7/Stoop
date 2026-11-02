@@ -48,9 +48,14 @@ export function DocumentView({ workspaceSlug, documentId }: DocumentViewProps) {
 
   // Renames and links from anyone else. The body does not come through here —
   // it arrives over the collaboration socket, already merged.
-  useTopic(workspaceId ? topics.document(workspaceId, documentId) : undefined, () => {
+  const readDocument = () => {
     void utils.document.byId.invalidate({ workspaceId, id: documentId });
-  });
+  };
+  useTopic(
+    workspaceId ? topics.document(workspaceId, documentId) : undefined,
+    readDocument,
+    readDocument,
+  );
 
   const present = usePresence(
     workspaceId,

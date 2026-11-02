@@ -42,9 +42,10 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
 
   // Creations and deletions are announced on the workspace, not on a document
   // that may not exist yet.
-  useTopic(workspaceId ? topics.workspace(workspaceId) : undefined, () => {
+  const readList = () => {
     void utils.document.list.invalidate();
-  });
+  };
+  useTopic(workspaceId ? topics.workspace(workspaceId) : undefined, readList, readList);
 
   const items = documents.data?.documents ?? [];
 

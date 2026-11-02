@@ -77,10 +77,15 @@ export function ChannelView({
    */
   const huddle = useHuddle(workspaceId, channelId);
 
-  useTopic(workspaceId ? topics.channel(workspaceId, channelId) : undefined, () => {
+  const readChannel = () => {
     void utils.message.list.invalidate(listInput);
     void messages.reload();
-  });
+  };
+  useTopic(
+    workspaceId ? topics.channel(workspaceId, channelId) : undefined,
+    readChannel,
+    readChannel,
+  );
 
   // Typing arrives on the same topic as the events but through a different
   // frame, so it never invalidates a query — a keystroke somewhere else must

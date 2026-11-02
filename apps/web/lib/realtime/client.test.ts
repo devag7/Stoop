@@ -306,3 +306,57 @@ describe('robustness', () => {
     expect(() => client.signal(TOPIC, 'cursor', { x: 1, y: 2 })).not.toThrow();
   });
 });
+
+describe('catching up once a topic is live', () => {
+  it('runs the topic’s catch-up when the server confirms it, and only that topic’s', () => {
+    const { client, transport } = makeClient();
+    const caughtUp: string[] = [];
+    const other = `stp:1:${WORKSPACE}:document:d2`;
+    client.subscribe(
+      TOPIC,
+      () => undefined,
+      () => caughtUp.push(TOPIC),
+    );
+    client.subscribe(
+      other,
+      () => undefined,
+      () => caughtUp.push(other),
+    );
+    transport.latest().open();
+
+    transport.latest().deliver({ t: 'ack', topic: TOPIC });
+    expect(caughtUp).toEqual([TOPIC]);
+  });
+
+  it('catches up again after a reconnect, which is when events were missed', () => {
+    const { client, transport, runTimers } = makeClient();
+    let caughtUp = 0;
+    client.subscribe(
+      TOPIC,
+      () => undefined,
+      () => caughtUp++,
+    );
+    transport.latest().open();
+    transport.latest().deliver({ t: 'ack', topic: TOPIC });
+
+    transport.latest().drop();
+    runTimers();
+    transport.latest().open();
+    transport.latest().deliver({ t: 'ack', topic: TOPIC });
+    expect(caughtUp).toBe(2);
+  });
+
+  it('forgets the catch-up once its subscriber has gone', () => {
+    const { client, transport } = makeClient();
+    let caughtUp = 0;
+    const stop = client.subscribe(
+      TOPIC,
+      () => undefined,
+      () => caughtUp++,
+    );
+    transport.latest().open();
+    stop();
+    transport.latest().deliver({ t: 'ack', topic: TOPIC });
+    expect(caughtUp).toBe(0);
+  });
+});

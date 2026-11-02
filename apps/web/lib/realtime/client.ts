@@ -121,7 +121,14 @@ export type RealtimeErrorListener = (error: { code: string; message: string }) =
 
 export interface RealtimeClient {
   /** Watch a topic until the returned function is called. */
-  subscribe(topic: string, listener: EventListener): () => void;
+  /**
+   * `onLive` runs each time the server confirms the topic (`ack`): on the first
+   * subscribe, and again after every reconnect. Anything committed between the
+   * caller's own first read and that moment was published before this socket
+   * was listening, so a consumer whose events mean "read again" passes its
+   * read here and catches up once.
+   */
+  subscribe(topic: string, listener: EventListener, onLive?: () => void): () => void;
   /** Watch ephemeral signals on a topic already subscribed to. */
   onSignal(listener: SignalListener): () => void;
   onPresence(listener: PresenceListener): () => void;
@@ -188,6 +195,8 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
 
   /** topic → the listeners that want it. The keys are what we subscribe to. */
   const wanted = new Map<string, Set<EventListener>>();
+  /** Per topic: what to run when the server confirms it is listening. */
+  const live = new Map<string, Set<() => void>>();
   const signalListeners = new Set<SignalListener>();
   const presenceListeners = new Set<PresenceListener>();
   const stateListeners = new Set<StateListener>();
@@ -420,9 +429,19 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         const workspaceId = frame.workspaceId as string | undefined;
         if (!workspaceId) return;
         for (const topic of [...wanted.keys()]) {
-          if (topic.includes(`:${workspaceId}:`)) wanted.delete(topic);
+          if (topic.includes(`:${workspaceId}:`)) {
+            wanted.delete(topic);
+            live.delete(topic);
+          }
         }
         announced.delete(workspaceId);
+        return;
+      }
+
+      case 'ack': {
+        const topic = frame.topic as string | undefined;
+        if (!topic) return;
+        for (const catchUp of [...(live.get(topic) ?? [])]) catchUp();
         return;
       }
 
@@ -455,7 +474,12 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   connect();
 
   return {
-    subscribe(topic, listener) {
+    subscribe(topic, listener, onLive) {
+      if (onLive) {
+        const callbacks = live.get(topic);
+        if (callbacks) callbacks.add(onLive);
+        else live.set(topic, new Set([onLive]));
+      }
       const listeners = wanted.get(topic);
       if (listeners) {
         listeners.add(listener);
@@ -470,11 +494,13 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       return () => {
         if (released) return;
         released = true;
+        if (onLive) live.get(topic)?.delete(onLive);
         const current = wanted.get(topic);
         if (!current) return;
         current.delete(listener);
         if (current.size > 0) return;
         wanted.delete(topic);
+        live.delete(topic);
         send({ t: 'unsubscribe', topic });
       };
     },
@@ -557,6 +583,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       clearTimer(reconnectTimer);
       clearTimer(presenceTimer);
       wanted.clear();
+      live.clear();
       announced.clear();
       joined.clear();
       socket?.close();

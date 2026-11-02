@@ -118,10 +118,10 @@ export function createRoutedClient(options: RoutedClientOptions): RealtimeClient
   }
 
   return {
-    subscribe(topic, listener: EventListener) {
+    subscribe(topic, listener: EventListener, onLive) {
       const workspaceId = workspaceOfTopic(topic);
       const client = workspaceId ? socketFor(workspaceId) : undefined;
-      return client ? client.subscribe(topic, listener) : () => undefined;
+      return client ? client.subscribe(topic, listener, onLive) : () => undefined;
     },
 
     onSignal: (listener) => signals.add(listener),

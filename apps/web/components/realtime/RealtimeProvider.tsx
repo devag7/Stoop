@@ -116,15 +116,32 @@ export function useRealtime(): RealtimeContextValue {
  * deps would unsubscribe and resubscribe on each one — a stream of frames to
  * the server, and a window between them where an event goes nowhere.
  */
-export function useTopic(topic: string | undefined, onEvent: (event: RealtimeEventFrame) => void) {
+export function useTopic(
+  topic: string | undefined,
+  onEvent: (event: RealtimeEventFrame) => void,
+  /**
+   * Read again once the subscription is live (and after each reconnect).
+   * For consumers whose events mean "something changed, refetch": a change
+   * committed after their first read but before the server was listening
+   * would otherwise stay invisible until the next one.
+   */
+  onLive?: () => void,
+) {
   const { client } = useRealtime();
   const handler = useRef(onEvent);
   handler.current = onEvent;
+  const catchUp = useRef(onLive);
+  catchUp.current = onLive;
+  const wantsCatchUp = Boolean(onLive);
 
   useEffect(() => {
     if (!client || !topic) return;
-    return client.subscribe(topic, (event) => handler.current(event));
-  }, [client, topic]);
+    return client.subscribe(
+      topic,
+      (event) => handler.current(event),
+      wantsCatchUp ? () => catchUp.current?.() : undefined,
+    );
+  }, [client, topic, wantsCatchUp]);
 }
 
 /**
