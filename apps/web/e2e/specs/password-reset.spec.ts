@@ -25,9 +25,19 @@ test('a forgotten password is reset from the emailed link', async ({
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   await expect(page).toHaveURL('/forgot-password');
 
+  // The sign-in server sends one email per address per interval: a minute in
+  // production, a second on the e2e stacks (GOTRUE_SMTP_MAX_FREQUENCY in
+  // e2e/docker-compose.e2e.yml). The second ask below is for the same address,
+  // and a fast app (`next start` on the hosted stack) got there in 0.8 s and
+  // was refused with 429. So it waits out the interval, as a person would.
+  const SAME_ADDRESS_INTERVAL_MS = 1_000;
+  let lastAsked = 0;
   const ask = async () => {
     await fillWhenReady(page.getByLabel('Email'), account.email);
+    const wait = lastAsked + SAME_ADDRESS_INTERVAL_MS + 100 - Date.now();
+    if (wait > 0) await page.waitForTimeout(wait);
     const asked = Date.now();
+    lastAsked = asked;
     await page.getByRole('button', { name: 'Send reset link' }).click();
     await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
     return verifyLink(

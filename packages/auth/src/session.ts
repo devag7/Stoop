@@ -18,7 +18,7 @@
  * session, not a separate identity (§7 rule 4).
  */
 
-import { type Database, and, eq, isNull, sql, users } from '@stoop/db';
+import { type Database, type Transaction, and, eq, isNull, sql, users } from '@stoop/db';
 import type { Actor, RequestInfo, Session } from '@stoop/shared';
 import { AppError, RATE_LIMITS, errors } from '@stoop/shared';
 
@@ -224,7 +224,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * person were nobody.
  */
 export async function resolveTicketPrincipal(
-  db: Database,
+  db: Database | Transaction,
   principal: { uid: string; sid: string },
 ): Promise<{ session: Session; actor: Actor } | null> {
   if (!UUID.test(principal.uid)) return null;
@@ -249,7 +249,7 @@ export async function resolveTicketPrincipal(
  * calls this person, and its absence means they are gone.
  */
 async function supabasePerson(
-  db: Database,
+  db: Database | Transaction,
   claims: SupabaseClaims,
   requireLiveSession: boolean,
 ): Promise<{ id: string; email: string } | null> {

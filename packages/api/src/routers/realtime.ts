@@ -44,12 +44,15 @@ export const realtimeRouter = router({
     .input(z.object({ workspaceId: uuid.optional() }))
     .mutation(async ({ ctx }) => {
       const sid = sessionFor(ctx);
-      return issuerFor(ctx).issue({
-        aud: 'realtime',
-        uid: ctx.actor.userId,
-        sid,
-        ws: ctx.workspace.id,
-      });
+      return issuerFor(ctx).issue(
+        {
+          aud: 'realtime',
+          uid: ctx.actor.userId,
+          sid,
+          ws: ctx.workspace.id,
+        },
+        { db: ctx.db },
+      );
     }),
 
   /**
@@ -77,12 +80,15 @@ export const realtimeRouter = router({
         .limit(1);
       if (!found) throw errors.notFound('document');
 
-      return issuer.issue({
-        aud: 'collab',
-        uid: ctx.actor.userId,
-        sid,
-        ws: ctx.workspace.id,
-        doc: found.id,
-      });
+      return issuer.issue(
+        {
+          aud: 'collab',
+          uid: ctx.actor.userId,
+          sid,
+          ws: ctx.workspace.id,
+          doc: found.id,
+        },
+        { db: ctx.db },
+      );
     }),
 });

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "test:e2e:fresh": "E2E_FRESH=1 playwright test -c playwright.fresh.config.ts"
+    "test:e2e:fresh": "E2E_FRESH=1 playwright test -c playwright.fresh.config.ts",
+    "test:e2e:hosted": "E2E_HOSTED=1 playwright test -c playwright.hosted.config.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

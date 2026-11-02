@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { assertCanPost, readVisibleChannel } from '../lib/channel-access.js';
 import { MESSAGE_BODY_MAX, mentionSchema } from '../lib/message/schema.js';
 import { readVisibleMessage } from '../lib/message/thread.js';
+import { wakeAt } from '../lib/wake.js';
 import { router, workspaceProcedure } from '../trpc.js';
 
 /**
@@ -111,6 +112,7 @@ export const scheduledMessageRouter = router({
         })
         .returning(COLUMNS);
       if (!created) throw errors.internal('the scheduled message insert returned no row');
+      wakeAt(ctx, created.sendAt);
       return created;
     }),
 
@@ -178,6 +180,7 @@ export const scheduledMessageRouter = router({
       // Not found, and also "already on its way": a message being sent this
       // second is not one that can still be edited.
       if (!updated) throw errors.notFound('scheduled message');
+      if (input.sendAt) wakeAt(ctx, updated.sendAt);
       return updated;
     }),
 
@@ -200,6 +203,7 @@ export const scheduledMessageRouter = router({
         )
         .returning(COLUMNS);
       if (!updated) throw errors.notFound('scheduled message');
+      wakeAt(ctx, updated.sendAt);
       return updated;
     }),
 

@@ -466,6 +466,8 @@ export function fakeContext(
     mailer?: Context['mailer'];
     appUrl?: string;
     log?: Context['log'];
+    /** The hosted job clock's wake-up call. Absent by default, as on self-host. */
+    wake?: Context['wake'];
   } = {},
 ): Context {
   const workspaceId = overrides.workspaceId ?? WORKSPACE_ID;
@@ -479,6 +481,7 @@ export function fakeContext(
     ...(overrides.mailer ? { mailer: overrides.mailer } : {}),
     ...(overrides.appUrl ? { appUrl: overrides.appUrl } : {}),
     ...(overrides.log ? { log: overrides.log } : {}),
+    ...(overrides.wake ? { wake: overrides.wake } : {}),
     observed: {},
   };
 }

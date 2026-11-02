@@ -141,6 +141,32 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  e2e-hosted:
+    name: End to end (hosted)
+    runs-on: ubuntu-latest
+    # The same specs against the hosted edition's shape: `next start` with the
+    # API inside it, Postgres behind a transaction pooler, GoTrue signing with
+    # an ES256 key behind a stand-in for Supabase's gateway, MinIO for R2, and
+    # the edge Worker in `wrangler dev`. See apps/web/playwright.hosted.config.ts.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @stoop/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @stoop/web test:e2e:hosted
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-hosted
+          path: apps/web/test-results
+          retention-days: 7
+
   helm:
     name: Helm chart
     runs-on: ubuntu-latest

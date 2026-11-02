@@ -4,7 +4,17 @@ import type { APIRequestContext, Browser, BrowserContext, Cookie } from '@playwr
 import { expect } from '@playwright/test';
 import { createChunks, stringToBase64URL } from '@supabase/ssr';
 
-import { API_ORIGIN, AUTH_JWT_SECRET, GOTRUE_URL, MAILPIT_URL, WEB_ORIGIN } from './env';
+import {
+  API_ORIGIN,
+  AUTH_JWT_SECRET,
+  AUTH_ORIGIN,
+  EDGE_ORIGIN,
+  GOTRUE_URL,
+  HOSTED,
+  MAILPIT_URL,
+  SUPABASE_SECRET_KEY,
+  WEB_ORIGIN,
+} from './env';
 
 /**
  * Accounts and sessions on the suite's GoTrue.
@@ -19,6 +29,21 @@ import { API_ORIGIN, AUTH_JWT_SECRET, GOTRUE_URL, MAILPIT_URL, WEB_ORIGIN } from
 export const AUTH_COOKIE = 'sb-stoop-auth-token';
 
 /** A short-lived service-role token for GoTrue's admin API. Test stack only. */
+/**
+ * GoTrue's admin API, the way the app reaches it: directly with a service token
+ * signed with the shared secret on a self-hosted install, or through the
+ * "Supabase" gateway with the project's secret key on the hosted stack.
+ */
+function adminBase(): string {
+  return HOSTED ? `${AUTH_ORIGIN}/auth/v1` : GOTRUE_URL;
+}
+
+function adminHeaders(): Record<string, string> {
+  return HOSTED
+    ? { apikey: SUPABASE_SECRET_KEY, authorization: `Bearer ${SUPABASE_SECRET_KEY}` }
+    : { authorization: `Bearer ${serviceToken()}` };
+}
+
 export function serviceToken(): string {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const now = Math.floor(Date.now() / 1000);
@@ -36,8 +61,8 @@ export async function createGoTrueAccount(
   account: { name: string; email: string; password: string },
   options: { confirmed?: boolean } = {},
 ): Promise<string> {
-  const response = await request.post(`${GOTRUE_URL}/admin/users`, {
-    headers: { authorization: `Bearer ${serviceToken()}` },
+  const response = await request.post(`${adminBase()}/admin/users`, {
+    headers: adminHeaders(),
     data: {
       email: account.email,
       password: account.password,
@@ -57,7 +82,7 @@ export async function sessionCookies(
   request: APIRequestContext,
   account: { email: string; password: string },
 ): Promise<{ name: string; value: string; url: string }[]> {
-  const response = await request.post(`${WEB_ORIGIN}/auth/v1/token?grant_type=password`, {
+  const response = await request.post(`${AUTH_ORIGIN}/auth/v1/token?grant_type=password`, {
     data: { email: account.email, password: account.password },
   });
   expect(
@@ -148,12 +173,49 @@ export async function emailsTo(
  * Whether these cookies can still open a live connection. The server asks the
  * sign-in server's own records before it opens a socket, so this is how a test
  * sees a session that has been ended elsewhere (sign-out, a password change).
+ *
+ * Hosted, the socket is the edge's: the page asks the app for a ticket for
+ * `workspaceId` (refused once the session has ended) and opens the socket
+ * only if the edge answers the ticket with `ready`.
  */
-export async function socketOpens(browser: Browser, cookies: Cookie[]): Promise<boolean> {
+export async function socketOpens(
+  browser: Browser,
+  cookies: Cookie[],
+  workspaceId: string,
+): Promise<boolean> {
   const context = await browser.newContext({ baseURL: WEB_ORIGIN });
   await context.addCookies(cookies);
   const page = await context.newPage();
   await page.goto('/sign-in');
+  if (HOSTED) {
+    const opened = await page.evaluate(
+      async ({ edge, workspace }) => {
+        const response = await fetch('/api/trpc/realtime.ticket', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ json: { workspaceId: workspace } }),
+        });
+        if (!response.ok) return false;
+        const body = (await response.json()) as { result: { data: { json: { ticket: string } } } };
+        const ticket = body.result.data.json.ticket;
+        return new Promise<boolean>((resolve) => {
+          const socket = new WebSocket(`${edge}/realtime?ws=${workspace}`);
+          socket.onopen = () => socket.send(JSON.stringify({ t: 'auth', ticket }));
+          socket.onmessage = (message) => {
+            if (String(message.data).includes('"t":"ready"')) {
+              socket.close();
+              resolve(true);
+            }
+          };
+          socket.onclose = () => resolve(false);
+          setTimeout(() => resolve(false), 10_000);
+        });
+      },
+      { edge: EDGE_ORIGIN.replace(/^http/, 'ws'), workspace: workspaceId },
+    );
+    await context.close();
+    return opened;
+  }
   const opened = await page.evaluate(
     (url) =>
       new Promise<boolean>((resolve) => {
@@ -176,7 +238,7 @@ export async function passwordGrant(
   request: APIRequestContext,
   account: { email: string; password: string },
 ): Promise<number> {
-  const response = await request.post(`${WEB_ORIGIN}/auth/v1/token?grant_type=password`, {
+  const response = await request.post(`${AUTH_ORIGIN}/auth/v1/token?grant_type=password`, {
     data: { email: account.email, password: account.password },
   });
   return response.status();

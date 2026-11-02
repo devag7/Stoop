@@ -224,13 +224,25 @@ export interface MailSender {
  * and reads the session cookie instead.
  */
 export interface TicketIssuer {
-  issue(claims: {
-    aud: 'realtime' | 'collab';
-    uid: string;
-    sid: string;
-    ws: string;
-    doc?: string;
-  }): Promise<{ ticket: string; expiresAt: string }>;
+  issue(
+    claims: {
+      aud: 'realtime' | 'collab';
+      uid: string;
+      sid: string;
+      ws: string;
+      doc?: string;
+    },
+    using: {
+      /**
+       * The request's own transaction, for anything the issuer checks (that the
+       * sign-in is still live). Never the shared pool: a request that already
+       * holds a connection and asks the pool for a second one deadlocks a small
+       * pool as soon as every connection is held by such a request. The hosted
+       * app runs three per instance, and its e2e run hung that way.
+       */
+      db: Transaction;
+    },
+  ): Promise<{ ticket: string; expiresAt: string }>;
 }
 
 /** Where a failure nobody can be told about is written down. Fastify's logger fits. */
@@ -319,6 +331,18 @@ export interface Context {
 
   /** See `TicketIssuer`. Hosted only. */
   tickets?: TicketIssuer;
+
+  /**
+   * Hosted only: wake the job clock no later than `at`.
+   *
+   * The hosted edition has no timers of its own; the edge's Ticker calls the
+   * app back when the next job is due, and otherwise checks once a minute.
+   * A procedure that just made something due sooner (a scheduled message, a
+   * reminder) calls this after commit through `wakeAt`, so it goes out on
+   * time rather than up to a minute late. Self-host polls in-process and has
+   * none.
+   */
+  wake?: (at: Date) => Promise<void>;
 
   /**
    * The address people reach this install at, for links that leave the app in

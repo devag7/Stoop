@@ -127,7 +127,14 @@ test.describe('documents', () => {
 
     const title = page.getByRole('textbox', { name: 'Document title' });
     await title.fill('Deployment runbook');
+    // Waited for: `page.goto` is a full navigation and cancels a request still
+    // in flight. A slow dev server used to finish the save first; `next start`
+    // on the hosted stack did not, and the title was never saved.
+    const saved = page.waitForResponse(
+      (response) => response.url().includes('document.update') && response.ok(),
+    );
     await title.blur();
+    await saved;
 
     await page.goto(`/w/${slug}/d`);
     await expect(page.getByRole('link', { name: /Deployment runbook/ })).toBeVisible();

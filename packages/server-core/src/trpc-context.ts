@@ -29,6 +29,7 @@ export async function createRequestContext(
     limits: services.limits,
     ...(services.mailer ? { mailer: services.mailer } : {}),
     ...(services.tickets ? { tickets: services.tickets } : {}),
+    ...(services.wake ? { wake: services.wake } : {}),
     appUrl: services.env.APP_URL,
     log,
     observed: {},

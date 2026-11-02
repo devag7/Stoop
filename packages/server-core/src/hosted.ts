@@ -1,6 +1,7 @@
 import { appRouter } from '@stoop/api';
+import { resolveTicketPrincipal } from '@stoop/auth';
 import { createDb } from '@stoop/db';
-import { APP_INTERNAL_PATHS, EDGE_PATHS, createHttpBus } from '@stoop/realtime';
+import { APP_INTERNAL_PATHS, EDGE_PATHS, createHttpBus, signedFetch } from '@stoop/realtime';
 import { RATE_LIMITS } from '@stoop/shared';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import pino from 'pino';
@@ -98,6 +99,23 @@ export function createHostedApp(env: HostedEnv, overrides: HostedOverrides = {})
     ...(overrides.fetch ? { fetch: overrides.fetch } : {}),
   });
 
+  /**
+   * Something just became due sooner than the clock may next look (a message
+   * scheduled for 10:05): tell the edge's Ticker, so it is sent at 10:05 and
+   * not at the next once-a-minute check. A failure is logged, never fatal:
+   * that check still finds it.
+   */
+  const tickerUrl = new URL(EDGE_PATHS.tickerPoke, env.EDGE_URL).toString();
+  const wake = async (at: Date) => {
+    const response = await signedFetch(
+      env.EDGE_INTERNAL_KEY,
+      tickerUrl,
+      { at: at.toISOString() },
+      { ...(overrides.fetch ? { fetch: overrides.fetch } : {}), timeoutMs: 5_000 },
+    );
+    if (!response.ok) throw new Error(`the edge refused a ticker poke (${response.status})`);
+  };
+
   const storage = createStorageClient(env);
   const services = createServices({
     env,
@@ -112,8 +130,11 @@ export function createHostedApp(env: HostedEnv, overrides: HostedOverrides = {})
       env.AUTH_ATTEMPTS_PER_MINUTE ?? RATE_LIMITS.authAttemptsPerMinute,
     ),
     bus,
-    tickets: createTicketIssuer(env.EDGE_TICKET_PRIVATE_KEY),
+    tickets: createTicketIssuer(env.EDGE_TICKET_PRIVATE_KEY, {
+      isLive: async (principal, tx) => (await resolveTicketPrincipal(tx, principal)) !== null,
+    }),
     edgeKey: env.EDGE_INTERNAL_KEY,
+    wake,
     realtimeMode: 'edge',
   });
 

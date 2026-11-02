@@ -1,4 +1,8 @@
+import { HOSTED } from '../env';
 import { expect, fillWhenReady, test } from '../fixtures';
+
+/** The hosted edition's `/` is the public landing page, by design (`lib/edition.ts`). */
+const LANDING_PAGE_AT_ROOT = 'the hosted edition serves its landing page at /';
 
 test.describe('auth guard', () => {
   test('an unauthenticated visitor is sent to sign-in and returned afterwards', async ({
@@ -59,6 +63,7 @@ test.describe('auth guard', () => {
   });
 
   test('an unauthenticated visitor to the root path is sent to sign-in', async ({ page }) => {
+    test.skip(HOSTED, LANDING_PAGE_AT_ROOT);
     await page.goto('/');
     await expect(page).toHaveURL('/sign-in');
   });
@@ -67,6 +72,7 @@ test.describe('auth guard', () => {
     page,
     signedIn,
   }) => {
+    test.skip(HOSTED, LANDING_PAGE_AT_ROOT);
     expect(signedIn.email).toBeTruthy();
     await page.goto('/');
     await expect(page).toHaveURL('/w');

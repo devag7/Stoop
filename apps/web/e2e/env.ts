@@ -11,6 +11,7 @@
  * with no configuration at all.
  */
 
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,9 +38,22 @@ const HOST = '127.0.0.1';
  * sign-up is off. It can run beside the main suite.
  */
 export const FRESH = process.env.E2E_FRESH === '1';
-const port = (main: number, fresh: number) => String(FRESH ? fresh : main);
+/**
+ * The hosted stack (`pnpm test:e2e:hosted`): the app as `next start` with
+ * STOOP_HOSTED, Postgres behind a transaction pooler, GoTrue behind a stand-in
+ * for Supabase's gateway, and the edge Worker in `wrangler dev`. Its own ports,
+ * so it can run beside the other two.
+ */
+export const HOSTED = process.env.E2E_HOSTED === '1';
+const port = (main: number, fresh: number, hosted: number) =>
+  String(HOSTED ? hosted : FRESH ? fresh : main);
 
-const PG_PORT = process.env.E2E_POSTGRES_PORT ?? port(55432, 55442);
+/** The compose files the stack script starts, comma-separated. */
+export const COMPOSE_FILES = HOSTED
+  ? [COMPOSE_FILE, resolve(here, 'hosted/docker-compose.hosted.yml')].join(',')
+  : COMPOSE_FILE;
+
+const PG_PORT = process.env.E2E_POSTGRES_PORT ?? port(55432, 55442, 55452);
 
 /**
  * What the application connects as.
@@ -49,9 +63,12 @@ const PG_PORT = process.env.E2E_POSTGRES_PORT ?? port(55432, 55442);
  * connected as `stoop` would pass every tenancy assertion vacuously.
  * See packages/db/drizzle/0002_row_level_security.sql.
  */
+/** Hosted only: PgBouncer in transaction mode, as Supabase's port 6543. */
+export const PGBOUNCER_PORT = process.env.E2E_PGBOUNCER_PORT ?? '55453';
+
 export const DATABASE_URL =
   process.env.E2E_DATABASE_URL ??
-  `postgres://stoop_api:stoop_e2e_api@${HOST}:${PG_PORT}/stoop_e2e?sslmode=disable`;
+  `postgres://stoop_api:stoop_e2e_api@${HOST}:${HOSTED ? PGBOUNCER_PORT : PG_PORT}/stoop_e2e?sslmode=disable`;
 
 /**
  * What migrations run as. Migrations need DDL and role management, which the
@@ -63,16 +80,18 @@ export const MIGRATION_DATABASE_URL =
   process.env.E2E_MIGRATION_DATABASE_URL ??
   `postgres://stoop:stoop_e2e@${HOST}:${PG_PORT}/stoop_e2e?sslmode=disable`;
 
-export const S3_ENDPOINT = process.env.E2E_S3_ENDPOINT ?? `http://${HOST}:${port(59000, 59010)}`;
+export const S3_ENDPOINT =
+  process.env.E2E_S3_ENDPOINT ?? `http://${HOST}:${port(59000, 59010, 59020)}`;
 export const S3_ACCESS_KEY_ID = process.env.E2E_S3_ACCESS_KEY_ID ?? 'stoop_e2e';
 export const S3_SECRET_ACCESS_KEY = process.env.E2E_S3_SECRET_ACCESS_KEY ?? 'stoop_e2e_secret';
 
 /** Ports chosen to miss the dev app (3000) and the dev web server (3001). */
-export const API_PORT = Number(process.env.E2E_API_PORT ?? port(3100, 3110));
-export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? port(3101, 3111));
+export const API_PORT = Number(process.env.E2E_API_PORT ?? port(3100, 3110, 3120));
+export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? port(3101, 3111, 3121));
 
-export const API_ORIGIN = `http://${HOST}:${API_PORT}`;
 export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
+/** Hosted, the API is the web app itself (one origin, as on Vercel). */
+export const API_ORIGIN = HOSTED ? WEB_ORIGIN : `http://${HOST}:${API_PORT}`;
 
 /**
  * Fixed, not generated. A stable secret means a session cookie minted by one
@@ -85,13 +104,68 @@ export const WEB_ORIGIN = `http://${HOST}:${WEB_PORT}`;
  * The sign-in server from `docker-compose.e2e.yml`, and the JWT secret it was
  * started with (GOTRUE_JWT_SECRET there). Test values on a loopback-only stack.
  */
-export const GOTRUE_URL = process.env.E2E_GOTRUE_URL ?? `http://${HOST}:${port(59999, 59989)}`;
+export const GOTRUE_URL =
+  process.env.E2E_GOTRUE_URL ?? `http://${HOST}:${port(59999, 59989, 59979)}`;
 export const AUTH_JWT_SECRET = 'stoop-e2e-jwt-secret-not-for-production';
 /** Mailpit's HTTP API, where every email the stack sends lands. */
-export const MAILPIT_URL = process.env.E2E_MAILPIT_URL ?? `http://${HOST}:${port(58025, 58035)}`;
+export const MAILPIT_URL =
+  process.env.E2E_MAILPIT_URL ?? `http://${HOST}:${port(58025, 58035, 58045)}`;
 
 /** Each suite's own Next build directory, so the two never share manifests. */
-export const NEXT_DIST_DIR = FRESH ? '.next-e2e-fresh' : '.next-e2e';
+export const NEXT_DIST_DIR = HOSTED ? '.next-e2e-hosted' : FRESH ? '.next-e2e-fresh' : '.next-e2e';
+
+/**
+ * Where browsers and tests reach the sign-in server: the app's own `/auth/v1`
+ * proxy on a self-hosted install, the stand-in Supabase gateway when hosted.
+ */
+export const GATEWAY_PORT = 59978;
+export const AUTH_ORIGIN = HOSTED ? `http://${HOST}:${GATEWAY_PORT}` : WEB_ORIGIN;
+/** Stand-ins for a Supabase project's two keys. Not secrets: this stack only. */
+export const SUPABASE_SECRET_KEY = 'sb_secret_e2e_not_real';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_e2e_not_real';
+
+export const EDGE_PORT = 3122;
+export const EDGE_ORIGIN = `http://${HOST}:${EDGE_PORT}`;
+export const EDGE_INTERNAL_KEY = 'stoop-e2e-edge-internal-key-not-for-production';
+
+/**
+ * A value made once per run and shared with every process of it: the config
+ * makes it, and Playwright's workers and web servers inherit it through the
+ * environment, so they all agree.
+ */
+function perRun(name: string, make: () => string): string {
+  const existing = process.env[name];
+  if (existing) return existing;
+  const value = make();
+  process.env[name] = value;
+  return value;
+}
+
+/** GoTrue's GOTRUE_JWT_KEYS: one ES256 key, as a Supabase project with asymmetric keys. */
+export function gotrueJwtKeys(): string {
+  return perRun('E2E_GOTRUE_JWT_KEYS', () => {
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = privateKey.export({ format: 'jwk' });
+    return JSON.stringify([
+      { ...jwk, kid: randomUUID(), alg: 'ES256', use: 'sig', key_ops: ['sign', 'verify'] },
+    ]);
+  });
+}
+
+/** The ticket signing pair (`pnpm --filter @stoop/edge keys` makes the real one). */
+export function edgeTicketKeys(): { privateKey: string; publicKey: string } {
+  const make = () => {
+    const pair = generateKeyPairSync('ed25519');
+    return JSON.stringify({
+      privateKey: pair.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
+      publicKey: pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'),
+    });
+  };
+  return JSON.parse(perRun('E2E_EDGE_TICKET_KEYS', make)) as {
+    privateKey: string;
+    publicKey: string;
+  };
+}
 
 /**
  * What `docker-compose.e2e.yml` interpolates: the project name, every host
@@ -100,16 +174,24 @@ export const NEXT_DIST_DIR = FRESH ? '.next-e2e-fresh' : '.next-e2e';
  */
 export function composeEnvironment(): Record<string, string> {
   return {
-    E2E_COMPOSE_PROJECT: FRESH ? 'stoop-e2e-fresh' : 'stoop-e2e',
+    E2E_COMPOSE_PROJECT: HOSTED ? 'stoop-e2e-hosted' : FRESH ? 'stoop-e2e-fresh' : 'stoop-e2e',
     E2E_POSTGRES_PORT: PG_PORT,
     E2E_MINIO_PORT: new URL(S3_ENDPOINT).port,
     E2E_GOTRUE_PORT: new URL(GOTRUE_URL).port,
     E2E_MAILPIT_PORT: new URL(MAILPIT_URL).port,
-    E2E_MAILPIT_SMTP_PORT: port(51025, 51035),
+    E2E_MAILPIT_SMTP_PORT: port(51025, 51035, 51045),
     E2E_WEB_ORIGIN: WEB_ORIGIN,
     // Empty means GoTrue has no mail server: sign-up is off.
     E2E_SMTP_HOST: FRESH ? '' : 'mailpit',
     ...(FRESH ? { E2E_FRESH: '1' } : {}),
+    ...(HOSTED
+      ? {
+          E2E_HOSTED: '1',
+          E2E_PGBOUNCER_PORT: PGBOUNCER_PORT,
+          E2E_AUTH_ORIGIN: AUTH_ORIGIN,
+          E2E_GOTRUE_JWT_KEYS: gotrueJwtKeys(),
+        }
+      : {}),
   };
 }
 export const ENCRYPTION_MASTER_KEY = 'stoop-e2e-encryption-master-key-not-real';
@@ -134,7 +216,7 @@ export function serverEnvironment(): Record<string, string> {
       ? {}
       : {
           SMTP_HOST: HOST,
-          SMTP_PORT: port(51025, 51035),
+          SMTP_PORT: port(51025, 51035, 51045),
           MAIL_FROM_ADDRESS: 'stoop@stoop.test',
         }),
     ENCRYPTION_MASTER_KEY,
@@ -157,6 +239,42 @@ export function serverEnvironment(): Record<string, string> {
     S3_FORCE_PATH_STYLE: 'true',
     // Errors only. A passing run should print nothing; a failing one should
     // print the thing that broke and not four hundred lines of access log.
+    LOG_LEVEL: 'warn',
+  };
+}
+
+/**
+ * The hosted app's settings, as on Vercel: the API inside Next, sign-in on
+ * "Supabase" (the gateway), live updates on the edge, Postgres through the
+ * pooler. Production mode, because that is what `next start` serves.
+ */
+export function hostedEnvironment(): Record<string, string> {
+  return {
+    NODE_ENV: 'production',
+    STOOP_HOSTED: 'true',
+    STOOP_EDITION: 'cloud',
+    PORT: String(WEB_PORT),
+    DATABASE_URL,
+    DATABASE_POOL_MODE: 'transaction',
+    APP_URL: WEB_ORIGIN,
+    SUPABASE_URL: AUTH_ORIGIN,
+    SUPABASE_SECRET_KEY,
+    SUPABASE_PUBLISHABLE_KEY,
+    ENCRYPTION_MASTER_KEY,
+    EDGE_URL: EDGE_ORIGIN,
+    EDGE_INTERNAL_KEY,
+    EDGE_TICKET_PRIVATE_KEY: edgeTicketKeys().privateKey,
+    SMTP_HOST: HOST,
+    SMTP_PORT: port(51025, 51035, 51045),
+    MAIL_FROM_ADDRESS: 'stoop@stoop.test',
+    AGENT_SCHEDULER_ENABLED: 'false',
+    AUTH_ATTEMPTS_PER_MINUTE: '1000',
+    S3_ENDPOINT,
+    S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY,
+    S3_BUCKET: 'stoop-e2e',
+    S3_FORCE_PATH_STYLE: 'true',
+    NEXT_DIST_DIR,
     LOG_LEVEL: 'warn',
   };
 }

@@ -184,3 +184,47 @@ describe('reading, changing and cancelling', () => {
     expect(JSON.stringify(write?.set)).toContain('"error":null');
   });
 });
+
+describe('waking the hosted job clock', () => {
+  /** A caller whose context records each wake-up, as the hosted app would send it. */
+  function wakingCaller(replies: readonly (readonly Record<string, unknown>[])[]) {
+    const woken: Date[] = [];
+    const fake = createFakeDb({ replies });
+    const caller = createCallerFactory(scheduledMessageRouter)(
+      fakeContext(fake.db, {
+        wake: async (at) => {
+          woken.push(at);
+        },
+      }),
+    );
+    return { caller, woken };
+  }
+
+  it('asks to be woken at the time a message is scheduled for, once it is stored', async () => {
+    const at = new Date(Date.now() + 2 * HOUR);
+    const { caller, woken } = wakingCaller([
+      [channelRow()],
+      [{ id: MEMBER_ROW }],
+      [{ count: 0 }],
+      [scheduledRow({ sendAt: at })],
+    ]);
+    await caller.create({ channelId: CHANNEL_ID, body: 'see you Monday', sendAt: at });
+    expect(woken).toEqual([at]);
+  });
+
+  it('wakes nobody when nothing was scheduled', async () => {
+    const at = new Date(Date.now() + 2 * HOUR);
+    const { caller, woken } = wakingCaller([[channelRow()], []]);
+    await expect(
+      caller.create({ channelId: CHANNEL_ID, body: 'see you Monday', sendAt: at }),
+    ).rejects.toThrow();
+    expect(woken).toEqual([]);
+  });
+
+  it('asks to be woken now when the author says send it now', async () => {
+    const now = new Date();
+    const { caller, woken } = wakingCaller([[scheduledRow({ sendAt: now })]]);
+    await caller.sendNow({ id: ROW_ID });
+    expect(woken).toEqual([now]);
+  });
+});

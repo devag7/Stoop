@@ -1,0 +1,33 @@
+# Laid over ../docker-compose.e2e.yml for the hosted e2e stack
+# (`pnpm test:e2e:hosted`), turning it into the shape the hosted edition runs
+# on: Supabase's pooler and Supabase's sign-in server.
+#
+#   * pgbouncer: transaction mode in front of Postgres, as Supabase's 6543.
+#   * auth: signs with an ES256 key (GOTRUE_JWT_KEYS, made fresh per run by
+#     e2e/env.ts) and publishes it at /.well-known/jwks.json, as a Supabase
+#     project with asymmetric keys does. It is reached through
+#     e2e/hosted/gateway.mjs at /auth/v1, so that is its external address,
+#     its issuer, and where the links in its emails point.
+
+# Paths here resolve against ../ (the first compose file's folder), not this one.
+
+services:
+  pgbouncer:
+    image: edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
+    entrypoint: ["pgbouncer", "/etc/pgbouncer/pgbouncer.ini"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./hosted/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./hosted/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "127.0.0.1:${E2E_PGBOUNCER_PORT:-55453}:6432"
+
+  auth:
+    environment:
+      API_EXTERNAL_URL: ${E2E_AUTH_ORIGIN}/auth/v1
+      GOTRUE_JWT_ISSUER: ${E2E_AUTH_ORIGIN}/auth/v1
+      GOTRUE_JWT_KEYS: ${E2E_GOTRUE_JWT_KEYS}
+      # The gateway sends the caller's address the way the app's proxy does.
+      GOTRUE_RATE_LIMIT_HEADER: X-Stoop-Client-Ip

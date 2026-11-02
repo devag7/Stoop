@@ -267,6 +267,59 @@ describe.skipIf(unreachable !== null)('the hosted API', () => {
     expect(sent.map((call) => call.body).join()).toContain(workspaceId);
   });
 
+  it('gives no ticket to a sign-in that has ended, though its token still verifies', async () => {
+    // The token is signed correctly, so ordinary requests accept it (see
+    // above); its session is in no sign-in server's records. A ticket would
+    // open a socket on the edge, which checks only the ticket's signature.
+    const response = await call('/api/trpc/realtime.ticket', {
+      method: 'POST',
+      headers: { cookie: await cookieFor(person), 'content-type': 'application/json' },
+      body: JSON.stringify({ json: { workspaceId } }),
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it('answers many ticket requests at once on its few connections', async () => {
+    // Each ticket request holds a connection for its transaction. The liveness
+    // check once asked the shared pool for a second one; with every connection
+    // held by such a request, nothing could move and the app hung (the hosted
+    // e2e run found it). Eight at once against a pool of three.
+    const cookie = await cookieFor(person);
+    const statuses = await Promise.race([
+      Promise.all(
+        Array.from({ length: 8 }, async () => {
+          const response = await call('/api/trpc/realtime.ticket', {
+            method: 'POST',
+            headers: { cookie, 'content-type': 'application/json' },
+            body: JSON.stringify({ json: { workspaceId } }),
+          });
+          return response.status;
+        }),
+      ),
+      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 15_000)),
+    ]);
+    expect(statuses).toEqual(Array(8).fill(401));
+  }, 30_000);
+
+  it('wakes the edge’s clock, signed, when a message is scheduled', async () => {
+    const before = published.length;
+    const sendAt = new Date(Date.now() + 5 * 60_000);
+    const response = await call('/api/trpc/scheduledMessage.create', {
+      method: 'POST',
+      headers: { cookie: await cookieFor(person), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        json: { workspaceId, channelId, body: 'standup in five', sendAt: sendAt.toISOString() },
+        meta: { values: { sendAt: ['Date'] } },
+      }),
+    });
+    expect(response.status).toBe(200);
+
+    const pokes = published.slice(before).filter((sent) => sent.path === '/internal/ticker');
+    expect(pokes).toHaveLength(1);
+    expect(pokes[0]?.signed).toBe(true);
+    expect(JSON.parse(pokes[0]?.body ?? '{}')).toEqual({ at: sendAt.toISOString() });
+  });
+
   it('runs a signed tick for the edge, and refuses an unsigned one', async () => {
     const body = '{}';
     const signature = await signInternalRequest(EDGE_KEY, {

@@ -303,6 +303,12 @@ as an account skill) plus this repo's habits:
   `assistant.spec.ts:110` (a saved AI key never appeared; fixed Oct 31, pinned
   by "a key saved while the list is still loading", which holds the response
   with `route.fetch()` then `fulfill`, since holding the request hides the race).
+- **Inside a procedure, use `ctx.db` only, never the shared pool** (or a
+  `services.db` captured elsewhere). A request already holds a connection for
+  its transaction; asking the pool for a second one deadlocks as soon as every
+  connection is held that way. The hosted pool is three per instance, and the
+  hosted e2e run hung on it (Nov 2). Hooks a procedure calls take its `db`
+  (`TicketIssuer.issue(claims, { db })`).
 - Drizzle: use `inArray`, not `= ANY(${arr})`. `exists()` does not parenthesise a
   raw `sql` fragment. A raw `sql` template can't bind a JS `Date`.
 - Claim queues with `WITH picked AS MATERIALIZED (SELECT … FOR UPDATE SKIP
@@ -349,6 +355,7 @@ pnpm dev                         # web :3001, API :3000
   Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
   the default self-host shape. The fresh-install stack (`E2E_FRESH=1`):
   Postgres 55442, MinIO 59010, GoTrue 59989, Mailpit 51035/58035, app 3110/3111.
+  The hosted stack (`E2E_HOSTED=1`, `test:e2e:hosted`): see §8.
 - **Sign-in (Phase 2, done Oct 30):** GoTrue (`supabase/auth`, pinned digest)
   owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
   role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
@@ -516,7 +523,28 @@ pnpm dev                         # web :3001, API :3000
     `connected` (that fires before authentication). `RealtimeProvider`'s
     context memo must include the forced re-render, or a client that stays
     `closed` until first use is never handed to anyone.
-  - Next: the hosted e2e job (step 9).
+  - Step 9, the whole e2e suite in hosted mode (`pnpm --filter @stoop/web
+    test:e2e:hosted`, CI job "End to end (hosted)"): `next build` + `next
+    start` with `STOOP_HOSTED`, Postgres behind PgBouncer (transaction
+    mode), GoTrue signing with a per-run ES256 key behind
+    `e2e/hosted/gateway.mjs` (Supabase's `/auth/v1` front: secret key →
+    service token, CORS, client IP), MinIO for R2 (bucket made by the stack
+    script), and the Worker in `wrangler dev`. Ports: Postgres 55452,
+    PgBouncer 55453, MinIO 59020, GoTrue 59979, gateway 59978, Mailpit
+    51045/58045, web 3121, edge 3122. Self-host-only specs are left out in
+    `playwright.hosted.config.ts` (on each project: a project's own
+    `testIgnore` replaces the top-level one) or `test.skip(HOSTED, why)`.
+  - What it found, all fixed: (1) a signed-out session could still get a
+    ticket for up to an hour, so tickets now require a live session
+    (`createTicketIssuer({ isLive })`); (2) nothing woke the edge's clock,
+    so `ctx.wake(at)` (`lib/wake.ts`, after commit) pokes the Ticker when a
+    message or reminder is scheduled; (3) a change committed between a
+    view's first read and its subscription being live was lost, so
+    `subscribe(topic, listener, onLive)` / `useTopic(…, onLive)` reads again
+    on each `ack` (also after reconnects); (4) that liveness check first ran
+    on the shared pool from inside a procedure and deadlocked the
+    three-connection hosted pool.
+  - Next: docs (step 10), then the Phase 3 PR, then the real deploy.
 
 ## 9. History
 

@@ -51,6 +51,8 @@ export interface Services {
    * Hosted only; without it the internal endpoints answer 404.
    */
   edgeKey?: string;
+  /** Hosted only: wake the edge's job clock by a time (see `Context['wake']`). */
+  wake?: NonNullable<Context['wake']>;
   /** What `/api/health` reports as `realtime`. */
   realtimeMode: string;
 }
@@ -70,6 +72,7 @@ export interface ServiceInputs {
   bus?: RealtimeBus;
   tickets?: TicketIssuer;
   edgeKey?: string;
+  wake?: NonNullable<Context['wake']>;
   realtimeMode?: string;
 }
 
@@ -131,6 +134,7 @@ export function createServices(inputs: ServiceInputs): Services {
     ...(bus ? { bus } : {}),
     ...(inputs.tickets ? { tickets: inputs.tickets } : {}),
     ...(inputs.edgeKey ? { edgeKey: inputs.edgeKey } : {}),
+    ...(inputs.wake ? { wake: inputs.wake } : {}),
     realtimeMode: inputs.realtimeMode ?? (bus ? 'valkey' : 'off'),
   };
 }

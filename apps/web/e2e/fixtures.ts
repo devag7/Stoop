@@ -34,10 +34,19 @@ import { test as base, expect } from '@playwright/test';
 import type { APIResponse } from '@playwright/test';
 import postgres from 'postgres';
 import { createGoTrueAccount, signInContext } from './auth';
-import { MIGRATION_DATABASE_URL, WEB_ORIGIN } from './env';
+import { HOSTED, MIGRATION_DATABASE_URL, WEB_ORIGIN } from './env';
 
 /** Comfortably over the app's twelve-character minimum. */
 export const PASSWORD = 'correct-horse-battery-staple';
+
+/**
+ * Who this worker is, in the header each edition reads: self-host's limiter
+ * reads `x-forwarded-for`; the hosted app trusts only `x-real-ip`, the one
+ * Vercel sets, and drops the rest.
+ */
+function addressHeaders(clientIp: string): Record<string, string> {
+  return HOSTED ? { 'x-real-ip': clientIp } : { 'x-forwarded-for': clientIp };
+}
 
 export interface Account {
   name: string;
@@ -226,7 +235,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
     // query, and the auth calls the sign-in form issues.
     await page.route(`${WEB_ORIGIN}/api/**`, async (route) => {
       await route.fallback({
-        headers: { ...route.request().headers(), 'x-forwarded-for': clientIp },
+        headers: { ...route.request().headers(), ...addressHeaders(clientIp) },
       });
     });
     await use(page);
@@ -235,7 +244,7 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
   app: async ({ page, db, clientIp }, use) => {
     const post = (path: string, data: unknown): Promise<APIResponse> =>
       page.request.post(path, {
-        headers: { origin: WEB_ORIGIN, 'x-forwarded-for': clientIp },
+        headers: { origin: WEB_ORIGIN, ...addressHeaders(clientIp) },
         data,
       });
 
