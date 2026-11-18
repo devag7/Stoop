@@ -18,5 +18,9 @@ describe('the web app config', () => {
     const config = await loadConfig(PHASE_PRODUCTION_SERVER, webDir, { silent: true });
 
     expect(typeof config.rewrites).toBe('function');
-  });
+    // Generous on purpose: what this checks is *that* the config loads, not how
+    // fast. On its own it takes about 0.4 s; the first load of Next's config
+    // loader is a heavy import, and with turbo running a dozen suites at once
+    // it went past vitest's 5 s default (Nov 18).
+  }, 30_000);
 });
