@@ -1,3 +1,4 @@
+import { type RealtimeEvent, createInMemoryBus, topics } from '@stoop/realtime';
 import { describe, expect, it } from 'vitest';
 import {
   OTHER_USER_ID,
@@ -186,6 +187,22 @@ describe('workspace.updateMemberRole', () => {
 });
 
 describe('workspace.removeMember', () => {
+  it('tells the socket servers, so the removed person is cut off at once', async () => {
+    const fake = createFakeDb({ replies: [[{ role: 'member' }], [{ userId: OTHER_USER_ID }]] });
+    const bus = createInMemoryBus();
+    const announced: RealtimeEvent[] = [];
+    await bus.subscribe(topics.membership(WORKSPACE_ID), (event) => announced.push(event));
+    const caller = createCallerFactory(workspaceRouter)(fakeContext(fake.db, { bus }));
+
+    await caller.removeMember({ userId: OTHER_USER_ID });
+
+    expect(announced).toHaveLength(1);
+    expect(announced[0]).toMatchObject({
+      type: 'member.removed',
+      payload: { userId: OTHER_USER_ID },
+    });
+  });
+
   it('deactivates the membership rather than deleting the row', async () => {
     // The row is what attributes past work to a person; access is revoked by
     // `deactivated_at`, which the membership lookup in trpc.ts already honours.

@@ -11,6 +11,7 @@ import {
   users,
   workspaces,
 } from '@stoop/db';
+import { topics } from '@stoop/realtime';
 import { ROLES, errors } from '@stoop/shared';
 import { z } from 'zod';
 import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
@@ -527,6 +528,18 @@ export const workspaceRouter = router({
 
         const row = updated[0];
         if (!row) throw errors.notFound('member');
+
+        // Cuts off the open connections of the person removed. Both socket
+        // servers listen for this (the self-hosted gateway and the edge's
+        // hub): they drop that person's subscriptions and huddle in this
+        // workspace at once, rather than when the socket next reconnects.
+        // Published after commit, like every event; it names only the person,
+        // and only the servers subscribe to the topic.
+        ctx.emit({
+          topic: topics.membership(workspaceId),
+          type: 'member.removed',
+          payload: { userId: row.userId },
+        });
         return { userId: row.userId, removed: true };
       });
     }),
