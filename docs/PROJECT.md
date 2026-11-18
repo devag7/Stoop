@@ -168,7 +168,7 @@ optional dependency).
 `apps/mcp` is a separate stdio program that runs on the user's machine and calls
 the app over HTTP.
 
-### Hosted shape (being built, Phases 2–3 and 6)
+### Hosted shape (built in Phase 3; first deploy pending)
 
 - **Vercel** runs the Next.js app and the API as a route handler.
 - **Supabase** holds Postgres and Auth (GoTrue). The app still connects as its
@@ -181,9 +181,17 @@ the app over HTTP.
 - The edge never touches the database. App and edge talk over HMAC-signed calls
   (`packages/realtime/src/internal-auth.ts`). Browsers authenticate to the edge
   with a short-lived ticket (decision 18).
-- Built and tested: `apps/edge` and the shared pieces in `packages/realtime`.
-  Not built yet: the app side (ticket procedures, internal endpoints, the Vercel
-  route handler, a pooler-safe database client).
+- The API is one catch-all route in the Next app
+  (`apps/web/app/api/[...path]`), off unless `STOOP_HOSTED=true`, over the same
+  handlers self-host mounts in Fastify (`packages/server-core`). A ticket is
+  issued only to a sign-in that is still live. The edge calls the app back on
+  `/api/internal/*`; the app wakes the edge's clock when something is
+  scheduled. Postgres is reached through Supabase's transaction pooler.
+- Tested together in CI on every pull request ("End to end (hosted)"): the
+  whole suite against `next start`, PgBouncer, a Supabase-shaped sign-in
+  server and the Worker in `wrangler dev`. Not yet run on a real Supabase
+  project, R2 and Vercel; `docs/deploy/hosted.md` is the runbook. The app's
+  address is `stoop.devshipit.com`, set up as `jantahr.devshipit.com` is.
 
 ### The single choke point
 
@@ -482,10 +490,6 @@ launch.
 
 ### Known gaps
 
-- Self sign-up cannot complete: email verification is required and no mailer is
-  wired. People join by invitation. Phase 2 fixes this.
-- `workspace.removeMember` does not cut off the removed person's open socket.
-  Phase 3 fixes this.
 - Not built: MCP over HTTP with OAuth, a REST/OpenAPI facade.
 
 ---
@@ -512,7 +516,7 @@ stands on. Kickoff notes are in `docs/history/`.
 | — | Design system (`DESIGN.md`), Slack-level polish, landing and legal pages, SEO, analytics; merged to `main` in PR #1 | done (Oct 27) |
 | 1e | Rewrite the docs for Stoop | done |
 | 2 | Supabase Auth (GoTrue) with email over SMTP/Resend; first-owner setup link; invitations, sign-in links, password reset and address change by email; better-auth removed | done (Oct 30; Helm sign-in waits for Phase 6) |
-| 3 | Hosted on Vercel with the edge Worker: ticket procedures, internal endpoints, pooler-safe DB client, Postgres rate limiter | planned |
+| 3 | Hosted on Vercel with the edge Worker: `server-core`, pooler-safe DB client, Postgres rate limits, tickets, internal endpoints and job clock, the API inside Next, the browser on the edge, the whole suite in hosted mode in CI | built (Nov 2026); first deploy waits for the Supabase project |
 | 4 | Later to-dos, workflows for chat, docs created in the UI, AI digests | planned |
 | 5 | Plan limits in the choke point; Razorpay billing | planned |
 | 6 | Deploy on `devshipit.com`; self-host edition with GoTrue | planned |
@@ -682,6 +686,8 @@ changed one, the entry says so.
 | 21 | **Public pages exist only when `STOOP_EDITION=cloud`** | Decision: the landing page, pricing, comparison, self-host, contact and legal pages render only in the cloud edition; self-host is the default, its `/` points to sign-in and the rest are not found. Read at request time, so one image serves both. Why: a self-hosted install is somebody's team chat, and nobody arriving there needs to be sold anything. Overrides: nothing; before this there was no landing page. | Oct 27, 2026 |
 | 22 | **The first owner of a self-hosted install comes in through a derived setup link** | Decision: `install.sh` prints `APP_URL/setup?token=…`, the token being an HMAC of a fixed label under `AUTH_JWT_SECRET`. The server logs it at boot while nobody has an account, and accepts it only then: the check and the account creation share an advisory lock, so two at once make one owner. Sign-up itself needs SMTP and is off without it. Why: a bare install has no mail server, sign-up without one would create accounts nobody can confirm, and an invitation needs someone already inside. Deriving the token stores nothing new, and anyone holding the secret can already administer accounts. Alternatives rejected: an unauthenticated "first visitor becomes owner" (anyone who reaches the port first wins), a CLI-only command (the owner asked for a link). | Oct 29, 2026 |
 | 23 | **One sign-in system: Supabase Auth. better-auth is removed** | Decision: people sign in only through GoTrue (self-hosted) or Supabase Auth (hosted); programs use `stp_` API tokens. better-auth, its `/api/auth` routes, its `BETTER_AUTH_*` settings and its three tables (migration `0006`) are gone. A server started with no sign-in server configured boots, warns that nobody can sign in, and accepts API tokens only. The Helm chart has no sign-in server until Phase 6, and says so. Why: a second, unused way in is attack surface and confusion with no benefit; the web had used GoTrue only since step 4. Overrides: entry 15's "auth moves" is now done. | Oct 30, 2026 |
+
+| 24 | **The hosted API is one Next route over `server-core`; the edge holds every socket** | Decision: on Vercel the API is `app/api/[...path]`, building the same handlers self-host mounts in Fastify (`packages/server-core`) once per instance; it is inert unless `STOOP_HOSTED=true`. Live updates, document rooms and the job clock are the Cloudflare Worker's; the app never holds a socket or a timer. Browsers reach the edge with 60-second tickets, issued only to a sign-in that is still live (a signed-out token still verifies for up to an hour). Inside a procedure only the request's own transaction is used, never the shared pool (three connections per instance; a second connection per request deadlocked it). Why: Vercel functions cannot hold sockets or run timers, and one implementation of every route keeps the two editions from drifting. The domain is `stoop.devshipit.com`, set up as `jantahr.devshipit.com` is (a DNS-only CNAME on Cloudflare to Vercel). | Nov 18, 2026 |
 
 ---
 

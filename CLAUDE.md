@@ -7,7 +7,7 @@ stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Where things stand (Oct 30, 2026)
+## 1. Where things stand (Nov 18, 2026)
 
 **Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
 open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
@@ -41,21 +41,39 @@ made it; `docs/PROJECT.md` §phases has the durable version.
   email over SMTP, first owner by setup link, invitations / sign-in links /
   password reset / address change by email, better-auth removed. Details in §7.
 - Built for later phases, not wired in yet: `packages/shared/src/plans.ts`,
-  `packages/billing` (Razorpay), `apps/edge` (Cloudflare Worker).
+  `packages/billing` (Razorpay).
+
+**On `claude/clever-dirac-hqkfqs`, for the Phase 3 PR:** the hosted edition,
+built and tested end to end in CI (details in §8): `server-core`, pooler-safe
+client, Postgres rate limits, edge tickets, the internal endpoints and job
+clock, the API inside Next, the browser on the edge, the whole e2e suite in
+hosted mode, and the bugs that found. Not yet deployed.
 
 **Outside the repo:**
 - Vercel project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
   `team_G6PEG9HDqG9zrCJTKHE2TbTR`): root `apps/web`, `STOOP_EDITION=cloud`,
-  Vercel login on every URL. Connected to git (deploys `main`; READY on
-  Oct 30), **no custom domain** until launch.
+  Vercel login on every URL. Connected to git (deploys `main`, previews every
+  branch push). **`stoop.devshipit.com` is attached (Nov 18) but has no DNS
+  record**, so nothing is served there. Going live is one Cloudflare record,
+  as for Jantahr: CNAME `stoop` → `d07b2c8889bf5150.vercel-dns-017.com`,
+  proxy off (`docs/deploy/hosted.md` step 6). The owner once wrote
+  "stoop.typebit.com": a slip for devshipit (typebit.com is a for-sale
+  domain on Atom). Domain, email (`stoop@devshipit.com`) and operator
+  ("devshipit") stay as they are.
 - Search Console: the `devshipit.com` Domain property (TXT on Cloudflare)
   already covers the subdomain; submit the sitemap at launch.
-- Supabase: the free org allows two active projects and both are used
-  (jantahr, rentwise). Creating `stoop` needs the owner to pause one or upgrade.
+- Supabase: the owner made a new account with project `wicmzrvrvnllsabvxjip`
+  (Nov 2) for Stoop. The Supabase connector in cloud sessions still signs in
+  to the old account (jantahr, rentwise, invite), so it cannot see the new
+  project until the owner reconnects it at claude.ai/customize/connectors
+  and starts a new session. `claude mcp add … && claude /mcp` only works in
+  Claude Code on the owner's own computer.
 
-**Next:** Phase 3 (hosted on Vercel), after the owner confirms. Android
-(Expo, as in Jantahr 2.0) is Phase 7. Nothing goes on the domain until sign-in
-and chat work in the cloud (owner's decision, Oct 27).
+**Next:** the Phase 3 PR to `main` (merge on the owner's OK), then the first
+deploy on the new Supabase project (`hosted.md`), then the DNS record. Phase 4
+after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
+Nothing goes on the domain until sign-in and chat work in the cloud (owner's
+decision, Oct 27).
 
 Agent Reach is installed per container, not in the repo
 (`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
@@ -481,10 +499,11 @@ pnpm dev                         # web :3001, API :3000
 - **MCP**: the old name `@sprintwire/mcp@0.1.0` is on npm; `@stoop/mcp` is not
   published yet (needs the owner's npm login; then deprecate the old one). CI
   publishes on `v*` tags via trusted publishing (`docs/releasing.md`).
-- **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — in progress, guide in
-  `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected. The
-  public pages are switched on by `STOOP_EDITION=cloud`; the hosted app itself
-  (Phase 3) is not built yet.
+- **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — built in Phase 3,
+  first deploy pending; runbook `docs/deploy/hosted.md` (env table, Jantahr-style
+  domain, `VERCEL_PROTECTION_BYPASS` for the Worker while the project has its
+  login screen, Supabase asymmetric keys, known limits). Self-host is
+  unaffected. The public pages are switched on by `STOOP_EDITION=cloud`.
   - Done: `apps/edge` Worker — `WorkspaceHub` DO (the gateway's protocol),
     `DocRoomObject` DO (Hocuspocus wire protocol, so the editor is unchanged),
     `Ticker` DO (alarm → `/api/internal/tick`). Shared vocabulary in
@@ -544,7 +563,10 @@ pnpm dev                         # web :3001, API :3000
     on each `ack` (also after reconnects); (4) that liveness check first ran
     on the shared pool from inside a procedure and deadlocked the
     three-connection hosted pool.
-  - Next: docs (step 10), then the Phase 3 PR, then the real deploy.
+  - Step 10 (Nov 18): the docs, and `workspace.removeMember` now emits
+    `member.removed` on `topics.membership`, so both socket servers cut the
+    removed person off at once (it had been an open item since Phase 1).
+  - Next: the Phase 3 PR, then the first deploy.
 
 ## 9. History
 
@@ -563,6 +585,7 @@ pnpm dev                         # web :3001, API :3000
 | Oct 26–27 | Phase 0 merge; Phase 1 (task management removed, fresh baseline, chat seed, rename); design system and chat polish; landing and legal pages; SEO/GEO/AEO; analytics; PR #1 merged to `main` |
 | Oct 28 | Phase 1e docs merged (PR #2) |
 | Oct 28–30 | Phase 2: Valkey optional, GoTrue sign-in, first-owner setup link, email (invitations, sign-in links, reset, address change), better-auth removed; PR #3 merged to `main`; release image fixed (it had not started since Oct 27) |
+| Oct 30 – Nov 18 | Phase 3: `server-core`, pooler + Postgres limits, edge tickets, internal endpoints and job clock, the API inside Next, the browser on the edge, the whole e2e suite in hosted mode (it found a ticket-after-sign-out hole, a pool deadlock, unsent scheduled messages, and changes lost while subscribing); `stoop.devshipit.com` attached in Vercel |
 
 ## 10. Open items
 
@@ -576,9 +599,10 @@ pnpm dev                         # web :3001, API :3000
 - Launch-day items (owner): GA4 property "Stoop" and its `G-` ID; repo rename
   `sprintwire` → `stoop` (install command and `SAME_AS` in `lib/json-ld.ts`
   expect it); postal address for `POSTAL_ADDRESS` in `lib/marketing.ts`
-  (Razorpay asks); legal review of the terms/privacy/refund pages; free a
-  Supabase project slot; re-add Jantahr's two Razorpay secrets in Vercel as
-  Sensitive.
+  (Razorpay asks); legal review of the terms/privacy/refund pages; reconnect
+  the Supabase connector to the new account; the Cloudflare CNAME for
+  `stoop.devshipit.com` once the deploy works; re-add Jantahr's two Razorpay
+  secrets in Vercel as Sensitive.
 - Unverified: huddles with real microphones across two machines, semantic search
   with a real embeddings key, document backlinks with real data.
 - Decisions waiting on the owner: whether the PR attribution footer is wanted.
@@ -586,6 +610,3 @@ pnpm dev                         # web :3001, API :3000
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
 - `session.activeWorkspaceId` is never written.
-- `workspace.removeMember` never publishes on `topics.membership`, so a removed
-  person's open socket is not cut off (both gateways handle the event; nothing
-  sends it).
