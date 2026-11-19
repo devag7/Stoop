@@ -471,6 +471,11 @@ pnpm dev                         # web :3001, API :3000
   read it after every merge.
 - `pnpm test:e2e` rewrites the tracked `apps/web/next-env.d.ts` — revert it before
   committing.
+- e2e stack ports (51025–59999) sit inside Linux's ephemeral range, so an
+  outgoing connection can hold one when a stack starts ("address already in
+  use"; failed the fresh suite on `main`, Nov 19). CI reserves them
+  (`E2E_RESERVED_PORTS` in ci.yml); `apps/web/lib/e2e-ports.test.ts` fails if a
+  new stack port is not covered.
 - A push to `main` cancels the running CI's e2e job. Push after the last run
   finishes; don't claim green for a cancelled run.
 - Turbo strict env mode strips undeclared vars — add them to `turbo.json`.
