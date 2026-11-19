@@ -153,7 +153,10 @@ describe.skipIf(unreachable !== null)('the hosted API', () => {
       STOOP_HOSTED: 'true',
       NODE_ENV: 'test',
       DATABASE_URL: url.toString(),
-      DATABASE_POOL_MODE: 'session',
+      // Follows the run: CI repeats these suites through PgBouncer in
+      // transaction mode, where prepared statements must be off.
+      DATABASE_POOL_MODE:
+        process.env.DATABASE_POOL_MODE === 'transaction' ? 'transaction' : 'session',
       APP_URL: 'https://stoop.test',
       SUPABASE_URL: supabaseUrl,
       SUPABASE_SECRET_KEY: 'sb_secret_test',
