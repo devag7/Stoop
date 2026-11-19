@@ -11,6 +11,14 @@ concurrency:
 
 env:
   NODE_VERSION: '22'
+  # The ports the e2e stacks listen on (apps/web/e2e/env.ts and the compose
+  # files) sit inside Linux's ephemeral range (32768-60999), which the kernel
+  # also hands to outgoing connections. After a suite has opened thousands of
+  # them, one can hold a stack port when the next stack starts ("address
+  # already in use"; it failed the fresh-install suite on main, Nov 19).
+  # Reserving them keeps the kernel off them. A new stack port must be covered
+  # here: apps/web/lib/e2e-ports.test.ts checks.
+  E2E_RESERVED_PORTS: 51025-51045,55432-55453,58025-58045,59000-59999
 
 jobs:
   verify:
@@ -117,6 +125,8 @@ jobs:
     # database, and drives a browser.
     timeout-minutes: 25
     steps:
+      - name: Keep the e2e stack ports out of the ephemeral range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports="$E2E_RESERVED_PORTS"
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -150,6 +160,8 @@ jobs:
     # the edge Worker in `wrangler dev`. See apps/web/playwright.hosted.config.ts.
     timeout-minutes: 30
     steps:
+      - name: Keep the e2e stack ports out of the ephemeral range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports="$E2E_RESERVED_PORTS"
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
