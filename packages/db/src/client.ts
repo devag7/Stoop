@@ -30,8 +30,22 @@ export interface CreateDbOptions {
   idleTimeout?: number;
   /** Seconds to wait for a connection before failing. */
   connectTimeout?: number;
-  /** `true` for a managed provider, `false` (default) for the compose stack. */
+  /**
+   * TLS. Leave unset and the URL decides (`?sslmode=require` for a managed
+   * provider such as Supabase). Passing `false` here overrides the URL, which
+   * is how a hosted connection once would have gone out in the clear.
+   */
   ssl?: Options<Record<string, never>>['ssl'];
+  /**
+   * `transaction` when a transaction-mode pooler sits in front (Supabase's
+   * port 6543, PgBouncer): it hands each transaction to whichever server
+   * connection is free, so a named prepared statement made on one is missing
+   * on the next. `session` (default) is a direct connection or a session
+   * pooler, where prepared statements are safe and faster. Unset, it follows
+   * `DATABASE_POOL_MODE`, so every client a process makes (tests, the seed)
+   * agrees with the server's.
+   */
+  poolMode?: 'session' | 'transaction';
   /** Emit every statement. Wire this to the Pino logger in development only. */
   logger?: boolean;
   /** Escape hatch for anything postgres-js supports that is not surfaced above. */
@@ -49,7 +63,8 @@ export function createClient(connectionString: string, options: CreateDbOptions 
     max = 10,
     idleTimeout = 30,
     connectTimeout = 10,
-    ssl = false,
+    ssl,
+    poolMode = process.env.DATABASE_POOL_MODE === 'transaction' ? 'transaction' : 'session',
     clientOptions = {},
   } = options;
 
@@ -57,9 +72,9 @@ export function createClient(connectionString: string, options: CreateDbOptions 
     max,
     idle_timeout: idleTimeout,
     connect_timeout: connectTimeout,
-    ssl,
+    ...(ssl === undefined ? {} : { ssl }),
     // Postgres enums, uuid[] and jsonb all round-trip as-is; no custom parsers.
-    prepare: true,
+    prepare: poolMode === 'session',
     ...clientOptions,
   });
 }

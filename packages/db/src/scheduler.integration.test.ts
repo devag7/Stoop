@@ -89,7 +89,7 @@ describe.skipIf(unreachable !== null)('stoop_claim_due_agents', () => {
     // database the files run in parallel, and this one used to reach the
     // tables before `rls.test.ts` had created them. The runner takes an
     // advisory lock, so concurrent runs are safe.
-    await runMigrations(adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     admin = createDb(adminUrl);
     await admin.execute(`drop role if exists ${APP_ROLE}`);
     await admin.execute(

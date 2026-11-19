@@ -103,10 +103,15 @@ export function Inbox({
   );
 
   const userId = session?.user?.id;
-  useTopic(workspaceId && userId ? topics.user(workspaceId, userId) : undefined, () => {
+  const readInbox = () => {
     void utils.inbox.list.cancel().then(() => utils.inbox.list.invalidate());
     void utils.inbox.unreadCount.cancel().then(() => utils.inbox.unreadCount.invalidate());
-  });
+  };
+  useTopic(
+    workspaceId && userId ? topics.user(workspaceId, userId) : undefined,
+    readInbox,
+    readInbox,
+  );
 
   const markAllRead = trpc.inbox.markAllRead.useMutation({
     onSettled: () => {

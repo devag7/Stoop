@@ -13,16 +13,13 @@
 
 import { DurableObject } from 'cloudflare:workers';
 
-import { createAppClient } from './app-client.js';
+import { appClientFor } from './app-client.js';
 import type { Env } from './env.js';
 import { MAX_SLEEP_MS, MIN_SLEEP_MS, nextWake } from './ticker-schedule.js';
 
 export class Ticker extends DurableObject<Env> {
   override async alarm(): Promise<void> {
-    const app = createAppClient({
-      apiOrigin: this.env.API_ORIGIN,
-      secret: this.env.EDGE_INTERNAL_KEY,
-    });
+    const app = appClientFor(this.env);
     let wake = Date.now() + MAX_SLEEP_MS;
     try {
       wake = nextWake(await app.tick(), Date.now());

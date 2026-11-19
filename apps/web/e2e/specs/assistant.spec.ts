@@ -211,6 +211,42 @@ test.describe('assistant', () => {
     await context.close();
   });
 
+  test('a key saved while the list is still loading appears without a reload', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // The page's first read of the key list, held back so the save lands while
+    // it is still in flight. Refreshing the list used to join that read, which
+    // answered from before the key existed, and the key never appeared: the
+    // "flaky" test above, which only lost this race now and then.
+    expect(signedIn.email).toBeTruthy();
+    await app.createFirstWorkspace(slug);
+
+    let held = false;
+    await page.route('**/api/trpc/**', async (route) => {
+      const url = route.request().url();
+      if (held || route.request().method() !== 'GET' || !url.includes('aiKey.list')) {
+        await route.continue();
+        return;
+      }
+      held = true;
+      // Asked now, answered late: the server reads the list before the key is
+      // saved, and the page only hears back after the save has finished.
+      const response = await route.fetch();
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.fulfill({ response }).catch(() => {
+        // The page gave up on it (cancelled): nothing left to deliver.
+      });
+    });
+
+    await page.goto(`/w/${slug}/settings/ai`);
+    await addProviderKey(page, 'sk-ant-e2e-not-a-real-key-RACE');
+    await expectKeySaved(page, 'RACE');
+    expect(held).toBe(true);
+  });
+
   test('revoking a key takes the assistant away again', async ({ page, app, signedIn, slug }) => {
     // Revoking has to take effect on the next request, not at the next restart.
     // A key that is still usable after being revoked is the whole reason the

@@ -10,7 +10,7 @@ import {
   workspaces,
 } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import { type TimerNotification, notifyFromTimer } from './notify.js';
 
@@ -25,7 +25,7 @@ import { type TimerNotification, notifyFromTimer } from './notify.js';
  */
 
 /** Claimed per pass. A bound on how much one instance takes on at once. */
-const BATCH = 50;
+export const REMINDER_BATCH = 50;
 
 export interface DueReminder extends Record<string, unknown> {
   id: string;
@@ -39,7 +39,7 @@ export interface DueReminder extends Record<string, unknown> {
 export interface ReminderJobOptions {
   db: Database;
   bus?: RealtimeBus | undefined;
-  log: FastifyBaseLogger;
+  log: Log;
 }
 
 export interface ReminderJob {
@@ -132,7 +132,7 @@ export function createReminderJob(options: ReminderJobOptions): ReminderJob {
       const due = await db.execute<DueReminder>(sql`
         select * from public.stoop_claim_due_reminders(
           ${now.toISOString()}::timestamptz,
-          ${BATCH}
+          ${REMINDER_BATCH}
         )
       `);
 

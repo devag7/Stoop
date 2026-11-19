@@ -137,6 +137,15 @@ const nextConfig: NextConfig = {
 
   reactStrictMode: true,
 
+  /**
+   * The hosted API (`app/api/[...path]`) loads the server from
+   * `@stoop/server-core`, which Next must not bundle: it is built JavaScript
+   * already, and it carries the Postgres driver, the S3 SDK and nodemailer,
+   * which belong in `node_modules` at run time. Vercel's file tracing follows
+   * the workspace link and ships them. Self-host never loads it.
+   */
+  serverExternalPackages: ['@stoop/server-core'],
+
   // Metadata always in `<head>`. Next streams it into the body for browsers and
   // only waits for crawlers it recognises; an AI agent missing from its list
   // would read a page with no title, canonical or `noindex` in the head.

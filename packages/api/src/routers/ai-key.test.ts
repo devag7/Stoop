@@ -46,7 +46,7 @@ function keyRow(overrides: Record<string, unknown> = {}): Record<string, unknown
  *
  * Deliberately not the real one. What is under test here is whether the
  * procedures seal at all, bind what they should, and keep the result out of
- * their responses — `apps/server/src/secrets.test.ts` is where the ciphertext
+ * their responses — `packages/server-core/src/secrets.test.ts` is where the ciphertext
  * has to actually resist anything.
  */
 function recordingSealer() {

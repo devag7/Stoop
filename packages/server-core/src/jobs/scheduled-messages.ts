@@ -2,7 +2,7 @@ import { appRouter, createCallerFactory } from '@stoop/api';
 import type { Context } from '@stoop/api';
 import { type Database, eq, sql, workspaces } from '@stoop/db';
 import type { RealtimeBus } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 import { notifyFromTimer } from './notify.js';
 
@@ -31,9 +31,9 @@ import { notifyFromTimer } from './notify.js';
  * quietly did not go is the failure this feature must not have.
  */
 
-const BATCH = 20;
+export const SCHEDULED_BATCH = 20;
 /** Long enough that a slow send is not started twice; short enough that a crash is not a day's outage. */
-const LEASE_MINUTES = 5;
+export const SCHEDULED_LEASE_MINUTES = 5;
 const MAX_ATTEMPTS = 3;
 
 export interface DueScheduledMessage extends Record<string, unknown> {
@@ -51,7 +51,7 @@ export interface DueScheduledMessage extends Record<string, unknown> {
 export interface ScheduledMessageJobOptions {
   db: Database;
   bus?: RealtimeBus | undefined;
-  log: FastifyBaseLogger;
+  log: Log;
 }
 
 export interface ScheduledMessageJob {
@@ -152,8 +152,8 @@ export function createScheduledMessageJob(
       const due = await db.execute<DueScheduledMessage>(sql`
         select * from public.stoop_claim_due_scheduled_messages(
           ${now.toISOString()}::timestamptz,
-          make_interval(mins => ${LEASE_MINUTES}),
-          ${BATCH}
+          make_interval(mins => ${SCHEDULED_LEASE_MINUTES}),
+          ${SCHEDULED_BATCH}
         )
       `);
 

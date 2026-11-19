@@ -37,6 +37,12 @@ export interface Session {
   email: string;
   /** Present when the request resolved to a single workspace. */
   activeWorkspaceId?: string;
+  /**
+   * The sign-in session (GoTrue's `session_id`), for a person signed in with
+   * the cookie. Absent for API tokens. Edge tickets carry it, so the edge can
+   * ask whether that session is still signed in.
+   */
+  sessionId?: string;
 }
 
 export interface RequestInfo {

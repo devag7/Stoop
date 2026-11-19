@@ -11,6 +11,7 @@ import { inboxRouter } from './inbox.js';
 import { invitationRouter } from './invitation.js';
 import { messageRouter } from './message.js';
 import { onboardingRouter } from './onboarding.js';
+import { realtimeRouter } from './realtime.js';
 import { savedRouter } from './saved.js';
 import { scheduledMessageRouter } from './scheduled-message.js';
 import { searchRouter } from './search.js';
@@ -44,6 +45,7 @@ export const appRouter = router({
   team: teamRouter,
   inbox: inboxRouter,
   onboarding: onboardingRouter,
+  realtime: realtimeRouter,
   ai: aiRouter,
   aiKey: aiKeyRouter,
   apiToken: apiTokenRouter,

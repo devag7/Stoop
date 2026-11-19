@@ -38,10 +38,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
-import postgres from 'postgres';
+import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type Database, createDb } from './client.js';
+import { type Database, createClient, createDb } from './client.js';
 import { runMigrations } from './migrate.js';
 import { currentWorkspaceScope, withWorkspaceScope } from './scoped.js';
 
@@ -60,7 +60,11 @@ async function probe(url: string | undefined): Promise<string | null> {
     return 'neither TEST_DATABASE_URL nor DATABASE_URL is set';
   }
 
-  const client = postgres(url, { max: 1, connect_timeout: 5, onnotice: () => {} });
+  const client = createClient(url, {
+    max: 1,
+    connectTimeout: 5,
+    clientOptions: { onnotice: () => {} },
+  });
   try {
     await client`select 1`;
     return null;
@@ -145,9 +149,12 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
     // biome-ignore lint/style/noNonNullAssertion: describe.skipIf guarantees this ran only when set.
     const adminUrl = ADMIN_URL!;
 
-    await runMigrations(adminUrl);
+    await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
 
-    admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
+    // Through `createClient`, so it follows DATABASE_POOL_MODE like the app's
+    // own clients: behind a transaction pooler a named prepared statement made
+    // on one server connection is missing on the next.
+    admin = createClient(adminUrl, { max: 1, clientOptions: { onnotice: () => {} } });
 
     // A login identity inside stoop_app. `DROP ... IF EXISTS` first so a
     // crashed previous run cannot leave a stale password behind.

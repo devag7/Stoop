@@ -20,6 +20,7 @@ export type {
   SecretSealer,
   Session,
   StorageSigner,
+  TicketIssuer,
   WorkspaceContext,
 } from './context.js';
 export type { AiToolMeta, ProcedureMeta } from './meta.js';

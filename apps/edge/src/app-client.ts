@@ -14,6 +14,8 @@ import {
   tickResponseSchema,
 } from '@stoop/realtime';
 
+import type { Env } from './env.js';
+
 export interface Principal {
   uid: string;
   sid: string;
@@ -27,8 +29,24 @@ export interface AppClient {
   tick(): Promise<TickResponse>;
 }
 
+/**
+ * The app client for this Worker's settings. `VERCEL_PROTECTION_BYPASS` is
+ * only for an app deployment behind Vercel's login (every URL of an
+ * unlaunched project is): without it Vercel answers the edge's calls with its
+ * sign-in page.
+ */
+export function appClientFor(
+  env: Pick<Env, 'API_ORIGIN' | 'EDGE_INTERNAL_KEY' | 'VERCEL_PROTECTION_BYPASS'>,
+): AppClient {
+  return createAppClient({
+    apiOrigin: env.API_ORIGIN,
+    secret: env.EDGE_INTERNAL_KEY,
+    ...(env.VERCEL_PROTECTION_BYPASS ? { bypass: env.VERCEL_PROTECTION_BYPASS } : {}),
+  });
+}
+
 export function createAppClient(
-  config: { apiOrigin: string; secret: string },
+  config: { apiOrigin: string; secret: string; bypass?: string },
   fetchImpl: typeof fetch = fetch,
 ): AppClient {
   const url = (path: string) => new URL(path, config.apiOrigin).toString();
@@ -37,6 +55,7 @@ export function createAppClient(
     const response = await signedFetch(config.secret, url(path), body, {
       fetch: fetchImpl,
       timeoutMs,
+      ...(config.bypass ? { headers: { 'x-vercel-protection-bypass': config.bypass } } : {}),
     });
     if (!response.ok) throw new Error(`app ${path} answered ${response.status}`);
     return response.json();

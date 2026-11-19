@@ -1,36 +1,31 @@
-import { appRouter, createCallerFactory } from '@stoop/api';
+import { appRouter } from '@stoop/api';
 import type { Context, RateLimiter, StorageSigner } from '@stoop/api';
-import {
-  AuthAttemptLimiter,
-  type RedeemInvitationInput,
-  readClientIp,
-  redeemInvitation,
-  resolveActor,
-} from '@stoop/auth';
+import { resolveActor } from '@stoop/auth';
 import type { Database } from '@stoop/db';
-import { createSmtpMailer, fromHeader } from '@stoop/mail';
 import type { HuddleStore, PresenceStore, RealtimeBus, SignalRelay } from '@stoop/realtime';
-import { AppError } from '@stoop/shared';
-import type { TRPCError } from '@trpc/server';
+import {
+  type Env,
+  REDACTED_PATHS,
+  aiToolsRoute,
+  aiTurnRoute,
+  createRequestContext,
+  createServices,
+  healthRoute,
+  mediaRoute,
+  redeemInvitationRoute,
+  signInOptionsRoute,
+  startJobs,
+  startScheduler,
+  trpcErrorLogger,
+  trpcResponseMeta,
+} from '@stoop/server-core';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { createAgentDriver, turnRequestSchema } from './ai/driver.js';
-import { createAiGateway } from './ai/index.js';
-import { startScheduler } from './ai/scheduler.js';
-import type { Env } from './env.js';
-import { startJobs } from './jobs/index.js';
-import { createMemoryRateLimiter } from './rate-limit.js';
+import { mountRoute, toWebRequest } from './fetch-route.js';
 import { COLLAB_PATH, createCollabServer } from './realtime/collab.js';
 import { REALTIME_PATH, createGateway } from './realtime/gateway.js';
-import { createSecretSealer } from './secrets.js';
 import { registerSetupRoutes } from './setup.js';
-import {
-  type SignIn,
-  registerAuthProxy,
-  registerSignInOptions,
-  signInFromEnv,
-  signInOptions,
-} from './sign-in.js';
+import { registerAuthProxy } from './sign-in.js';
 import { registerWebApp } from './web.js';
 
 /**
@@ -91,35 +86,6 @@ export interface BuildServerOptions {
   https?: { key: Buffer; cert: Buffer };
 }
 
-/**
- * What must never reach the log. Redaction is cheaper than an incident.
- *
- * Two of these are latent rather than live: nothing currently logs a provider
- * credential or a sealed row. They are here because the first person to add a
- * diagnostic near the AI path would otherwise print a plaintext API key, and
- * that is a decision nobody would be making on purpose.
- *
- * `*.credential` rather than `*.key`, deliberately. The plaintext provider key
- * is reached as `credential.key` (`ResolvedProviderKey`), while `key` on its
- * own is also an object-storage key or an idempotency key — the very things a
- * log line needs to find the request it describes. Censoring the container
- * keeps the credential out without blinding the log.
- *
- * `server.redact.test.ts` pins this list to those field names, so renaming the
- * field or trimming an entry fails rather than quietly widening what prints.
- */
-export const REDACTED_PATHS = [
-  'req.headers.authorization',
-  'req.headers.cookie',
-  'res.headers["set-cookie"]',
-  '*.password',
-  '*.token',
-  '*.apiKey',
-  '*.credential',
-  '*.secret',
-  '*.ciphertext',
-] as const;
-
 export async function buildServer({
   env,
   db,
@@ -130,57 +96,19 @@ export async function buildServer({
   https,
 }: BuildServerOptions): Promise<FastifyInstance> {
   /**
-   * Not optional the way `storage` and `realtime` are.
-   *
-   * `ENCRYPTION_MASTER_KEY` is validated at boot, so a server that is running
-   * has one. There is no degraded mode here on purpose: a missing sealer must
-   * refuse to store a provider key, never store one in the clear.
+   * Everything a request needs, built once: sealing, the model gateway, email,
+   * limits, sign-in and the assistant. The same bundle the hosted route
+   * handler builds, so each route behaves the same on either.
    */
-  const secrets = createSecretSealer(env);
-
-  /**
-   * Outbound model-provider requests.
-   *
-   * Holds no credential: one is passed per call, so revoking a key in the UI
-   * takes effect on the next request rather than at the next restart.
-   */
-  const ai = createAiGateway();
-
-  /**
-   * Email from the app itself: invitations, for now.
-   *
-   * The same SMTP settings GoTrue sends its sign-up mail with. None means no
-   * email, never a console stand-in: an invitation that only reached a log
-   * would look sent to the admin who sent it. The invite screen shows the link
-   * either way. Hosted Resend works here too, as `smtp.resend.com`.
-   */
-  const mailer =
-    env.SMTP_HOST && env.MAIL_FROM_ADDRESS
-      ? createSmtpMailer({
-          host: env.SMTP_HOST,
-          ...(env.SMTP_PORT ? { port: env.SMTP_PORT } : {}),
-          ...(env.SMTP_USER ? { user: env.SMTP_USER } : {}),
-          ...(env.SMTP_PASSWORD ? { password: env.SMTP_PASSWORD } : {}),
-          from: fromHeader(env.MAIL_FROM_NAME, env.MAIL_FROM_ADDRESS),
-        })
-      : undefined;
-
-  /**
-   * Request throttling.
-   *
-   * Falls back to a per-process limiter when none is supplied, so a server
-   * built without one is throttled rather than unlimited — the wrong default
-   * here is the one that silently does nothing.
-   */
-  const limits = suppliedLimits ?? createMemoryRateLimiter();
-
-  /**
-   * The assistant.
-   *
-   * Built once: the tool registry is a read of the router, and the router does
-   * not change while the process is running.
-   */
-  const agent = createAgentDriver({ db, router: appRouter, secrets, ai });
+  const services = createServices({
+    env,
+    db,
+    storageReady,
+    ...(storage ? { storage } : {}),
+    ...(suppliedLimits ? { limits: suppliedLimits } : {}),
+    ...(realtime ? { bus: realtime.bus, realtimeMode: realtime.mode ?? 'valkey' } : {}),
+  });
+  const { signIn, identity, agent, bus } = services;
 
   const app = Fastify({
     ...(https ? { https } : {}),
@@ -224,262 +152,21 @@ export async function buildServer({
     // to whatever sits in front anyway.
   });
 
-  // Guesses at an API token, the setup link or an invitation, per address.
-  const limiter = new AuthAttemptLimiter(env.AUTH_ATTEMPTS_PER_MINUTE);
-
-  /**
-   * Supabase Auth: the one way people sign in. Without it (no
-   * `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`, and no hosted Supabase), only API
-   * tokens work; `index.ts` says so at boot and `/api/health` reports
-   * `auth: off`.
-   */
-  const signIn = signInFromEnv(env);
-  /** What every request is resolved with: one place, so no route forgets a credential. */
-  const identity = {
-    db,
-    limiter,
-    ...(signIn ? { supabase: signIn.readCookie } : {}),
-  };
-
-  /**
-   * Liveness and readiness.
-   *
-   * The compose healthcheck and the installer's readiness wait both poll this,
-   * so it must stay cheap and must not require authentication. It touches the
-   * database, because a server that cannot reach Postgres is not ready even
-   * though its event loop is fine.
-   */
-  app.get('/api/health', async (_request, reply) => {
-    try {
-      await db.execute('SELECT 1');
-    } catch {
-      // 503, not 500: this is "not ready yet", which is exactly what an
-      // orchestrator should retry rather than restart. The database is the one
-      // dependency the app genuinely cannot serve without.
-      return reply.status(503).send({
-        status: 'unhealthy',
-        database: 'unreachable',
-      });
-    }
-
-    // Storage or sign-in being down is reported, not fatal. Returning 503 here
-    // would make an orchestrator restart a server that is answering every
-    // request except uploads or new sign-ins — which fixes nothing and takes
-    // the rest down with it. Signed-in people keep working without GoTrue.
-    const auth = await signInHealth(signIn);
-    return {
-      status: storageReady && auth !== 'unreachable' ? 'ok' : 'degraded',
-      database: 'ok',
-      storage: storageReady ? 'ok' : 'unreachable',
-      auth,
-      realtime: realtime?.mode ?? (realtime ? 'valkey' : 'off'),
-      // Configured, not probed: an SMTP round trip per health check would be
-      // a cost on someone else's server.
-      mail: mailer ? 'smtp' : 'off',
-      environment: env.NODE_ENV,
-    };
-  });
-
-  /**
-   * One assistant turn.
-   *
-   * Outside tRPC, and it has to be: a procedure runs its whole body in one
-   * transaction, so a turn that wrote at step one and finished at step five
-   * would hold that row's locks across every model round trip in between. The
-   * driver makes each tool call its own short caller instead — the same shape
-   * the WebSocket gateway uses, and every database touch is still a procedure.
-   *
-   * Authenticated exactly like tRPC is, through `resolveActor`, so a session
-   * cookie or an API token both work and neither is trusted further than the
-   * procedure layer trusts it.
-   */
-  app.post('/api/ai/turn', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw, request.body), identity);
-
-    if (!resolved.session || !resolved.actor) {
-      return reply.status(401).send({ error: 'Sign in to continue.' });
-    }
-
-    const parsed = turnRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.status(400).send({
-        error: 'Some values were not valid.',
-        fieldErrors: parsed.error.flatten().fieldErrors,
-      });
-    }
-
-    // The caller's role in the workspace, resolved through the procedure layer
-    // rather than read here — a membership check written a second time is a
-    // membership check that can disagree with the first.
-    const membership = await createCallerFactory(appRouter)({
-      db,
-      session: resolved.session,
-      actor: resolved.actor,
-      request: resolved.request,
-      observed: {},
-    })
-      .workspace.byId({ workspaceId: parsed.data.workspaceId, id: parsed.data.workspaceId })
-      .catch(() => null);
-
-    if (!membership) {
-      // Not found rather than forbidden, for the reason §9 gives: a workspace
-      // id must not be confirmable by probing it.
-      return reply.status(404).send({ error: 'That workspace does not exist.' });
-    }
-
-    const result = await agent.run({
-      ...parsed.data,
-      userId: resolved.actor.userId,
-      email: resolved.session.email,
-      role: membership.role,
-      surface: 'web',
-    });
-
-    return reply.send(result);
-  });
-
-  /**
-   * The tools this caller may use, in this workspace.
-   *
-   * Served rather than derived by the client, and that is the point. An MCP
-   * binary compiled against a different version of the router than the instance
-   * it connects to would advertise tools the server does not have — and the
-   * failure would be a model choosing one and getting a 404 it cannot explain.
-   * The registry is a read of *this* server's router, so the two cannot drift.
-   *
-   * Narrowed by role, so an agent acting for a guest is never offered a tool it
-   * would be refused. That is a courtesy: the choke point checks the same
-   * permission again when the call arrives.
-   */
-  app.get('/api/ai/tools', async (request, reply) => {
-    const resolved = await resolveActor(toWebRequest(request.raw), identity);
-
-    if (!resolved.session || !resolved.actor) {
-      return reply.status(401).send({ error: 'Sign in to continue.' });
-    }
-
-    const workspaceId = (request.query as { workspaceId?: string })?.workspaceId;
-    if (!workspaceId) {
-      return reply.status(400).send({ error: 'workspaceId is required.' });
-    }
-
-    const membership = await createCallerFactory(appRouter)({
-      db,
-      session: resolved.session,
-      actor: resolved.actor,
-      request: resolved.request,
-      observed: {},
-    })
-      .workspace.byId({ workspaceId, id: workspaceId })
-      .catch(() => null);
-
-    if (!membership) {
-      return reply.status(404).send({ error: 'That workspace does not exist.' });
-    }
-
-    return reply.send({
-      workspace: { id: membership.id, slug: membership.slug, name: membership.name },
-      tools: agent.toolsFor(membership.role),
-    });
-  });
-
-  /**
-   * Redeem an invitation as a brand-new account.
-   *
-   * Not GoTrue's sign-up, which is off on an install with no mail, and
-   * outside tRPC because tRPC's limiter keys on a
-   * signed-in user and this caller has no account yet. So it takes the same
-   * per-IP budget as sign-in instead: the token is 256 bits and cannot be
-   * guessed, but an endpoint that creates accounts should not be free to hammer.
-   * See `redeemInvitation` for why the invitation counts as verification.
-   */
-  app.post('/api/invitations/redeem', async (request, reply) => {
-    const ip = readClientIp(toWebRequest(request.raw).headers) ?? request.ip ?? 'unknown';
-    const verdict = limiter.check(`invitation_redeem:${ip}`);
-    if (!verdict.allowed) {
-      reply.header('retry-after', String(verdict.retryAfter));
-      return reply.status(429).send({ error: 'Too many attempts. Wait a minute and try again.' });
-    }
-
-    if (!signIn) {
-      return reply.status(503).send({ error: 'Sign-in is not set up on this server.' });
-    }
-
-    try {
-      const result = await redeemInvitation(
-        db,
-        signIn.admin,
-        request.body as RedeemInvitationInput,
-      );
-      return reply.status(201).send(result);
-    } catch (error) {
-      if (error instanceof AppError) {
-        const status =
-          error.code === 'NOT_FOUND'
-            ? 404
-            : error.code === 'FORBIDDEN'
-              ? 403
-              : error.code === 'CONFLICT'
-                ? 409
-                : error.code === 'VALIDATION_FAILED'
-                  ? 400
-                  : 500;
-        return reply.status(status).send({ error: error.message });
-      }
-      request.log.error({ err: error }, 'invitation redeem failed');
-      return reply.status(500).send({ error: 'That invitation could not be used.' });
-    }
-  });
-
-  /**
-   * A stored picture, by the path the database holds.
-   *
-   * Avatars and workspace logos live in the same bucket as every other upload,
-   * which means every read of one needs a signature — and a signature expires.
-   * So the column stores this path and never a URL, and this route mints a
-   * fresh signature per request and redirects to it. A picture that still
-   * renders a fortnight later is the whole point.
-   *
-   * Signed in is the whole rule. These are the least sensitive objects in the
-   * system — a face and a logo, shown beside every message their owner has
-   * written — and the key is an unguessable uuid under a workspace prefix. What
-   * this does refuse is the open internet: no session, no picture.
-   */
-  app.get('/api/media/*', async (request, reply) => {
-    if (!storage) {
-      return reply.status(503).send({ error: 'This deployment has no object storage.' });
-    }
-
-    const resolved = await resolveActor(toWebRequest(request.raw), identity);
-    if (!resolved.session || !resolved.actor) {
-      return reply.status(401).send({ error: 'Sign in to continue.' });
-    }
-
-    const key = (request.params as Record<string, string>)['*'] ?? '';
-    // The key came back from a client. Traversal is meaningless to S3, but a
-    // key that walks out of its prefix is not something to sign on request.
-    if (!key || key.includes('..')) {
-      return reply.status(400).send({ error: 'That is not a file.' });
-    }
-
-    try {
-      return reply.redirect(await storage.presignGet(key), 302);
-    } catch (error) {
-      request.log.error({ err: error }, 'could not sign a media URL');
-      return reply.status(502).send({ error: 'That picture could not be fetched.' });
-    }
-  });
+  // The routes shared with the hosted handler: one implementation each, in
+  // `@stoop/server-core/src/http`.
+  mountRoute(app, 'GET', '/api/health', healthRoute(services));
+  mountRoute(app, 'POST', '/api/ai/turn', aiTurnRoute(services));
+  mountRoute(app, 'GET', '/api/ai/tools', aiToolsRoute(services));
+  mountRoute(app, 'POST', '/api/invitations/redeem', redeemInvitationRoute(services));
+  mountRoute(app, 'GET', '/api/media/*', mediaRoute(services));
+  mountRoute(app, 'GET', '/api/sign-in/options', signInOptionsRoute(services));
 
   // A self-hosted GoTrue, reached by browsers at APP_URL/auth/v1, and the
   // one-time link that creates the install's first owner.
   if (signIn?.kind === 'self-host') {
     await registerAuthProxy(app, signIn.internalUrl);
-    registerSetupRoutes(app, { db, signIn, limiter });
+    registerSetupRoutes(app, { db, signIn, limiter: services.attempts });
   }
-  // Which of the email-based sign-in screens this install can offer.
-  registerSignInOptions(app, signInOptions(signIn, mailer !== undefined));
-
-  const bus = realtime?.bus;
 
   /**
    * Scheduled agents, on a timer in this process.
@@ -492,6 +179,7 @@ export async function buildServer({
   const scheduler = startScheduler({
     db,
     agent,
+    ...(bus ? { bus } : {}),
     log: app.log,
     enabled: env.AGENT_SCHEDULER_ENABLED,
   });
@@ -511,61 +199,13 @@ export async function buildServer({
     prefix: '/api/trpc',
     trpcOptions: {
       router: appRouter,
-      createContext: async ({ req }: CreateFastifyContextOptions): Promise<Context> => {
-        const resolved = await resolveActor(toWebRequest(req), identity);
-        return {
-          db,
-          session: resolved.session,
-          actor: resolved.actor,
-          request: resolved.request,
-          ...(bus ? { bus } : {}),
-          ...(storage ? { storage } : {}),
-          secrets,
-          ai,
-          limits,
-          ...(mailer ? { mailer } : {}),
-          appUrl: env.APP_URL,
-          log: req.log,
-          // Filled in by the choke point with the workspace write counter this
-          // request observed, and read back out by `responseMeta` below.
-          observed: {},
-        };
-      },
-
-      /**
-       * Hand the client the workspace's write counter.
-       *
-       * This is the client half of "never a stale read after your own write". A
-       * client remembers the highest value it has seen; a live event at or below
-       * it is the echo of its own optimistic update, and a query response
-       * carrying a lower one is a snapshot from before its write, to be refetched
-       * rather than rendered.
-       *
-       * It rides on a header rather than in the body on purpose. Wrapping every
-       * procedure's output in `{ data, seq }` would change the return type of all
-       * eighty-five of them, every test that asserts on one, and every component
-       * that reads one — to carry a number that belongs to the transport rather
-       * than to any procedure.
-       *
-       * A batched request reports the highest counter any call in it observed.
-       * The fence only ever has to be monotonic and no fresher than the data, and
-       * the batch shares one response.
-       */
-      responseMeta({ ctx }: { ctx?: Context }) {
-        const seq = ctx?.observed?.seq;
-        if (seq === undefined) return {};
-        return { headers: { 'x-stoop-seq': String(seq) } };
-      },
-      onError({ error, path }: { error: TRPCError; path?: string }) {
-        // Only genuine faults are worth waking someone for. A FORBIDDEN or a
-        // NOT_FOUND is the system working as designed.
-        if (error.code === 'INTERNAL_SERVER_ERROR') {
-          app.log.error({ err: error, path }, 'unhandled procedure error');
-        }
-      },
+      createContext: ({ req }: CreateFastifyContextOptions): Promise<Context> =>
+        createRequestContext(services, toWebRequest(req), req.log),
+      // The seq header and error logging, shared with the hosted handler.
+      responseMeta: trpcResponseMeta,
+      onError: trpcErrorLogger(app.log),
     },
   });
-
   /**
    * The WebSocket gateway.
    *
@@ -655,25 +295,6 @@ export async function buildServer({
 }
 
 /**
- * Whether the sign-in server answers. Self-hosted only: a hosted project is
- * Supabase's to watch, and probing it would need its key on every poll.
- */
-async function signInHealth(
-  signIn: SignIn | null,
-): Promise<'ok' | 'unreachable' | 'hosted' | 'off'> {
-  if (!signIn) return 'off';
-  if (signIn.kind === 'hosted') return 'hosted';
-  try {
-    const response = await fetch(`${signIn.internalUrl.replace(/\/+$/, '')}/health`, {
-      signal: AbortSignal.timeout(2000),
-    });
-    return response.ok ? 'ok' : 'unreachable';
-  } catch {
-    return 'unreachable';
-  }
-}
-
-/**
  * The same address, reached by its other local names — in development only.
  *
  * `APP_URL` on a laptop is often a LAN address, because that is what colleagues
@@ -699,29 +320,4 @@ function loopbackAliases(appUrl: string, nodeEnv: string): string[] {
   } catch {
     return [];
   }
-}
-
-/**
- * Adapt a Node request into the web `Request` that `resolveActor` expects.
- */
-function toWebRequest(
-  req: { method?: string; url?: string; headers: NodeJS.Dict<string | string[]> },
-  body?: unknown,
-): Request {
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(req.headers)) {
-    if (Array.isArray(value)) for (const v of value) headers.append(key, v);
-    else if (value !== undefined) headers.set(key, value);
-  }
-
-  const host = headers.get('host') ?? 'localhost';
-  const proto = headers.get('x-forwarded-proto') ?? 'http';
-  const url = new URL(req.url ?? '/', `${proto}://${host}`);
-  const method = req.method ?? 'GET';
-
-  return new Request(url, {
-    method,
-    headers,
-    body: method === 'GET' || method === 'HEAD' || body == null ? undefined : JSON.stringify(body),
-  });
 }

@@ -17,14 +17,14 @@ test('changing the password signs every other device out', async ({
   browser,
   request,
 }) => {
-  await app.createFirstWorkspace(slug);
+  const workspace = await app.createFirstWorkspace(slug);
 
   // Another device, signed in as the same person.
   const laptop = await browser.newContext({ baseURL: WEB_ORIGIN });
   await signInContext(laptop, signedIn);
   const laptopCookies = await laptop.cookies();
   await laptop.close();
-  expect(await socketOpens(browser, laptopCookies)).toBe(true);
+  expect(await socketOpens(browser, laptopCookies, workspace.id)).toBe(true);
 
   await page.goto(`/w/${slug}/settings/profile`);
   await page.getByRole('button', { name: 'Change password' }).click();
@@ -46,7 +46,7 @@ test('changing the password signs every other device out', async ({
   expect(await passwordGrant(request, { email: signedIn.email, password: NEW_PASSWORD })).toBe(200);
   expect(await passwordGrant(request, signedIn)).toBe(400);
   // The other device is out; this one is still in.
-  expect(await socketOpens(browser, laptopCookies)).toBe(false);
+  expect(await socketOpens(browser, laptopCookies, workspace.id)).toBe(false);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
 });

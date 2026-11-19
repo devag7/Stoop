@@ -1,0 +1,50 @@
+{
+  "name": "@stoop/server-core",
+  "version": "0.1.0",
+  "description": "Stoop's server without the framework: environment, storage, sealing, rate limits, sign-in, AI driver and scheduler, due jobs. Used by apps/server (Fastify) and the hosted route handler.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./hosted": {
+      "types": "./dist/hosted-entry.d.ts",
+      "import": "./dist/hosted-entry.js",
+      "default": "./dist/hosted-entry.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.716.0",
+    "@aws-sdk/s3-request-presigner": "^3.1125.0",
+    "@stoop/ai": "workspace:*",
+    "@stoop/api": "workspace:*",
+    "@stoop/auth": "workspace:*",
+    "@stoop/db": "workspace:*",
+    "@stoop/mail": "workspace:*",
+    "@stoop/realtime": "workspace:*",
+    "@stoop/shared": "workspace:*",
+    "@trpc/server": "^11.0.0",
+    "cron-parser": "^5.10.0",
+    "pino": "^10.3.1",
+    "yjs": "^13.6.20",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.6"
+  }
+}

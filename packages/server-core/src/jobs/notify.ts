@@ -9,7 +9,7 @@ import {
   withWorkspaceScope,
 } from '@stoop/db';
 import { type RealtimeBus, createEvent, topics } from '@stoop/realtime';
-import type { FastifyBaseLogger } from 'fastify';
+import type { Log } from '../log.js';
 
 /**
  * A notification written by the server's own timer rather than by a request.
@@ -36,7 +36,7 @@ export interface TimerNotification {
 }
 
 export async function notifyFromTimer(
-  options: { db: Database; bus?: RealtimeBus | undefined; log: FastifyBaseLogger },
+  options: { db: Database; bus?: RealtimeBus | undefined; log: Log },
   workspaceId: string,
   entry: TimerNotification,
   now: Date,

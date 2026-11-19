@@ -5,8 +5,9 @@ import type { Ticker } from './ticker.js';
 /**
  * The Worker's bindings and settings.
  *
- * Secrets (`wrangler secret put …`): `EDGE_INTERNAL_KEY`, and `TURN_KEY_API_TOKEN`
- * if TURN is used. Plain vars live in `wrangler.jsonc`.
+ * Secrets (`wrangler secret put …`): `EDGE_INTERNAL_KEY`, `TURN_KEY_API_TOKEN`
+ * if TURN is used, and `VERCEL_PROTECTION_BYPASS` while the app is behind
+ * Vercel's login. Plain vars live in `wrangler.jsonc`.
  */
 export interface Env {
   HUB: DurableObjectNamespace<WorkspaceHub>;
@@ -26,4 +27,10 @@ export interface Env {
   /** Cloudflare Realtime TURN key, for huddles behind strict NATs. Optional. */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;
+  /**
+   * Vercel's "Protection Bypass for Automation" secret, sent as
+   * `x-vercel-protection-bypass` on calls to the app. Only while the app's
+   * deployments are behind Vercel's login; unset once the app is public.
+   */
+  VERCEL_PROTECTION_BYPASS?: string;
 }

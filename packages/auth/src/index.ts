@@ -58,6 +58,7 @@ export {
 
 export {
   APPROVAL_HEADER,
+  type AttemptLimiter,
   AuthAttemptLimiter,
   type CredentialKind,
   type ResolveActorDeps,
@@ -66,6 +67,7 @@ export {
   readClientIp,
   readRequestInfo,
   resolveActor,
+  resolveTicketPrincipal,
 } from './session.js';
 
 export {

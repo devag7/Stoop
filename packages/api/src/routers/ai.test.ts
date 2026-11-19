@@ -468,7 +468,13 @@ describe('indexing and searching by meaning, on the server', () => {
 
     expect(result).toEqual({ indexed: 1, skipped: 1, more: false });
     expect(embeds).toEqual([
-      { provider: 'openai', model: 'text-embedding-3-small', input: ['Fix the importer'] },
+      {
+        provider: 'openai',
+        model: 'text-embedding-3-small',
+        input: ['Fix the importer'],
+        // The model call cannot hold a hosted function past its cap.
+        signal: expect.any(AbortSignal),
+      },
     ]);
     expect(ops.at(-1)?.where).toContain('text-embedding-3-small');
   });
@@ -534,7 +540,13 @@ describe('indexing and searching by meaning, on the server', () => {
       hits: [],
     });
     expect(embeds).toEqual([
-      { provider: 'openai', model: 'text-embedding-3-small', input: ['billing is broken'] },
+      {
+        provider: 'openai',
+        model: 'text-embedding-3-small',
+        input: ['billing is broken'],
+        // The model call cannot hold a hosted function past its cap.
+        signal: expect.any(AbortSignal),
+      },
     ]);
   });
 });

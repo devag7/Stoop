@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { REDACTED_PATHS } from './server.js';
+import { REDACTED_PATHS } from './log.js';
 
 /**
  * The log redaction list, pinned to the field names secrets actually live in.

@@ -24,7 +24,7 @@ import {
   verifyTicket,
 } from '@stoop/realtime';
 
-import { createAppClient } from '../app-client.js';
+import { appClientFor } from '../app-client.js';
 import type { Env } from '../env.js';
 import { createIceProvider } from '../ice.js';
 import { createMemoryKv } from '../memory-kv.js';
@@ -80,10 +80,7 @@ export class WorkspaceHub extends DurableObject<Env> {
     if (this.hub) return this.hub;
     const workspaceId = this.workspaceId;
     if (!workspaceId) throw new Error('hub: no workspace bound yet');
-    const app = createAppClient({
-      apiOrigin: this.env.API_ORIGIN,
-      secret: this.env.EDGE_INTERNAL_KEY,
-    });
+    const app = appClientFor(this.env);
     const sql = this.sql;
 
     this.hub = createHub({

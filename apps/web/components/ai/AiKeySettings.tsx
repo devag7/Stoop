@@ -60,6 +60,18 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
 
   const keys = trpc.aiKey.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
 
+  /**
+   * Cancel, then invalidate. The page's first read of the list can still be in
+   * flight when a quick person's save succeeds, and React Query joins a first
+   * load that has no data yet instead of starting over: the list came back
+   * from before the key existed, and the new key never appeared (the e2e
+   * suite's "flaky" key test, Oct 2026).
+   */
+  const refreshKeys = async () => {
+    await utils.aiKey.list.cancel();
+    await utils.aiKey.list.invalidate();
+  };
+
   const [provider, setProvider] = useState<Provider>('anthropic');
   const [key, setKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -81,12 +93,12 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
       setInputPrice('');
       setOutputPrice('');
       setBudget('');
-      await utils.aiKey.list.invalidate();
+      await refreshKeys();
     },
   });
 
   const revoke = trpc.aiKey.revoke.useMutation({
-    onSuccess: () => utils.aiKey.list.invalidate(),
+    onSuccess: refreshKeys,
   });
 
   const [editing, setEditing] = useState<string | null>(null);
@@ -99,7 +111,7 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
       // The replacement credential is cleared for the same reason as on create.
       setNewKey('');
       setEditing(null);
-      await utils.aiKey.list.invalidate();
+      await refreshKeys();
     },
   });
 
@@ -400,18 +412,24 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
 
   const tokens = trpc.apiToken.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
 
+  /** Cancel, then invalidate, for the same reason as `refreshKeys` above. */
+  const refreshTokens = async () => {
+    await utils.apiToken.list.cancel();
+    await utils.apiToken.list.invalidate();
+  };
+
   const [name, setName] = useState('Claude Desktop');
   const [minted, setMinted] = useState<string | null>(null);
 
   const create = trpc.apiToken.create.useMutation({
     onSuccess: async (result) => {
       setMinted(result.token);
-      await utils.apiToken.list.invalidate();
+      await refreshTokens();
     },
   });
 
   const revoke = trpc.apiToken.revoke.useMutation({
-    onSuccess: () => utils.apiToken.list.invalidate(),
+    onSuccess: refreshTokens,
   });
 
   return (

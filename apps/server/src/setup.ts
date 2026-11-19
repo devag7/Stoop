@@ -1,5 +1,5 @@
 import {
-  type AuthAttemptLimiter,
+  type AttemptLimiter,
   type FirstOwnerInput,
   createFirstOwner,
   needsFirstOwner,
@@ -11,7 +11,7 @@ import type { Database } from '@stoop/db';
 import { AppError } from '@stoop/shared';
 import type { FastifyInstance } from 'fastify';
 
-import type { SignIn } from './sign-in.js';
+import type { SignIn } from '@stoop/server-core';
 
 /**
  * The one-time setup link that creates a self-hosted install's first owner.
@@ -25,7 +25,7 @@ export function registerSetupRoutes(
   deps: {
     db: Database;
     signIn: Extract<SignIn, { kind: 'self-host' }>;
-    limiter: AuthAttemptLimiter;
+    limiter: AttemptLimiter;
   },
 ): void {
   const { db, signIn, limiter } = deps;
@@ -40,7 +40,7 @@ export function registerSetupRoutes(
       if (typeof value === 'string') headers.set(key, value);
     }
     const ip = readClientIp(headers) ?? request.ip ?? 'unknown';
-    const verdict = limiter.check(`setup:${ip}`);
+    const verdict = await limiter.check(`setup:${ip}`);
     if (!verdict.allowed) {
       reply.header('retry-after', String(verdict.retryAfter));
       return reply.status(429).send({ error: 'Too many attempts. Wait a minute and try again.' });

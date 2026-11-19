@@ -18,7 +18,7 @@
  * session, not a separate identity (§7 rule 4).
  */
 
-import { type Database, and, eq, isNull, sql, users } from '@stoop/db';
+import { type Database, type Transaction, and, eq, isNull, sql, users } from '@stoop/db';
 import type { Actor, RequestInfo, Session } from '@stoop/shared';
 import { AppError, RATE_LIMITS, errors } from '@stoop/shared';
 
@@ -36,17 +36,25 @@ import type { SupabaseClaims, SupabaseCookieReader } from './supabase.js';
 
 const WINDOW_MS = 60_000;
 
+/** How many attempts a caller may make. Sync or async, so callers `await` it. */
+export interface AttemptLimiter {
+  check(
+    key: string,
+    now?: number,
+  ): { allowed: boolean; retryAfter: number } | Promise<{ allowed: boolean; retryAfter: number }>;
+}
+
 /**
  * Sliding-window limiter for credential presentation.
  *
  * The sign-in server meters its own routes, but a bearer token, a setup link
  * and an invitation never touch them: without this, guessing any of the three
  * would be an unmetered path into the system. The limit is
- * `AUTH_ATTEMPTS_PER_MINUTE`. In-memory by design: it protects a
- * single process, and the deployment guide puts a shared limiter at the proxy
- * for multi-instance installs.
+ * `AUTH_ATTEMPTS_PER_MINUTE`. In memory: it protects one process, which is
+ * what a self-hosted install runs. The hosted app, many short-lived instances,
+ * uses a Postgres-backed `AttemptLimiter` instead (`@stoop/server-core`).
  */
-export class AuthAttemptLimiter {
+export class AuthAttemptLimiter implements AttemptLimiter {
   private readonly hits = new Map<string, number[]>();
 
   constructor(
@@ -152,7 +160,7 @@ export interface ResolveActorDeps {
    * again within the hour, so it does not pay for the check.
    */
   requireLiveSession?: boolean;
-  limiter?: AuthAttemptLimiter;
+  limiter?: AttemptLimiter;
   now?: Date;
 }
 
@@ -189,7 +197,11 @@ export async function resolveActor(
     const person = claims ? await supabasePerson(db, claims, requireLiveSession) : null;
     if (person) {
       return {
-        session: { userId: person.id, email: person.email },
+        session: {
+          userId: person.id,
+          email: person.email,
+          ...(claims ? { sessionId: claims.sessionId } : {}),
+        },
         actor: { kind: 'human', userId: person.id },
         request: requestInfo,
         credential: 'cookie',
@@ -203,6 +215,32 @@ export async function resolveActor(
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * The person an edge ticket names, if they are still signed in.
+ *
+ * The hosted edge calls the app back as a ticket's holder (`uid` and `sid`
+ * from the ticket it verified). This is the same check a self-hosted socket
+ * gets on upgrade: the account exists, is not deleted, and that sign-in
+ * session has not ended. Null otherwise, and the caller answers as if the
+ * person were nobody.
+ */
+export async function resolveTicketPrincipal(
+  db: Database | Transaction,
+  principal: { uid: string; sid: string },
+): Promise<{ session: Session; actor: Actor } | null> {
+  if (!UUID.test(principal.uid)) return null;
+  const person = await supabasePerson(
+    db,
+    { userId: principal.uid.toLowerCase(), sessionId: principal.sid, email: null },
+    true,
+  );
+  if (!person) return null;
+  return {
+    session: { userId: person.id, email: person.email, sessionId: principal.sid },
+    actor: { kind: 'human', userId: person.id },
+  };
+}
+
+/**
  * The profile behind a verified Supabase token, or null.
  *
  * Read from `users` rather than taken from the token's claims: the address in
@@ -211,7 +249,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * calls this person, and its absence means they are gone.
  */
 async function supabasePerson(
-  db: Database,
+  db: Database | Transaction,
   claims: SupabaseClaims,
   requireLiveSession: boolean,
 ): Promise<{ id: string; email: string } | null> {
@@ -237,7 +275,7 @@ async function resolveApiToken(
   presented: string,
   context: {
     db: Database;
-    limiter: AuthAttemptLimiter | undefined;
+    limiter: AttemptLimiter | undefined;
     now: Date;
     requestInfo: RequestInfo;
   },
@@ -248,7 +286,7 @@ async function resolveApiToken(
     // Keyed on the client address, not the token: keying on the credential
     // would let an attacker sidestep the limit by varying their guesses.
     const key = `api_token:${requestInfo.ip ?? 'unknown'}`;
-    const verdict = limiter.check(key, now.getTime());
+    const verdict = await limiter.check(key, now.getTime());
     if (!verdict.allowed) throw errors.rateLimited(verdict.retryAfter);
   }
 

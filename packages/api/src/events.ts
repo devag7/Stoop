@@ -103,6 +103,13 @@ export async function publishAll(
   // until the gateway lands. Not an error, and not worth logging per event.
   if (!bus || events.length === 0) return;
 
+  if (bus.publishMany) {
+    await bus.publishMany(events).catch((error: unknown) => {
+      for (const event of events) onError?.(error, event);
+    });
+    return;
+  }
+
   await Promise.all(
     events.map((event) =>
       bus.publish(event).catch((error: unknown) => {

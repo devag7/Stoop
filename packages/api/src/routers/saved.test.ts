@@ -180,3 +180,22 @@ describe('changing one', () => {
     expect(removal?.params).toContain(USER_ID);
   });
 });
+
+describe('waking the hosted job clock', () => {
+  it('asks to be woken when a reminder is set, at its time', async () => {
+    const at = new Date(Date.now() + 3_600_000);
+    const woken: Date[] = [];
+    const fake = createFakeDb({
+      replies: [[{ id: MESSAGE_ID }], [], [savedRow({ remindAt: at })]],
+    });
+    const caller = createCallerFactory(savedRouter)(
+      fakeContext(fake.db, {
+        wake: async (time) => {
+          woken.push(time);
+        },
+      }),
+    );
+    await caller.add({ messageId: MESSAGE_ID, remindAt: at });
+    expect(woken).toEqual([at]);
+  });
+});

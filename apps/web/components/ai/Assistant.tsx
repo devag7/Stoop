@@ -15,7 +15,7 @@ import { type FormEvent, useRef, useState } from 'react';
  * channel at step one and finished at step five would hold that row's locks
  * across every model call in between. `POST /api/ai/turn` drives the loop
  * outside a transaction and makes each tool call its own procedure. See
- * `apps/server/src/ai/driver.ts`.
+ * `packages/server-core/src/ai/driver.ts`.
  *
  * Everything else here *is* tRPC: approving a change, declining it, and the
  * key check that decides whether to offer the assistant at all.

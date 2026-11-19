@@ -9,10 +9,15 @@ in [`infra/README.md`](../../infra/README.md) or [`DEPLOY-AWS.md`](../../DEPLOY-
 instead. Both are simpler. This guide exists because a server costs money and
 these three services, used together, do not.
 
-> **Status.** The Cloudflare half (`apps/edge`) and the database steps below are
-> built and tested. The app half — running the API on Vercel — is the next piece
-> of work; steps that depend on it are marked **(coming)**. Do not point real
-> users at this until those are done.
+> **Status (Nov 2026).** Everything here is built and tested together: CI runs
+> the whole end-to-end suite against this shape on every pull request ("End to
+> end (hosted)": the app as `next start` with the API inside it, Postgres
+> behind a transaction pooler, a Supabase-style sign-in server, and the Worker
+> in `wrangler dev`). It has not yet been run against a real Supabase project,
+> real R2 and Vercel's own servers; the first deploy does that.
+>
+> Addresses below are ours: the app at `stoop.devshipit.com`, the Worker at
+> `stoop-rt.devshipit.com`. Use your own domain in their place.
 
 ---
 
@@ -20,8 +25,8 @@ these three services, used together, do not.
 
 | What | Where | Why there |
 |---|---|---|
-| The web app and its API | **Vercel**, at `app.<your-domain>` | Serves pages and answers requests. Nothing there lives longer than one request. |
-| Live updates, presence, typing, huddle calls, documents edited together, the scheduler's clock | **Cloudflare Worker** (`apps/edge`), at `rt.<your-domain>` | These need connections that stay open. Cloudflare's Durable Objects hold them cheaply. |
+| The web app and its API | **Vercel**, at `stoop.devshipit.com` | Serves pages and answers requests. Nothing there lives longer than one request. |
+| Live updates, presence, typing, huddle calls, documents edited together, the scheduler's clock | **Cloudflare Worker** (`apps/edge`), at `stoop-rt.devshipit.com` | These need connections that stay open. Cloudflare's Durable Objects hold them cheaply. |
 | The database | **Supabase** (Postgres 17 + pgvector) | Same database as self-host, same security rules. |
 | Uploaded files | **Cloudflare R2** | 10 GB free and no charge for downloads. |
 | Sign-up and invitation emails | **Resend** | 100 emails a day free. |
@@ -40,8 +45,8 @@ Read this before you start. These are the catches.
 - **Supabase's free database is 500 MB, and the project pauses after 7 days with
   no activity.** The scheduler's clock talks to it every minute, which should
   keep it awake; check the dashboard in the first week. There are no
-  downloadable backups on the free plan, so the deploy workflow takes its own
-  (coming).
+  downloadable backups on the free plan: take your own with `pg_dump` over the
+  session pooler until a scheduled backup exists.
 - **Cloudflare's free plan allows 100,000 Worker requests a day.** Each open tab
   sends a heartbeat every 10 seconds, and 20 of those count as one request. A
   small team is far inside the limit.
@@ -131,7 +136,7 @@ openssl rand -hex 24   # STOOP_API_PASSWORD
    ```json
    [
      {
-       "AllowedOrigins": ["https://app.<your-domain>"],
+       "AllowedOrigins": ["https://stoop.devshipit.com"],
        "AllowedMethods": ["GET", "PUT", "HEAD"],
        "AllowedHeaders": ["content-type"],
        "MaxAgeSeconds": 3600
@@ -146,9 +151,12 @@ openssl rand -hex 24   # STOOP_API_PASSWORD
 ## Step 4 — the live half (Cloudflare Worker)
 
 1. In `apps/edge/wrangler.jsonc`, set:
-   - `APP_ORIGIN` and `API_ORIGIN` to `https://app.<your-domain>`;
+   - `APP_ORIGIN` and `API_ORIGIN` to `https://stoop.devshipit.com`;
    - `EDGE_TICKET_PUBLIC_KEY` to the public key from step 1;
-   - uncomment `routes` and put `rt.<your-domain>` in it.
+   - uncomment `routes` and put `stoop-rt.devshipit.com` in it. One level
+     under your domain, not `rt.stoop.devshipit.com`: Cloudflare's free
+     certificate covers `*.devshipit.com` only. Cloudflare makes its DNS
+     record itself, because the domain is in the same account.
 2. Deploy it:
 
    ```bash
@@ -158,7 +166,13 @@ openssl rand -hex 24   # STOOP_API_PASSWORD
    npx wrangler deploy
    ```
 
-3. Check it answers: `https://rt.<your-domain>/health` should say `ok`.
+3. Check it answers: `https://stoop-rt.devshipit.com/health` should say `ok`.
+4. While the Vercel project keeps its login screen (Deployment Protection),
+   the Worker cannot reach the app's `/api/internal/*`. Vercel project →
+   Settings → Deployment Protection → **Protection Bypass for Automation** →
+   create a secret, then give the Worker the same value:
+   `npx wrangler secret put VERCEL_PROTECTION_BYPASS`. Delete both once the
+   site is public.
 
 Optional, for huddles behind strict firewalls: Cloudflare dashboard → Realtime →
 TURN → create a key, put its id in `TURN_KEY_ID` in `wrangler.jsonc`, and run
@@ -187,9 +201,14 @@ Then, in the Supabase dashboard, under **Authentication**:
    | Change email address | `change-email.html` | Confirm your new email address for Stoop |
    | Invite user | `invite.html` | You have been invited to Stoop |
 
-3. **URL configuration**: Site URL `https://<your-domain>`, and redirect URLs
-   `https://<your-domain>/**`. Every email link comes back through
+3. **URL configuration**: Site URL `https://stoop.devshipit.com`, and redirect
+   URLs `https://stoop.devshipit.com/**` (add the project's `*.vercel.app`
+   address too while you test there). Every email link comes back through
    `/auth/callback`.
+5. **Project Settings → JWT keys**: use the asymmetric signing keys (ES256),
+   not the legacy shared secret. Stoop checks every sign-in against the
+   project's published keys (`/auth/v1/.well-known/jwks.json`) and has no copy
+   of a shared secret to check with.
 4. **Sign In / Providers → Email**: keep "Confirm email" and "Secure email
    change" on, and set the email OTP expiry to `3600` (an hour, which is what
    the screens tell people).
@@ -197,48 +216,90 @@ Then, in the Supabase dashboard, under **Authentication**:
 Self-hosted installs need none of this: their sign-in server sends the same
 emails, with the same subjects, through the SMTP settings in `.env`.
 
-## Step 6 — the app (Vercel) **(coming)**
+## Step 6 — the app (Vercel)
 
-This step lands with the hosted-mode server changes. It will be: import the
-repository, set the root directory to `apps/web`, add the settings listed here,
-and point `stoop.devshipit.com` at Vercel with a DNS-only (grey cloud) record in
-Cloudflare, as Vercel recommends.
+1. Import the repository in Vercel. Root directory `apps/web`; the framework
+   is detected as Next.js. Set the **Function Region** to the one nearest your
+   Supabase project (Mumbai, `bom1`, beside Supabase's `ap-south-1`): every
+   request makes a few database round trips.
+2. Add these settings (Project → Settings → Environment Variables,
+   Production). The ones marked *secret* are pasted by you and never go
+   anywhere else.
 
-One setting already exists: `STOOP_EDITION=cloud`. It turns on the public pages
-(landing page at `/`, pricing, self-host, contact, and the terms, privacy,
-refund and delivery pages Razorpay checks before issuing live keys) and the
-`robots.txt`, `sitemap.xml` and `llms.txt` that go with them. Without it the
-app behaves as a self-hosted install: `/` goes straight to sign-in and the
-public pages are not found.
+   | Setting | Value |
+   |---|---|
+   | `STOOP_HOSTED` | `true`: the API runs inside the app (`app/api/[...path]`). Without it every `/api/*` answers 404. |
+   | `STOOP_EDITION` | `cloud`: the public pages and `robots.txt`, `sitemap.xml`, `llms.txt`. |
+   | `APP_URL` | `https://stoop.devshipit.com` |
+   | `DATABASE_URL` | *secret.* The transaction-pooler address from step 2.5, ending `?sslmode=require`. |
+   | `DATABASE_POOL_MODE` | `transaction` (the pooler cannot keep prepared statements). |
+   | `SUPABASE_URL` | `https://<ref>.supabase.co` |
+   | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key (public: the browser uses it). |
+   | `SUPABASE_SECRET_KEY` | *secret.* The project's secret key (`sb_secret_…`), for creating accounts from invitations. |
+   | `ENCRYPTION_MASTER_KEY` | *secret.* From step 1. Losing it makes saved AI keys unreadable. |
+   | `S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+   | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | *secret.* The R2 token from step 3. |
+   | `S3_BUCKET`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | `stoop`, `auto`, `true` |
+   | `EDGE_URL` | `https://stoop-rt.devshipit.com` |
+   | `EDGE_INTERNAL_KEY` | *secret.* From step 1, the same value the Worker has. |
+   | `EDGE_TICKET_PRIVATE_KEY` | *secret.* From step 1. The Worker has only the public half. |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | `smtp.resend.com`, `465`, `resend` (invitations the app sends itself) |
+   | `SMTP_PASSWORD` | *secret.* The Resend API key from step 5. |
+   | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `stoop@devshipit.com`, `Stoop` |
+   | `GA_MEASUREMENT_ID` | Optional. `G-…`, Google Analytics on the public pages after consent. Public. |
 
-Two more, for measuring visits to those public pages only (`lib/analytics.ts`):
+   A missing or wrong setting does not take the site down silently: `/api/*`
+   answers "The server is misconfigured" and the function log names the
+   setting.
+3. Deploy, then check `https://<project>.vercel.app/api/health`: `status`
+   `ok`, `database` `ok`, `auth` `hosted`, `realtime` `edge`.
+4. Try it on that `vercel.app` address before the domain: sign up (the email
+   arrives through Resend), create a workspace, send a message, open it in a
+   second browser and watch it arrive, edit a document from both, schedule a
+   message two minutes out.
+5. **The domain**, the same way as `jantahr.devshipit.com`:
+   - Vercel project → Domains → add `stoop.devshipit.com` (already done for
+     ours).
+   - Cloudflare → `devshipit.com` → DNS → add a **CNAME** record, name
+     `stoop`, target the one Vercel shows for it (for ours
+     `d07b2c8889bf5150.vercel-dns-017.com`), **proxy off** (grey cloud).
+     Vercel issues its own certificate; Cloudflare's proxy in front would get
+     in the way of that and of Razorpay's webhooks later.
+   - That record is the moment the site is public. Add it only once step 4
+     works.
 
-- `GA_MEASUREMENT_ID=G-…`: Google Analytics 4, loaded only after a visitor
-  clicks Allow in the cookie banner. Unset means no Google Analytics and no
-  banner. The ID is public; it is not a secret.
-- Vercel Web Analytics needs no variable. Switch it on in the Vercel project
-  (Analytics tab); the app renders it only when `VERCEL=1`, which Vercel sets.
+Vercel Web Analytics needs no setting: switch it on in the project's
+Analytics tab (the app renders it only on Vercel, on the public pages).
 
-After the first production deploy, run `node apps/web/scripts/indexnow-ping.mjs`
-so Bing and the other IndexNow engines recrawl, and submit
-`https://stoop.devshipit.com/sitemap.xml` in Google Search Console. The
-`devshipit.com` domain property there already covers the subdomain.
+After the first production deploy on the domain, run
+`node apps/web/scripts/indexnow-ping.mjs` so Bing and the other IndexNow
+engines recrawl, and submit `https://stoop.devshipit.com/sitemap.xml` in
+Google Search Console. The `devshipit.com` domain property there already
+covers the subdomain.
 
-## Still to come
+### Known limits
 
-Tracked in the plan, in this order:
-
-1. **Hosted mode in the app** — the API on Vercel, the `/api/internal/*`
-   endpoints the Worker calls, tickets for sockets and documents, the scheduler
-   pass behind the Worker's clock, and database settings for Supabase's pooler.
-2. **A deploy workflow** — migrations, hardening, Worker and app in order, plus a
-   nightly database backup to R2.
-3. **An end-to-end run of the whole suite in hosted mode**, in CI.
+- A document is saved through the app in one request, and Vercel caps a
+  request at 4.5 MB, so about 3 MB of document state. Far beyond normal
+  writing; a document full of pasted images would hit it.
+- A function runs for at most 300 s (the assistant's longest turn; model calls
+  give up after 60 s each).
+- Each running copy of the app keeps three database connections. Supabase's
+  pooler shares them out; raise `DATABASE_POOL_MAX` only on a paid plan.
+- Scheduled messages and reminders go out on time: the app wakes the
+  Worker's clock when one is scheduled. Scheduled agents wait for the next
+  once-a-minute check.
 
 ## When something is wrong
 
-- **`/health` on `rt.` does not answer**: the route in `wrangler.jsonc` is not
-  set, or the domain is not on Cloudflare.
+- **`/health` on `stoop-rt.` does not answer**: the route in `wrangler.jsonc`
+  is not set, or the domain is not on Cloudflare.
+- **Every `/api/*` is 404**: `STOOP_HOSTED=true` is missing on Vercel.
+- **Scheduled messages never send, live updates never arrive** while the
+  project has its login screen: the Worker needs `VERCEL_PROTECTION_BYPASS`
+  (step 4.4).
+- **Nobody can sign in, though Supabase says they did**: the project still
+  signs with the legacy shared secret (step 5.5).
 - **Live updates never arrive but pages work**: `EDGE_INTERNAL_KEY` differs
   between Vercel and Cloudflare. They must be the same value.
 - **Sockets close straight away with code 4401**: `EDGE_TICKET_PUBLIC_KEY` on

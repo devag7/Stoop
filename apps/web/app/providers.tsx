@@ -4,6 +4,7 @@ import { RealtimeProvider } from '@/components/realtime/RealtimeProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AuthProvider } from '@/lib/auth-client';
 import type { AuthConfig } from '@/lib/auth/config';
+import type { RealtimeConfig } from '@/lib/realtime/config';
 import { createTrpcClient, trpc } from '@/lib/trpc';
 import { IconContext } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -16,7 +17,15 @@ const ICONS = { size: 18, weight: 'regular', color: 'currentColor' } as const;
  * One QueryClient per browser session, created inside a `useState` initialiser
  * so a module-level singleton is never shared between requests on the server.
  */
-export function Providers({ auth, children }: { auth: AuthConfig; children: ReactNode }) {
+export function Providers({
+  auth,
+  realtime,
+  children,
+}: {
+  auth: AuthConfig;
+  realtime: RealtimeConfig;
+  children: ReactNode;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -42,7 +51,7 @@ export function Providers({ auth, children }: { auth: AuthConfig; children: Reac
           a query — the socket has to be able to reach the cache that events are
           about.
         */}
-          <RealtimeProvider>
+          <RealtimeProvider edgeUrl={realtime.edgeUrl}>
             {/*
             One icon set, one default: 18px, regular weight, the current text
             colour. Components override the size where a surface needs it and

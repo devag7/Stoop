@@ -7,7 +7,7 @@ stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Where things stand (Oct 30, 2026)
+## 1. Where things stand (Nov 18, 2026)
 
 **Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
 open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
@@ -41,21 +41,39 @@ made it; `docs/PROJECT.md` §phases has the durable version.
   email over SMTP, first owner by setup link, invitations / sign-in links /
   password reset / address change by email, better-auth removed. Details in §7.
 - Built for later phases, not wired in yet: `packages/shared/src/plans.ts`,
-  `packages/billing` (Razorpay), `apps/edge` (Cloudflare Worker).
+  `packages/billing` (Razorpay).
+
+**On `claude/clever-dirac-hqkfqs`, for the Phase 3 PR:** the hosted edition,
+built and tested end to end in CI (details in §8): `server-core`, pooler-safe
+client, Postgres rate limits, edge tickets, the internal endpoints and job
+clock, the API inside Next, the browser on the edge, the whole e2e suite in
+hosted mode, and the bugs that found. Not yet deployed.
 
 **Outside the repo:**
 - Vercel project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
   `team_G6PEG9HDqG9zrCJTKHE2TbTR`): root `apps/web`, `STOOP_EDITION=cloud`,
-  Vercel login on every URL. Connected to git (deploys `main`; READY on
-  Oct 30), **no custom domain** until launch.
+  Vercel login on every URL. Connected to git (deploys `main`, previews every
+  branch push). **`stoop.devshipit.com` is attached (Nov 18) but has no DNS
+  record**, so nothing is served there. Going live is one Cloudflare record,
+  as for Jantahr: CNAME `stoop` → `d07b2c8889bf5150.vercel-dns-017.com`,
+  proxy off (`docs/deploy/hosted.md` step 6). The owner once wrote
+  "stoop.typebit.com": a slip for devshipit (typebit.com is a for-sale
+  domain on Atom). Domain, email (`stoop@devshipit.com`) and operator
+  ("devshipit") stay as they are.
 - Search Console: the `devshipit.com` Domain property (TXT on Cloudflare)
   already covers the subdomain; submit the sitemap at launch.
-- Supabase: the free org allows two active projects and both are used
-  (jantahr, rentwise). Creating `stoop` needs the owner to pause one or upgrade.
+- Supabase: the owner made a new account with project `wicmzrvrvnllsabvxjip`
+  (Nov 2) for Stoop. The Supabase connector in cloud sessions still signs in
+  to the old account (jantahr, rentwise, invite), so it cannot see the new
+  project until the owner reconnects it at claude.ai/customize/connectors
+  and starts a new session. `claude mcp add … && claude /mcp` only works in
+  Claude Code on the owner's own computer.
 
-**Next:** Phase 3 (hosted on Vercel), after the owner confirms. Android
-(Expo, as in Jantahr 2.0) is Phase 7. Nothing goes on the domain until sign-in
-and chat work in the cloud (owner's decision, Oct 27).
+**Next:** the Phase 3 PR to `main` (merge on the owner's OK), then the first
+deploy on the new Supabase project (`hosted.md`), then the DNS record. Phase 4
+after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
+Nothing goes on the domain until sign-in and chat work in the cloud (owner's
+decision, Oct 27).
 
 Agent Reach is installed per container, not in the repo
 (`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
@@ -135,9 +153,12 @@ GPL/AGPL/SSPL (LGPL `sharp`/libvips is a documented exception in `NOTICE`).
 ## 4. Architecture
 
 ```
-apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — UI only
-apps/server  Fastify: tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway, Hocuspocus (in-process),
-             AI turn route, agent scheduler, automations; mounts Next as a catch-all
+apps/web     Next.js 15 (App Router, React 19), Tailwind v4 — the UI; hosted, also the API
+             (one catch-all route over server-core, off unless STOOP_HOSTED=true)
+apps/server  Fastify (self-host): tRPC, the /auth/v1 proxy to GoTrue, WS realtime gateway,
+             Hocuspocus (in-process), AI turn route; mounts Next as a catch-all
+packages/server-core  the server minus the framework: env, storage, sealing, rate limits,
+             sign-in mode, AI adapters + agent driver + scheduler, due jobs, document text
 apps/mcp     MCP server over stdio, published as @stoop/mcp
 packages/db        Drizzle schema, migrations (drizzle/), seed, migrate runner
 packages/api       tRPC routers + Zod + RBAC — THE CHOKE POINT
@@ -185,6 +206,25 @@ Key mechanics:
   `channel.byId` every time. Topics `stp:1:<workspaceId>:<scope>[:<id>]`.
   Event types must be `letters.letters` (validated at emit). Notification events
   carry no body.
+  Hosted, the socket is the edge's (another host, no cookie): the browser gets a
+  60-second Ed25519 ticket from `realtime.ticket` / `realtime.collabTicket` (human
+  sessions only; it names the GoTrue `sessionId` now on `Session`) and sends it as
+  the first frame or the Hocuspocus token. `resolveTicketPrincipal` is the edge
+  callbacks' live-session check.
+  The edge calls the app back on `/api/internal/{realtime/authorize, collab/load,
+  collab/save, tick}` (`server-core/src/http/internal.ts`): HMAC over method,
+  path and exact body with `EDGE_INTERNAL_KEY` (404 without one), then the
+  ticket's person re-checked, then procedures run as them. A caller rethrows
+  procedure errors as `TRPCError`, so read the code from either (`failureCode`;
+  checking only `AppError` turned every private channel into a 500). Vercel's
+  deployment protection blocks those calls unless the edge has
+  `VERCEL_PROTECTION_BYPASS`.
+- **Job clock (hosted)**: no timers on Vercel. The edge's Ticker DO calls
+  `/api/internal/tick`; `createClock` runs one pass of reminders, scheduled
+  messages and (one) scheduled agent, answers `more` when a batch came back
+  full and `nextDueAt` from `stoop_next_due_at()` (migration `0008`, mirrors
+  the claim rules). Model calls time out at `MODEL_CALL_TIMEOUT_MS` (60 s) so
+  a pass stays under the function cap.
 - **Activity, notifications, inbox** are written inside the mutation's transaction.
 - **Private channels** are a query predicate (public, or a membership row with
   `leftAt` null), not RLS. Invisible ⇒ NOT_FOUND. Posting requires membership.
@@ -217,11 +257,17 @@ Key mechanics:
   context (https or localhost). `STOOP_ICE_SERVERS` empty by default on
   purpose (no public STUN leak); strict networks need TURN.
 - **Rate limits**: Valkey-backed with Valkey, in-memory without (one replica), fail open, before `authed`.
-  `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
+  Hosted (many instances, no Valkey): `api:` stays per instance, `ai:`/`auth:`/`import:`
+  and credential guesses go to Postgres (`stoop_rate_limit_hit`, migration `0007`,
+  `createTieredRateLimiter`). `AUTH_ATTEMPTS_PER_MINUTE` configurable. `TRUST_PROXY` defaults off.
+- **Poolers**: `DATABASE_POOL_MODE=transaction` behind a transaction pooler (Supabase 6543,
+  PgBouncer) turns prepared statements off. TLS comes from the URL (`?sslmode=require`);
+  never pass `ssl: false` with a hosted URL, it overrides the URL. Migrations need a direct
+  or session connection (they hold a session advisory lock).
 - **Degrade, don't die**: only the DB is a hard dependency. `/api/health` returns
   200 "degraded" if S3/Valkey are down, 503 only for the DB.
 - **Env contract**: a variable exists only if code reads it. It must match across
-  `apps/server/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
+  `packages/server-core/src/env.ts`, `infra/docker-compose.yml`, `infra/.env.example`
   (and Helm); `env-contract.test.ts` enforces it.
 
 ---
@@ -270,7 +316,17 @@ as an account skill) plus this repo's habits:
 - **Migrations are generated** (`pnpm db:generate`), never hand-written, so snapshots
   stay chained.
 - React Query: **cancel then invalidate** after a write, or a refresh joins a stale
-  in-flight request (two real bugs).
+  in-flight request (three real bugs). A first load with no data yet is joined,
+  not restarted, even with `cancelRefetch`; that was the long "flaky"
+  `assistant.spec.ts:110` (a saved AI key never appeared; fixed Oct 31, pinned
+  by "a key saved while the list is still loading", which holds the response
+  with `route.fetch()` then `fulfill`, since holding the request hides the race).
+- **Inside a procedure, use `ctx.db` only, never the shared pool** (or a
+  `services.db` captured elsewhere). A request already holds a connection for
+  its transaction; asking the pool for a second one deadlocks as soon as every
+  connection is held that way. The hosted pool is three per instance, and the
+  hosted e2e run hung on it (Nov 2). Hooks a procedure calls take its `db`
+  (`TicketIssuer.issue(claims, { db })`).
 - Drizzle: use `inArray`, not `= ANY(${arr})`. `exists()` does not parenthesise a
   raw `sql` fragment. A raw `sql` template can't bind a JS `Date`.
 - Claim queues with `WITH picked AS MATERIALIZED (SELECT … FOR UPDATE SKIP
@@ -317,6 +373,7 @@ pnpm dev                         # web :3001, API :3000
   Mailpit 51025 (SMTP) / 58025 (API), app 3100/3101; it runs without Valkey,
   the default self-host shape. The fresh-install stack (`E2E_FRESH=1`):
   Postgres 55442, MinIO 59010, GoTrue 59989, Mailpit 51035/58035, app 3110/3111.
+  The hosted stack (`E2E_HOSTED=1`, `test:e2e:hosted`): see §8.
 - **Sign-in (Phase 2, done Oct 30):** GoTrue (`supabase/auth`, pinned digest)
   owns accounts in the `auth` schema; `infra/postgres/auth-init.sql` makes its
   role (`supabase_auth_admin`, password `AUTH_DB_PASSWORD`) and schema, and
@@ -331,8 +388,8 @@ pnpm dev                         # web :3001, API :3000
   without them. Server side (step 3): `AUTH_JWT_SECRET` + `AUTH_INTERNAL_URL`
   (self-host) or `SUPABASE_URL` + `SUPABASE_SECRET_KEY` (hosted) turn it on;
   `resolveActor` reads an `stp_` bearer token, else the `sb-stoop-auth-token` cookie,
-  sockets also call `stoop_auth_session_alive`, and `apps/server/src/sign-in.ts`
-  proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
+  sockets also call `stoop_auth_session_alive`, `packages/server-core/src/sign-in.ts`
+  picks the mode, and `apps/server/src/sign-in.ts` proxies `/auth/v1/*` to GoTrue (never `/admin`, cookies stripped, caller IP in
   `X-Stoop-Client-Ip` for GoTrue's rate limits).
   Step 4: the web signs in through GoTrue only (`lib/auth-client.ts`,
   `@supabase/ssr` with the fixed cookie name; runtime `AuthConfig` from the
@@ -389,7 +446,9 @@ pnpm dev                         # web :3001, API :3000
   `/api/health` reports `realtime: in-process`. Correct for one replica only;
   more than one needs Valkey (compose profile `valkey`).
 - Gates: `pnpm lint` (Biome 1.9), `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
-  `pnpm license:check`. CI jobs: Lint·Typecheck·Test, End to end, Helm chart,
+  `pnpm license:check`. CI jobs: Lint·Typecheck·Test (which also reruns the database
+  suites through PgBouncer in transaction mode, `.github/pgbouncer/`, with migrations on
+  `TEST_MIGRATION_DATABASE_URL`), End to end, Helm chart,
   License policy, Provenance guard; Release builds multi-arch on native runners and
   smoke-tests the image; Deploy is inert until `DEPLOY_HOST`/`DEPLOY_SSH_KEY`/
   `DEPLOY_KNOWN_HOSTS` exist.
@@ -399,8 +458,8 @@ pnpm dev                         # web :3001, API :3000
 - Read each gate's exit code (`cmd; echo "lint=$?"`). Twice "lint ok" was printed by
   an `echo` after a failing command and CI went red.
 - `biome check --write` silently skips "unsafe" fixes.
-- `apps/server` loads `@stoop/api` and `@stoop/auth` from **dist**: rebuild
-  them and restart after edits (`tsx watch` only watches `apps/server/src`).
+- `apps/server` loads `@stoop/api`, `@stoop/auth` and `@stoop/server-core` from
+  **dist**: rebuild them and restart after edits (`tsx watch` only watches `apps/server/src`).
 - Never run `next build` while `next dev` is running (corrupts `.next`).
 - `apps/web/next.config.ts` must import nothing local. Next resolves a local
   `.ts` import there only when the process runs from `apps/web`; the image
@@ -440,10 +499,11 @@ pnpm dev                         # web :3001, API :3000
 - **MCP**: the old name `@sprintwire/mcp@0.1.0` is on npm; `@stoop/mcp` is not
   published yet (needs the owner's npm login; then deprecate the old one). CI
   publishes on `v*` tags via trusted publishing (`docs/releasing.md`).
-- **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — in progress, guide in
-  `docs/deploy/hosted.md`, plan approved Oct 26. Self-host is unaffected. The
-  public pages are switched on by `STOOP_EDITION=cloud`; the hosted app itself
-  (Phase 3) is not built yet.
+- **Hosted mode (Cloudflare + Vercel + Supabase, $0)** — built in Phase 3,
+  first deploy pending; runbook `docs/deploy/hosted.md` (env table, Jantahr-style
+  domain, `VERCEL_PROTECTION_BYPASS` for the Worker while the project has its
+  login screen, Supabase asymmetric keys, known limits). Self-host is
+  unaffected. The public pages are switched on by `STOOP_EDITION=cloud`.
   - Done: `apps/edge` Worker — `WorkspaceHub` DO (the gateway's protocol),
     `DocRoomObject` DO (Hocuspocus wire protocol, so the editor is unchanged),
     `Ticker` DO (alarm → `/api/internal/tick`). Shared vocabulary in
@@ -456,11 +516,57 @@ pnpm dev                         # web :3001, API :3000
     against a stand-in app; in CI).
   - Sockets on the edge authenticate with a first-frame ticket, not the cookie
     (the edge is another host); recorded in the PROJECT.md decision log.
-  - Next: app side — `/api/internal/{realtime/authorize, collab/load,
-    collab/save, tick}`, `realtime.ticket` / `document.collabTicket`
-    procedures, Next route handler on Vercel, pooler-safe DB client
-    (`prepare:false`, SSL), Postgres rate limiter, mailer, client ticket auth
-    + per-workspace socket routing (Phase 3, after Supabase Auth in Phase 2).
+  - Done in Phase 3 so far: `server-core`, pooler-safe client, shared rate
+    limits, tickets, the internal endpoints, the job clock, and the API inside
+    Next: `apps/web/app/api/[...path]/route.ts` → `lib/hosted-api.ts`, inert
+    (404, server never loaded) unless `STOOP_HOSTED=true`; then
+    `@stoop/server-core/hosted` (`createHostedApp`, `loadHostedEnv`) builds
+    everything once per instance. Hosted settings on top of the shared ones:
+    `STOOP_HOSTED`, `EDGE_URL`, `EDGE_INTERNAL_KEY`, `EDGE_TICKET_PRIVATE_KEY`
+    (they are not in `.env.example`: self-host never reads them). Only
+    `x-real-ip` is trusted there (`trustedRequest` drops `cf-connecting-ip`
+    and `x-forwarded-for`, which a client can set on Vercel). Not served
+    hosted: `/api/setup*`, `/auth/v1` (browsers go to Supabase). `server-core`
+    is in `serverExternalPackages`, so Next does not bundle it. S3 checksums
+    are `WHEN_REQUIRED` everywhere (R2 refuses SDK checksums on presigned PUTs).
+  - The browser side (step 8): `realtimeConfigFromEnv` (root layout →
+    `Providers` → `RealtimeProvider edgeUrl`, read per request) is
+    `{edgeUrl}` only with `STOOP_HOSTED=true` and `EDGE_URL`. Hosted,
+    `lib/realtime/routed.ts` holds one ticketed socket per workspace
+    (`/realtime?ws=`; topic → workspace from `stp:1:<ws>:`), each a
+    `createRealtimeClient` with `authenticate`: ticket first frame, nothing
+    else until `ready`, 4401 → new ticket, 4403 → stop and a `revoked`
+    error. `DocumentEditor` uses `/collab?room=<ws>:<doc>` with a
+    `realtime.collabTicket` token and rebuilds the provider after a refusal
+    (≤ 5, then "Can't connect"); the count resets on `onSynced`, not on
+    `connected` (that fires before authentication). `RealtimeProvider`'s
+    context memo must include the forced re-render, or a client that stays
+    `closed` until first use is never handed to anyone.
+  - Step 9, the whole e2e suite in hosted mode (`pnpm --filter @stoop/web
+    test:e2e:hosted`, CI job "End to end (hosted)"): `next build` + `next
+    start` with `STOOP_HOSTED`, Postgres behind PgBouncer (transaction
+    mode), GoTrue signing with a per-run ES256 key behind
+    `e2e/hosted/gateway.mjs` (Supabase's `/auth/v1` front: secret key →
+    service token, CORS, client IP), MinIO for R2 (bucket made by the stack
+    script), and the Worker in `wrangler dev`. Ports: Postgres 55452,
+    PgBouncer 55453, MinIO 59020, GoTrue 59979, gateway 59978, Mailpit
+    51045/58045, web 3121, edge 3122. Self-host-only specs are left out in
+    `playwright.hosted.config.ts` (on each project: a project's own
+    `testIgnore` replaces the top-level one) or `test.skip(HOSTED, why)`.
+  - What it found, all fixed: (1) a signed-out session could still get a
+    ticket for up to an hour, so tickets now require a live session
+    (`createTicketIssuer({ isLive })`); (2) nothing woke the edge's clock,
+    so `ctx.wake(at)` (`lib/wake.ts`, after commit) pokes the Ticker when a
+    message or reminder is scheduled; (3) a change committed between a
+    view's first read and its subscription being live was lost, so
+    `subscribe(topic, listener, onLive)` / `useTopic(…, onLive)` reads again
+    on each `ack` (also after reconnects); (4) that liveness check first ran
+    on the shared pool from inside a procedure and deadlocked the
+    three-connection hosted pool.
+  - Step 10 (Nov 18): the docs, and `workspace.removeMember` now emits
+    `member.removed` on `topics.membership`, so both socket servers cut the
+    removed person off at once (it had been an open item since Phase 1).
+  - Next: the Phase 3 PR, then the first deploy.
 
 ## 9. History
 
@@ -479,6 +585,7 @@ pnpm dev                         # web :3001, API :3000
 | Oct 26–27 | Phase 0 merge; Phase 1 (task management removed, fresh baseline, chat seed, rename); design system and chat polish; landing and legal pages; SEO/GEO/AEO; analytics; PR #1 merged to `main` |
 | Oct 28 | Phase 1e docs merged (PR #2) |
 | Oct 28–30 | Phase 2: Valkey optional, GoTrue sign-in, first-owner setup link, email (invitations, sign-in links, reset, address change), better-auth removed; PR #3 merged to `main`; release image fixed (it had not started since Oct 27) |
+| Oct 30 – Nov 18 | Phase 3: `server-core`, pooler + Postgres limits, edge tickets, internal endpoints and job clock, the API inside Next, the browser on the edge, the whole e2e suite in hosted mode (it found a ticket-after-sign-out hole, a pool deadlock, unsent scheduled messages, and changes lost while subscribing); `stoop.devshipit.com` attached in Vercel |
 
 ## 10. Open items
 
@@ -492,17 +599,14 @@ pnpm dev                         # web :3001, API :3000
 - Launch-day items (owner): GA4 property "Stoop" and its `G-` ID; repo rename
   `sprintwire` → `stoop` (install command and `SAME_AS` in `lib/json-ld.ts`
   expect it); postal address for `POSTAL_ADDRESS` in `lib/marketing.ts`
-  (Razorpay asks); legal review of the terms/privacy/refund pages; free a
-  Supabase project slot; re-add Jantahr's two Razorpay secrets in Vercel as
-  Sensitive.
+  (Razorpay asks); legal review of the terms/privacy/refund pages; reconnect
+  the Supabase connector to the new account; the Cloudflare CNAME for
+  `stoop.devshipit.com` once the deploy works; re-add Jantahr's two Razorpay
+  secrets in Vercel as Sensitive.
 - Unverified: huddles with real microphones across two machines, semantic search
   with a real embeddings key, document backlinks with real data.
-- Watch: flaky `assistant.spec.ts:110` (hydration race).
 - Decisions waiting on the owner: whether the PR attribution footer is wanted.
 - Owner's chores: run the AWS or
   Oracle deploy, upload `project-structure-conventions.skill`, re-test `install.sh`
   on fresh Ubuntu/Debian/macOS, bump GitHub Actions off Node 20 when v5 tags exist.
 - `session.activeWorkspaceId` is never written.
-- `workspace.removeMember` never publishes on `topics.membership`, so a removed
-  person's open socket is not cut off (both gateways handle the event; nothing
-  sends it).

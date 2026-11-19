@@ -13,7 +13,10 @@
  * hands it, so `e2e/env.ts` stays the only place that decides where things live.
  *
  * Consumed environment:
- *   E2E_COMPOSE_FILE            compose file to bring up (skipped when unset)
+ *   E2E_COMPOSE_FILE            compose file(s) to bring up, comma-separated
+ *                               (skipped when unset)
+ *   E2E_HOSTED                  "1" for the hosted stack: also makes the file
+ *                               bucket, which the hosted app does not do itself
  *   E2E_MIGRATION_DATABASE_URL  owner connection; migrations need DDL
  *   DATABASE_URL                the app role, reported in failures for context
  */
@@ -24,6 +27,11 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 
 const COMPOSE_FILE = process.env.E2E_COMPOSE_FILE;
+const COMPOSE_ARGS = (COMPOSE_FILE ?? '')
+  .split(',')
+  .filter(Boolean)
+  .flatMap((file) => ['-f', file]);
+const HOSTED = process.env.E2E_HOSTED === '1';
 const PROJECT = process.env.E2E_COMPOSE_PROJECT ?? 'stoop-e2e';
 const FRESH = process.env.E2E_FRESH === '1';
 const MIGRATION_DATABASE_URL = process.env.E2E_MIGRATION_DATABASE_URL;
@@ -32,6 +40,7 @@ const MIGRATOR = 'packages/db/dist/migrate.js';
 async function main() {
   if (COMPOSE_FILE) await startServices();
   await migrate();
+  if (HOSTED) await makeBucket();
 }
 
 async function startServices() {
@@ -39,13 +48,13 @@ async function startServices() {
     // The fresh-install suite needs a database nobody has used: a run left
     // behind by the last one would already have its owner.
     if (FRESH) {
-      await run('docker', ['compose', '-p', PROJECT, '-f', COMPOSE_FILE, 'down', '-v'], {
+      await run('docker', ['compose', '-p', PROJECT, ...COMPOSE_ARGS, 'down', '-v'], {
         maxBuffer: 32 * 1024 * 1024,
       });
     }
     await run(
       'docker',
-      ['compose', '-p', PROJECT, '-f', COMPOSE_FILE, 'up', '-d', '--wait', '--wait-timeout', '120'],
+      ['compose', '-p', PROJECT, ...COMPOSE_ARGS, 'up', '-d', '--wait', '--wait-timeout', '120'],
       { maxBuffer: 32 * 1024 * 1024 },
     );
   } catch (error) {
@@ -57,7 +66,7 @@ async function startServices() {
       'This suite needs Postgres, MinIO, GoTrue and Mailpit. Start a Docker daemon and',
       'try again, or bring them up by hand:',
       '',
-      `  docker compose -f ${COMPOSE_FILE} up -d --wait`,
+      `  docker compose ${COMPOSE_ARGS.join(' ')} up -d --wait`,
       '',
       'Already have a database you would rather use? Point the suite at it and',
       'nothing here runs at all:',
@@ -75,6 +84,31 @@ async function startServices() {
  * and means a missing `packages/db/dist` fails here — with a message about
  * building — instead of as a mystery 500 in a browser three minutes later.
  */
+/**
+ * The hosted app never creates its bucket (an R2 bucket is made once, by
+ * hand), so the stack makes MinIO's, with the same function self-host uses.
+ */
+async function makeBucket() {
+  try {
+    await run(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        [
+          "import { createStorageClient, ensureBucket } from './packages/server-core/dist/storage.js';",
+          'const env = { S3_ENDPOINT: process.env.S3_ENDPOINT, S3_REGION: "us-east-1", S3_FORCE_PATH_STYLE: true,',
+          '  S3_ACCESS_KEY_ID: process.env.S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY: process.env.S3_SECRET_ACCESS_KEY };',
+          'await ensureBucket(createStorageClient(env), process.env.S3_BUCKET);',
+        ].join('\n'),
+      ],
+      { maxBuffer: 32 * 1024 * 1024 },
+    );
+  } catch (error) {
+    fail(['The file bucket could not be made on the hosted stack.', '', detail(error)]);
+  }
+}
+
 async function migrate() {
   if (!MIGRATION_DATABASE_URL) {
     fail(['E2E_MIGRATION_DATABASE_URL is not set, so the schema cannot be applied.']);

@@ -27,7 +27,7 @@
  */
 
 import postgres from 'postgres';
-import { COMPOSE_FILE, DATABASE_URL, USING_EXTERNAL_DATABASE, WEB_ORIGIN } from './env';
+import { COMPOSE_FILE, DATABASE_URL, HOSTED, USING_EXTERNAL_DATABASE, WEB_ORIGIN } from './env';
 
 /** Present after `0001_initial_schema.sql`. Absent means nothing has migrated. */
 const CANARY_TABLES = ['users', 'workspaces', 'members', 'channels', 'threads', 'messages'];
@@ -60,7 +60,14 @@ export default async function globalSetup(): Promise<void> {
 }
 
 async function assertDatabaseIsUsable(): Promise<void> {
-  const sql = postgres(DATABASE_URL, { max: 1, connect_timeout: 10, onnotice: () => {} });
+  // Hosted, this goes through the transaction pooler, as the app does: no
+  // prepared statements there.
+  const sql = postgres(DATABASE_URL, {
+    max: 1,
+    connect_timeout: 10,
+    onnotice: () => {},
+    prepare: !HOSTED,
+  });
 
   try {
     const rows = await sql<{ table_name: string }[]>`

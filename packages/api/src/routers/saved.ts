@@ -14,6 +14,7 @@ import {
 } from '@stoop/db';
 import { errors } from '@stoop/shared';
 import { z } from 'zod';
+import { wakeAt } from '../lib/wake.js';
 
 import { visibleTo } from '../lib/channel-access.js';
 import { router, workspaceProcedure } from '../trpc.js';
@@ -204,6 +205,9 @@ export const savedRouter = router({
         ...(input.note ? { note: input.note } : {}),
         ...(input.remindAt ? { remindAt: input.remindAt } : {}),
       };
+
+      // Runs only if this request commits; a rolled-back save wakes nothing.
+      wakeAt(ctx, input.remindAt);
 
       const column = input.messageId ? savedItems.messageId : savedItems.documentId;
       const value = (input.messageId ?? input.documentId) as string;

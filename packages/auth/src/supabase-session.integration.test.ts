@@ -26,7 +26,7 @@ import { runMigrations } from '@stoop/db/migrate';
 import { stringToBase64URL } from '@supabase/ssr';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { resolveActor } from './session.js';
+import { resolveActor, resolveTicketPrincipal } from './session.js';
 import { STOOP_AUTH_COOKIE, createSupabaseVerifier, supabaseCookieReader } from './supabase.js';
 
 const ADMIN_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -101,6 +101,14 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
     return { user, email, session, cookie: cookieFor(session) };
   }
 
+  /** GoTrue's `session_id`, read out of the access token inside a cookie. */
+  const sessionIdOf = (cookie: string): string => {
+    const json = Buffer.from(cookie.split('=base64-')[1] ?? '', 'base64url').toString();
+    const token = (JSON.parse(json) as { access_token: string }).access_token;
+    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString());
+    return payload.session_id as string;
+  };
+
   const resolve = (cookie: string | null, requireLiveSession = false) =>
     resolveActor(new Request('http://localhost/', { headers: cookie ? { cookie } : {} }), {
       db: asApp,
@@ -109,7 +117,7 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
     });
 
   beforeAll(async () => {
-    const migrated = await runMigrations(adminUrl);
+    const migrated = await runMigrations(process.env.TEST_MIGRATION_DATABASE_URL ?? adminUrl);
     expect(migrated.authHooks).toBe(true);
     admin = createDb(adminUrl);
     gotrue = createGoTrueAdmin({ url: gotrueUrl, token: () => serviceRoleToken(secret) });
@@ -141,7 +149,8 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
     const { user, email, cookie } = await signIn('ada');
     const resolved = await resolve(cookie);
     expect(resolved.credential).toBe('cookie');
-    expect(resolved.session).toEqual({ userId: user.id, email });
+    // The sign-in session rides along, for the edge tickets that name it.
+    expect(resolved.session).toEqual({ userId: user.id, email, sessionId: sessionIdOf(cookie) });
     expect(resolved.actor).toEqual({ kind: 'human', userId: user.id });
   });
 
@@ -159,6 +168,27 @@ describe.skipIf(unreachable !== null)('a Supabase sign-in, end to end', () => {
     // An HTTP request still gets through until the token expires: the accepted
     // risk of short-lived tokens checked locally (JWT expiry is an hour).
     expect((await resolve(cookie, false)).actor).not.toBeNull();
+  });
+
+  it('vouches for an edge ticket only while its sign-in session lasts', async () => {
+    const { user, cookie, session } = await signIn('ticket');
+    const sid = sessionIdOf(cookie);
+
+    expect(await resolveTicketPrincipal(asApp, { uid: user.id, sid })).toMatchObject({
+      session: { userId: user.id, sessionId: sid },
+      actor: { kind: 'human', userId: user.id },
+    });
+    // Someone else's id with this session: refused.
+    expect(await resolveTicketPrincipal(asApp, { uid: randomUUID(), sid })).toBeNull();
+    // Not a uuid at all: refused without a query.
+    expect(await resolveTicketPrincipal(asApp, { uid: 'nobody', sid })).toBeNull();
+
+    const signOut = await fetch(`${gotrueUrl}/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${session.access_token}` },
+    });
+    expect(signOut.status).toBe(204);
+    expect(await resolveTicketPrincipal(asApp, { uid: user.id, sid })).toBeNull();
   });
 
   it('refuses a valid token whose account has been deleted', async () => {
