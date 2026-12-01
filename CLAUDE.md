@@ -7,7 +7,7 @@ stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Where things stand (Nov 18, 2026)
+## 1. Where things stand (Dec 1, 2026)
 
 **Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
 open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
@@ -43,37 +43,45 @@ made it; `docs/PROJECT.md` §phases has the durable version.
 - Built for later phases, not wired in yet: `packages/shared/src/plans.ts`,
   `packages/billing` (Razorpay).
 
-**On `claude/clever-dirac-hqkfqs`, for the Phase 3 PR:** the hosted edition,
-built and tested end to end in CI (details in §8): `server-core`, pooler-safe
-client, Postgres rate limits, edge tickets, the internal endpoints and job
-clock, the API inside Next, the browser on the edge, the whole e2e suite in
-hosted mode, and the bugs that found. Not yet deployed.
+**Phase 3 is merged** (PR #5, merge `538a83f`; CI port fix PR #6, `2749c5c`):
+the hosted edition, built and tested end to end in CI (details in §8).
 
-**Outside the repo:**
-- Vercel project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
-  `team_G6PEG9HDqG9zrCJTKHE2TbTR`): root `apps/web`, `STOOP_EDITION=cloud`,
-  Vercel login on every URL. Connected to git (deploys `main`, previews every
-  branch push). **`stoop.devshipit.com` is attached (Nov 18) but has no DNS
-  record**, so nothing is served there. Going live is one Cloudflare record,
-  as for Jantahr: CNAME `stoop` → `d07b2c8889bf5150.vercel-dns-017.com`,
-  proxy off (`docs/deploy/hosted.md` step 6). The owner once wrote
-  "stoop.typebit.com": a slip for devshipit (typebit.com is a for-sale
-  domain on Atom). Domain, email (`stoop@devshipit.com`) and operator
-  ("devshipit") stay as they are.
-- Search Console: the `devshipit.com` Domain property (TXT on Cloudflare)
-  already covers the subdomain; submit the sitemap at launch.
-- Supabase: the owner made a new account with project `wicmzrvrvnllsabvxjip`
-  (Nov 2) for Stoop. The Supabase connector in cloud sessions still signs in
-  to the old account (jantahr, rentwise, invite), so it cannot see the new
-  project until the owner reconnects it at claude.ai/customize/connectors
-  and starts a new session. `claude mcp add … && claude /mcp` only works in
-  Claude Code on the owner's own computer.
+**The first deploy (Nov 19 – Dec 1), state on Dec 1:**
+- **Supabase** project `hveaapcoxdtudlxzcmhz` ("Stoop", Mumbai, Postgres 17
+  GA; an earlier OrioleDB-alpha project was deleted: OrioleDB tables allow
+  only B-tree indexes, and our GIN/HNSW indexes need heap). `init.sql`, all
+  10 migrations (ledger `public.__drizzle_migrations`) and `harden.sql` were
+  applied by the owner from the Mac. Verified through the connector: RLS
+  forced on every tenant table, `stoop_api` not superuser/BYPASSRLS, auth
+  triggers bound, anon/authenticated have no grants, ES256 signing keys.
+  Never apply migrations with the connector's `apply_migration`: it skips
+  the drizzle ledger and the next `migrate.js` would re-run everything.
+- **Cloudflare** account `ecfbb26a5dcddc8c7d8a9add747e5e17`, zone
+  `devshipit.com` `27273cdb5f182aec03305a23ef8e9be5`: R2 bucket `stoop` with
+  CORS for the domain and `stoop-gilt.vercel.app`; Worker `stoop-edge` live
+  on `https://stoop-rt.devshipit.com` (custom domain; fallback
+  `stoop-edge.devagarwalla2016.workers.dev`), origins = the domain plus the
+  Vercel address. A Cloudflare API token is a network secret on the Default
+  cloud environment (`api.cloudflare.com`), so sessions can call the API and
+  run `wrangler` with `CLOUDFLARE_API_TOKEN=proxy-injected`.
+- **Domain**: CNAME `stoop` → `d07b2c8889bf5150.vercel-dns-017.com` (proxy
+  off) is live; Vercel reports it correctly configured. The owner chose to go
+  straight to the domain (Nov 30), overriding the Oct 27 "test first" rule.
+- **Vercel** project `stoop` (`prj_phKizPXw7Eu4MIxXBJr5DquDkYEn`, team
+  `devagarwalla2004-6429s-projects`): every non-secret setting is in (incl.
+  `APP_URL`/`EDGE_URL` on the domains), region `bom1`, Node 22, Vercel
+  login on every URL except the custom domain.
+- **Left**: the owner runs `node scripts/hosted-setup.mjs` on the Mac (it
+  sets the 9 sensitive Vercel settings, the Supabase secret key and Auth
+  settings, the app role password and the Worker secret), then a production
+  redeploy and the browser test (sign-up, two-browser chat, documents,
+  upload, scheduled message). Supabase advisors to follow up: wrap
+  `current_setting()` in RLS policies in a sub-select; 7 unindexed FKs.
+- Search Console: the `devshipit.com` Domain property already covers the
+  subdomain; submit the sitemap once the app works.
 
-**Next:** the Phase 3 PR to `main` (merge on the owner's OK), then the first
-deploy on the new Supabase project (`hosted.md`), then the DNS record. Phase 4
-after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
-Nothing goes on the domain until sign-in and chat work in the cloud (owner's
-decision, Oct 27).
+**Next:** finish and verify the deploy, then Phase 4 after the owner
+confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
 
 Agent Reach is installed per container, not in the repo
 (`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
@@ -604,9 +612,8 @@ pnpm dev                         # web :3001, API :3000
 - Launch-day items (owner): GA4 property "Stoop" and its `G-` ID; repo rename
   `sprintwire` → `stoop` (install command and `SAME_AS` in `lib/json-ld.ts`
   expect it); postal address for `POSTAL_ADDRESS` in `lib/marketing.ts`
-  (Razorpay asks); legal review of the terms/privacy/refund pages; reconnect
-  the Supabase connector to the new account; the Cloudflare CNAME for
-  `stoop.devshipit.com` once the deploy works; re-add Jantahr's two Razorpay
+  (Razorpay asks); legal review of the terms/privacy/refund pages; run
+  `scripts/hosted-setup.mjs` (see §1); re-add Jantahr's two Razorpay
   secrets in Vercel as Sensitive.
 - Unverified: huddles with real microphones across two machines, semantic search
   with a real embeddings key, document backlinks with real data.
