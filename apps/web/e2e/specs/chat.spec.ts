@@ -345,4 +345,35 @@ test.describe('chat', () => {
 
     await expect(box).toHaveValue('lost in transit\nmeanwhile', { timeout: 15_000 });
   });
+  test('a file attached to a thread reply arrives with the reply', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // The thread's composer offered an attach button, but the reply arrived
+    // as just the file's name, with no file (found Dec 2).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'logs please');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByText('logs please', { exact: true }).hover();
+    await page.getByRole('button', { name: 'Reply in thread' }).click();
+    const thread = page.getByRole('complementary', { name: 'Thread' });
+    await expect(thread.getByText('No replies yet')).toBeVisible();
+
+    await thread.getByRole('textbox', { name: /Message thread/ }).fill('here they are');
+    await thread.locator('input[type="file"]').setInputFiles({
+      name: 'crash.log',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('segfault'),
+    });
+    await expect(thread.getByText('crash.log')).toBeVisible();
+    await thread.getByRole('textbox', { name: /Message thread/ }).press('Enter');
+
+    // The size is only shown once the stored file is listed on the reply.
+    await expect(thread.getByText('8 B')).toBeVisible({ timeout: 15_000 });
+  });
 });
