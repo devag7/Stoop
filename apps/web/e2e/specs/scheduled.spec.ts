@@ -29,7 +29,10 @@ test.describe('send later', () => {
       workspaceId: workspace.id,
       channelId: channel.id,
       body: 'standup notes are in the doc',
-      sendAt: new Date(Date.now() + 6 * SECOND).toISOString(),
+      // Far enough out for the two page loads below to finish first. At six
+      // seconds, a busy full-suite run (Dec 3) loaded them after it had been
+      // posted, and the "not yet" check below failed on a correct app.
+      sendAt: new Date(Date.now() + 15 * SECOND).toISOString(),
     });
 
     // While it waits, it is on the Scheduled tab and nowhere in the channel.
@@ -40,7 +43,7 @@ test.describe('send later', () => {
 
     await page.goto(`/w/${slug}/c/${channel.id}`);
     await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
-    // Not yet a message. (Checked once, early: it is due in six seconds.)
+    // Not yet a message. (Checked once, early: it is due in fifteen seconds.)
     expect(await page.getByText('standup notes are in the doc').count()).toBe(0);
 
     // Then the timer posts it, and the open tab shows it with no reload.
