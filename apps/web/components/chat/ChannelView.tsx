@@ -22,6 +22,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
+import { coversPage, useBackToClose } from '@/lib/back-to-close';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
 import { ChatCircleText, Hash, LockSimple, PushPin, UserPlus, X } from '@phosphor-icons/react';
@@ -253,6 +254,10 @@ export function ChannelView({
   useEffect(() => {
     if (requestedThread) setThreadRoot(requestedThread);
   }, [requestedThread]);
+  // Where the thread covers the channel, the phone's Back closes it instead
+  // of leaving the channel. Beside the channel on a wide screen, Back keeps
+  // its usual meaning.
+  useBackToClose(threadRoot !== null, () => setThreadRoot(null), coversPage());
 
   // What `@` offers: the people in the workspace and its teams.
   const [mentionQuery, setMentionQuery] = useState('');
@@ -783,7 +788,9 @@ function ThreadPanel({
   return (
     <aside
       aria-label="Thread"
-      className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface md:static md:w-[400px] md:shrink-0 md:border-l xl:w-[440px]"
+      // Over the channel below `lg`: beside it, a 400px panel left the
+      // channel itself about 40px wide on a tablet (768–1000px).
+      className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-border-subtle border-b px-4">
         <div className="min-w-0">

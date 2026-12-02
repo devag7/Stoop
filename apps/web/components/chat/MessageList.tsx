@@ -520,6 +520,13 @@ export function MessageList({
                       (pickerFor === message.id || tapped === message.id) &&
                         'pointer-events-auto opacity-100',
                     )}
+                    // Choosing an action lets go of the message, the way a
+                    // phone's action sheet closes; the ⋮ menu keeps it, since
+                    // its list opens from here.
+                    onClickCapture={(event) => {
+                      const button = (event.target as Element).closest('button');
+                      if (button && !button.hasAttribute('aria-haspopup')) setTapped(null);
+                    }}
                   >
                     {onReact
                       ? quick.map((emoji) => (
