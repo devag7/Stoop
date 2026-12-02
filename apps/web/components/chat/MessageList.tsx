@@ -8,6 +8,7 @@ import { glyphFor } from '@/lib/chat/emoji';
 import { quickReactions, useRecentEmoji } from '@/lib/chat/emoji-recents';
 import { relativeTime } from '@/lib/dates';
 import { type Mentioned, RichText } from '@/lib/rich-text';
+import { useCoarsePointer } from '@/lib/touch';
 import {
   BookmarkSimple,
   CaretRight,
@@ -175,6 +176,7 @@ export function MessageList({
   // lets go. A mouse keeps hovering, as before.
   const [tapped, setTapped] = useState<string | null>(null);
   const lastPointer = useRef<string>('mouse');
+  const touch = useCoarsePointer();
 
   useEffect(() => {
     if (!tapped) return;
@@ -433,8 +435,9 @@ export function MessageList({
                           onChange={(event) => setDraft(event.target.value)}
                           onKeyDown={(event) => {
                             if (event.key === 'Escape') setEditingId(null);
-                            // Enter saves and Shift+Enter breaks the line, as in the composer.
-                            if (event.key === 'Enter' && !event.shiftKey) {
+                            // Enter saves and Shift+Enter breaks the line, as in the composer;
+                            // on a phone keyboard Enter is a new line and Save saves.
+                            if (event.key === 'Enter' && !event.shiftKey && !touch) {
                               event.preventDefault();
                               event.currentTarget.form?.requestSubmit();
                             }

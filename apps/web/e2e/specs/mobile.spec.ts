@@ -140,3 +140,33 @@ test('on a tablet the thread covers the channel instead of squeezing it', async 
   // navigation), not a 400px column squeezing the channel beside it.
   expect(Math.round(box?.width ?? 0)).toBe(Math.round(main?.width ?? -1));
 });
+
+test('on a phone keyboard Enter adds a line, the box grows, and Send sends', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  // A phone keyboard has no Shift+Enter, so a message of more than one line
+  // could not be typed: Enter always sent (found Dec 3). The box also stayed
+  // one line high.
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'hello');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  const box = page.getByRole('textbox', { name: /Message Engineering/ });
+  await box.tap();
+  const oneLine = (await box.boundingBox())?.height ?? 0;
+
+  await box.pressSequentially('first line');
+  await page.keyboard.press('Enter');
+  await box.pressSequentially('second line');
+  await page.keyboard.press('Enter');
+  await box.pressSequentially('third line');
+  await expect(box).toHaveValue('first line\nsecond line\nthird line');
+  expect((await box.boundingBox())?.height ?? 0).toBeGreaterThan(oneLine + 20);
+
+  await page.getByRole('button', { name: 'Send message' }).tap();
+  await expect(box).toHaveValue('');
+  await expect(page.getByRole('article').getByText('third line')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('article').getByText('first line')).toBeVisible();
+});

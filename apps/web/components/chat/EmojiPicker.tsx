@@ -44,7 +44,10 @@ export function EmojiPicker({
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
+  // Not on a phone: focusing the search raised the letters keyboard over the
+  // picker, replacing the emoji the person came to tap (found Dec 3).
   useEffect(() => {
+    if (window.matchMedia('(pointer: coarse)').matches) return;
     field.current?.focus({ preventScroll: true });
   }, []);
 
