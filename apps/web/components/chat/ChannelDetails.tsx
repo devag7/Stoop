@@ -125,9 +125,13 @@ export function ChannelDetails({
       </button>
 
       {open ? (
-        <div
+        <section
+          aria-label="Members and pinned messages"
           className={cn(
             'absolute top-[calc(100%+6px)] right-0 z-50 flex max-h-[70vh] w-80 flex-col overflow-hidden rounded-xl',
+            // On a phone, the width of the screen: right-aligned to its button
+            // it ran about 30px off the left edge (found Dec 3).
+            'max-sm:fixed max-sm:inset-x-3 max-sm:top-24 max-sm:w-auto',
             'border border-border-subtle bg-surface shadow-lg',
           )}
         >
@@ -240,7 +244,7 @@ export function ChannelDetails({
               ) : null}
             </div>
           ) : null}
-        </div>
+        </section>
       ) : null}
     </div>
   );

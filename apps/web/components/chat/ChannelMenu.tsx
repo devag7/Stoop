@@ -132,7 +132,9 @@ export function ChannelMenu({
   return (
     <div className="flex items-center gap-0.5" ref={root}>
       {joined ? (
-        <span className="hidden items-center sm:flex">
+        // Shown at every width: below 640px they were hidden and not in the ⋯
+        // menu either, so a phone could not star or mute a channel (Dec 3).
+        <span className="flex items-center">
           <IconToggle
             active={isStarred}
             disabled={!workspaceId || setPreferences.isPending}

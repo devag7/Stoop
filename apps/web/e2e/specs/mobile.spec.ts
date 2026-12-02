@@ -170,3 +170,57 @@ test('on a phone keyboard Enter adds a line, the box grows, and Send sends', asy
   await expect(page.getByRole('article').getByText('third line')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('article').getByText('first line')).toBeVisible();
 });
+
+test('star, mute and the channel panels fit on a phone', async ({ page, app, signedIn, slug }) => {
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'hello');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+  const width = page.viewportSize()?.width ?? 0;
+
+  // Hidden below 640px, and not in the ⋯ menu either (found Dec 3).
+  await expect(page.getByRole('button', { name: 'Star this channel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mute this channel' })).toBeVisible();
+
+  // Every popover inside the screen, left and right.
+  const inside = async (box: { x: number; width: number } | null) => {
+    expect(box).not.toBeNull();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  };
+  const members = page.getByRole('button', { name: 'Members and pinned messages' });
+  await members.tap();
+  await inside(
+    await page.getByRole('region', { name: 'Members and pinned messages' }).boundingBox(),
+  );
+  await members.tap();
+
+  await page.getByRole('button', { name: 'Open navigation' }).tap();
+  await page.getByRole('button', { name: 'Switch workspace' }).tap();
+  await inside(await page.getByRole('menu').first().boundingBox());
+});
+
+test('a menu stays open while the address bar or keyboard changes the height', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  // On a phone both are resizes, and any resize closed the menu mid-use
+  // (found Dec 3). A change of width still closes it.
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'menu me');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await page.getByText('menu me', { exact: true }).tap();
+  await page.getByRole('button', { name: 'More actions' }).tap();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+
+  const size = page.viewportSize() ?? { width: 412, height: 839 };
+  await page.setViewportSize({ width: size.width, height: size.height - 120 });
+  await page.waitForTimeout(300);
+  await expect(menu).toBeVisible();
+
+  await page.setViewportSize({ width: size.width - 40, height: size.height - 120 });
+  await expect(menu).toHaveCount(0);
+});
