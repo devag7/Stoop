@@ -9,6 +9,13 @@ import { cn } from '@stoop/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
+ * On a phone the dock sits at the top, under the channel header. In the
+ * bottom-left corner it covered the attach, emoji and @ buttons and most of
+ * the message box on a 390px screen (found Dec 3).
+ */
+const ON_A_PHONE = 'max-md:top-24 max-md:bottom-auto';
+
+/**
  * A huddle, as a window over the corner of the page.
  *
  * It used to be a strip under the channel header, on the reasoning that a call
@@ -38,6 +45,13 @@ export interface HuddleDockProps {
 export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDockProps) {
   const { roster, peers, joined, joining, muted, sharing, error } = huddle;
   const [collapsed, setCollapsed] = useState(false);
+  // On a phone, a huddle you have not joined starts as the small pill: the
+  // full card would cover the top of the conversation for a call you may
+  // never join.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: decided once, when the dock first appears.
+  useEffect(() => {
+    if (!joined && window.matchMedia('(max-width: 767.98px)').matches) setCollapsed(true);
+  }, []);
   const [theatre, setTheatre] = useState(false);
 
   // People, not connections: one person in two tabs is one tile.
@@ -60,7 +74,13 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
 
   if (people.length === 0 && !joined) {
     return error ? (
-      <output className="fixed bottom-4 left-4 z-40 rounded-lg bg-danger px-3 py-2 text-on-accent text-xs shadow-lg">
+      <output
+        className={cn(
+          'fixed bottom-4 left-4 z-40 rounded-lg bg-danger px-3 py-2 text-on-accent text-xs shadow-lg',
+          ON_A_PHONE,
+          'max-md:inset-x-3',
+        )}
+      >
         {error}
       </output>
     ) : null;
@@ -70,7 +90,11 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
     return (
       <section
         aria-label="Huddle"
-        className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-border-subtle bg-surface-raised py-1.5 pr-2 pl-3 shadow-lg"
+        className={cn(
+          'fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-border-subtle bg-surface-raised py-1.5 pr-2 pl-3 shadow-lg',
+          ON_A_PHONE,
+          'max-md:right-3 max-md:left-auto',
+        )}
       >
         <LiveDot />
         <span className="font-bold text-primary text-xs">{people.length} in a huddle</span>
@@ -121,6 +145,8 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
         className={cn(
           'fixed bottom-4 left-4 z-40 flex w-[320px] flex-col overflow-hidden rounded-xl',
           'border border-border-subtle bg-surface-raised shadow-xl',
+          ON_A_PHONE,
+          'max-md:inset-x-3 max-md:w-auto',
         )}
       >
         <header className="flex items-center gap-2 border-border-subtle border-b px-3 py-2">

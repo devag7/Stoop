@@ -19,6 +19,7 @@ import { UserMenu } from '@/components/shell/UserMenu';
 import { WorkspaceSwitcher } from '@/components/shell/WorkspaceSwitcher';
 import { Avatar } from '@/components/ui/Avatar';
 import { ThemeSwitch } from '@/components/ui/ThemeToggle';
+import { useBackToClose } from '@/lib/back-to-close';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { trpc } from '@/lib/trpc';
 import {
@@ -77,6 +78,17 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   useEffect(() => {
     setDrawerOpen(false);
   }, [pathname]);
+  // Android's Back closes the drawer rather than leaving the page.
+  useBackToClose(drawerOpen, () => setDrawerOpen(false));
+  // So does Escape, for a keyboard.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
@@ -215,11 +227,18 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             type="button"
           />
         ) : null}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: it only closes the drawer after a link inside it was followed; the links themselves are the controls. */}
         <div
           className={cn(
             'z-40 h-full shrink-0 md:static md:flex',
             drawerOpen ? 'absolute inset-y-0 left-0 flex shadow-xl' : 'hidden',
           )}
+          // Any link closes it, including the page already open: tapping the
+          // channel you are in, or an Activity view that only changes the
+          // query, left the drawer over the page (found Dec 3).
+          onClick={(event) => {
+            if ((event.target as Element).closest('a')) setDrawerOpen(false);
+          }}
         >
           <ModeRail
             modes={modes}
@@ -461,7 +480,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           </SubNav>
         </div>
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
         </main>
       </div>

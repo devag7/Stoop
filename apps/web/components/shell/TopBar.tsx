@@ -59,6 +59,7 @@ export function TopBar({
           <BarButton
             className="md:hidden"
             label={menuOpen ? 'Close navigation' : 'Open navigation'}
+            expanded={Boolean(menuOpen)}
             onClick={onMenu}
           >
             {menuOpen ? <X size={18} /> : <List size={18} />}
@@ -104,17 +105,21 @@ function BarButton({
   label,
   onClick,
   className,
+  expanded,
   children,
 }: {
   label: string;
   onClick: () => void;
   className?: string;
+  /** For a button that opens a panel: whether it is open. */
+  expanded?: boolean;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      {...(expanded === undefined ? {} : { 'aria-expanded': expanded })}
       onClick={onClick}
       className={cn(
         'flex size-7 items-center justify-center rounded-md text-on-chrome-muted',

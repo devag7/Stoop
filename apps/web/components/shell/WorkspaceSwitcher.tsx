@@ -93,7 +93,9 @@ export function WorkspaceSwitcher({
           role="menu"
           className={cn(
             'absolute top-full z-50 mt-1 min-w-56 overflow-hidden rounded-lg',
-            compact ? 'left-0' : 'left-0 w-full',
+            // Compact, it sits at the right of the sidebar's header: opening
+            // rightwards ran it about 70px off a phone's screen (Dec 3).
+            compact ? 'right-0' : 'left-0 w-full',
             'border border-border-subtle bg-surface-raised shadow-lg',
           )}
         >

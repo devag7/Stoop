@@ -9,6 +9,7 @@ import { glyphFor } from '@/lib/chat/emoji';
 import { type SlashCommand, matchCommands, parseInvocation } from '@/lib/chat/slash-commands';
 import { formatBytes } from '@/lib/files';
 import { type MarkName, applyMark } from '@/lib/rich-text';
+import { useCoarsePointer } from '@/lib/touch';
 import {
   At,
   Code,
@@ -34,6 +35,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -142,6 +144,20 @@ export function Composer({
   const [dragDepth, setDragDepth] = useState(0);
   const [activeCandidate, setActiveCandidate] = useState(0);
   const field = useRef<HTMLTextAreaElement>(null);
+  // A phone keyboard has no Shift+Enter, so there Enter is a new line and the
+  // Send button sends. With a hardware keyboard, Enter still sends.
+  const touch = useCoarsePointer();
+
+  // The box grows with what is typed, up to its `max-h-48`, then scrolls.
+  // It stayed one line high and scrolled inside itself (found Dec 3). Sized
+  // by hand rather than with CSS `field-sizing`, which iOS Safari lacks.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is the trigger; the height is read from the element.
+  useLayoutEffect(() => {
+    const box = field.current;
+    if (!box) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [value]);
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
 
   const picking = mentionAt !== null && mentionCandidates.length > 0;
@@ -490,7 +506,7 @@ export function Composer({
       }
     }
 
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !touch) {
       event.preventDefault();
       send();
     }
@@ -633,6 +649,7 @@ export function Composer({
           }}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          enterKeyHint={touch ? 'enter' : 'send'}
           placeholder={
             disabled ? 'Join the channel to post' : (placeholder ?? `Message #${channelName}`)
           }

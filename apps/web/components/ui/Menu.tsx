@@ -25,7 +25,7 @@ export function PopoverMenu({
   onClose,
   onEscape,
   width = 240,
-  maxHeight = 340,
+  maxHeight: tallest = 340,
   align = 'right',
   refocusKey,
   children,
@@ -61,14 +61,27 @@ export function PopoverMenu({
         close.current();
       }
     }
-    const dismiss = () => close.current();
+    // The page moving under the menu closes it; the menu's own list scrolling
+    // does not, and neither does a height-only resize. On a phone the address
+    // bar sliding away and the keyboard opening are both resizes, and closed
+    // the menu mid-use, the custom reminder time among them (found Dec 3).
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && root.current?.contains(event.target)) return;
+      close.current();
+    };
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      close.current();
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('scroll', dismiss, true);
-    window.addEventListener('resize', dismiss);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('scroll', dismiss, true);
-      window.removeEventListener('resize', dismiss);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [anchor]);
 
@@ -109,6 +122,8 @@ export function PopoverMenu({
 
   const rect = anchor?.getBoundingClientRect();
   if (!rect) return null;
+  // Never taller than the screen, which on a phone with the keyboard up is short.
+  const maxHeight = Math.min(tallest, window.innerHeight - GUTTER * 2);
   const below = window.innerHeight - rect.bottom > maxHeight + GUTTER;
   const top = below ? rect.bottom + 4 : Math.max(GUTTER, rect.top - maxHeight - 4);
   const preferred = align === 'right' ? rect.right - width : rect.left;
