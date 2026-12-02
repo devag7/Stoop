@@ -49,6 +49,15 @@ function authUrl(): string {
   return (config.url ?? window.location.origin).replace(/\/+$/, '');
 }
 
+/**
+ * Whether people sign in through a Supabase project (the hosted edition)
+ * rather than through this install's own `/auth/v1`. Set by `AuthProvider`
+ * before any child renders.
+ */
+export function signsInThroughSupabase(): boolean {
+  return config.url !== null;
+}
+
 /** The one client. Browser only. */
 export function supabase(): SupabaseClient {
   if (!client) {

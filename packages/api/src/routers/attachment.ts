@@ -1,4 +1,5 @@
 import { and, attachments, desc, eq, inArray, isNull, messages } from '@stoop/db';
+import { topics } from '@stoop/realtime';
 import { agentCan, can, errors } from '@stoop/shared';
 import { z } from 'zod';
 
@@ -112,7 +113,7 @@ export const attachmentRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const storage = requireStorage(ctx);
-      await assertCanAttach(ctx, input.entityType, input.entityId);
+      const target = await assertCanAttach(ctx, input.entityType, input.entityId);
 
       // The key is checked against this workspace rather than trusted. It came
       // back from a client, and a key from another tenant would otherwise
@@ -142,6 +143,18 @@ export const attachmentRouter = router({
         });
 
       if (!created) throw errors.internal('attachment insert returned no row');
+
+      // The message was sent before its files were uploaded, so the event that
+      // announced it went out with none. Without this, everyone else looking
+      // at the channel sees the text but not the file until they reload.
+      if (target.channelId) {
+        ctx.emit({
+          topic: topics.channel(ctx.workspace.id, target.channelId),
+          type: 'message.attached',
+          payload: { id: input.entityId, threadId: target.threadId },
+        });
+      }
+
       return created;
     }),
 
@@ -440,9 +453,9 @@ async function assertCanAttach(
   ctx: WorkspaceContext,
   _entityType: AttachableEntity,
   entityId: string,
-): Promise<void> {
+): Promise<{ channelId: string | null; threadId: string | null }> {
   const [message] = await ctx.db
-    .select({ id: messages.id, channelId: messages.channelId })
+    .select({ id: messages.id, channelId: messages.channelId, threadId: messages.threadId })
     .from(messages)
     .where(
       and(
@@ -455,4 +468,5 @@ async function assertCanAttach(
 
   if (!message) throw errors.notFound('message');
   if (message.channelId) await readVisibleChannel(ctx, message.channelId);
+  return { channelId: message.channelId, threadId: message.threadId };
 }

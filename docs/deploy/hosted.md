@@ -66,6 +66,35 @@ Moving to paid plans later needs no change to Stoop, only to the plans.
   [Resend](https://resend.com).
 - On your computer: Node 22, pnpm 10, and this repository.
 
+## The short way: one script
+
+Once the database is migrated and hardened (step 2), the bucket exists with its
+CORS rule (step 3), and the Worker has been deployed once (step 4), a single
+script does the rest of steps 4–6 from your computer:
+
+```bash
+pnpm install && pnpm --filter @stoop/realtime build
+node scripts/hosted-setup.mjs --dry-run   # shows what it would do
+node scripts/hosted-setup.mjs
+```
+
+It asks for five things only a dashboard has (the session pooler string, a
+Supabase access token, the R2 token's two halves, a Resend API key), makes
+every other secret itself, and sends each straight to where it belongs:
+
+- the app role's password, to the database;
+- the Supabase secret key (read through the Management API) and the Auth
+  settings: Site URL, redirect URLs, SMTP through Resend, one-hour links, the
+  five email templates;
+- the nine sensitive Vercel settings;
+- the Worker's `EDGE_INTERNAL_KEY`, and a redeploy with the new public key.
+
+Nothing is printed or written to disk. Running it again replaces every value,
+so everything stays in agreement. The project, account and domain it targets
+are constants at the top of the script; change them for another install.
+
+The steps below are the same thing by hand.
+
 ## Step 1 — make your keys
 
 On your own computer, from the repository:

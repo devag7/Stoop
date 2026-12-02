@@ -468,6 +468,8 @@ export function fakeContext(
     log?: Context['log'];
     /** The hosted job clock's wake-up call. Absent by default, as on self-host. */
     wake?: Context['wake'];
+    /** Object storage. Absent by default, as on an install with none configured. */
+    storage?: Context['storage'];
   } = {},
 ): Context {
   const workspaceId = overrides.workspaceId ?? WORKSPACE_ID;
@@ -482,6 +484,7 @@ export function fakeContext(
     ...(overrides.appUrl ? { appUrl: overrides.appUrl } : {}),
     ...(overrides.log ? { log: overrides.log } : {}),
     ...(overrides.wake ? { wake: overrides.wake } : {}),
+    ...(overrides.storage ? { storage: overrides.storage } : {}),
     observed: {},
   };
 }
