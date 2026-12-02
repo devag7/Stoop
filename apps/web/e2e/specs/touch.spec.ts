@@ -37,8 +37,18 @@ test('a tap on a message shows its actions on a touch screen', async ({
     // Hidden until the message is chosen: nothing to tap yet.
     await expect(toolbar).toHaveCSS('opacity', '0');
 
-    await message.tap();
+    // Tapped where the toolbar will appear: its top right corner. The tap
+    // must only select the message. Selecting on pointer-up let the tap's
+    // own click land on the reaction that appeared under the finger
+    // (found live, Dec 3).
+    // The hidden toolbar still has a place on the page; tap right on the
+    // first reaction's spot, which is part of the message while hidden.
+    const spot = await react.boundingBox();
+    if (!spot) throw new Error('the reaction button has no box');
+    await phone.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2);
     await expect(toolbar).toHaveCSS('opacity', '1');
+    await phone.waitForTimeout(500);
+    await expect(phone.getByRole('button', { name: /, 1 reaction/ })).toHaveCount(0);
     await react.tap();
     await expect(phone.getByRole('button', { name: /thumbsup, 1 reaction/ })).toBeVisible({
       timeout: 10_000,

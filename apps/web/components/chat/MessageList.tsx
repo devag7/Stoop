@@ -174,6 +174,7 @@ export function MessageList({
   // message selects it and shows the same toolbar; a tap anywhere else
   // lets go. A mouse keeps hovering, as before.
   const [tapped, setTapped] = useState<string | null>(null);
+  const lastPointer = useRef<string>('mouse');
 
   useEffect(() => {
     if (!tapped) return;
@@ -325,11 +326,19 @@ export function MessageList({
             return (
               <div key={message.id}>
                 {message.id === firstUnreadId ? <UnreadDivider /> : null}
+                {/* biome-ignore lint/a11y/useKeyWithClickEvents: the click only selects on touch; a keyboard reaches the toolbar by focus (focus-within). */}
                 <article
                   data-message-id={message.id}
                   data-selected={tapped === message.id ? '' : undefined}
-                  onPointerUp={(event) => {
-                    if (event.pointerType !== 'touch') return;
+                  onPointerDown={(event) => {
+                    lastPointer.current = event.pointerType;
+                  }}
+                  // On `click`, the last event a tap fires. Selecting on
+                  // pointer-up showed the toolbar under the finger before the
+                  // tap's click arrived, and that click landed on whichever
+                  // reaction appeared there (found live, Dec 3).
+                  onClick={(event) => {
+                    if (lastPointer.current !== 'touch') return;
                     // A tap on a link, button or field does that thing instead.
                     const target = event.target as Element;
                     if (target.closest('a, button, input, textarea, select, [role="button"]'))
