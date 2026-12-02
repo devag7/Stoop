@@ -485,6 +485,5 @@ export function fakeContext(
     ...(overrides.log ? { log: overrides.log } : {}),
     ...(overrides.wake ? { wake: overrides.wake } : {}),
     ...(overrides.storage ? { storage: overrides.storage } : {}),
-    observed: {},
   };
 }

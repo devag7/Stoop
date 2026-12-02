@@ -135,6 +135,127 @@ test.describe('realtime', () => {
       await second.context().close();
     }
   });
+  // The next three were lost live until Dec 2. One write's events share a
+  // sequence number, and the browser dropped any event at or below the highest
+  // number it had seen: a reaction or mention sends the person a notification
+  // first, so their tab took that and dropped the change itself.
+  test('a reaction to my message appears without a reload', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+    db,
+    browser,
+  }) => {
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Design');
+    const mine = await app.sendMessage(workspace.id, channel.id, 'shipping friday');
+    const second = await secondPerson(app, db, browser, workspace.id, 'e2e-react', channel.id);
+
+    try {
+      await page.goto(`/w/${slug}/c/${channel.id}`);
+      await expect(page.getByText('shipping friday')).toBeVisible();
+
+      await callAs(second, 'message.react', {
+        workspaceId: workspace.id,
+        id: mine.id,
+        emoji: 'thumbsup',
+      });
+
+      await expect(page.getByRole('button', { name: /thumbsup, 1 reaction/ })).toBeVisible({
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+      expect(signedIn.email).toBeTruthy();
+    } finally {
+      await second.context().close();
+    }
+  });
+
+  test('a message that mentions me appears without a reload', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+    db,
+    browser,
+  }) => {
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Design');
+    const second = await secondPerson(app, db, browser, workspace.id, 'e2e-mention', channel.id);
+    const [me] = await db`select id from users where email = ${signedIn.email.toLowerCase()}`;
+
+    try {
+      await page.goto(`/w/${slug}/c/${channel.id}`);
+      await expect(page.getByRole('heading', { name: 'Design' })).toBeVisible();
+
+      await callAs(second, 'message.send', {
+        workspaceId: workspace.id,
+        channelId: channel.id,
+        body: 'can you review this?',
+        mentions: [{ type: 'user', id: me?.id }],
+      });
+
+      // In the conversation itself. The mention's notification toast quotes the
+      // same words, and matching that would pass with the message still missing.
+      await expect(page.getByRole('article').getByText('can you review this?')).toBeVisible({
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+    } finally {
+      await second.context().close();
+    }
+  });
+
+  test('an open thread shows replies and reactions without a reload', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+    db,
+    browser,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Design');
+    const root = await app.sendMessage(workspace.id, channel.id, 'who owns the release?');
+    const second = await secondPerson(app, db, browser, workspace.id, 'e2e-thread', channel.id);
+
+    try {
+      await page.goto(`/w/${slug}/c/${channel.id}`);
+      await page.getByText('who owns the release?', { exact: true }).hover();
+      await page.getByRole('button', { name: 'Reply in thread' }).click();
+      const thread = page.getByRole('complementary', { name: 'Thread' });
+      await expect(thread.getByText('No replies yet')).toBeVisible();
+
+      const reply = await callAs<{ id: string }>(second, 'message.send', {
+        workspaceId: workspace.id,
+        replyToMessageId: root.id,
+        body: 'I do',
+      });
+      await expect(thread.getByText('I do', { exact: true })).toBeVisible({
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+
+      // A reaction to the reply, and one to the root: both live in the panel.
+      await callAs(second, 'message.react', {
+        workspaceId: workspace.id,
+        id: reply.id,
+        emoji: 'tada',
+      });
+      await callAs(second, 'message.react', {
+        workspaceId: workspace.id,
+        id: root.id,
+        emoji: 'eyes',
+      });
+      await expect(thread.getByRole('button', { name: /tada, 1 reaction/ })).toBeVisible({
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+      await expect(thread.getByRole('button', { name: /eyes, 1 reaction/ })).toBeVisible({
+        timeout: PROPAGATION_BUDGET_MS,
+      });
+    } finally {
+      await second.context().close();
+    }
+  });
 });
 
 /**
@@ -150,6 +271,8 @@ async function secondPerson(
   browser: Browser,
   workspaceId: string,
   prefix: string,
+  /** Also join this channel, which posting and reacting in it require. */
+  channelId?: string,
 ): Promise<Page> {
   const account = {
     name: 'Grace Hopper',
@@ -162,6 +285,12 @@ async function secondPerson(
     insert into members (workspace_id, user_id, role)
     select ${workspaceId}::uuid, id, 'member' from users where email = ${account.email}
   `;
+  if (channelId) {
+    await db`
+      insert into channel_members (workspace_id, channel_id, user_id)
+      select ${workspaceId}::uuid, ${channelId}::uuid, id from users where email = ${account.email}
+    `;
+  }
   return signInSecondBrowser(browser, account);
 }
 
@@ -181,4 +310,21 @@ async function signInSecondBrowser(
   await signInContext(context, account);
 
   return page;
+}
+
+/**
+ * A procedure called as the second person, from their own signed-in browser:
+ * the write, not the second screen, is what these tests are about.
+ */
+async function callAs<T = unknown>(page: Page, path: string, input: unknown): Promise<T> {
+  const response = await page.request.post(`/api/trpc/${path}`, {
+    headers: { origin: WEB_ORIGIN },
+    data: { json: input },
+  });
+  const body = (await response.json()) as {
+    result?: { data?: { json?: T } };
+    error?: { json?: { message?: string } };
+  };
+  expect(body.error, `${path} failed: ${body.error?.json?.message}`).toBeUndefined();
+  return body.result?.data?.json as T;
 }

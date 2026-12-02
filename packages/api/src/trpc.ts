@@ -1,4 +1,4 @@
-import { type Transaction, bumpWorkspaceEventSeq, readWorkspaceEventSeq, sql } from '@stoop/db';
+import { type Transaction, bumpWorkspaceEventSeq, sql } from '@stoop/db';
 import type { RealtimeEvent } from '@stoop/realtime';
 import {
   AppError,
@@ -308,7 +308,7 @@ async function runAfterCommit(tasks: AfterCommitTask[], log: ProcedureLog | unde
  * request. Membership is checked here so no downstream procedure has to
  * remember to — forgetting is how tenancy bugs happen.
  */
-const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
+const workspaceScoped = middleware(async ({ ctx, next, getRawInput }) => {
   const { session, actor } = ctx;
   // Narrowed into locals rather than asserted with `!`. An optional chain here
   // would be worse than the assertion: `actor?.userId` yields undefined and
@@ -424,17 +424,6 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
         throw new TRPCError({ code: 'NOT_FOUND', cause: errors.notFound('workspace') });
       }
 
-      // A read observes the counter *before* it reads anything else.
-      //
-      // Under READ COMMITTED each statement takes its own snapshot, so reading
-      // the counter afterwards could return a number newer than the rows just
-      // read — telling a client its data is fresher than it is, which is the
-      // one direction that makes it render something stale. Reading first can
-      // only under-report, and the cost of under-reporting is one refetch.
-      if (type === 'query' && ctx.observed) {
-        observe(ctx.observed, await readSeq(tx, workspaceId));
-      }
-
       outcome = await call(tx, membership.workspace, membership.role);
 
       // A procedure that failed halfway must leave nothing behind. See the note
@@ -452,7 +441,6 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
       if (collector.size > 0) {
         const seq = await bumpSeq(tx, workspaceId);
         committed = collector.stamp(seq);
-        if (ctx.observed) observe(ctx.observed, seq);
       }
 
       return outcome;
@@ -487,22 +475,6 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
     throw error;
   }
 });
-
-/**
- * Record the counter this request saw, keeping the highest.
- *
- * One HTTP request can carry a batch, and every call in it runs this middleware
- * against the same context. Overwriting would let a query that observed 4 land
- * after a mutation that was given 5 and report the request as older than the
- * write it just performed — the client would then treat its own change as stale
- * and refetch forever.
- */
-function observe(observed: { seq?: number }, seq: number): void {
-  observed.seq = Math.max(observed.seq ?? 0, seq);
-}
-
-/** The workspace's current write counter, or 0 before its first write. */
-const readSeq = readWorkspaceEventSeq;
 
 /** Take the next number for this workspace. The implementation is shared with the server's timer. */
 async function bumpSeq(tx: Transaction, workspaceId: string): Promise<number> {

@@ -32,7 +32,7 @@ export { createSecretSealer } from './secrets.js';
 export { type SignIn, type SignInOptions, signInFromEnv, signInOptions } from './sign-in.js';
 export { createStorageClient, createStorageSigner, ensureBucket } from './storage.js';
 export { type ServiceInputs, type Services, createServices } from './services.js';
-export { createRequestContext, trpcErrorLogger, trpcResponseMeta } from './trpc-context.js';
+export { createRequestContext, trpcErrorLogger } from './trpc-context.js';
 export { type RouteHandler, type RouteInfo, json } from './http/respond.js';
 export { aiToolsRoute, aiTurnRoute } from './http/ai.js';
 export { healthRoute } from './http/health.js';

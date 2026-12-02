@@ -220,9 +220,11 @@ This means:
 - **Failed procedures roll back.** Errors come from typed `AppError`s; anything
   else is masked.
 - **Ordering.** A per-workspace counter row (`workspace_event_seq`) is bumped
-  last in each write transaction. Events publish after commit, and the client
-  gets the number in the `x-stoop-seq` header, so a tab never shows a stale read
-  after its own write.
+  last in each write transaction, and events publish after commit, stamped with
+  it. The browser applies every event by re-reading (an echo of its own write
+  costs one refetch). It used to drop events at or below the highest number it
+  had seen; one write's events share a number, so that lost real updates, and
+  it was removed on Dec 2 with the `x-stoop-seq` response header that fed it.
 - **The socket is not a data path.** Writes are tRPC over HTTP. The socket
   carries fan-out, presence, typing, cursors and huddle signalling. Self-host
   sockets authenticate with the session cookie and an Origin check. Topics are

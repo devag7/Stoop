@@ -20,8 +20,6 @@
  * is what releases it.
  */
 
-import { type Fence, createFence } from './fence';
-
 export interface RealtimeEventFrame {
   v: number;
   id: string;
@@ -78,7 +76,6 @@ export type ConnectionState = 'connecting' | 'open' | 'closed';
 
 export interface RealtimeClientOptions {
   url: string;
-  fence?: Fence;
   /** Injected so tests can drive a fake. Defaults to the browser's. */
   socketFactory?: (url: string) => WebSocketLike;
   /** Injected so tests do not wait in real time. */
@@ -169,7 +166,6 @@ export interface RealtimeClient {
   /** Heartbeat, and say where this tab is looking. */
   announce(workspaceId: string, location?: { surface: string; id?: string }): void;
   state(): ConnectionState;
-  fence: Fence;
   close(): void;
 }
 
@@ -187,7 +183,6 @@ const BACKOFF_MS = [250, 500, 1_000, 2_000, 5_000, 10_000];
 const PRESENCE_INTERVAL_MS = 10_000;
 
 export function createRealtimeClient(options: RealtimeClientOptions): RealtimeClient {
-  const fence = options.fence ?? createFence();
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as number));
   const socketFactory =
@@ -399,11 +394,11 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
         const event = frame.event as RealtimeEventFrame | undefined;
         if (!event || typeof event.topic !== 'string') return;
 
-        // The echo of a change this tab already made. See `fence.ts`: dropping
-        // it is what stops a card the user dragged from settling twice.
-        if (fence.isEcho(event.workspaceId, event.seq)) return;
-        fence.record(event.workspaceId, event.seq);
-
+        // Every event reaches its listeners, including the echo of a change
+        // this tab made: listeners re-read, so an echo costs one refetch.
+        // Dropping events by sequence number (a "fence", removed Dec 2) lost
+        // real ones, because one write's events share a number: a reaction's
+        // notification arrived first and the reaction itself was dropped.
         for (const listener of [...(wanted.get(event.topic) ?? [])]) listener(event);
         return;
       }
@@ -576,7 +571,6 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     },
 
     state: () => state,
-    fence,
 
     close() {
       disposed = true;

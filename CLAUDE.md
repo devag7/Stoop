@@ -214,8 +214,10 @@ Key mechanics:
   errors, so they used to commit).
 - **Transaction ordering**: per-workspace counter table `workspace_event_seq`
   (not a SEQUENCE — `nextval` follows allocation order, not commit order). Bumped
-  last before commit; events publish after commit; the client gets it in the
-  `x-stoop-seq` header and fences stale reads per tab.
+  last before commit; events publish after commit, stamped with it. The
+  browser applies every event (listeners re-read). It must never drop events
+  by number: one write's events share one, so the old per-tab "echo fence"
+  and its `x-stoop-seq` header lost reactions and mentions live (removed Dec 2).
 - **After commit**: `ctx.afterCommit(task)` runs work (email, events) after the
   *outermost* transaction commits, which is `authed`'s: `workspaceScoped`'s is
   only a savepoint inside it, still holding the counter's row lock (events

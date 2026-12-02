@@ -77,8 +77,13 @@ export function ChannelView({
    */
   const huddle = useHuddle(workspaceId, channelId);
 
+  // Every message list in the workspace, not just this channel's: an open
+  // thread is listed by its root message, so a channel-only key left a thread
+  // panel unchanged by a live reply or reaction until something else refetched
+  // it (found on the live site, Dec 2). Lists not on screen are only marked
+  // stale; nothing extra is fetched for them.
   const readChannel = () => {
-    void utils.message.list.invalidate(listInput);
+    void utils.message.list.invalidate({ workspaceId });
     void messages.reload();
   };
   useTopic(
@@ -639,6 +644,9 @@ export function ChannelView({
           onClose={() => setThreadRoot(null)}
           onMentionQuery={setMentionQuery}
           root={rootMessage}
+          rootReactions={(messages.data?.reactions ?? []).filter(
+            (reaction) => reaction.messageId === threadRoot,
+          )}
           rootMessageId={threadRoot}
           {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
           workspaceId={workspaceId}
@@ -738,6 +746,7 @@ function ThreadPanel({
   workspaceId,
   rootMessageId,
   root,
+  rootReactions,
   channelName,
   isDirect,
   names,
@@ -750,6 +759,8 @@ function ThreadPanel({
   rootMessageId: string;
   /** The message the thread hangs off, when the timeline has it loaded. */
   root: ChatMessage | undefined;
+  /** The root's reactions, from the channel's list, so the panel shows them too. */
+  rootReactions: { messageId: string; emoji: string; userId: string }[];
   channelName: string;
   isDirect: boolean;
   names: Map<string, string>;
@@ -793,6 +804,7 @@ function ThreadPanel({
             dayDividers={false}
             messages={[{ ...root, replyCount: 0 }]}
             names={names}
+            reactions={rootReactions}
             {...(currentUserId ? { currentUserId } : {})}
           />
         ) : null}

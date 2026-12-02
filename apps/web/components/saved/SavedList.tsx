@@ -4,11 +4,11 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { BookmarkSimple, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 /**
  * What you said you would come back to.
@@ -29,10 +29,6 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const saved = trpc.saved.list.useQuery(
     { workspaceId, includeCompleted: showDone },

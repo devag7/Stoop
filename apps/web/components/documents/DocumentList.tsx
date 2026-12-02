@@ -4,12 +4,11 @@ import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { FileText } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
-import { useEffect } from 'react';
 
 /**
  * The workspace wiki.
@@ -33,10 +32,6 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const documents = trpc.document.list.useQuery({ workspaceId }, { enabled: ready });
 

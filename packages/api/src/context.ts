@@ -315,17 +315,6 @@ export interface Context {
    */
   limits?: RateLimiter;
 
-  /**
-   * Where the choke point records the workspace sequence this request observed,
-   * for the transport to hand back.
-   *
-   * A mutable holder rather than a return value because it has to cross a layer
-   * that does not belong to any procedure: the HTTP adapter writes it onto a
-   * response header, and threading it through eighty-five procedure signatures
-   * to get there would make every one of them know about transports.
-   */
-  observed?: { seq?: number };
-
   /** See `MailSender`. */
   mailer?: MailSender;
 

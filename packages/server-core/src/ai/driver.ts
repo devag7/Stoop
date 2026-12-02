@@ -93,7 +93,6 @@ export function createAgentDriver(options: AgentDriverOptions): AgentDriver {
     secrets: options.secrets,
     ai: options.ai,
     ...(options.bus ? { bus: options.bus } : {}),
-    observed: {},
   });
 
   return {

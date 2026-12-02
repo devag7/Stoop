@@ -6,9 +6,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { Users } from '@phosphor-icons/react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 /**
  * Who is in this workspace, and how more people get in.
@@ -43,10 +43,6 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
   const ready = Boolean(workspaceId);
   const myRole = workspace.data?.role as Role | undefined;
   const canManage = myRole === 'admin' || myRole === 'owner';
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const members = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
   const pending = trpc.invitation.list.useQuery({ workspaceId }, { enabled: ready && canManage });

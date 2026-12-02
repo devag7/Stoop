@@ -7,7 +7,6 @@ import {
   type RealtimeEventFrame,
   createRealtimeClient,
 } from '@/lib/realtime/client';
-import { type Fence, createFence } from '@/lib/realtime/fence';
 import { createRoutedClient } from '@/lib/realtime/routed';
 import { trpc } from '@/lib/trpc';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,18 +18,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
  * inbox — each with its own handshake, its own reconnect timer, and its own
  * membership check on the server. The gateway caps topics per connection for
  * exactly that reason; the client should not be the thing that hits the cap.
- *
- * ## The fence lives here, not in the socket
- *
- * It has two writers: the socket, and every tRPC response (see `trpc.ts`).
- * Neither owns it. Hanging it off the provider is what lets the HTTP client and
- * the socket agree about what this tab has already seen without either
- * importing the other.
+
  */
 
 interface RealtimeContextValue {
   client: RealtimeClient | null;
-  fence: Fence;
   state: ConnectionState;
   /**
    * Hosted: the edge Worker's origin, where live updates and document rooms
@@ -40,16 +32,6 @@ interface RealtimeContextValue {
 }
 
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
-
-/**
- * The fence, before React exists.
- *
- * `createTrpcClient` runs during module evaluation and needs somewhere to
- * record the counters it reads off responses — which is earlier than any
- * provider can mount. A module-level instance is the honest answer: there is
- * one tab, one server, and one counter per workspace in it.
- */
-export const fence = createFence();
 
 export function RealtimeProvider({
   edgeUrl = null,
@@ -71,10 +53,9 @@ export function RealtimeProvider({
     const client = edgeUrl
       ? createRoutedClient({
           edgeUrl,
-          fence,
           ticket: async (workspaceId) => (await ticketsRef.current.mutate({ workspaceId })).ticket,
         })
-      : createRealtimeClient({ url: realtimeUrl(), fence });
+      : createRealtimeClient({ url: realtimeUrl() });
     clientRef.current = client;
     const stop = client.onStateChange(setState);
     // The provider rendered before the client existed; one re-render hands it
@@ -93,7 +74,7 @@ export function RealtimeProvider({
   // handed. Keyed on `state` alone, the routed client never reached anyone.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` is the re-render that hands over the client.
   const value = useMemo<RealtimeContextValue>(
-    () => ({ client: clientRef.current, fence, state, edgeUrl }),
+    () => ({ client: clientRef.current, state, edgeUrl }),
     [state, version, edgeUrl],
   );
 

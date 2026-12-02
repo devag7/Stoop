@@ -17,7 +17,6 @@ import {
   startJobs,
   startScheduler,
   trpcErrorLogger,
-  trpcResponseMeta,
 } from '@stoop/server-core';
 import { type CreateFastifyContextOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -202,7 +201,6 @@ export async function buildServer({
       createContext: ({ req }: CreateFastifyContextOptions): Promise<Context> =>
         createRequestContext(services, toWebRequest(req), req.log),
       // The seq header and error logging, shared with the hosted handler.
-      responseMeta: trpcResponseMeta,
       onError: trpcErrorLogger(app.log),
     },
   });

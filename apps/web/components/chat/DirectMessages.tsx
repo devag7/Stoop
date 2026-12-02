@@ -6,11 +6,10 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { ChatsCircle } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
-import { useEffect } from 'react';
 
 /**
  * Every direct conversation, most recent first — the DMs section of the rail.
@@ -23,10 +22,6 @@ export function DirectMessages({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const enabled = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
   const direct = (channels.data?.channels ?? []).filter(
