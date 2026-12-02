@@ -1,7 +1,7 @@
 import { Mark, Wordmark } from '@/components/shell/Mark';
 import { ChatsCircle, Headphones, Sparkle } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
-import { type ReactNode, Suspense } from 'react';
+import type { ReactNode } from 'react';
 
 /**
  * The shell around sign-in and sign-up.
@@ -19,16 +19,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <Wordmark />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-sm">
-            {/*
-              A boundary of its own for the page. On the live site the first
-              render in the browser sometimes reached this part before its
-              script had arrived, and with no boundary above it React threw
-              the server's HTML away (#418, 1 load in 4 to 1 in 2, Dec 2).
-              With one, React waits for this part alone.
-            */}
-            <Suspense fallback={null}>{children}</Suspense>
-          </div>
+          <div className="w-full max-w-sm">{children}</div>
         </div>
       </div>
 
