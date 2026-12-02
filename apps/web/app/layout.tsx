@@ -4,7 +4,7 @@ import { siteUrl } from '@/lib/edition';
 import { realtimeConfigFromEnv } from '@/lib/realtime/config';
 import { GeistMono } from 'geist/font/mono';
 import { GeistSans } from 'geist/font/sans';
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { Providers } from './providers';
@@ -51,6 +51,21 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false },
   };
 }
+
+/**
+ * The keyboard resizes the page rather than sliding over it.
+ *
+ * On Android Chrome the default lets the on-screen keyboard cover the bottom
+ * of a full-height app, which is exactly where the composer is. Resizing keeps
+ * the box you are typing in above the keyboard. `viewport-fit` stays at its
+ * default on purpose: without `cover`, the browser keeps content clear of the
+ * notch and the home indicator itself.
+ */
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  interactiveWidget: 'resizes-content',
+};
 
 /*
  * No `themeColor` export: it would mean writing a hex literal here, duplicating
