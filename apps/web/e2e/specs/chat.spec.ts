@@ -269,34 +269,80 @@ test.describe('chat', () => {
     await expect(box).toHaveValue('');
   });
 
-  test('Enter pressed while a message is still sending sends the next one too', async ({
+  test('Enter pressed while a message is still sending sends exactly what was typed', async ({
     page,
     app,
+    db,
     signedIn,
     slug,
   }) => {
-    // Hosted, others see a message before the sender's request returns, so a
-    // quick follow-up lands while the first is "sending". That Enter used to
-    // do nothing, leaving the text in the box.
+    // Hosted, others see a message before the sender's request returns, and a
+    // file upload takes seconds, so a quick follow-up lands while the first is
+    // "sending". That Enter was first dropped (the text sat unsent), then sent
+    // whatever the box held later, splitting words still being typed across
+    // two messages. Both found on the live site, Dec 2.
     expect(signedIn.email).toBeTruthy();
     const workspace = await app.createFirstWorkspace(slug);
     const channel = await app.createChannel(workspace.id, 'Engineering');
     await page.goto(`/w/${slug}/c/${channel.id}`);
 
-    let held = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
     await page.route(/\/api\/trpc\/[^?]*message\.send/, async (route) => {
-      if (held++ === 0) await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (calls++ === 0) await held;
       await route.continue();
     });
 
     const box = page.getByRole('textbox', { name: /Message Engineering/ });
     await box.fill('first thought');
     await page.keyboard.press('Enter');
-    await box.fill('second thought');
+    await box.pressSequentially('second thought');
     await page.keyboard.press('Enter');
+    // Still typing, no Enter yet, while the first is held.
+    await box.pressSequentially('still typing');
+    release();
 
-    await expect(page.getByText('first thought')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('second thought')).toBeVisible({ timeout: 15_000 });
-    await expect(box).toHaveValue('');
+    await expect(page.getByText('second thought', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    // Unsent words stay in the box, whole.
+    await expect(box).toHaveValue('still typing');
+    const rows = await db`
+      select body from messages
+      where workspace_id = ${workspace.id} and deleted_at is null
+      order by created_at
+    `;
+    expect(rows.map((row) => row.body)).toEqual(['first thought', 'second thought']);
+  });
+  test('a send that fails puts the words back, ahead of anything typed since', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/api\/trpc\/[^?]*message\.send/, async (route) => {
+      await held;
+      await route.abort('connectionreset');
+    });
+
+    const box = page.getByRole('textbox', { name: /Message Engineering/ });
+    await box.fill('lost in transit');
+    await page.keyboard.press('Enter');
+    await box.pressSequentially('meanwhile');
+    release();
+
+    await expect(box).toHaveValue('lost in transit\nmeanwhile', { timeout: 15_000 });
   });
 });
