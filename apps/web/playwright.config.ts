@@ -95,7 +95,7 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       // Huddles have their own project below, because the flags it needs
       // change how every other test's browser behaves.
-      testIgnore: [/huddle\.spec\.ts/, /mobile\.spec\.ts/],
+      testIgnore: [/huddle\.spec\.ts/, /mobile.*\.spec\.ts/],
     },
     {
       /**
@@ -103,10 +103,10 @@ export default defineConfig({
        *
        * Its own project because a phone is a different product surface, not
        * a smaller window: there is no hover, the panels cover the page, and
-       * Back means "close this". Only `mobile.spec.ts` runs here.
+       * Back means "close this". Only the `mobile*.spec.ts` files run here.
        */
       name: 'mobile-chrome',
-      testMatch: /mobile\.spec\.ts/,
+      testMatch: /mobile.*\.spec\.ts/,
       use: { ...devices['Pixel 7'] },
     },
     {
@@ -130,7 +130,8 @@ export default defineConfig({
        * happens with a real one.
        */
       name: 'chromium-media',
-      testMatch: /huddle\.spec\.ts/,
+      // Anchored: `mobile-huddle.spec.ts` belongs to the phone project.
+      testMatch: /(^|\/)huddle\.spec\.ts$/,
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
