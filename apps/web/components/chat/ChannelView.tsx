@@ -644,6 +644,7 @@ export function ChannelView({
           onClose={() => setThreadRoot(null)}
           onMentionQuery={setMentionQuery}
           root={rootMessage}
+          uploadFiles={uploadAll}
           rootReactions={(messages.data?.reactions ?? []).filter(
             (reaction) => reaction.messageId === threadRoot,
           )}
@@ -746,6 +747,7 @@ function ThreadPanel({
   workspaceId,
   rootMessageId,
   root,
+  uploadFiles,
   rootReactions,
   channelName,
   isDirect,
@@ -759,6 +761,8 @@ function ThreadPanel({
   rootMessageId: string;
   /** The message the thread hangs off, when the timeline has it loaded. */
   root: ChatMessage | undefined;
+  /** The channel's uploader: a reply's files go up the same way a message's do. */
+  uploadFiles: (messageId: string, files: File[]) => Promise<void>;
   /** The root's reactions, from the channel's list, so the panel shows them too. */
   rootReactions: { messageId: string; emoji: string; userId: string }[];
   channelName: string;
@@ -821,8 +825,20 @@ function ThreadPanel({
         draftKey={`thread:${rootMessageId}`}
         mentionCandidates={mentionCandidates}
         onMentionQuery={onMentionQuery}
-        onSend={async (body, mentions) => {
-          await send.mutateAsync({ workspaceId, replyToMessageId: rootMessageId, body, mentions });
+        onSend={async (body, mentions, files) => {
+          // The files too: the composer offers an attach button here, and a
+          // reply used to arrive as just the file's name with no file
+          // (found Dec 2).
+          const created = await send.mutateAsync({
+            workspaceId,
+            replyToMessageId: rootMessageId,
+            body,
+            mentions,
+          });
+          if (files.length > 0) {
+            await uploadFiles(created.id, files);
+            await utils.message.list.invalidate();
+          }
         }}
       />
     </aside>
