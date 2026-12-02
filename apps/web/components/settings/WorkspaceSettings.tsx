@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { GearSix } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -24,10 +24,6 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const canManage = workspace.data?.role === 'admin' || workspace.data?.role === 'owner';
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

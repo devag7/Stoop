@@ -169,6 +169,23 @@ export function MessageList({
   const editor = useRef<HTMLTextAreaElement>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null);
+  // Touch screens have no hover, so the toolbar was unreachable on a phone:
+  // no reacting, replying, editing or deleting (found Dec 2). A tap on a
+  // message selects it and shows the same toolbar; a tap anywhere else
+  // lets go. A mouse keeps hovering, as before.
+  const [tapped, setTapped] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!tapped) return;
+    const release = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      // Inside the message, or a menu or picker it opened: still selected.
+      if (target?.closest(`[data-message-id="${tapped}"], [role="menu"], [role="dialog"]`)) return;
+      setTapped(null);
+    };
+    document.addEventListener('pointerdown', release);
+    return () => document.removeEventListener('pointerdown', release);
+  }, [tapped]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `editRequest.tick` is the trigger; the messages are read at the moment it fires.
   useEffect(() => {
@@ -310,8 +327,20 @@ export function MessageList({
                 {message.id === firstUnreadId ? <UnreadDivider /> : null}
                 <article
                   data-message-id={message.id}
+                  data-selected={tapped === message.id ? '' : undefined}
+                  onPointerUp={(event) => {
+                    if (event.pointerType !== 'touch') return;
+                    // A tap on a link, button or field does that thing instead.
+                    const target = event.target as Element;
+                    if (target.closest('a, button, input, textarea, select, [role="button"]'))
+                      return;
+                    // Neither does a long press that selected text.
+                    if (window.getSelection()?.toString()) return;
+                    setTapped((current) => (current === message.id ? null : message.id));
+                  }}
                   className={cn(
                     'group/message relative flex gap-2 px-5 transition-colors duration-slow ease-out',
+                    tapped === message.id && 'bg-hover',
                     first ? 'pt-2 pb-1' : 'py-0.5',
                     message.id === highlightId
                       ? 'bg-warning-bg'
@@ -479,7 +508,8 @@ export function MessageList({
                       'pointer-events-none transition-opacity duration-fast ease-out',
                       'group-hover/message:pointer-events-auto group-hover/message:opacity-100',
                       'focus-within:pointer-events-auto focus-within:opacity-100',
-                      pickerFor === message.id && 'pointer-events-auto opacity-100',
+                      (pickerFor === message.id || tapped === message.id) &&
+                        'pointer-events-auto opacity-100',
                     )}
                   >
                     {onReact
@@ -702,7 +732,7 @@ function Reactions({
       {onAdd ? (
         <button
           aria-label="Add reaction"
-          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100"
+          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100 group-data-[selected]/message:opacity-100"
           onClick={(event) => onAdd(event.currentTarget)}
           title="Add reaction"
           type="button"

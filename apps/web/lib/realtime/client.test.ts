@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createRealtimeClient } from './client';
 import type { WebSocketLike } from './client';
-import { createFence } from './fence';
 
 const WORKSPACE = 'a0000000-0000-4000-8000-000000000ff1';
 const TOPIC = `stp:1:${WORKSPACE}:document:d1`;
@@ -67,11 +66,9 @@ function fakeSocket() {
 function makeClient() {
   const transport = fakeSocket();
   const timers: (() => void)[] = [];
-  const fence = createFence();
 
   const client = createRealtimeClient({
     url: 'ws://localhost/api/realtime',
-    fence,
     socketFactory: transport.factory,
     setTimer: (fn) => {
       timers.push(fn);
@@ -83,7 +80,6 @@ function makeClient() {
   return {
     client,
     transport,
-    fence,
     /** Run whatever is scheduled — a reconnect, or a presence heartbeat. */
     runTimers: () => {
       const pending = [...timers];
@@ -223,49 +219,39 @@ describe('reconnecting', () => {
   });
 });
 
-describe('the fence', () => {
-  it('drops the echo of a change this tab already made', () => {
-    // The mutation's own response moved the fence. Applying the event too is
-    // what makes a card the user dragged settle a second time.
-    const { client, transport, fence } = makeClient();
+describe('delivery', () => {
+  it('delivers every event of one write, though they share a number', () => {
+    // A reaction to someone's message sends their notification and the
+    // reaction under one sequence number. Until Dec 2 the client dropped any
+    // event at or below the highest number it had seen, so the author's tab
+    // took the notification and lost the reaction.
+    const { client, transport } = makeClient();
     transport.latest().open();
+    const USER_TOPIC = `stp:1:${WORKSPACE}:user:u1`;
+    const notification = vi.fn();
+    const reaction = vi.fn();
+    client.subscribe(USER_TOPIC, notification);
+    client.subscribe(TOPIC, reaction);
 
-    const listener = vi.fn();
-    client.subscribe(TOPIC, listener);
-    fence.record(WORKSPACE, 7);
+    transport.latest().deliver(event(7, { topic: USER_TOPIC, type: 'notification.created' }));
+    transport.latest().deliver(event(7, { id: 'e7b', type: 'message.reacted' }));
 
-    transport.latest().deliver(event(7));
-
-    expect(listener).not.toHaveBeenCalled();
+    expect(notification).toHaveBeenCalledTimes(1);
+    expect(reaction).toHaveBeenCalledTimes(1);
   });
 
-  it('applies a change from someone else', () => {
-    const { client, transport, fence } = makeClient();
+  it('delivers an event whose number is lower than one already seen', () => {
+    // Two writes can publish in the opposite order to their numbers; both are
+    // real changes, and listeners re-read rather than apply, so order is moot.
+    const { client, transport } = makeClient();
     transport.latest().open();
-
     const listener = vi.fn();
     client.subscribe(TOPIC, listener);
-    fence.record(WORKSPACE, 7);
 
+    transport.latest().deliver(event(9));
     transport.latest().deliver(event(8));
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(fence.applied(WORKSPACE)).toBe(8);
-  });
-
-  it('applies a change this user made in another tab', () => {
-    // Suppressing by actor id would silently drop this. The counter asks
-    // whether *this tab* has the change, which is the actual question.
-    const { client, transport, fence } = makeClient();
-    transport.latest().open();
-
-    const listener = vi.fn();
-    client.subscribe(TOPIC, listener);
-    fence.record(WORKSPACE, 3);
-
-    transport.latest().deliver(event(4, { actorId: 'the-same-person' }));
-
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
 

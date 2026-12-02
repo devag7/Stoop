@@ -12,7 +12,6 @@ import {
   createRealtimeClient,
 } from './client';
 import { socketOrigin } from './config';
-import { type Fence, createFence } from './fence';
 
 /**
  * Live updates on the hosted edition, where each workspace is its own socket.
@@ -31,7 +30,6 @@ export interface RoutedClientOptions {
   edgeUrl: string;
   /** A fresh ticket for one workspace's socket (`realtime.ticket`). */
   ticket: (workspaceId: string) => Promise<string>;
-  fence?: Fence;
   socketFactory?: RealtimeClientOptions['socketFactory'];
   setTimer?: RealtimeClientOptions['setTimer'];
   clearTimer?: RealtimeClientOptions['clearTimer'];
@@ -46,7 +44,6 @@ export function workspaceOfTopic(topic: string): string | undefined {
 type Registrar<L> = (client: RealtimeClient, listener: L) => () => void;
 
 export function createRoutedClient(options: RoutedClientOptions): RealtimeClient {
-  const fence = options.fence ?? createFence();
   const base = socketOrigin(options.edgeUrl.replace(/\/+$/, ''));
   const sockets = new Map<string, RealtimeClient>();
   let disposed = false;
@@ -104,7 +101,6 @@ export function createRoutedClient(options: RoutedClientOptions): RealtimeClient
 
     const client = createRealtimeClient({
       url: `${base}/realtime?ws=${encodeURIComponent(workspaceId)}`,
-      fence,
       authenticate: () => options.ticket(workspaceId),
       ...(options.socketFactory ? { socketFactory: options.socketFactory } : {}),
       ...(options.setTimer ? { setTimer: options.setTimer } : {}),
@@ -158,7 +154,6 @@ export function createRoutedClient(options: RoutedClientOptions): RealtimeClient
     iceServers: () => [...sockets.values()][0]?.iceServers() ?? [],
 
     state: () => state,
-    fence,
 
     close() {
       disposed = true;

@@ -5,10 +5,10 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader } from '@/components/ui/Page';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { CaretRight, UsersThree, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 /**
  * Teams — the workspace's user groups.
@@ -32,10 +32,6 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const teams = trpc.team.list.useQuery({ workspaceId }, { enabled: ready });
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });

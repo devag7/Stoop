@@ -187,12 +187,12 @@ export const realtimeEventSchema = z.object({
    * The workspace's monotonic write counter at the moment this change
    * committed.
    *
-   * This is the fence that makes "never a stale read after your own write"
-   * true. A client tracks the highest `seq` it has applied; an event at or
-   * below that is its own echo and is dropped, and a query result that observed
-   * a lower one is stale and is refetched rather than rendered. The counter is
-   * bumped in the same transaction as the write, so ordering here is commit
-   * ordering — see the choke point.
+   * The counter is bumped in the same transaction as the write, so ordering
+   * here is commit ordering — see the choke point. Every event of one write
+   * carries the same number. Clients must not drop events by it: the browser
+   * did until Dec 2, and lost a reaction whenever its notification (same
+   * number) arrived first. Listeners re-read instead, so order and echoes are
+   * harmless.
    */
   seq: z.number().int().nonnegative(),
 

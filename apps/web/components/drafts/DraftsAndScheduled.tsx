@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/Toast';
 import { WhenPicker } from '@/components/ui/WhenPicker';
 import { type Draft, listDrafts, onDraftsChanged, removeDraft } from '@/lib/chat/drafts';
 import { describeReminder } from '@/lib/reminders';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { PaperPlaneTilt, PencilSimpleLine } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -30,10 +30,6 @@ export function DraftsAndScheduled({ workspaceSlug }: { workspaceSlug: string })
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const scheduled = trpc.scheduledMessage.list.useQuery({ workspaceId }, { enabled: ready });
   const labelFor = useChannelLabels(workspaceId, workspaceSlug);

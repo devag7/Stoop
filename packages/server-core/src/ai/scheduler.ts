@@ -172,7 +172,6 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
       actor: { kind: 'human', userId: due.run_as_user_id },
       request: {},
       ...(options.bus ? { bus: options.bus } : {}),
-      observed: {},
     };
 
     await createCaller(context).message.send({

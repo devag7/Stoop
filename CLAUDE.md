@@ -86,10 +86,25 @@ the hosted edition, built and tested end to end in CI (details in §8).
   while a message was sending was dropped (PR #8), then split words typed
   in between across two messages (fixed after PR #8: each Enter queues a
   snapshot of the box); failed edge publishes were never logged (PR #8).
-- **Known, open**: React #418 (hydration mismatch) in the console after
-  sign-in on the live site, not reproduced locally; suspected date/time
-  formatting that differs between server and browser. Supabase advisors:
-  wrap `current_setting()` in RLS policies in a sub-select; 7 unindexed FKs.
+- **Known, open**: React #418 (hydration mismatch) on the live `/sign-in`
+  page itself, in 1 of 4 to 1 of 2 fresh loads. Not dates or time zones:
+  React's component stack (read by patching only React's live chunk) is a
+  `div` under Next's `InnerLayoutRouter`, the `(auth)` layout's first
+  element. Live and local production HTML and RSC payload are identical,
+  and no local build reproduces it (dev or prod, hosted env or not, fast
+  or throttled), so it depends on Vercel's delivery. Measured Dec 3 (fresh
+  loads): production 4–10 in 20; branch preview with production's public
+  env 3 in 60 on Next 15.5.29 (the bump did not fix it) and 2 in 60 with a
+  Suspense boundary around the (auth) page (no effect, reverted). Harmless
+  to people: React discards the server HTML and renders the page in the
+  browser within about a second; only text typed in that second could be
+  cleared. Next ideas: Next 16 on a preview, or drop one provider at a time
+  from `app/providers.tsx` on a preview. Measure on a branch preview
+  (branch-scoped Preview vars exist for `claude/clever-dirac-hqkfqs`) with
+  many loads before claiming any fix. Vercel's bot
+  mitigation challenges `curl` after heavy test traffic; browsers pass.
+  Supabase advisors: wrap `current_setting()` in RLS policies in a
+  sub-select; 7 unindexed FKs.
 - The repository is now `devag7/Stoop`: `git push` works, but cloud
   sessions get 403 from the GitHub API for it, so the owner opens PRs and
   CI results cannot be read from a session.
@@ -214,8 +229,10 @@ Key mechanics:
   errors, so they used to commit).
 - **Transaction ordering**: per-workspace counter table `workspace_event_seq`
   (not a SEQUENCE — `nextval` follows allocation order, not commit order). Bumped
-  last before commit; events publish after commit; the client gets it in the
-  `x-stoop-seq` header and fences stale reads per tab.
+  last before commit; events publish after commit, stamped with it. The
+  browser applies every event (listeners re-read). It must never drop events
+  by number: one write's events share one, so the old per-tab "echo fence"
+  and its `x-stoop-seq` header lost reactions and mentions live (removed Dec 2).
 - **After commit**: `ctx.afterCommit(task)` runs work (email, events) after the
   *outermost* transaction commits, which is `authed`'s: `workspaceScoped`'s is
   only a savepoint inside it, still holding the counter's row lock (events
@@ -468,6 +485,14 @@ pnpm dev                         # web :3001, API :3000
   presence, huddles, the bus and the relay, and `createMemoryRateLimiter`;
   `/api/health` reports `realtime: in-process`. Correct for one replica only;
   more than one needs Valkey (compose profile `valkey`).
+- Database suites locally (they skip without `DATABASE_URL`): with the
+  e2e stack up, `docker exec stoop-e2e-postgres-1 psql -U stoop -d
+  stoop_e2e -c "create database stoop_test"`, pipe
+  `infra/postgres/auth-init.sql` into it with `-v AUTH_DB_PASSWORD=x`,
+  then `DATABASE_URL=postgres://stoop:stoop_e2e@127.0.0.1:55432/stoop_test`
+  for `pnpm db:migrate` and `pnpm test`. Docker Hub rate-limits cloud
+  containers (429): `{"registry-mirrors":["https://mirror.gcr.io"]}` in
+  `/etc/docker/daemon.json` and a dockerd restart pulls through Google.
 - Gates: `pnpm lint` (Biome 1.9), `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
   `pnpm license:check`. CI jobs: Lint·Typecheck·Test (which also reruns the database
   suites through PgBouncer in transaction mode, `.github/pgbouncer/`, with migrations on

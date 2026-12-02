@@ -8,7 +8,7 @@ import { Page, PageBody, PageHeader, PageTab, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { relativeTime } from '@/lib/dates';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import {
   Alarm,
   ArrowBendUpLeft,
@@ -87,10 +87,6 @@ export function Inbox({
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const inbox = trpc.inbox.list.useQuery(
     {

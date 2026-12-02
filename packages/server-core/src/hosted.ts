@@ -30,7 +30,7 @@ import { createMemoryRateLimiter } from './rate-limit.js';
 import { createServices } from './services.js';
 import { createStorageClient, createStorageSigner } from './storage.js';
 import { createTicketIssuer } from './tickets.js';
-import { createRequestContext, trpcErrorLogger, trpcResponseMeta } from './trpc-context.js';
+import { createRequestContext, trpcErrorLogger } from './trpc-context.js';
 
 /**
  * The hosted API: every route self-host serves, as one `(Request) => Response`
@@ -167,7 +167,6 @@ export function createHostedApp(env: HostedEnv, overrides: HostedOverrides = {})
       req: request,
       router: appRouter,
       createContext: () => createRequestContext(services, request, log),
-      responseMeta: trpcResponseMeta,
       onError: trpcErrorLogger(log),
     });
 

@@ -6,10 +6,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { ChatCircleText } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useEffect } from 'react';
 
 /**
  * Every thread you are part of, most recently active first.
@@ -22,10 +21,6 @@ import { useEffect } from 'react';
 export function ThreadsList({ workspaceSlug }: { workspaceSlug: string }) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const threads = trpc.thread.mine.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
   const labelFor = useChannelLabels(workspaceId, workspaceSlug);

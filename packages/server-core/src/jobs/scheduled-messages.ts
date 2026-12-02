@@ -124,7 +124,6 @@ export function createScheduledMessageJob(
       session: { userId: row.author_id, email: 'scheduled-message' },
       actor: { kind: 'human', userId: row.author_id },
       request: {},
-      observed: {},
     };
 
     try {

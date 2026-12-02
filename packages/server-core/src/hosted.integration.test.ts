@@ -262,7 +262,6 @@ describe.skipIf(unreachable !== null)('the hosted API', () => {
       body: JSON.stringify({ json: { workspaceId, channelId, body: 'hello from Vercel' } }),
     });
     expect(response.status).toBe(200);
-    expect(response.headers.get('x-stoop-seq')).toMatch(/^\d+$/);
 
     const sent = published.slice(before);
     expect(sent.length).toBeGreaterThan(0);

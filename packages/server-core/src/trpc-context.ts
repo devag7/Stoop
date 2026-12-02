@@ -32,30 +32,7 @@ export async function createRequestContext(
     ...(services.wake ? { wake: services.wake } : {}),
     appUrl: services.env.APP_URL,
     log,
-    observed: {},
   };
-}
-
-/**
- * Hand the client the workspace's write counter.
- *
- * This is the client half of "never a stale read after your own write". A
- * client remembers the highest value it has seen; a live event at or below it
- * is the echo of its own optimistic update, and a query response carrying a
- * lower one is a snapshot from before its write, to be refetched rather than
- * rendered.
- *
- * It rides on a header rather than in the body on purpose: wrapping every
- * procedure's output in `{ data, seq }` would change the return type of all of
- * them to carry a number that belongs to the transport. A batched request
- * reports the highest counter any call in it observed.
- */
-export function trpcResponseMeta({ ctx }: { ctx?: Context }): {
-  headers?: Record<string, string>;
-} {
-  const seq = ctx?.observed?.seq;
-  if (seq === undefined) return {};
-  return { headers: { 'x-stoop-seq': String(seq) } };
 }
 
 /** Internal errors are logged; everything a caller caused is theirs to read. */

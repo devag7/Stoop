@@ -21,7 +21,6 @@ async function membershipOf(
     session: resolved.session,
     actor: resolved.actor,
     request: resolved.request,
-    observed: {},
   })
     .workspace.byId({ workspaceId, id: workspaceId })
     .catch(() => null);

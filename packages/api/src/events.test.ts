@@ -102,7 +102,6 @@ function makeContext(overrides: { failCommit?: boolean; actor?: Partial<Actor> }
   const database = makeDb({ ...(overrides.failCommit ? { failCommit: true } : {}) });
   const bus = createInMemoryBus();
   const received: RealtimeEvent[] = [];
-  const observed: { seq?: number } = {};
 
   const context = {
     db: database.db,
@@ -110,10 +109,9 @@ function makeContext(overrides: { failCommit?: boolean; actor?: Partial<Actor> }
     actor: { kind: 'human', userId: USER_ID, ...overrides.actor },
     request: {},
     bus,
-    observed,
   } as unknown as Context;
 
-  return { context, bus, received, observed, ...database };
+  return { context, bus, received, ...database };
 }
 
 async function watch(
@@ -275,24 +273,6 @@ describe('sequence numbers', () => {
     await caller.move({ workspaceId: WORKSPACE_ID });
 
     expect(harness.state.seq).toBe(2);
-  });
-
-  it('reports the sequence a read observed', async () => {
-    // What lets a client tell a fresh snapshot from one that predates its own
-    // write. Without it there is no way to know a refetch came back stale.
-    const harness = makeContext();
-    const caller = createCaller(harness.context);
-
-    await caller.move({ workspaceId: WORKSPACE_ID });
-    await caller.list({ workspaceId: WORKSPACE_ID });
-
-    expect(harness.observed.seq).toBe(1);
-  });
-
-  it('reports the sequence a write was given', async () => {
-    const harness = makeContext();
-    await createCaller(harness.context).move({ workspaceId: WORKSPACE_ID });
-    expect(harness.observed.seq).toBe(1);
   });
 });
 

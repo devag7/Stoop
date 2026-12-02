@@ -200,11 +200,11 @@ export const apiTokensRelations = relations(apiTokens, ({ one }) => ({
 /**
  * One counter per workspace, bumped by every mutation that emits an event.
  *
- * This is what makes "a client never sees a stale read after its own write"
- * true rather than aspirational (docs/PROJECT.md §11). A client records the
- * highest `seq` it has applied; a live event at or below it is the echo of its
- * own optimistic update and is dropped, and a query result that observed a
- * lower one is stale and is refetched instead of rendered.
+ * It stamps every event with the commit order of the write that caused it
+ * (docs/PROJECT.md §11), and its row lock serialises a workspace's writers
+ * from the bump to the commit. Clients no longer drop events by it (Dec 2):
+ * one write's events share a number, and dropping "seen" numbers lost real
+ * ones.
  *
  * ## Why a row and not a sequence
  *

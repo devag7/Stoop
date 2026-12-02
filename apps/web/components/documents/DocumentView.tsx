@@ -4,10 +4,10 @@ import { PresenceBar } from '@/components/realtime/PresenceBar';
 import { usePresence, useTopic } from '@/components/realtime/RealtimeProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { topics } from '@stoop/realtime';
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 // The editor is tiptap + ProseMirror + yjs + the collaboration provider — most of this
 // route's JavaScript. Loading it after the page shell keeps the title, presence and
@@ -39,10 +39,6 @@ export function DocumentView({ workspaceSlug, documentId }: DocumentViewProps) {
   const workspace = trpc.workspace.bySlug.useQuery({ slug: workspaceSlug });
   const workspaceId = workspace.data?.id;
   const ready = Boolean(workspaceId);
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const document = trpc.document.byId.useQuery({ workspaceId, id: documentId }, { enabled: ready });
 

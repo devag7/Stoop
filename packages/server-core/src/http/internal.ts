@@ -70,7 +70,6 @@ async function callerFor(services: Services, principal: { uid: string; sid: stri
     actor: resolved.actor,
     request: {},
     ...(services.bus ? { bus: services.bus } : {}),
-    observed: {},
   };
   return createCallerFactory(appRouter)(context);
 }

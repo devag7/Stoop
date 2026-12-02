@@ -3,10 +3,10 @@
 import { Button } from '@/components/ui/Button';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { setActiveWorkspaceId, trpc } from '@/lib/trpc';
+import { trpc } from '@/lib/trpc';
 import { Plus } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 
 /**
  * Starting another workspace, alongside this one.
@@ -49,10 +49,6 @@ export function NewWorkspace({ workspaceSlug }: { workspaceSlug: string }) {
   // `workspace:update` — admins and owners. The API decides; this only avoids
   // showing a form that is certain to be refused.
   const canCreate = workspace.data?.role === 'admin' || workspace.data?.role === 'owner';
-
-  useEffect(() => {
-    setActiveWorkspaceId(workspaceId);
-  }, [workspaceId]);
 
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');

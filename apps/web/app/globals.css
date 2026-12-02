@@ -57,3 +57,20 @@
   user-select: none;
   pointer-events: none;
 }
+
+/*
+ * Text fields are 16px on touch screens.
+ *
+ * iOS zooms the whole page into any field under 16px when it takes focus, and
+ * every field here is 13–15px, so tapping the composer zoomed the app and left
+ * it zoomed. Unlayered on purpose: it outranks the utility classes that set
+ * the smaller sizes, so no component has to know about it. A mouse keeps the
+ * denser desktop sizes.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
