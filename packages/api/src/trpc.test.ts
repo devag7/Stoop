@@ -93,6 +93,16 @@ function makeDb(membership: { role: string } | undefined, approval: ApprovalFixt
       };
       return chain;
     },
+    // Only the workspace write counter inserts here; a procedure that emits an
+    // event bumps it before committing.
+    insert: () => {
+      const chain = {
+        values: () => chain,
+        onConflictDoUpdate: () => chain,
+        returning: async () => [{ seq: 1 }],
+      };
+      return chain;
+    },
     update: () => {
       const chain = {
         set: (values: Record<string, unknown>) => {
@@ -343,6 +353,19 @@ const appRouter = router({
         response.second = true;
       });
       return response;
+    }),
+
+  /** Announces one event, whose payload carries text that must stay out of logs. */
+  announces: workspaceProcedure
+    .meta({ permission: 'document:update' })
+    .input(scoped)
+    .mutation(({ ctx }) => {
+      ctx.emit({
+        topic: `stp:1:${WORKSPACE_ID}:channel:c1`,
+        type: 'message.created',
+        payload: { body: 'the private words' },
+      });
+      return { ok: true };
     }),
 
   /** A genuine fault, to prove the mapping does not swallow one. */
@@ -945,5 +968,34 @@ describe('after the commit', () => {
     const result = await createCaller(context).queuesFailingWork({ workspaceId: WORKSPACE_ID });
     expect(result.second).toBe(true);
     expect(warnings).toEqual([{ error: 'the mail server hung up' }]);
+  });
+
+  // Found on the first live deploy (Dec 2): the edge refusing a publish left
+  // no trace anywhere, so "the other browser didn't update" had no lead.
+  it('logs an event the bus failed to deliver, without its payload, and still answers', async () => {
+    const warnings: { details: Record<string, unknown>; message: string }[] = [];
+    const context: Context = {
+      ...makeContext({ role: 'member' }),
+      bus: {
+        publish: async () => {
+          throw new Error('edge answered 502');
+        },
+        subscribe: async () => async () => {},
+      } as unknown as Context['bus'],
+      log: { warn: (details, message) => warnings.push({ details, message }) },
+    };
+    const result = await createCaller(context).announces({ workspaceId: WORKSPACE_ID });
+    expect(result).toEqual({ ok: true });
+    expect(warnings).toEqual([
+      {
+        details: {
+          error: 'edge answered 502',
+          type: 'message.created',
+          topic: `stp:1:${WORKSPACE_ID}:channel:c1`,
+        },
+        message: 'stoop: a realtime event was not delivered',
+      },
+    ]);
+    expect(JSON.stringify(warnings)).not.toContain('the private words');
   });
 });

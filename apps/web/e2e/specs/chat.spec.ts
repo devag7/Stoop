@@ -208,4 +208,95 @@ test.describe('chat', () => {
     expect(String(rows[0]?.storage_key)).toContain(workspace.id);
     expect(String(rows[0]?.storage_key)).not.toContain('trace.txt');
   });
+
+  test('a file reaches the other browser without a reload', async ({
+    page,
+    browser,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // The message is written before its file is uploaded, so the event that
+    // announced it carried no file. Found on the first live deploy (Dec 2):
+    // only the sender saw the file until everyone else reloaded.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    const second = await browser.newPage({ storageState: await page.context().storageState() });
+    try {
+      await second.goto(`/w/${slug}/c/${channel.id}`);
+      await expect(second.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+
+      await page.getByRole('textbox', { name: /Message Engineering/ }).fill('the logs');
+      await page.setInputFiles('input[type="file"]', {
+        name: 'server.log',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('boot ok'),
+      });
+      await expect(page.getByText('server.log')).toBeVisible();
+      await page.keyboard.press('Enter');
+
+      await expect(second.getByText('server.log')).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await second.close();
+    }
+  });
+
+  test('Enter sends a file straight after attaching it', async ({ page, app, signedIn, slug }) => {
+    // Picking a file left the focus on the attach button, so Enter opened the
+    // file picker again instead of sending.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    const box = page.getByRole('textbox', { name: /Message Engineering/ });
+    await box.fill('the screenshot');
+    // Where a person's focus is after using the button and the file dialog.
+    await page.getByRole('button', { name: 'Attach a file' }).focus();
+    await page.setInputFiles('input[type="file"]', {
+      name: 'shot.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('pixels'),
+    });
+    await expect(page.getByText('shot.txt')).toBeVisible();
+    await expect(box).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText('6 B')).toBeVisible({ timeout: 15_000 });
+    await expect(box).toHaveValue('');
+  });
+
+  test('Enter pressed while a message is still sending sends the next one too', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // Hosted, others see a message before the sender's request returns, so a
+    // quick follow-up lands while the first is "sending". That Enter used to
+    // do nothing, leaving the text in the box.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    let held = 0;
+    await page.route(/\/api\/trpc\/[^?]*message\.send/, async (route) => {
+      if (held++ === 0) await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+
+    const box = page.getByRole('textbox', { name: /Message Engineering/ });
+    await box.fill('first thought');
+    await page.keyboard.press('Enter');
+    await box.fill('second thought');
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText('first thought')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('second thought')).toBeVisible({ timeout: 15_000 });
+    await expect(box).toHaveValue('');
+  });
 });

@@ -464,7 +464,18 @@ const workspaceScoped = middleware(async ({ ctx, next, getRawInput, type }) => {
     // read a change that had not landed, and if it then rolled back, one that
     // never would. Until Oct 29 this published here, before the commit.
     const afterwards = async () => {
-      await publishAll(ctx.bus, committed);
+      await publishAll(ctx.bus, committed, (error, event) => {
+        // The type and topic say which screens went stale; the payload stays
+        // out of the log, since it can carry message text.
+        ctx.log?.warn(
+          {
+            error: error instanceof Error ? error.message : String(error),
+            type: event.type,
+            topic: event.topic,
+          },
+          'stoop: a realtime event was not delivered',
+        );
+      });
       await runAfterCommit(tasks, ctx.log);
     };
     // Always set behind `authed`; without it, this transaction is the outer one.
