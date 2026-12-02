@@ -7,7 +7,7 @@ stops being true, fix this file in the same commit.
 
 ---
 
-## 1. Where things stand (Dec 1, 2026)
+## 1. Where things stand (Dec 2, 2026)
 
 **Stoop** (`stoop.devshipit.com`, realtime edge `stoop-rt.devshipit.com`) is an
 open-source, cheaper Slack. It was SprintWire, a self-hosted ClickUp + Slack,
@@ -46,7 +46,7 @@ made it; `docs/PROJECT.md` §phases has the durable version.
 **Phase 3 is merged** (PR #5, merge `538a83f`; CI port fix PR #6, `2749c5c`):
 the hosted edition, built and tested end to end in CI (details in §8).
 
-**The first deploy (Nov 19 – Dec 1), state on Dec 1:**
+**The first deploy (Nov 19 – Dec 2): live on `stoop.devshipit.com` since Dec 2.**
 - **Supabase** project `hveaapcoxdtudlxzcmhz` ("Stoop", Mumbai, Postgres 17
   GA; an earlier OrioleDB-alpha project was deleted: OrioleDB tables allow
   only B-tree indexes, and our GIN/HNSW indexes need heap). `init.sql`, all
@@ -71,17 +71,32 @@ the hosted edition, built and tested end to end in CI (details in §8).
   `devagarwalla2004-6429s-projects`): every non-secret setting is in (incl.
   `APP_URL`/`EDGE_URL` on the domains), region `bom1`, Node 22, Vercel
   login on every URL except the custom domain.
-- **Left**: the owner runs `node scripts/hosted-setup.mjs` on the Mac (it
-  sets the 9 sensitive Vercel settings, the Supabase secret key and Auth
-  settings, the app role password and the Worker secret), then a production
-  redeploy and the browser test (sign-up, two-browser chat, documents,
-  upload, scheduled message). Supabase advisors to follow up: wrap
-  `current_setting()` in RLS policies in a sub-select; 7 unindexed FKs.
-- Search Console: the `devshipit.com` Domain property already covers the
-  subdomain; submit the sitemap once the app works.
+- **Secrets**: set by the owner with `node scripts/hosted-setup.mjs` on the
+  Mac (Dec 2): 9 sensitive Vercel settings, the Supabase secret key and Auth
+  settings (Resend SMTP, templates, Site URL), the app role password, the
+  Worker secret and ticket key. `/api/health` reports ok on every check.
+- **Verified live (Dec 2, Playwright from a cloud session)**: sign-up with
+  real email, workspace, invite and accept, two-browser chat (1–2 s),
+  document co-editing, upload to R2, a scheduled message sent on time.
+  Test data: accounts `qa+a@`/`qa+b@devshipit.com`, workspace "QA Live"
+  (the owner decides whether to delete them).
+- **Found live and fixed**: other people saw an uploaded file only after a
+  reload (`message.attached`, PR #7); the sign-in page asked `/api/setup`
+  hosted (PR #7); Enter right after attaching a file did nothing, Enter
+  while a message was sending was dropped (PR #8), then split words typed
+  in between across two messages (fixed after PR #8: each Enter queues a
+  snapshot of the box); failed edge publishes were never logged (PR #8).
+- **Known, open**: React #418 (hydration mismatch) in the console after
+  sign-in on the live site, not reproduced locally; suspected date/time
+  formatting that differs between server and browser. Supabase advisors:
+  wrap `current_setting()` in RLS policies in a sub-select; 7 unindexed FKs.
+- The repository is now `devag7/Stoop`: `git push` works, but cloud
+  sessions get 403 from the GitHub API for it, so the owner opens PRs and
+  CI results cannot be read from a session.
+- Search Console: the sitemap was submitted (Dec 2) on the `devshipit.com`
+  Domain property; IndexNow pinged.
 
-**Next:** finish and verify the deploy, then Phase 4 after the owner
-confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
+**Next:** Phase 4 after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
 
 Agent Reach is installed per container, not in the repo
 (`uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip`).
@@ -599,6 +614,7 @@ pnpm dev                         # web :3001, API :3000
 | Oct 28 | Phase 1e docs merged (PR #2) |
 | Oct 28–30 | Phase 2: Valkey optional, GoTrue sign-in, first-owner setup link, email (invitations, sign-in links, reset, address change), better-auth removed; PR #3 merged to `main`; release image fixed (it had not started since Oct 27) |
 | Oct 30 – Nov 18 | Phase 3: `server-core`, pooler + Postgres limits, edge tickets, internal endpoints and job clock, the API inside Next, the browser on the edge, the whole e2e suite in hosted mode (it found a ticket-after-sign-out hole, a pool deadlock, unsent scheduled messages, and changes lost while subscribing); `stoop.devshipit.com` attached in Vercel |
+| Nov 19 – Dec 2 | First deploy: Supabase (Postgres 17), R2, the edge Worker, Vercel, the domain; `hosted-setup.mjs`; live on `stoop.devshipit.com`, verified in a browser; fixes found live (PRs #7, #8 and after) |
 
 ## 10. Open items
 

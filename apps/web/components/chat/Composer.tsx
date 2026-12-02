@@ -53,6 +53,13 @@ export interface ComposedMention {
   length: number;
 }
 
+/** One press of Enter: what the box held at that moment. */
+interface Outgoing {
+  body: string;
+  mentions: ComposedMention[];
+  files: File[];
+}
+
 /**
  * Where a message is written.
  *
@@ -222,69 +229,77 @@ export function Composer({
    * Enter pressed while the previous message is still on its way.
    *
    * Hosted, the other people in the channel can see a message before the
-   * sender's own request has returned, so a quick reply typed in that gap is
-   * normal. Dropping that Enter left the text sitting in the box, unsent, with
-   * nothing to say why (found on the first live test, Dec 2). It is remembered
-   * instead and sent the moment the first one is done.
+   * sender's own request has returned, and a file upload takes seconds, so a
+   * quick reply typed in that gap is normal. Each Enter sends exactly what was
+   * in the box when it was pressed: the text is taken and the box cleared at
+   * once, and queued messages go out in order as each one before finishes.
+   *
+   * Two earlier versions were wrong (both found on the live site, Dec 2): the
+   * first dropped that Enter, leaving the text unsent; the second remembered
+   * only that Enter had been pressed and sent whatever the box held later,
+   * which split words typed in between across two messages.
    */
-  const sendWhenFree = useRef(false);
+  const queued = useRef<Outgoing[]>([]);
   useEffect(() => {
-    if (!sending && sendWhenFree.current) {
-      sendWhenFree.current = false;
-      void send();
-    }
+    if (sending) return;
+    const next = queued.current.shift();
+    if (next) void deliver(next);
   }, [sending]);
 
-  async function send() {
+  function send() {
     const body = value.trim();
     if (disabled) return;
     // A file with no words is still a message worth sending — dropping a
     // screenshot into a channel is the common case, not an edge one.
     if (!body && files.length === 0) return;
-    if (sending) {
-      sendWhenFree.current = true;
-      return;
-    }
 
-    // A command is not a message. Only without files: a screenshot with a slash in
-    // its caption is a message.
-    const invocation =
-      slashCommands && onCommand && files.length === 0
-        ? parseInvocation(body, slashCommands)
-        : null;
-    if (invocation && onCommand) {
-      setValue('');
-      setSending(true);
-      try {
-        const result = await onCommand(invocation.command.name, invocation.args);
-        if (result?.send) await onSend(result.send, [], []);
-      } catch {
-        // Put it back rather than losing what someone typed.
-        setValue(body);
-      } finally {
-        setSending(false);
-        field.current?.focus();
-      }
-      return;
-    }
-
-    const mentions = resolveMentions(body);
-
-    // Cleared before the await, not after. The optimistic write puts the
+    // Cleared now, not after the request. The optimistic write puts the
     // message on screen immediately, and a field that still held the text
     // would read as though nothing had happened.
-    const attaching = files;
+    const outgoing: Outgoing = { body, mentions: resolveMentions(body), files };
     setValue('');
     setPicked([]);
     setFiles([]);
     setMentionAt(null);
+
+    if (sending) {
+      queued.current.push(outgoing);
+      return;
+    }
+    void deliver(outgoing);
+  }
+
+  /** On a failure, everything not yet sent goes back in the box, in order. */
+  function restore(failed: Outgoing) {
+    const unsent = [failed, ...queued.current.splice(0)];
+    const text = unsent
+      .map((item) => item.body)
+      .filter(Boolean)
+      .join('\n');
+    // Anything typed since stays, after what is put back.
+    setValue((current) => (current ? `${text}\n${current}` : text));
+    setFiles((current) => [...unsent.flatMap((item) => item.files), ...current]);
+  }
+
+  async function deliver(outgoing: Outgoing) {
+    const { body, mentions, files: attaching } = outgoing;
     setSending(true);
     try {
-      await onSend(body || attaching.map((file) => file.name).join(', '), mentions, attaching);
+      // A command is not a message. Only without files: a screenshot with a
+      // slash in its caption is a message.
+      const invocation =
+        slashCommands && onCommand && attaching.length === 0
+          ? parseInvocation(body, slashCommands)
+          : null;
+      if (invocation && onCommand) {
+        const result = await onCommand(invocation.command.name, invocation.args);
+        if (result?.send) await onSend(result.send, [], []);
+      } else {
+        await onSend(body || attaching.map((file) => file.name).join(', '), mentions, attaching);
+      }
     } catch {
       // Put it back rather than losing what someone typed.
-      setValue(body);
-      setFiles(attaching);
+      restore(outgoing);
     } finally {
       setSending(false);
       field.current?.focus();
@@ -477,7 +492,7 @@ export function Composer({
 
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      void send();
+      send();
     }
   }
 
@@ -705,7 +720,7 @@ export function Composer({
           >
             <button
               type="button"
-              onClick={() => void send()}
+              onClick={send}
               disabled={!canSend}
               aria-label="Send message"
               title="Send  ↵"
