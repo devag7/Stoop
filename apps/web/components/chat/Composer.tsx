@@ -218,11 +218,33 @@ export function Composer({
 
   const canSend = !disabled && !sending && (value.trim().length > 0 || files.length > 0);
 
+  /**
+   * Enter pressed while the previous message is still on its way.
+   *
+   * Hosted, the other people in the channel can see a message before the
+   * sender's own request has returned, so a quick reply typed in that gap is
+   * normal. Dropping that Enter left the text sitting in the box, unsent, with
+   * nothing to say why (found on the first live test, Dec 2). It is remembered
+   * instead and sent the moment the first one is done.
+   */
+  const sendWhenFree = useRef(false);
+  useEffect(() => {
+    if (!sending && sendWhenFree.current) {
+      sendWhenFree.current = false;
+      void send();
+    }
+  }, [sending]);
+
   async function send() {
     const body = value.trim();
+    if (disabled) return;
     // A file with no words is still a message worth sending — dropping a
     // screenshot into a channel is the common case, not an edge one.
-    if ((!body && files.length === 0) || sending || disabled) return;
+    if (!body && files.length === 0) return;
+    if (sending) {
+      sendWhenFree.current = true;
+      return;
+    }
 
     // A command is not a message. Only without files: a screenshot with a slash in
     // its caption is a message.
@@ -312,6 +334,10 @@ export function Composer({
   function attach(chosen: File[]) {
     if (chosen.length === 0 || disabled) return;
     setFiles((current) => [...current, ...chosen]);
+    // Back to the words, as after every other way of adding to a message. Left
+    // on the attach control, Enter opened the file picker again instead of
+    // sending.
+    field.current?.focus();
   }
 
   /**
@@ -625,7 +651,7 @@ export function Composer({
                 const chosen = Array.from(event.target.files ?? []);
                 // Cleared so picking the same file twice in a row still fires.
                 event.target.value = '';
-                setFiles((current) => [...current, ...chosen]);
+                attach(chosen);
               }}
             />
             <Plus aria-hidden="true" size={16} weight="bold" />
