@@ -61,7 +61,7 @@ export function MessageMenu(props: MessageMenuProps) {
         aria-haspopup="menu"
         aria-label="More actions"
         className={cn(
-          'flex size-8 items-center justify-center rounded-md text-secondary',
+          'flex size-8 items-center justify-center rounded-md text-secondary pointer-coarse:size-10',
           'transition-colors duration-fast ease-out hover:bg-hover hover:text-primary',
           open && 'bg-hover text-primary',
         )}

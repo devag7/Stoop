@@ -67,7 +67,7 @@ export function SearchIndex({ workspaceSlug }: { workspaceSlug: string }) {
     <section className="space-y-3">
       <div className="space-y-1">
         <h2 className="font-semibold text-lg text-primary">Search by meaning</h2>
-        <p className="text-muted text-sm">
+        <p className="text-tertiary text-sm">
           Lets search find a message or document by what it is about, not only by the words in it.
           Indexing sends the text of documents and messages to your embedding provider — an OpenAI,
           OpenRouter or Azure OpenAI key, or an Ollama key with an embedding model — and each batch
@@ -92,7 +92,7 @@ export function SearchIndex({ workspaceSlug }: { workspaceSlug: string }) {
           </Button>
         )}
 
-        <p aria-live="polite" className="text-muted text-xs">
+        <p aria-live="polite" className="text-tertiary text-xs">
           {running
             ? `Indexed ${total} so far…`
             : finished
@@ -105,7 +105,7 @@ export function SearchIndex({ workspaceSlug }: { workspaceSlug: string }) {
       </div>
 
       {running || finished ? (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted text-xs">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-tertiary text-xs">
           {KINDS.map(({ kind, label }) => (
             <li key={kind}>
               <span className="font-mono text-secondary">{counts[kind] ?? 0}</span> {label}

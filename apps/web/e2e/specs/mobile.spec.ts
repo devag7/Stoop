@@ -52,6 +52,77 @@ test('a tap on a message shows its actions, and reacting works', async ({
   await expect(toolbar).toHaveCSS('opacity', '0');
 });
 
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+async function boxOf(locator: import('@playwright/test').Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('no box: the element is not on screen');
+  return box;
+}
+
+test('the actions of a tapped message sit under it, not over it', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  // Floating across the message's top edge, the toolbar covered the
+  // author's name and time and the end of the message above (found Dec 3).
+  expect(signedIn.email).toBeTruthy();
+  const text =
+    'The release goes out on Friday once the migration has run and the on-call person has signed off on it';
+  const { channel } = await channelWith(app, slug, text);
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  const words = page.getByText(text, { exact: true });
+  await words.tap();
+
+  const toolbar = page.getByRole('button', { name: 'React with thumbsup' }).locator('xpath=..');
+  await expect(toolbar).toHaveCSS('opacity', '1');
+  const byline = page.getByRole('article').locator('header');
+  expect(overlaps(await boxOf(toolbar), await boxOf(words))).toBe(false);
+  expect(overlaps(await boxOf(toolbar), await boxOf(byline))).toBe(false);
+  // And still on screen, under the message rather than off to one side.
+  const shown = await boxOf(toolbar);
+  expect(shown.y).toBeGreaterThanOrEqual((await boxOf(words)).y);
+  expect(shown.x + shown.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+});
+
+test('what a finger taps is at least 40 pixels', async ({ page, app, signedIn, slug }) => {
+  // Desktop-sized controls (28–32px) were hard to hit on a phone.
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'big enough');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await page.getByText('big enough', { exact: true }).tap();
+  await page.getByRole('button', { name: 'React with thumbsup' }).tap();
+  const chip = page.getByRole('button', { name: /thumbsup, 1 reaction/ });
+  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await page.getByText('big enough', { exact: true }).tap();
+
+  const targets = [
+    page.getByRole('button', { name: 'React with eyes' }),
+    page.getByRole('button', { name: 'React with any emoji' }),
+    page.getByRole('button', { name: 'More actions' }),
+    page.getByRole('button', { name: 'Send message' }),
+    page.getByRole('button', { name: 'Open navigation' }),
+  ];
+  for (const target of targets) {
+    const box = await boxOf(target);
+    expect(
+      Math.min(box.width, box.height),
+      await target.getAttribute('aria-label'),
+    ).toBeGreaterThanOrEqual(40);
+  }
+  // Reaction chips sit in a row of their own, so 32px tall is enough there.
+  expect((await boxOf(chip)).height).toBeGreaterThanOrEqual(32);
+
+  await page.getByRole('button', { name: 'Open navigation' }).tap();
+  const drawer = page.getByRole('complementary');
+  const row = drawer.getByRole('link', { name: 'Engineering' });
+  expect((await boxOf(row)).height).toBeGreaterThanOrEqual(40);
+});
+
 test('the drawer closes on any link, even the page already open', async ({
   page,
   app,

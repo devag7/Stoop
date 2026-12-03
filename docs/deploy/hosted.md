@@ -43,10 +43,10 @@ Read this before you start. These are the catches.
 - **Vercel's free plan is for personal, non-commercial use.** If Stoop is
   used by a business, Vercel's terms need its Pro plan ($20/month).
 - **Supabase's free database is 500 MB, and the project pauses after 7 days with
-  no activity.** The scheduler's clock talks to it every minute, which should
-  keep it awake; check the dashboard in the first week. There are no
-  downloadable backups on the free plan: take your own with `pg_dump` over the
-  session pooler until a scheduled backup exists.
+  no activity.** The scheduler's clock asks the app for due work at least once
+  a minute, and each ask queries the database, so a deployed Stoop keeps it
+  awake by itself. There are no downloadable backups on the free plan (see
+  [Backups](#backups)).
 - **Cloudflare's free plan allows 100,000 Worker requests a day.** Each open tab
   sends a heartbeat every 10 seconds, and 20 of those count as one request. A
   small team is far inside the limit.
@@ -318,6 +318,62 @@ covers the subdomain.
 - Scheduled messages and reminders go out on time: the app wakes the
   Worker's clock when one is scheduled. Scheduled agents wait for the next
   once-a-minute check.
+
+## Keeping it running
+
+### Database changes after the first deploy
+
+Merging a pull request that changes the database applies it for you: the
+**Migrate** workflow (`.github/workflows/migrate.yml`) runs on `main` whenever
+`packages/db/drizzle/` or `infra/supabase/harden.sql` changes. It takes a
+snapshot (kept 14 days as a workflow artifact, only while the repository is
+private), runs every new migration, then `harden.sql`. GitHub emails you if it
+fails; nothing is half-applied, because the runner holds a lock and skips
+what is already done, so re-running it from the Actions tab is safe.
+
+It needs one secret, set once from your computer. It prompts for the value
+and shows nothing:
+
+```bash
+gh secret set MIGRATION_DATABASE_URL --repo devag7/Stoop
+# paste: postgresql://postgres.<ref>:<db-password>@<host>:5432/postgres?sslmode=require
+```
+
+That is the **session** pooler address from step 2 (port 5432, user
+`postgres.<ref>`), not the app's transaction pooler one. Until it exists the
+workflow ends at once with a note and changes nothing.
+
+Migrations must be **additive**. Vercel builds the same merge at the same
+time, so for a minute old code can meet the new schema. Add tables, columns
+and indexes freely; drop or rename something only in a later pull request,
+once no running code reads it.
+
+### Knowing when it is down
+
+Nothing here watches the site for you. A free [UptimeRobot](https://uptimerobot.com)
+account does, every 5 minutes, and emails you:
+
+1. Sign up, then **Add New Monitor**.
+2. Type **Keyword**, URL `https://stoop.devshipit.com/api/health`, keyword
+   `"status":"ok"`, alert when the keyword does **not** exist. A plain
+   up/down check would miss "degraded" (storage or mail down while the page
+   still answers).
+3. A second monitor, type **HTTP(s)**, URL `https://stoop-rt.devshipit.com/health`
+   (the live half).
+4. Interval 5 minutes, alert contact: your email.
+
+### Backups
+
+There are none by default: Supabase's free plan keeps no backup you can
+download. Take one whenever you want with the session pooler address:
+
+```bash
+pg_dump "$SESSION_URL" --format=custom --no-owner --no-privileges \
+  --schema=public --schema=auth --file="stoop-$(date +%F).dump"
+```
+
+(`pg_dump` 17 or newer, to match the server.) Supabase's Pro plan ($25/month)
+adds daily backups.
 
 ## When something is wrong
 

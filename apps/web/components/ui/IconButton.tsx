@@ -25,9 +25,10 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
 }
 
 const SIZES = {
-  sm: 'size-7 rounded-md',
-  md: 'size-8 rounded-md',
-  lg: 'size-9 rounded-lg',
+  // 40px on touch screens, where a fingertip needs it; desktop keeps its density.
+  sm: 'size-7 rounded-md pointer-coarse:size-10',
+  md: 'size-8 rounded-md pointer-coarse:size-10',
+  lg: 'size-9 rounded-lg pointer-coarse:size-10',
 } as const;
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(

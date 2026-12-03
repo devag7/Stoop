@@ -122,7 +122,7 @@ function BarButton({
       {...(expanded === undefined ? {} : { 'aria-expanded': expanded })}
       onClick={onClick}
       className={cn(
-        'flex size-7 items-center justify-center rounded-md text-on-chrome-muted',
+        'flex size-7 items-center justify-center rounded-md text-on-chrome-muted pointer-coarse:size-10',
         'transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome',
         className,
       )}

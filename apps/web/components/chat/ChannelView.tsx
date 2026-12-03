@@ -3,7 +3,7 @@
 import { BookmarkBar } from '@/components/chat/BookmarkBar';
 import { ChannelDetails } from '@/components/chat/ChannelDetails';
 import { ChannelMenu } from '@/components/chat/ChannelMenu';
-import { Composer } from '@/components/chat/Composer';
+import { Composer, type PendingMessage } from '@/components/chat/Composer';
 import { LoadOlder } from '@/components/chat/LoadOlder';
 import type { MentionCandidate } from '@/components/chat/MentionPicker';
 import { type ChatMessage, MessageList } from '@/components/chat/MessageList';
@@ -76,6 +76,8 @@ export function ChannelView({
   const actions = useMessageActions({ workspaceId, workspaceSlug, channelId, messages });
 
   const [typists, setTypists] = useState<string[]>([]);
+  // Sent from this page and not stored yet: shown as "Sending…" at the end.
+  const [pending, setPending] = useState<PendingMessage[]>([]);
 
   /**
    * One huddle per channel, held here.
@@ -163,7 +165,9 @@ export function ChannelView({
   });
 
   const refreshMessages = () => {
-    void utils.message.list.invalidate({ workspaceId, channelId });
+    // The whole workspace's lists, so an open thread (keyed by its root, not
+    // by the channel) shows an edit or a deletion made from it.
+    void utils.message.list.invalidate({ workspaceId });
     void messages.reload();
   };
 
@@ -267,7 +271,8 @@ export function ChannelView({
 
   const react = trpc.message.react.useMutation({
     async onSuccess() {
-      await utils.message.list.invalidate(listInput);
+      // Channel and thread alike: a reply's reaction lives in the thread's list.
+      await utils.message.list.invalidate({ workspaceId });
     },
     onError: failed('react'),
   });
@@ -624,6 +629,7 @@ export function ChannelView({
               </div>
             ) : (
               <MessageList
+                pending={pending}
                 messages={messages.data?.messages ?? []}
                 reactions={messages.data?.reactions ?? []}
                 attachments={messages.data?.attachments ?? []}
@@ -659,6 +665,7 @@ export function ChannelView({
         )}
 
         <Composer
+          onPendingChange={setPending}
           onEditLast={editLast}
           slashCommands={commands}
           onCommand={runCommand}
@@ -697,6 +704,12 @@ export function ChannelView({
           onMentionQuery={setMentionQuery}
           root={rootMessage}
           uploadFiles={uploadAll}
+          onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
+          onEdit={(messageId, body) =>
+            workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
+          }
+          onDelete={setDeleting}
+          canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
           rootReactions={(messages.data?.reactions ?? []).filter(
             (reaction) => reaction.messageId === threadRoot,
           )}
@@ -821,6 +834,10 @@ function ThreadPanel({
   onMentionQuery,
   onClose,
   onLinkClick,
+  onReact,
+  onEdit,
+  onDelete,
+  canDeleteAny,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
@@ -839,7 +856,15 @@ function ThreadPanel({
   onClose: () => void;
   /** Follows a link from the panel once its Back entry is off. */
   onLinkClick: (event: MouseEvent) => void;
+  /** The channel's own actions, for the root and every reply alike. */
+  onReact: (messageId: string, emoji: string) => void;
+  onEdit: (messageId: string, body: string) => void;
+  onDelete: (messageId: string) => void;
+  canDeleteAny: boolean;
 }) {
+  // Replies could only be read: no reacting, editing or deleting (found Dec 2).
+  const messageActions = { onReact, onEdit, onDelete, canDeleteAny };
+  const [pending, setPending] = useState<PendingMessage[]>([]);
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
     async onSuccess() {
@@ -879,10 +904,13 @@ function ThreadPanel({
             messages={[{ ...root, replyCount: 0 }]}
             names={names}
             reactions={rootReactions}
+            {...messageActions}
             {...(currentUserId ? { currentUserId } : {})}
           />
         ) : null}
         <ThreadMessages
+          actions={messageActions}
+          pending={pending}
           workspaceId={workspaceId}
           rootMessageId={rootMessageId}
           {...(currentUserId ? { currentUserId } : {})}
@@ -890,6 +918,7 @@ function ThreadPanel({
       </div>
 
       <Composer
+        onPendingChange={setPending}
         channelName="thread"
         placeholder="Reply…"
         draftKey={`thread:${rootMessageId}`}
@@ -926,10 +955,19 @@ function ThreadMessages({
   workspaceId,
   rootMessageId,
   currentUserId,
+  actions,
+  pending,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
   currentUserId?: string;
+  pending: PendingMessage[];
+  actions: {
+    onReact: (messageId: string, emoji: string) => void;
+    onEdit: (messageId: string, body: string) => void;
+    onDelete: (messageId: string) => void;
+    canDeleteAny: boolean;
+  };
 }) {
   // Asked for by root message rather than by thread id, because the thread does
   // not exist until the first reply and reading must not be what creates it.
@@ -975,15 +1013,17 @@ function ThreadMessages({
         </span>
         <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
       </div>
-      {count === 0 || !replies.data ? (
+      {count === 0 && pending.length === 0 ? (
         <p className="px-5 pb-4 text-secondary text-sm">Write the first reply below.</p>
       ) : (
         <MessageList
-          attachments={replies.data.attachments}
+          attachments={replies.data?.attachments ?? []}
           fileUrls={fileUrls}
-          messages={replies.data.messages}
+          messages={replies.data?.messages ?? []}
           names={names}
-          reactions={replies.data.reactions}
+          pending={pending}
+          reactions={replies.data?.reactions ?? []}
+          {...actions}
           {...(currentUserId ? { currentUserId } : {})}
         />
       )}

@@ -303,11 +303,18 @@ test.describe('chat', () => {
     await page.keyboard.press('Enter');
     // Still typing, no Enter yet, while the first is held.
     await box.pressSequentially('still typing');
+    // Both show as on their way, in order, while the first is held.
+    await expect(page.locator('[data-pending]')).toHaveCount(2);
+    await expect(page.locator('[data-pending]').first()).toContainText('first thought');
     release();
 
-    await expect(page.getByText('second thought', { exact: true })).toBeVisible({
+    // The stored message, not its "Sending…" stand-in.
+    await expect(
+      page.getByRole('article').getByText('second thought', { exact: true }),
+    ).toBeVisible({
       timeout: 15_000,
     });
+    await expect(page.locator('[data-pending]')).toHaveCount(0);
     // Unsent words stay in the box, whole.
     await expect(box).toHaveValue('still typing');
     const rows = await db`
@@ -317,6 +324,76 @@ test.describe('chat', () => {
     `;
     expect(rows.map((row) => row.body)).toEqual(['first thought', 'second thought']);
   });
+  test('a message shows as sending at once, then as itself, once', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // The box emptied on Enter and nothing appeared until the server
+    // answered, so on a slow connection the words simply vanished (Dec 2).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/api\/trpc\/[^?]*message\.send/, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    const box = page.getByRole('textbox', { name: /Message Engineering/ });
+    await box.fill('on its way');
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveValue('');
+    const sending = page.locator('[data-pending]');
+    await expect(sending).toContainText('on its way');
+    await expect(sending).toContainText('Sending…');
+
+    release();
+    await expect(page.getByRole('article').getByText('on its way')).toBeVisible();
+    await expect(sending).toHaveCount(0);
+    await expect(page.getByText('on its way', { exact: true })).toHaveCount(1);
+  });
+
+  test('a first thread reply shows as sending at once, too', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'who owns the release?');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByText('who owns the release?', { exact: true }).hover();
+    await page.getByRole('button', { name: 'Reply in thread' }).click();
+    const thread = page.getByRole('complementary', { name: 'Thread' });
+    await expect(thread.getByText('No replies yet')).toBeVisible();
+
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/api\/trpc\/[^?]*message\.send/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    const box = thread.getByRole('textbox');
+    await box.fill('I do');
+    await box.press('Enter');
+    await expect(thread.locator('[data-pending]')).toContainText('Sending…');
+
+    release();
+    await expect(thread.getByRole('article').getByText('I do', { exact: true })).toBeVisible();
+    await expect(thread.locator('[data-pending]')).toHaveCount(0);
+  });
+
   test('a send that fails puts the words back, ahead of anything typed since', async ({
     page,
     app,
@@ -429,5 +506,33 @@ test.describe('chat', () => {
 
     // The size is only shown once the stored file is listed on the reply.
     await expect(thread.getByText('8 B')).toBeVisible({ timeout: 15_000 });
+  });
+});
+
+test.describe('day dividers', () => {
+  // Fixed so the divider's date label does not depend on the machine.
+  test.use({ timezoneId: 'UTC', locale: 'en-US' });
+
+  test('a day divider appears at midnight even inside one person’s run of messages', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    // Messages from one author within five minutes are drawn as one block,
+    // and the block ignored the date: 23:58 and 00:01 read as one day.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const late = await app.sendMessage(workspace.id, channel.id, 'shipping it tonight');
+    const early = await app.sendMessage(workspace.id, channel.id, 'shipped, all green');
+    await db`update messages set created_at = '2026-03-14T23:58:00Z' where id = ${late.id}`;
+    await db`update messages set created_at = '2026-03-15T00:01:00Z' where id = ${early.id}`;
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await expect(page.getByText('shipped, all green')).toBeVisible();
+    await expect(page.getByText('Saturday, March 14', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sunday, March 15', { exact: true })).toBeVisible();
   });
 });

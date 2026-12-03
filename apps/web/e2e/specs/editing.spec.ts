@@ -63,4 +63,32 @@ test.describe('editing after creating', () => {
       'https://example.com/runbook',
     );
   });
+
+  // Real key presses, not `fill`: the title field re-took focus on every
+  // render, so after one character typed into the address the rest of it
+  // landed in the title (found Dec 3).
+  test('typing a bookmark address keeps the caret in the address', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByRole('button', { name: 'Add a link' }).click();
+    const title = page.getByLabel('What it is called');
+    await expect(title).toBeFocused();
+    await title.pressSequentially('Runbook');
+
+    const address = page.getByLabel('Where it points');
+    await address.click();
+    await address.pressSequentially('https://example.com/runbook');
+
+    await expect(address).toBeFocused();
+    await expect(address).toHaveValue('https://example.com/runbook');
+    await expect(title).toHaveValue('Runbook');
+  });
 });

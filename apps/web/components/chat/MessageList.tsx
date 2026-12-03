@@ -64,6 +64,8 @@ interface Group {
 /** Beyond this gap a new group starts even for the same person. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
+const NO_PENDING: { key: string; body: string }[] = [];
+
 /**
  * A channel timeline.
  *
@@ -100,6 +102,7 @@ export function MessageList({
   fileUrls,
   onRenameFile,
   onRemoveFile,
+  pending = NO_PENDING,
   names,
 }: {
   messages: ChatMessage[];
@@ -155,6 +158,8 @@ export function MessageList({
   /** Offered on the reader's own files. Absent in a read-only timeline. */
   onRenameFile?: (id: string, fileName: string) => void;
   onRemoveFile?: (id: string) => void;
+  /** Messages sent from this page that the server has not stored yet. */
+  pending?: { key: string; body: string }[];
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -244,8 +249,8 @@ export function MessageList({
 
   // Chat is read from the bottom. Jumping there on arrival — and on each new
   // message — is the behaviour that makes it feel live rather than archival.
-  const newest = ordered.at(-1)?.id;
-  const hasMessages = ordered.length > 0;
+  const newest = pending.at(-1)?.key ?? ordered.at(-1)?.id;
+  const hasMessages = ordered.length + pending.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` is the trigger, not an input — the effect scrolls *because* the last message changed, and it does not read the id
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
@@ -281,7 +286,7 @@ export function MessageList({
     };
   }, [hasMessages]);
 
-  if (ordered.length === 0) {
+  if (ordered.length === 0 && pending.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <span
@@ -325,6 +330,10 @@ export function MessageList({
             const mentions = mentionedIn(message);
             const mentionsMe = mentions.some((mention) => mention.self);
             const summary = threadsByRoot.get(message.id);
+            // On a phone the selected message's toolbar sits under it, in the
+            // flow: floating across its top edge it covered the author's name
+            // and time and the end of the message above (found Dec 3).
+            const docked = touch && tapped === message.id;
             return (
               <div key={message.id}>
                 {message.id === firstUnreadId ? <UnreadDivider /> : null}
@@ -352,6 +361,7 @@ export function MessageList({
                   className={cn(
                     'group/message relative flex gap-2 px-5 transition-colors duration-slow ease-out',
                     tapped === message.id && 'bg-hover',
+                    docked && 'flex-wrap',
                     first ? 'pt-2 pb-1' : 'py-0.5',
                     message.id === highlightId
                       ? 'bg-warning-bg'
@@ -515,7 +525,8 @@ export function MessageList({
                   */}
                   <div
                     className={cn(
-                      'absolute -top-4 right-5 z-10 flex items-center gap-0.5 rounded-lg border',
+                      docked ? 'mb-1 ml-11' : 'absolute -top-4 right-5 z-10',
+                      'flex items-center gap-0.5 rounded-lg border',
                       'border-border-default bg-surface-raised p-0.5 opacity-0 shadow-md',
                       'pointer-events-none transition-opacity duration-fast ease-out',
                       'group-hover/message:pointer-events-auto group-hover/message:opacity-100',
@@ -542,7 +553,7 @@ export function MessageList({
                             }}
                             aria-label={`React with ${emoji}`}
                             title={`React with :${emoji}:`}
-                            className="flex size-8 items-center justify-center rounded-md text-lg leading-none transition-colors duration-fast ease-out hover:bg-hover"
+                            className="flex size-8 items-center justify-center rounded-md text-lg leading-none transition-colors duration-fast ease-out hover:bg-hover pointer-coarse:size-10"
                           >
                             <span aria-hidden="true">{glyphFor(emoji)}</span>
                           </button>
@@ -610,6 +621,19 @@ export function MessageList({
             );
           })}
         </section>
+      ))}
+      {pending.map((item) => (
+        // Not an article: nothing can be done to it until it is stored, and it
+        // must not be mistaken for a message that has arrived.
+        <div aria-busy="true" className="flex gap-2 px-5 py-0.5" data-pending key={item.key}>
+          <span aria-hidden="true" className="w-9 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="whitespace-pre-wrap break-words text-message text-secondary leading-message">
+              {item.body}
+            </p>
+            <p className="text-tertiary text-xs">Sending…</p>
+          </div>
+        </div>
       ))}
       <div ref={bottom} />
     </div>
@@ -734,7 +758,7 @@ function Reactions({
             }: ${who.join(', ')}`}
             title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2',
+              'flex h-6 items-center gap-1 rounded-full border px-2 pointer-coarse:h-8 pointer-coarse:px-2.5',
               'transition-colors duration-fast ease-out',
               mine
                 ? 'border-border-accent bg-mention-bg text-mention'
@@ -751,7 +775,7 @@ function Reactions({
       {onAdd ? (
         <button
           aria-label="Add reaction"
-          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100 group-data-[selected]/message:opacity-100"
+          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary pointer-coarse:h-8 pointer-coarse:px-2.5 opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100 group-data-[selected]/message:opacity-100"
           onClick={(event) => onAdd(event.currentTarget)}
           title="Add reaction"
           type="button"
@@ -779,7 +803,10 @@ function groupMessages(ordered: ChatMessage[]): Group[] {
     const continues =
       open &&
       open.authorId === message.authorId &&
-      at.getTime() - open.at.getTime() < GROUP_WINDOW_MS;
+      at.getTime() - open.at.getTime() < GROUP_WINDOW_MS &&
+      // A run that crossed midnight hid the day divider: 23:58 and 00:01
+      // read as one block under the earlier day.
+      sameDay(open.at, at);
 
     if (continues && open) {
       open.messages.push(message);

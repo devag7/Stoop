@@ -33,7 +33,7 @@ export function NavItem({
       href={href}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'group/nav flex h-7 items-center gap-2 rounded-md px-2.5 text-message leading-none',
+        'group/nav flex h-7 items-center gap-2 rounded-md px-2.5 text-message leading-none pointer-coarse:h-10',
         'transition-colors duration-fast ease-out',
         active
           ? 'bg-chrome-selected text-on-chrome'
