@@ -3,7 +3,7 @@
 import { trpc } from '@/lib/trpc';
 import { LinkSimple, Plus, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useState } from 'react';
 
 /**
  * A channel's links, on one line under its header.
@@ -36,6 +36,11 @@ export function BookmarkBar({
   const [url, setUrl] = useState('');
   /** The bookmark the form is editing, or null when it is adding one. */
   const [editing, setEditing] = useState<string | null>(null);
+  // The form only exists because somebody just clicked "Add a link" (or
+  // Edit), so the caret belongs in its first field, once. The callback must
+  // be stable: an inline one is a new ref on every render, which React calls
+  // again, so each keystroke in the address field pulled focus back here.
+  const focusOnMount = useCallback((element: HTMLInputElement | null) => element?.focus(), []);
 
   const bookmarks = trpc.bookmark.list.useQuery({ workspaceId, channelId }, { enabled });
 
@@ -144,11 +149,7 @@ export function BookmarkBar({
             maxLength={80}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Runbook"
-            // The form only exists because somebody just clicked "Add a link",
-            // so the caret belongs here. A ref rather than `autoFocus`: the
-            // attribute steals focus on any render that mounts the element,
-            // including a re-render after a failed submit.
-            ref={(element) => element?.focus()}
+            ref={focusOnMount}
             value={title}
           />
           <input
