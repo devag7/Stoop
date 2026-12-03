@@ -79,7 +79,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
     setDrawerOpen(false);
   }, [pathname]);
   // Android's Back closes the drawer rather than leaving the page.
-  useBackToClose(drawerOpen, () => setDrawerOpen(false));
+  const drawerLinkClick = useBackToClose(drawerOpen, () => setDrawerOpen(false));
   // So does Escape, for a keyboard.
   useEffect(() => {
     if (!drawerOpen) return;
@@ -239,6 +239,9 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           onClick={(event) => {
             if ((event.target as Element).closest('a')) setDrawerOpen(false);
           }}
+          // A link followed from the open drawer takes its Back entry off
+          // first, or going back afterwards cancels the navigation.
+          onClickCapture={drawerLinkClick}
         >
           <ModeRail
             modes={modes}
