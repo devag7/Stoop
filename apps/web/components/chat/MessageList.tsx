@@ -779,7 +779,10 @@ function groupMessages(ordered: ChatMessage[]): Group[] {
     const continues =
       open &&
       open.authorId === message.authorId &&
-      at.getTime() - open.at.getTime() < GROUP_WINDOW_MS;
+      at.getTime() - open.at.getTime() < GROUP_WINDOW_MS &&
+      // A run that crossed midnight hid the day divider: 23:58 and 00:01
+      // read as one block under the earlier day.
+      sameDay(open.at, at);
 
     if (continues && open) {
       open.messages.push(message);

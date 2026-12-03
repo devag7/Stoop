@@ -431,3 +431,31 @@ test.describe('chat', () => {
     await expect(thread.getByText('8 B')).toBeVisible({ timeout: 15_000 });
   });
 });
+
+test.describe('day dividers', () => {
+  // Fixed so the divider's date label does not depend on the machine.
+  test.use({ timezoneId: 'UTC', locale: 'en-US' });
+
+  test('a day divider appears at midnight even inside one person’s run of messages', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    // Messages from one author within five minutes are drawn as one block,
+    // and the block ignored the date: 23:58 and 00:01 read as one day.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const late = await app.sendMessage(workspace.id, channel.id, 'shipping it tonight');
+    const early = await app.sendMessage(workspace.id, channel.id, 'shipped, all green');
+    await db`update messages set created_at = '2026-03-14T23:58:00Z' where id = ${late.id}`;
+    await db`update messages set created_at = '2026-03-15T00:01:00Z' where id = ${early.id}`;
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await expect(page.getByText('shipped, all green')).toBeVisible();
+    await expect(page.getByText('Saturday, March 14', { exact: true })).toBeVisible();
+    await expect(page.getByText('Sunday, March 15', { exact: true })).toBeVisible();
+  });
+});
