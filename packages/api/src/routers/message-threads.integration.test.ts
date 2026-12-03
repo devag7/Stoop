@@ -151,4 +151,34 @@ describe.skipIf(unreachable !== null)('message.list thread summaries', () => {
     expect(page.threads.map((entry) => entry.rootMessageId)).toEqual([root]);
     expect(page.threads.some((entry) => entry.rootMessageId === quiet)).toBe(false);
   });
+
+  it('counts only the replies still there, so "2 replies" never opens onto one', async () => {
+    // Deleting a reply left its root saying "2 replies" over a thread that
+    // held one (found live, Dec 3). The root's count is what the link shows;
+    // the channel's and thread's own counters stay as they are.
+    await db.execute(
+      `insert into channel_members (workspace_id, channel_id, user_id) values ('${workspaceId}', '${channelId}', '${me}') on conflict do nothing`,
+    );
+    const api = caller();
+    const asked = await api.send({ workspaceId, channelId, body: 'who has the keys?' });
+    const first = await api.send({ workspaceId, replyToMessageId: asked.id, body: 'I do' });
+    const second = await api.send({ workspaceId, replyToMessageId: asked.id, body: 'me too' });
+    const count = async () => {
+      const page = await api.list({ workspaceId, channelId });
+      return page.messages.find((message) => message.id === asked.id)?.replyCount;
+    };
+    expect(await count()).toBe(2);
+
+    await api.remove({ workspaceId, id: second.id });
+    expect(await count()).toBe(1);
+    await api.remove({ workspaceId, id: first.id });
+    expect(await count()).toBe(0);
+    const page = await api.list({ workspaceId, channelId });
+    expect(page.threads.some((entry) => entry.rootMessageId === asked.id)).toBe(false);
+
+    // Deleting a channel message (not a reply) touches no reply count.
+    const other = await api.send({ workspaceId, channelId, body: 'unrelated' });
+    await api.remove({ workspaceId, id: other.id });
+    expect(await count()).toBe(0);
+  });
 });

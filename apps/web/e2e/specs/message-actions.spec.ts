@@ -257,6 +257,8 @@ test.describe('message actions', () => {
       .getByRole('button', { name: 'Delete' })
       .click();
     await expect(thread.getByText('I do, until Friday')).toHaveCount(0);
+    // Its root no longer offers "1 reply" onto an empty thread.
+    await expect(page.getByRole('button', { name: /1 reply/ })).toHaveCount(0);
 
     const [stored] = await db`select body, deleted_at from messages where id = ${reply.id}`;
     expect(stored?.body).toBe('I do, until Friday');
