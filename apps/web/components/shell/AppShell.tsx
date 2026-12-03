@@ -562,7 +562,7 @@ function SectionLink({ href, label }: { href: string; label: string }) {
   return (
     <Link
       aria-label={label}
-      className="flex size-6 items-center justify-center rounded-md text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome"
+      className="flex size-6 items-center justify-center rounded-md text-on-chrome-muted transition-colors duration-fast ease-out hover:bg-chrome-hover hover:text-on-chrome pointer-coarse:size-10"
       href={href}
       title={label}
     >

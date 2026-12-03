@@ -325,6 +325,10 @@ export function MessageList({
             const mentions = mentionedIn(message);
             const mentionsMe = mentions.some((mention) => mention.self);
             const summary = threadsByRoot.get(message.id);
+            // On a phone the selected message's toolbar sits under it, in the
+            // flow: floating across its top edge it covered the author's name
+            // and time and the end of the message above (found Dec 3).
+            const docked = touch && tapped === message.id;
             return (
               <div key={message.id}>
                 {message.id === firstUnreadId ? <UnreadDivider /> : null}
@@ -352,6 +356,7 @@ export function MessageList({
                   className={cn(
                     'group/message relative flex gap-2 px-5 transition-colors duration-slow ease-out',
                     tapped === message.id && 'bg-hover',
+                    docked && 'flex-wrap',
                     first ? 'pt-2 pb-1' : 'py-0.5',
                     message.id === highlightId
                       ? 'bg-warning-bg'
@@ -515,7 +520,8 @@ export function MessageList({
                   */}
                   <div
                     className={cn(
-                      'absolute -top-4 right-5 z-10 flex items-center gap-0.5 rounded-lg border',
+                      docked ? 'mb-1 ml-11' : 'absolute -top-4 right-5 z-10',
+                      'flex items-center gap-0.5 rounded-lg border',
                       'border-border-default bg-surface-raised p-0.5 opacity-0 shadow-md',
                       'pointer-events-none transition-opacity duration-fast ease-out',
                       'group-hover/message:pointer-events-auto group-hover/message:opacity-100',
@@ -542,7 +548,7 @@ export function MessageList({
                             }}
                             aria-label={`React with ${emoji}`}
                             title={`React with :${emoji}:`}
-                            className="flex size-8 items-center justify-center rounded-md text-lg leading-none transition-colors duration-fast ease-out hover:bg-hover"
+                            className="flex size-8 items-center justify-center rounded-md text-lg leading-none transition-colors duration-fast ease-out hover:bg-hover pointer-coarse:size-10"
                           >
                             <span aria-hidden="true">{glyphFor(emoji)}</span>
                           </button>
@@ -734,7 +740,7 @@ function Reactions({
             }: ${who.join(', ')}`}
             title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2',
+              'flex h-6 items-center gap-1 rounded-full border px-2 pointer-coarse:h-8 pointer-coarse:px-2.5',
               'transition-colors duration-fast ease-out',
               mine
                 ? 'border-border-accent bg-mention-bg text-mention'
@@ -751,7 +757,7 @@ function Reactions({
       {onAdd ? (
         <button
           aria-label="Add reaction"
-          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100 group-data-[selected]/message:opacity-100"
+          className="flex h-6 items-center rounded-full border border-border-subtle bg-sunken px-2 text-tertiary pointer-coarse:h-8 pointer-coarse:px-2.5 opacity-0 transition duration-fast ease-out hover:border-border-strong hover:text-primary focus-visible:opacity-100 group-hover/message:opacity-100 group-data-[selected]/message:opacity-100"
           onClick={(event) => onAdd(event.currentTarget)}
           title="Add reaction"
           type="button"

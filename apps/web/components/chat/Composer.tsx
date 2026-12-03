@@ -675,7 +675,7 @@ export function Composer({
         <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
           <label
             className={cn(
-              'group/tool relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full',
+              'group/tool relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full pointer-coarse:size-10',
               'bg-sunken text-secondary transition-colors duration-fast ease-out hover:bg-active hover:text-primary',
               'focus-within:outline-2 focus-within:outline-[var(--stp-focus-ring)]',
               disabled && 'pointer-events-none opacity-40',
@@ -753,7 +753,7 @@ export function Composer({
               aria-label="Send message"
               title="Send  ↵"
               className={cn(
-                'flex h-8 w-9 shrink-0 items-center justify-center transition-colors duration-fast ease-out',
+                'flex h-8 w-9 shrink-0 items-center justify-center transition-colors duration-fast ease-out pointer-coarse:size-10',
                 'enabled:hover:bg-accent-hover disabled:cursor-not-allowed',
               )}
             >
