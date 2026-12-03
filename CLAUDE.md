@@ -78,10 +78,19 @@ the hosted edition, built and tested end to end in CI (details in §8).
 - **Verified live (Dec 2, Playwright from a cloud session)**: sign-up with
   real email, workspace, invite and accept, two-browser chat (1–2 s),
   document co-editing, upload to R2, a scheduled message sent on time.
-  Test data: accounts `qa+a@`/`qa+b@devshipit.com`, workspace "QA Live".
-  The owner said to delete them (Dec 3); they are kept until this batch's
-  drawer fix is checked live, then deleted (workspace, both `auth.users`
-  rows, the workspace's R2 objects). Later live checks need new accounts.
+  PR #13 (drawer navigation, 👍 in notifications, delete confirmation,
+  failures that say why) checked live Dec 3: 14 of 14 on a Pixel 7.
+  The QA test data was then deleted (Dec 3, owner's go-ahead): workspace
+  "QA Live", its organization, both `auth.users` rows, all 12 R2 objects.
+  Later live checks need new accounts (sign-up through a real mailbox).
+- **Keeping it running** (Dec 3, owner's choices): merges that change
+  `packages/db/drizzle/` are applied by the Migrate workflow once the owner
+  sets `MIGRATION_DATABASE_URL` (docs/deploy/hosted.md, "Keeping it
+  running"); downtime alerts are the owner's UptimeRobot monitors on
+  `/api/health` (keyword `"status":"ok"`) and the edge `/health`; **no
+  backups, by the owner's choice** (Supabase free has none downloadable).
+  Supabase never pauses for inactivity: the Ticker asks the app for due work
+  at least once a minute, and that queries the database.
 - **Found live and fixed**: other people saw an uploaded file only after a
   reload (`message.attached`, PR #7); the sign-in page asked `/api/setup`
   hosted (PR #7); Enter right after attaching a file did nothing, Enter
@@ -561,6 +570,12 @@ pnpm dev                         # web :3001, API :3000
   Not yet run by the owner.
 - **Free**: Oracle Cloud Always Free ARM (`docs/deploy/free.md`).
   The stack idles at ~420 MB. Render/Railway sleep, serverless can't hold sockets.
+- **Hosted migrations**: `.github/workflows/migrate.yml` on `main` (paths
+  `packages/db/drizzle/**`, `migrate.ts`, `harden.sql`) or by hand: Postgres
+  17 client, a `pg_dump` snapshot as a 14-day artifact (private repo only),
+  `migrate.js`, then `harden.sql` (must print its "verified" line). Inert
+  without the `MIGRATION_DATABASE_URL` secret (session pooler, `postgres`).
+  Migrations must be additive: Vercel deploys the same merge alongside.
 - **Helm** chart at `infra/helm/stoop` (two DB roles, migrations as a hook, no
   generated secrets so `ENCRYPTION_MASTER_KEY` survives upgrades).
 - **MCP**: the old name `@sprintwire/mcp@0.1.0` is on npm; `@stoop/mcp` is not

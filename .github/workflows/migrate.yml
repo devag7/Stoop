@@ -1,0 +1,123 @@
+# Apply database migrations to the hosted database (Supabase) when they reach
+# `main`, then re-run the Supabase hardening. Before this, every schema change
+# waited for the owner to run the migration script from their computer.
+#
+# Optional. Until the secret below exists this workflow ends immediately with a
+# note, so adding the file changes nothing about an existing setup.
+#
+#   MIGRATION_DATABASE_URL  the Supabase *session* pooler address (port 5432),
+#                           as the `postgres` user, ending in ?sslmode=require.
+#                           Set it once: gh secret set MIGRATION_DATABASE_URL
+#                           (it prompts, and nothing is echoed).
+#
+# Migrations must be additive (new tables, columns, indexes; nothing the
+# running code still reads is dropped or renamed): Vercel builds the same push
+# at the same time, so for a minute or so old code meets the new schema, or new
+# code the old one. A drop goes in a later PR, once no code reads it.
+#
+# Deliberately no third-party actions beyond the ones CI already uses.
+name: Migrate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/db/drizzle/**
+      - packages/db/src/migrate.ts
+      - infra/supabase/harden.sql
+      - .github/workflows/migrate.yml
+  workflow_dispatch:
+
+# Never two at once, and never cancel one half way.
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check the database secret is present
+        id: gate
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "No hosted database configured. Set MIGRATION_DATABASE_URL to apply migrations on merge." >> "$GITHUB_STEP_SUMMARY"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.gate.outputs.configured == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.configured == 'true'
+        uses: pnpm/action-setup@v4
+      - if: steps.gate.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      # The runner's own client is older than the server (Postgres 17), and
+      # pg_dump refuses to dump a newer server.
+      - name: Install the Postgres 17 client
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Build the migration runner
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          pnpm install --frozen-lockfile --filter @stoop/db...
+          pnpm --filter @stoop/db build
+
+      # A copy of the data as it was, in case a migration has to be undone by
+      # hand. Kept as a workflow artifact for 14 days, and only while the
+      # repository is private: on a public repository anyone could download it.
+      - name: Snapshot before migrating
+        id: snapshot
+        if: steps.gate.outputs.configured == 'true' && github.event.repository.private
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: |
+          pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --file=before-migrate.dump
+          ls -l before-migrate.dump
+      - if: steps.snapshot.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: before-migrate-${{ github.sha }}
+          path: before-migrate.dump
+          retention-days: 14
+          if-no-files-found: error
+
+      # The runner takes an advisory lock and applies only what the ledger
+      # (public.__drizzle_migrations) does not have yet; it is a no-op when
+      # nothing is new.
+      - name: Apply migrations
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: node packages/db/dist/migrate.js
+
+      # After every migration: new tables and functions get Supabase's default
+      # grants until this takes them away again. It checks itself and stops on
+      # anything still reachable through Supabase's API.
+      - name: Harden for Supabase
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f infra/supabase/harden.sql | tee harden.log
+          grep -q 'Supabase hardening applied and verified.' harden.log
+          echo "Migrations applied and the database hardened." >> "$GITHUB_STEP_SUMMARY"
