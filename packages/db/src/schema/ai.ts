@@ -324,6 +324,9 @@ export const aiApprovals = pgTable(
     index('ai_approvals_run_idx').on(table.runId),
     // The sweep's only query: once `expires_at` has passed the row is history.
     index('ai_approvals_expires_idx').on(table.expiresAt),
+    // Foreign keys to `users`: deleting a person checks these rows.
+    index('ai_approvals_user_idx').on(table.userId),
+    index('ai_approvals_approved_by_idx').on(table.approvedById),
     check('ai_approvals_risk_ck', sql`${table.risk} in ('low', 'medium', 'destructive')`),
     // An approval is approved by somebody or by nobody — never half-recorded.
     check(

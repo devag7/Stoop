@@ -391,6 +391,7 @@ export const channelBookmarks = pgTable(
   (table) => [
     index('channel_bookmarks_channel_idx').on(table.channelId, table.sortOrder),
     index('channel_bookmarks_workspace_idx').on(table.workspaceId),
+    index('channel_bookmarks_created_by_idx').on(table.createdById),
   ],
 );
 
@@ -445,6 +446,8 @@ export const savedItems = pgTable(
     ),
     // The list a person actually reads: their own, not yet done, oldest first.
     index('saved_items_user_idx').on(table.workspaceId, table.userId, table.completedAt),
+    // Deleting a message finds its saved rows through this.
+    index('saved_items_message_idx').on(table.messageId),
     uniqueIndex('saved_items_user_message_uq')
       .on(table.userId, table.messageId)
       .where(sql`${table.messageId} is not null`),
@@ -516,6 +519,10 @@ export const scheduledMessages = pgTable(
       table.status,
       table.sendAt,
     ),
+    // Foreign keys: deleting a person, channel or message checks these rows.
+    index('scheduled_messages_author_fk_idx').on(table.authorId),
+    index('scheduled_messages_channel_idx').on(table.channelId),
+    index('scheduled_messages_reply_to_idx').on(table.replyToMessageId),
   ],
 );
 

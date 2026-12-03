@@ -71,6 +71,20 @@
       "when": 1793412360422,
       "tag": "0009_rate_limit_wait_within_window",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796279168459,
+      "tag": "0010_index_foreign_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796279172674,
+      "tag": "0011_rls_policies_read_scope_once",
+      "breakpoints": true
     }
   ]
 }
