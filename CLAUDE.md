@@ -105,6 +105,16 @@ the hosted edition, built and tested end to end in CI (details in §8).
   went `history.back()` before Next changed the address, cancelling the
   navigation; `useBackToClose` now holds panel links until its entry is
   off). Also from that check: reaction notifications read `:thumbsup:`.
+- **Dec 3 batch (branch, after PR #13)**, each with a test that fails on
+  the old code: thread replies can be reacted to, edited and deleted;
+  a sent message shows as "Sending…" at once (`Composer`
+  `onPendingChange` → `MessageList` `pending`; a failure still puts the
+  words back in the box, no Retry bubble); on touch the tapped message's
+  toolbar sits under it and tap targets are 40px (`pointer-coarse:`,
+  chips 32px); the bookmark form no longer steals focus per keystroke
+  (an inline ref callback runs every render: use `useCallback`); day
+  dividers split a run at midnight; `text-muted` is a *background*
+  token, never text (`lib/design-tokens.test.ts`). Full e2e 112/112.
 - **Known, open**: React #418 (hydration mismatch) on the live `/sign-in`
   page itself, in 1 of 4 to 1 of 2 fresh loads. Not dates or time zones:
   React's component stack (read by patching only React's live chunk) is a
