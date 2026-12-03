@@ -211,6 +211,59 @@ test.describe('message actions', () => {
     await row.getByRole('button', { name: 'Save for later' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Saved for later' })).toBeVisible();
   });
+
+  test('a thread reply can be reacted to, edited and deleted from the thread', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    // Replies could only be read: no toolbar, no menu (found Dec 2).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const root = await app.sendMessage(workspace.id, channel.id, 'who owns the release?');
+    const reply = await app.call<{ id: string }>('message.send', {
+      workspaceId: workspace.id,
+      replyToMessageId: root.id,
+      body: 'I do, for now',
+    });
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    await page.getByText('who owns the release?', { exact: true }).hover();
+    await page.getByRole('button', { name: 'Reply in thread' }).click();
+    const thread = page.getByRole('complementary', { name: 'Thread' });
+    const row = thread.locator(`[data-message-id="${reply.id}"]`);
+    await expect(row.getByText('I do, for now')).toBeVisible();
+
+    await row.hover();
+    await row.getByRole('button', { name: 'React with eyes' }).click();
+    await expect(row.getByRole('button', { name: /eyes, 1 reaction/ })).toBeVisible();
+
+    await row.hover();
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Edit message' }).click();
+    const editor = row.getByRole('textbox');
+    await editor.fill('I do, until Friday');
+    await editor.press('Enter');
+    await expect(row.getByText('I do, until Friday')).toBeVisible();
+
+    await row.hover();
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete message…' }).click();
+    await page
+      .getByRole('dialog', { name: 'Delete this message?' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(thread.getByText('I do, until Friday')).toHaveCount(0);
+
+    const [stored] = await db`select body, deleted_at from messages where id = ${reply.id}`;
+    expect(stored?.body).toBe('I do, until Friday');
+    expect(stored?.deleted_at).not.toBeNull();
+    const reactions = await db`select emoji from reactions where message_id = ${reply.id}`;
+    expect(reactions.map((reaction) => reaction.emoji)).toEqual(['eyes']);
+  });
 });
 
 test.describe('long channels', () => {

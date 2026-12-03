@@ -163,7 +163,9 @@ export function ChannelView({
   });
 
   const refreshMessages = () => {
-    void utils.message.list.invalidate({ workspaceId, channelId });
+    // The whole workspace's lists, so an open thread (keyed by its root, not
+    // by the channel) shows an edit or a deletion made from it.
+    void utils.message.list.invalidate({ workspaceId });
     void messages.reload();
   };
 
@@ -267,7 +269,8 @@ export function ChannelView({
 
   const react = trpc.message.react.useMutation({
     async onSuccess() {
-      await utils.message.list.invalidate(listInput);
+      // Channel and thread alike: a reply's reaction lives in the thread's list.
+      await utils.message.list.invalidate({ workspaceId });
     },
     onError: failed('react'),
   });
@@ -697,6 +700,12 @@ export function ChannelView({
           onMentionQuery={setMentionQuery}
           root={rootMessage}
           uploadFiles={uploadAll}
+          onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
+          onEdit={(messageId, body) =>
+            workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
+          }
+          onDelete={setDeleting}
+          canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
           rootReactions={(messages.data?.reactions ?? []).filter(
             (reaction) => reaction.messageId === threadRoot,
           )}
@@ -821,6 +830,10 @@ function ThreadPanel({
   onMentionQuery,
   onClose,
   onLinkClick,
+  onReact,
+  onEdit,
+  onDelete,
+  canDeleteAny,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
@@ -839,7 +852,14 @@ function ThreadPanel({
   onClose: () => void;
   /** Follows a link from the panel once its Back entry is off. */
   onLinkClick: (event: MouseEvent) => void;
+  /** The channel's own actions, for the root and every reply alike. */
+  onReact: (messageId: string, emoji: string) => void;
+  onEdit: (messageId: string, body: string) => void;
+  onDelete: (messageId: string) => void;
+  canDeleteAny: boolean;
 }) {
+  // Replies could only be read: no reacting, editing or deleting (found Dec 2).
+  const messageActions = { onReact, onEdit, onDelete, canDeleteAny };
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
     async onSuccess() {
@@ -879,10 +899,12 @@ function ThreadPanel({
             messages={[{ ...root, replyCount: 0 }]}
             names={names}
             reactions={rootReactions}
+            {...messageActions}
             {...(currentUserId ? { currentUserId } : {})}
           />
         ) : null}
         <ThreadMessages
+          actions={messageActions}
           workspaceId={workspaceId}
           rootMessageId={rootMessageId}
           {...(currentUserId ? { currentUserId } : {})}
@@ -926,10 +948,17 @@ function ThreadMessages({
   workspaceId,
   rootMessageId,
   currentUserId,
+  actions,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
   currentUserId?: string;
+  actions: {
+    onReact: (messageId: string, emoji: string) => void;
+    onEdit: (messageId: string, body: string) => void;
+    onDelete: (messageId: string) => void;
+    canDeleteAny: boolean;
+  };
 }) {
   // Asked for by root message rather than by thread id, because the thread does
   // not exist until the first reply and reading must not be what creates it.
@@ -984,6 +1013,7 @@ function ThreadMessages({
           messages={replies.data.messages}
           names={names}
           reactions={replies.data.reactions}
+          {...actions}
           {...(currentUserId ? { currentUserId } : {})}
         />
       )}
