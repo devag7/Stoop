@@ -78,14 +78,24 @@ the hosted edition, built and tested end to end in CI (details in §8).
 - **Verified live (Dec 2, Playwright from a cloud session)**: sign-up with
   real email, workspace, invite and accept, two-browser chat (1–2 s),
   document co-editing, upload to R2, a scheduled message sent on time.
-  Test data: accounts `qa+a@`/`qa+b@devshipit.com`, workspace "QA Live"
-  (the owner decides whether to delete them).
+  Test data: accounts `qa+a@`/`qa+b@devshipit.com`, workspace "QA Live".
+  The owner said to delete them (Dec 3); they are kept until this batch's
+  drawer fix is checked live, then deleted (workspace, both `auth.users`
+  rows, the workspace's R2 objects). Later live checks need new accounts.
 - **Found live and fixed**: other people saw an uploaded file only after a
   reload (`message.attached`, PR #7); the sign-in page asked `/api/setup`
   hosted (PR #7); Enter right after attaching a file did nothing, Enter
   while a message was sending was dropped (PR #8), then split words typed
   in between across two messages (fixed after PR #8: each Enter queues a
   snapshot of the box); failed edge publishes were never logged (PR #8).
+  Dec 3: live updates were dropped by the client's echo fence (PR #10);
+  phone work (PRs #11, #12: tap to act on a message, Back closes panels,
+  Enter is a new line on touch, layout at phone and tablet widths, a
+  `mobile-chrome` Playwright project). Checked live after #12: picking
+  another channel in the phone drawer closed it and stayed put (closing
+  went `history.back()` before Next changed the address, cancelling the
+  navigation; `useBackToClose` now holds panel links until its entry is
+  off). Also from that check: reaction notifications read `:thumbsup:`.
 - **Known, open**: React #418 (hydration mismatch) on the live `/sign-in`
   page itself, in 1 of 4 to 1 of 2 fresh loads. Not dates or time zones:
   React's component stack (read by patching only React's live chunk) is a
@@ -101,8 +111,12 @@ the hosted edition, built and tested end to end in CI (details in §8).
   cleared. Next ideas: Next 16 on a preview, or drop one provider at a time
   from `app/providers.tsx` on a preview. Measure on a branch preview
   (branch-scoped Preview vars exist for `claude/clever-dirac-hqkfqs`) with
-  many loads before claiming any fix. Vercel's bot
+  many loads before claiming any fix (the four branch-scoped Preview vars
+  for `claude/clever-dirac-hqkfqs` are to be deleted by the owner in the
+  dashboard: the Vercel connector cannot delete env vars). Vercel's bot
   mitigation challenges `curl` after heavy test traffic; browsers pass.
+  The connector cannot read the Firewall (404, access denied), so whether
+  verified crawlers are challenged is for the owner to check there.
   Supabase advisors: wrap `current_setting()` in RLS policies in a
   sub-select; 7 unindexed FKs.
 - The repository is now `devag7/Stoop`: `git push` works, but cloud
