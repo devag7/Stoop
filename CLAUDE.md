@@ -120,7 +120,7 @@ the hosted edition, built and tested end to end in CI (details in §8).
   That check found a root still saying "2 replies" after a reply was
   deleted: `message.remove` now lowers the root's `replyCount` (the
   channel's and thread's counters stay; they order a conversation).
-  QA data deleted again afterwards. Resend has the `qa+a@`/`qa+b@`
+  QA data (workspace qa-live, 2 accounts) awaits deletion. Resend has the `qa+a@`/`qa+b@`
   addresses on its suppression list (bounces, Dec 2), so their
   confirmation emails never send: new QA accounts are confirmed with
   `update auth.users set email_confirmed_at = now()` through the
