@@ -58,9 +58,17 @@ export interface ComposedMention {
 
 /** One press of Enter: what the box held at that moment. */
 interface Outgoing {
+  /** Names this message in the list of what is still on its way. */
+  key: string;
   body: string;
   mentions: ComposedMention[];
   files: File[];
+}
+
+/** A message Enter has taken but the server has not stored yet. */
+export interface PendingMessage {
+  key: string;
+  body: string;
 }
 
 /**
@@ -88,6 +96,7 @@ export function Composer({
   draftKey,
   disabled = false,
   onSend,
+  onPendingChange,
   onSchedule,
   onEditLast,
   slashCommands,
@@ -109,6 +118,14 @@ export function Composer({
   draftKey?: string;
   disabled?: boolean;
   onSend: (body: string, mentions: ComposedMention[], files: File[]) => Promise<void> | void;
+  /**
+   * What is on its way: the message being sent and any queued behind it, in
+   * order. The view shows them as "Sending…" at the end of the conversation,
+   * so the words do not just vanish from the box on a slow connection. Each
+   * leaves the list once `onSend` has resolved, by which time the stored
+   * message is on screen.
+   */
+  onPendingChange?: (pending: PendingMessage[]) => void;
   /**
    * Send this later. Offering it adds the chevron beside Send. A scheduled
    * message carries words and mentions but not files — a file is uploaded
@@ -260,6 +277,12 @@ export function Composer({
    * which split words typed in between across two messages.
    */
   const queued = useRef<Outgoing[]>([]);
+  const [pending, setPending] = useState<PendingMessage[]>([]);
+  const outgoingCount = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reported when the list changes; the callback's identity is not a reason to report again.
+  useEffect(() => {
+    onPendingChange?.(pending);
+  }, [pending]);
   useEffect(() => {
     if (sending) return;
     const next = queued.current.shift();
@@ -273,10 +296,23 @@ export function Composer({
     // screenshot into a channel is the common case, not an edge one.
     if (!body && files.length === 0) return;
 
-    // Cleared now, not after the request. The optimistic write puts the
-    // message on screen immediately, and a field that still held the text
-    // would read as though nothing had happened.
-    const outgoing: Outgoing = { body, mentions: resolveMentions(body), files };
+    // Cleared now, not after the request: the message shows as "Sending…"
+    // in the conversation at once (`onPendingChange`), and a field that still
+    // held the text would read as though nothing had happened.
+    outgoingCount.current += 1;
+    const outgoing: Outgoing = {
+      key: `outgoing-${outgoingCount.current}`,
+      body,
+      mentions: resolveMentions(body),
+      files,
+    };
+    // A slash command is not a message, so it never shows as one.
+    const command =
+      slashCommands && onCommand && files.length === 0 && parseInvocation(body, slashCommands);
+    if (!command) {
+      const shown = body || files.map((file) => file.name).join(', ');
+      setPending((current) => [...current, { key: outgoing.key, body: shown }]);
+    }
     setFailure(null);
     setValue('');
     setPicked([]);
@@ -293,6 +329,8 @@ export function Composer({
   /** On a failure, everything not yet sent goes back in the box, in order. */
   function restore(failed: Outgoing) {
     const unsent = [failed, ...queued.current.splice(0)];
+    // All of it is back in the box, so none of it is on its way any more.
+    setPending([]);
     const text = unsent
       .map((item) => item.body)
       .filter(Boolean)
@@ -323,6 +361,7 @@ export function Composer({
       restore(outgoing);
       setFailure(`Couldn’t send. ${failureReason(error)} Your message is back in the box.`);
     } finally {
+      setPending((current) => current.filter((item) => item.key !== outgoing.key));
       setSending(false);
       field.current?.focus();
     }

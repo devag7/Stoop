@@ -64,6 +64,8 @@ interface Group {
 /** Beyond this gap a new group starts even for the same person. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
+const NO_PENDING: { key: string; body: string }[] = [];
+
 /**
  * A channel timeline.
  *
@@ -100,6 +102,7 @@ export function MessageList({
   fileUrls,
   onRenameFile,
   onRemoveFile,
+  pending = NO_PENDING,
   names,
 }: {
   messages: ChatMessage[];
@@ -155,6 +158,8 @@ export function MessageList({
   /** Offered on the reader's own files. Absent in a read-only timeline. */
   onRenameFile?: (id: string, fileName: string) => void;
   onRemoveFile?: (id: string) => void;
+  /** Messages sent from this page that the server has not stored yet. */
+  pending?: { key: string; body: string }[];
 }) {
   const bottom = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -244,8 +249,8 @@ export function MessageList({
 
   // Chat is read from the bottom. Jumping there on arrival — and on each new
   // message — is the behaviour that makes it feel live rather than archival.
-  const newest = ordered.at(-1)?.id;
-  const hasMessages = ordered.length > 0;
+  const newest = pending.at(-1)?.key ?? ordered.at(-1)?.id;
+  const hasMessages = ordered.length + pending.length > 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` is the trigger, not an input — the effect scrolls *because* the last message changed, and it does not read the id
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'end' });
@@ -281,7 +286,7 @@ export function MessageList({
     };
   }, [hasMessages]);
 
-  if (ordered.length === 0) {
+  if (ordered.length === 0 && pending.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
         <span
@@ -616,6 +621,19 @@ export function MessageList({
             );
           })}
         </section>
+      ))}
+      {pending.map((item) => (
+        // Not an article: nothing can be done to it until it is stored, and it
+        // must not be mistaken for a message that has arrived.
+        <div aria-busy="true" className="flex gap-2 px-5 py-0.5" data-pending key={item.key}>
+          <span aria-hidden="true" className="w-9 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="whitespace-pre-wrap break-words text-message text-secondary leading-message">
+              {item.body}
+            </p>
+            <p className="text-tertiary text-xs">Sending…</p>
+          </div>
+        </div>
       ))}
       <div ref={bottom} />
     </div>
