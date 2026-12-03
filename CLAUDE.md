@@ -126,8 +126,10 @@ the hosted edition, built and tested end to end in CI (details in §8).
   mitigation challenges `curl` after heavy test traffic; browsers pass.
   The connector cannot read the Firewall (404, access denied), so whether
   verified crawlers are challenged is for the owner to check there.
-  Supabase advisors: wrap `current_setting()` in RLS policies in a
-  sub-select; 7 unindexed FKs.
+  Supabase advisors (Dec 3): the 7 unindexed FKs (0010) and the 23
+  per-row `current_setting()` policies (0011, now `(select …)`) are fixed
+  in code, applied in production by the Migrate workflow; `unused_index`
+  (69) is only the absence of traffic.
 - The repository is now `devag7/Stoop`: `git push` works, but cloud
   sessions get 403 from the GitHub API for it, so the owner opens PRs and
   CI results cannot be read from a session.
