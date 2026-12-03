@@ -67,7 +67,7 @@ const STARTERS = [
 ] as const;
 
 const RISK_TONE: Record<string, string> = {
-  low: 'text-muted',
+  low: 'text-tertiary',
   medium: 'text-warning',
   destructive: 'text-danger',
 };
@@ -231,14 +231,14 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
           />
         ))}
 
-        {busy ? <p className="text-sm text-muted">Working…</p> : null}
+        {busy ? <p className="text-sm text-tertiary">Working…</p> : null}
       </div>
 
       <form className="border-border-subtle border-t p-4" onSubmit={ask}>
         <textarea
           ref={inputRef}
           aria-label="Ask the assistant"
-          className="w-full resize-none rounded-md border border-border-subtle bg-surface p-3 text-primary text-sm placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
+          className="w-full resize-none rounded-md border border-border-subtle bg-surface p-3 text-primary text-sm placeholder:text-tertiary focus:outline-none focus:ring-2 focus:ring-accent"
           disabled={busy}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -254,7 +254,7 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
           value={question}
         />
         <div className="mt-2 flex items-center justify-between">
-          <span className="text-muted text-xs">
+          <span className="text-tertiary text-xs">
             {key.provider}
             {key.hint ? ` · ····${key.hint}` : ''}
           </span>
@@ -298,7 +298,7 @@ function Exchange({
                 <li
                   className={cn(
                     'rounded-full border border-border-subtle px-2 py-0.5 text-xs',
-                    call.ok ? 'text-muted' : 'text-danger',
+                    call.ok ? 'text-tertiary' : 'text-danger',
                   )}
                   // Order is the identity here: the same tool may be called
                   // twice in one turn, and the list never reorders.
@@ -319,7 +319,7 @@ function Exchange({
               <p className="font-medium text-primary text-sm">
                 This wants to run <code className="text-secondary">{approval.name}</code>
               </p>
-              <p className={cn('mt-0.5 text-xs', RISK_TONE[approval.risk] ?? 'text-muted')}>
+              <p className={cn('mt-0.5 text-xs', RISK_TONE[approval.risk] ?? 'text-tertiary')}>
                 {approval.risk === 'destructive'
                   ? 'This deletes data and cannot be undone.'
                   : approval.risk === 'medium'
@@ -346,19 +346,19 @@ function Exchange({
                   Decline
                 </Button>
               </div>
-              <p className="mt-2 text-muted text-xs">
+              <p className="mt-2 text-tertiary text-xs">
                 Approving authorises this one call with exactly these values, once.
               </p>
             </div>
           ))}
 
           {exchange.result.stop === 'max_steps' ? (
-            <p className="text-muted text-xs">
+            <p className="text-tertiary text-xs">
               It stopped after the step limit. Ask again more narrowly.
             </p>
           ) : null}
 
-          <p className="text-muted text-xs">
+          <p className="text-tertiary text-xs">
             <Link className="underline" href={`/w/${workspaceSlug}`}>
               {exchange.result.usage.inputTokens + exchange.result.usage.outputTokens} tokens
             </Link>
