@@ -227,3 +227,18 @@ export function searchEmoji(query: string, limit = 60): Array<[string, string]> 
   );
   return [...prefix, ...contains].slice(0, limit);
 }
+
+/**
+ * Text with every known `:shortcode:` shown as its emoji.
+ *
+ * A reaction notification's body is `:thumbsup:`, and Home, Activity, the
+ * toast and the desktop alert all printed exactly that (found live, Dec 3).
+ * Unknown codes stay as typed, so `10:30:00` and `:not_an_emoji:` are left
+ * alone.
+ */
+export function withGlyphs(text: string): string {
+  return text.replace(
+    /:([a-z0-9_+-]+):/g,
+    (whole, code: string) => EMOJI_BY_SHORTCODE[code] ?? whole,
+  );
+}

@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, PageTab, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
+import { withGlyphs } from '@/lib/chat/emoji';
 import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';
 import {
@@ -259,7 +260,7 @@ function ActivityRow({ workspaceId, workspaceSlug, notification }: ActivityRowPr
           <span className="truncate text-secondary text-sm">{notification.title}</span>
           {notification.body ? (
             <span className="line-clamp-2 text-message text-primary leading-message">
-              {notification.body}
+              {withGlyphs(notification.body)}
             </span>
           ) : null}
         </span>

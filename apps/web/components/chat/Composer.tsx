@@ -6,6 +6,7 @@ import { SlashPicker } from '@/components/chat/SlashPicker';
 import { IconButton } from '@/components/ui/IconButton';
 import { draftStorageKey } from '@/lib/chat/drafts';
 import { glyphFor } from '@/lib/chat/emoji';
+import { failureReason } from '@/lib/chat/failure';
 import { type SlashCommand, matchCommands, parseInvocation } from '@/lib/chat/slash-commands';
 import { formatBytes } from '@/lib/files';
 import { type MarkName, applyMark } from '@/lib/rich-text';
@@ -136,6 +137,9 @@ export function Composer({
 }) {
   const [value, setValue] = useState('');
   const [sending, setSending] = useState(false);
+  // Why the last send failed. The words going back in the box was the only
+  // sign anything had gone wrong (Dec 3).
+  const [failure, setFailure] = useState<string | null>(null);
   const [picked, setPicked] = useState<MentionCandidate[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [mentionAt, setMentionAt] = useState<number | null>(null);
@@ -273,6 +277,7 @@ export function Composer({
     // message on screen immediately, and a field that still held the text
     // would read as though nothing had happened.
     const outgoing: Outgoing = { body, mentions: resolveMentions(body), files };
+    setFailure(null);
     setValue('');
     setPicked([]);
     setFiles([]);
@@ -313,9 +318,10 @@ export function Composer({
       } else {
         await onSend(body || attaching.map((file) => file.name).join(', '), mentions, attaching);
       }
-    } catch {
-      // Put it back rather than losing what someone typed.
+    } catch (error) {
+      // Put it back rather than losing what someone typed, and say why.
       restore(outgoing);
+      setFailure(`Couldn’t send. ${failureReason(error)} Your message is back in the box.`);
     } finally {
       setSending(false);
       field.current?.focus();
@@ -547,6 +553,11 @@ export function Composer({
         attach(Array.from(event.dataTransfer?.files ?? []));
       }}
     >
+      {failure ? (
+        <p className="px-1 pb-1 text-danger text-sm" role="alert">
+          {failure}
+        </p>
+      ) : null}
       {dragDepth > 0 && !disabled ? (
         <div className="pointer-events-none absolute inset-x-5 inset-y-0 z-20 flex items-center justify-center rounded-xl border-2 border-accent border-dashed bg-accent-subtle/90">
           <span className="font-bold text-accent-subtle-text text-sm">

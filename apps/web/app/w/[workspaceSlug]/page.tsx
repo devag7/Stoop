@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
+import { withGlyphs } from '@/lib/chat/emoji';
 import { relativeTime } from '@/lib/dates';
 import { trpc } from '@/lib/trpc';
 import { BookmarkSimple, Hash, House } from '@phosphor-icons/react';
@@ -205,7 +206,9 @@ export default function WorkspacePage() {
                     />
                     <span className="min-w-0 flex-1 truncate text-message">
                       <span className="font-bold text-primary">{note.actorName ?? 'Stoop'}</span>{' '}
-                      <span className="text-secondary">{note.body ?? note.title}</span>
+                      <span className="text-secondary">
+                        {note.body ? withGlyphs(note.body) : note.title}
+                      </span>
                     </span>
                     <span className="shrink-0 text-tertiary text-xs">
                       {relativeTime(new Date(note.createdAt))}

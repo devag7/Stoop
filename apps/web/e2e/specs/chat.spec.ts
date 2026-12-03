@@ -344,6 +344,60 @@ test.describe('chat', () => {
     release();
 
     await expect(box).toHaveValue('lost in transit\nmeanwhile', { timeout: 15_000 });
+    // And says so: the words reappearing was the only sign anything went wrong.
+    const why = page.getByRole('alert').filter({ hasText: 'Couldn’t send' });
+    await expect(why).toContainText('connection');
+    // Sending again clears it.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(why).toHaveCount(0);
+    await expect(page.getByRole('article').getByText('meanwhile')).toBeVisible();
+  });
+
+  test('a channel whose messages fail to load says so and retries', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // A failed first load used to look like an empty channel (Dec 3).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    await app.sendMessage(workspace.id, channel.id, 'still here');
+
+    let failing = true;
+    await page.route(/\/api\/trpc\/[^?]*message\.list/, async (route) => {
+      const response = await route.fetch();
+      if (!failing) return route.fulfill({ response });
+      // Only the message list fails; the rest of the batch answers as usual.
+      const paths = new URL(route.request().url()).pathname.split('/').at(-1)?.split(',') ?? [];
+      const results = (await response.json()) as unknown[];
+      const broken = results.map((result, index) =>
+        paths[index] === 'message.list'
+          ? {
+              error: {
+                json: {
+                  message: 'Internal error',
+                  code: -32603,
+                  data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 },
+                },
+              },
+            }
+          : result,
+      );
+      await route.fulfill({ response, status: 207, json: broken });
+    });
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    const failed = page.getByRole('alert').filter({ hasText: 'Couldn’t load messages' });
+    await expect(failed).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('This is the very beginning')).toHaveCount(0);
+
+    failing = false;
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('still here')).toBeVisible();
+    await expect(failed).toHaveCount(0);
   });
   test('a file attached to a thread reply arrives with the reply', async ({
     page,

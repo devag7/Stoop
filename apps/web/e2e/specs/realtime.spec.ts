@@ -166,6 +166,17 @@ test.describe('realtime', () => {
         timeout: PROPAGATION_BUDGET_MS,
       });
       expect(signedIn.email).toBeTruthy();
+
+      // The notification it made says 👍, not the code behind it: Home,
+      // Activity and the toast all printed ":thumbsup:" (found live, Dec 3).
+      const told = page.getByRole('region', { name: 'New notifications' });
+      await expect(told).toContainText('👍');
+      await expect(page.getByText(':thumbsup:')).toHaveCount(0);
+      for (const where of [`/w/${slug}`, `/w/${slug}/inbox`]) {
+        await page.goto(where);
+        await expect(page.getByText('👍').first()).toBeVisible();
+        await expect(page.getByText(':thumbsup:')).toHaveCount(0);
+      }
     } finally {
       await second.context().close();
     }

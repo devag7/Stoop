@@ -137,6 +137,80 @@ test.describe('message actions', () => {
         .getByRole('button', { name: 'More actions' }),
     ).toBeFocused();
   });
+
+  test('delete asks first, and Cancel keeps the message', async ({
+    page,
+    app,
+    db,
+    signedIn,
+    slug,
+  }) => {
+    // "Delete message…" promised a question and deleted at once (Dec 3).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const target = await app.sendMessage(workspace.id, channel.id, 'think twice');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Delete message…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete this message?' });
+    await expect(dialog).toBeVisible();
+    // Focus starts on Cancel, so an Enter out of habit deletes nothing.
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('think twice')).toBeVisible();
+
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Delete message…' }).click();
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('think twice')).toHaveCount(0);
+    const [row] = await db`select deleted_at from messages where id = ${target.id}`;
+    expect(row?.deleted_at).not.toBeNull();
+  });
+
+  test('a pin that fails says why, and saving says it saved', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // Failures were silent: the menu closed and nothing changed (Dec 3).
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const target = await app.sendMessage(workspace.id, channel.id, 'pin me');
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+
+    await page.route(/\/api\/trpc\/[^?]*message\.setPinned/, (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            error: {
+              json: {
+                message: 'This channel is archived.',
+                code: -32009,
+                data: { code: 'CONFLICT', httpStatus: 409 },
+              },
+            },
+          },
+        ]),
+      }),
+    );
+    await openMenu(page, target.id);
+    await page.getByRole('menuitem', { name: 'Pin to channel' }).click();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Couldn’t pin the message' }),
+    ).toContainText('This channel is archived.');
+
+    const row = page.locator(`[data-message-id="${target.id}"]`);
+    await row.hover();
+    await row.getByRole('button', { name: 'Save for later' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved for later' })).toBeVisible();
+  });
 });
 
 test.describe('long channels', () => {

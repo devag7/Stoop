@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EMOJI_BY_SHORTCODE, EMOJI_GROUPS, glyphFor, searchEmoji } from './emoji';
+import { EMOJI_BY_SHORTCODE, EMOJI_GROUPS, glyphFor, searchEmoji, withGlyphs } from './emoji';
 
 /**
  * The reaction vocabulary.
@@ -74,5 +74,22 @@ describe('the set itself', () => {
     for (const shortcode of ['thumbsup', 'eyes', 'tada']) {
       expect(EMOJI_BY_SHORTCODE[shortcode]).toBeDefined();
     }
+  });
+});
+
+describe('withGlyphs', () => {
+  it('shows a reaction notification as its emoji', () => {
+    expect(withGlyphs(':thumbsup:')).toBe(EMOJI_BY_SHORTCODE.thumbsup);
+  });
+
+  it('replaces every known code in a sentence', () => {
+    expect(withGlyphs('ship it :tada: :thumbsup:')).toBe(
+      `ship it ${EMOJI_BY_SHORTCODE.tada} ${EMOJI_BY_SHORTCODE.thumbsup}`,
+    );
+  });
+
+  it('leaves times and unknown codes as typed', () => {
+    expect(withGlyphs('at 10:30:00')).toBe('at 10:30:00');
+    expect(withGlyphs(':not_an_emoji:')).toBe(':not_an_emoji:');
   });
 });

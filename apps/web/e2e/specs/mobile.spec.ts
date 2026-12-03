@@ -76,6 +76,34 @@ test('the drawer closes on any link, even the page already open', async ({
   await expect(page).toHaveURL(new RegExp(`/c/${channel.id}`));
 });
 
+test('a channel picked in the drawer opens, and Back returns from it', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  // Closing the drawer took its Back entry off while Next was still loading
+  // the channel, and that cancelled it: the drawer closed and the old page
+  // stayed (found live, Dec 3, after the drawer learned to close on Back).
+  expect(signedIn.email).toBeTruthy();
+  const { workspace, channel } = await channelWith(app, slug, 'first');
+  const other = await app.createChannel(workspace.id, 'Design');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  await menu.tap();
+  await page.getByRole('complementary').getByRole('link', { name: 'Design' }).tap();
+  await expect(page).toHaveURL(new RegExp(`/c/${other.id}$`));
+  await expect(page.getByRole('heading', { name: 'Design' })).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+
+  // One Back press goes to the previous channel: no entry left behind.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/c/${channel.id}$`));
+  await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+});
+
 test('Back closes the drawer and the thread, and stays in the channel', async ({
   page,
   app,

@@ -17,12 +17,14 @@ import { PresenceBar } from '@/components/realtime/PresenceBar';
 import { usePresence, useRealtime, useTopic } from '@/components/realtime/RealtimeProvider';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
 import { coversPage, useBackToClose } from '@/lib/back-to-close';
+import { failureReason } from '@/lib/chat/failure';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
 import { ChatCircleText, Hash, LockSimple, PushPin, UserPlus, X } from '@phosphor-icons/react';
@@ -30,7 +32,15 @@ import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 /**
  * One channel.
@@ -63,7 +73,7 @@ export function ChannelView({
   const messages = useMessageHistory(listInput, ready);
   const toast = useToast();
   const router = useRouter();
-  const actions = useMessageActions({ workspaceId, channelId, messages });
+  const actions = useMessageActions({ workspaceId, workspaceSlug, channelId, messages });
 
   const [typists, setTypists] = useState<string[]>([]);
 
@@ -140,10 +150,16 @@ export function ChannelView({
     },
   });
 
+  // Every action below says when it fails. They used to fail silently: a
+  // menu closed and nothing changed, which reads as "it worked" (Dec 3).
+  const failed = (what: string) => (error: unknown) =>
+    toast(`Couldn’t ${what}. ${failureReason(error)}`);
+
   const join = trpc.channel.join.useMutation({
     async onSuccess() {
       await utils.channel.byId.invalidate({ workspaceId, id: channelId });
     },
+    onError: failed('join the channel'),
   });
 
   const refreshMessages = () => {
@@ -151,10 +167,22 @@ export function ChannelView({
     void messages.reload();
   };
 
-  const setPinned = trpc.message.setPinned.useMutation({ onSuccess: refreshMessages });
+  const setPinned = trpc.message.setPinned.useMutation({
+    onSuccess: refreshMessages,
+    onError: (error, input) =>
+      failed(input.pinned ? 'pin the message' : 'unpin the message')(error),
+  });
 
-  const editMessage = trpc.message.edit.useMutation({ onSuccess: refreshMessages });
-  const removeMessage = trpc.message.remove.useMutation({ onSuccess: refreshMessages });
+  const editMessage = trpc.message.edit.useMutation({
+    onSuccess: refreshMessages,
+    onError: failed('save your edit'),
+  });
+  const removeMessage = trpc.message.remove.useMutation({
+    onSuccess: refreshMessages,
+    onError: failed('delete the message'),
+  });
+  // Deleting cannot be undone, so it asks first.
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const markRead = trpc.message.markRead.useMutation({
     // The sidebar reads unread state off `channel.list`. Without this the row
@@ -241,6 +269,7 @@ export function ChannelView({
     async onSuccess() {
       await utils.message.list.invalidate(listInput);
     },
+    onError: failed('react'),
   });
 
   // The reply thread, open beside the timeline rather than over it. A thread in
@@ -257,7 +286,11 @@ export function ChannelView({
   // Where the thread covers the channel, the phone's Back closes it instead
   // of leaving the channel. Beside the channel on a wide screen, Back keeps
   // its usual meaning.
-  useBackToClose(threadRoot !== null, () => setThreadRoot(null), coversPage());
+  const threadLinkClick = useBackToClose(
+    threadRoot !== null,
+    () => setThreadRoot(null),
+    coversPage(),
+  );
 
   // What `@` offers: the people in the workspace and its teams.
   const [mentionQuery, setMentionQuery] = useState('');
@@ -574,6 +607,21 @@ export function ChannelView({
             ) : null}
             {messages.isLoading ? (
               <ChannelSkeleton />
+            ) : messages.isError && !messages.data ? (
+              // A failed first load is not an empty channel (it looked like
+              // one until Dec 3): say so, and offer the obvious next step.
+              <div className="px-5 py-10" role="alert">
+                <EmptyState
+                  action={
+                    <Button onClick={() => void messages.refetch()} variant="secondary">
+                      Try again
+                    </Button>
+                  }
+                  description={failureReason(messages.error)}
+                  icon={<ChatCircleText size={24} />}
+                  title="Couldn’t load messages"
+                />
+              </div>
             ) : (
               <MessageList
                 messages={messages.data?.messages ?? []}
@@ -604,9 +652,7 @@ export function ChannelView({
                 onEdit={(messageId, body) =>
                   workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
                 }
-                onDelete={(messageId) =>
-                  workspaceId && removeMessage.mutate({ workspaceId, id: messageId })
-                }
+                onDelete={setDeleting}
               />
             )}
           </div>
@@ -647,6 +693,7 @@ export function ChannelView({
           mentionCandidates={mentionCandidates}
           names={memberNames}
           onClose={() => setThreadRoot(null)}
+          onLinkClick={threadLinkClick}
           onMentionQuery={setMentionQuery}
           root={rootMessage}
           uploadFiles={uploadAll}
@@ -658,6 +705,18 @@ export function ChannelView({
           workspaceId={workspaceId}
         />
       ) : null}
+      <ConfirmDialog
+        confirmLabel="Delete"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting && workspaceId) removeMessage.mutate({ workspaceId, id: deleting });
+          setDeleting(null);
+        }}
+        open={deleting !== null}
+        title="Delete this message?"
+      >
+        It will be removed for everyone in the conversation. This can’t be undone.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -761,6 +820,7 @@ function ThreadPanel({
   mentionCandidates,
   onMentionQuery,
   onClose,
+  onLinkClick,
 }: {
   workspaceId: string | undefined;
   rootMessageId: string;
@@ -777,6 +837,8 @@ function ThreadPanel({
   mentionCandidates: MentionCandidate[];
   onMentionQuery: (query: string) => void;
   onClose: () => void;
+  /** Follows a link from the panel once its Back entry is off. */
+  onLinkClick: (event: MouseEvent) => void;
 }) {
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
@@ -788,6 +850,7 @@ function ThreadPanel({
   return (
     <aside
       aria-label="Thread"
+      onClickCapture={onLinkClick}
       // Over the channel below `lg`: beside it, a 400px panel left the
       // channel itself about 40px wide on a tablet (768–1000px).
       className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"

@@ -3,6 +3,7 @@
 import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
+import { withGlyphs } from '@/lib/chat/emoji';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
@@ -112,7 +113,8 @@ export function NotificationToaster({
       const toast: Toast = {
         id: note.id,
         title: note.title,
-        body: note.body,
+        // A reaction's body is its `:shortcode:`; people read the emoji.
+        body: note.body ? withGlyphs(note.body) : null,
         url: note.url,
         actorId: note.actorId,
         actorName: note.actorName,
