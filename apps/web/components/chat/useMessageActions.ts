@@ -3,9 +3,10 @@
 import type { useMessageHistory } from '@/components/chat/useMessageHistory';
 import { useToast } from '@/components/ui/Toast';
 import { copyText } from '@/lib/chat/clipboard';
+import { failureReason } from '@/lib/chat/failure';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
@@ -18,15 +19,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  */
 export function useMessageActions({
   workspaceId,
+  workspaceSlug,
   channelId,
   messages,
 }: {
   workspaceId: string | undefined;
+  workspaceSlug: string;
   channelId: string;
   messages: ReturnType<typeof useMessageHistory>;
 }) {
   const utils = trpc.useUtils();
   const toast = useToast();
+  const router = useRouter();
 
   // Saving is the caller's own list, so nothing about the channel changes and
   // there is nothing here to refetch.
@@ -34,6 +38,7 @@ export function useMessageActions({
     onSuccess: () => {
       void utils.saved.list.invalidate();
     },
+    onError: (error) => toast(`Couldn’t save the message. ${failureReason(error)}`),
   });
 
   const markUnreadMutation = trpc.message.markUnread.useMutation({
@@ -43,10 +48,22 @@ export function useMessageActions({
       void utils.channel.list.invalidate();
       toast('Marked unread');
     },
+    onError: (error) => toast(`Couldn’t mark it unread. ${failureReason(error)}`),
   });
 
+  // Saving changes nothing on screen, so it says so; without it people
+  // pressed Save twice to be sure.
   const save = (messageId: string) => {
-    if (workspaceId) saveMutation.mutate({ workspaceId, messageId });
+    if (!workspaceId) return;
+    saveMutation.mutate(
+      { workspaceId, messageId },
+      {
+        onSuccess: () =>
+          toast('Saved for later', {
+            action: { label: 'View', onClick: () => router.push(`/w/${workspaceSlug}/saved`) },
+          }),
+      },
+    );
   };
 
   // "Remind me" is a reminder on a saved message, so it shows up in Saved too.
