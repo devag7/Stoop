@@ -37,7 +37,7 @@ export const FEATURES = {
  * named, and every claim is a number from the plan catalogue or the code.
  */
 export const SELF_HOST_PASSAGE =
-  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, unlimited docs and workflows. It runs as four containers on any Linux server with Docker: the app, Postgres, Valkey and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
+  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, unlimited docs and workflows. It runs as four containers on any Linux server with Docker: the app, Postgres, the sign-in server and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
 
 /**
  * The typed-out conversation on the home page: what using it feels like,

@@ -11,7 +11,7 @@ import {
 import { requireCloud } from '@/lib/require-cloud';
 import { pageMetadata } from '@/lib/site';
 import type { Icon } from '@phosphor-icons/react';
-import { Database, HardDrives, Lightning, Package } from '@phosphor-icons/react/dist/ssr';
+import { Database, HardDrives, Key, Package } from '@phosphor-icons/react/dist/ssr';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** One icon per container, in the order `PARTS` lists them. */
-const PART_ICONS: Icon[] = [Package, Database, HardDrives, Lightning];
+const PART_ICONS: Icon[] = [Package, Database, HardDrives, Key];
 
 export default async function SelfHostPage() {
   await requireCloud();
