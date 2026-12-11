@@ -76,7 +76,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
     return error ? (
       <output
         className={cn(
-          'fixed bottom-4 left-4 z-40 rounded-lg bg-danger px-3 py-2 text-on-accent text-xs shadow-lg',
+          'fixed bottom-4 left-4 z-40 rounded-lg bg-danger-solid px-3 py-2 text-on-accent text-xs shadow-lg',
           ON_A_PHONE,
           'max-md:inset-x-3',
         )}
@@ -107,7 +107,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
         </button>
         {joined ? (
           <button
-            className="rounded-full bg-danger px-2.5 py-1 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
+            className="rounded-full bg-danger-solid px-2.5 py-1 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
             onClick={huddle.leave}
             type="button"
           >
@@ -228,7 +228,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
               </Control>
               <span className="flex-1" />
               <button
-                className="rounded-md bg-danger px-3 py-1.5 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
+                className="rounded-md bg-danger-solid px-3 py-1.5 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
                 onClick={huddle.leave}
                 type="button"
               >
@@ -399,7 +399,7 @@ function Control({
         'flex size-8 items-center justify-center rounded-md border transition-colors duration-fast ease-out',
         active
           ? danger
-            ? 'border-danger bg-danger text-on-accent'
+            ? 'border-danger-solid bg-danger-solid text-on-accent'
             : 'border-accent bg-accent text-on-accent'
           : 'border-border-subtle bg-surface text-secondary hover:text-primary',
       )}

@@ -77,7 +77,7 @@ colors-dark:
   border-default: "#362f2b"
   border-strong: "#4a413c"
   accent: "#b84724"
-  accent-hover: "#c9552f"
+  accent-hover: "#bf4a26"
   accent-subtle: "#3a221a"
   accent-subtle-text: "#f0a07f"
   focus-ring: "#6ca8f0"
@@ -303,16 +303,22 @@ accent that is ours.
 | Light | white on badge | 5.0:1 |
 | Light | mention on mention-bg | 5.6:1 |
 | Light | mention-self on mention-self-bg | 6.9:1 |
+| Light | danger on danger-bg | 4.7:1 |
+| Both | white on danger-solid | 5.6:1 |
 | Dark | text-primary on surface | 13.6:1 |
 | Dark | text-secondary on surface | 8.1:1 |
 | Dark | text-tertiary on surface | 5.2:1 |
 | Dark | text-link on surface | 7.1:1 |
 | Dark | on-accent on accent | 5.3:1 |
+| Dark | on-accent on accent-hover | 5.0:1 |
 | Dark | on-chrome-faint on chrome | 5.7:1 |
 | Dark | white on badge | 4.7:1 |
 | Dark | mention-self on mention-self-bg | 7.5:1 |
 
-Every text pair passes AA (4.5:1). Re-run the check when a value changes.
+Every text pair passes AA (4.5:1). `apps/web/lib/contrast.test.ts` measures these pairs and more (every text token on every surface it is used on, in both themes, `oklch()` palette steps included) from `tokens.css` itself, so a token change that drops a pair below 4.5:1 fails the unit tests. It found three, fixed Dec 11:
+- the dark brick hover behind white (4.35:1);
+- light danger text on its tint (4.34:1);
+- white on the dark theme's filled red (2.88:1). Filled red controls now use `danger-solid`, never the `danger` text colour.
 
 ### No gradients, no purple
 Atmosphere comes from the warm neutrals and the brownstone frame, not from a

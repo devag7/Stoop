@@ -215,7 +215,7 @@ export function ChannelDetails({
               {confirmLeave ? (
                 <div className="flex items-center gap-1.5">
                   <button
-                    className="flex-1 rounded-md bg-danger px-2 py-1.5 font-medium text-on-accent text-xs disabled:opacity-50"
+                    className="flex-1 rounded-md bg-danger-solid px-2 py-1.5 font-medium text-on-accent text-xs disabled:opacity-50"
                     disabled={!workspaceId || leave.isPending}
                     onClick={() => workspaceId && leave.mutate({ workspaceId, id: channelId })}
                     type="button"

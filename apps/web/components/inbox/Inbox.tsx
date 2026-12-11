@@ -62,7 +62,7 @@ const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
 
 /** The small badge on the avatar, and the word beside the name. */
 const KIND: Record<string, { label: string; Icon: Icon; tone: string }> = {
-  mention: { label: 'Mention', Icon: At, tone: 'bg-danger' },
+  mention: { label: 'Mention', Icon: At, tone: 'bg-danger-solid' },
   direct_message: { label: 'Direct message', Icon: EnvelopeSimple, tone: 'bg-link' },
   comment: { label: 'Reply', Icon: ArrowBendUpLeft, tone: 'bg-link' },
   reaction: { label: 'Reaction', Icon: Smiley, tone: 'bg-warning' },

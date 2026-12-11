@@ -74,6 +74,7 @@
   --color-warning-bg: var(--stp-warning-bg);
   --color-warning-border: var(--stp-warning-border);
   --color-danger: var(--stp-danger-fg);
+  --color-danger-solid: var(--stp-danger-solid);
   --color-danger-bg: var(--stp-danger-bg);
   --color-danger-border: var(--stp-danger-border);
   --color-info: var(--stp-info-fg);

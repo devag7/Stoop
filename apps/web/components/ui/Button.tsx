@@ -23,7 +23,7 @@ const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-on-accent shadow-xs hover:bg-accent-hover active:bg-accent-active',
   secondary: 'bg-surface text-primary border border-border-default shadow-xs hover:bg-hover',
   ghost: 'text-secondary hover:bg-hover hover:text-primary',
-  danger: 'bg-danger text-on-accent hover:opacity-90',
+  danger: 'bg-danger-solid text-on-accent hover:opacity-90',
 };
 
 const SIZES: Record<Size, string> = {

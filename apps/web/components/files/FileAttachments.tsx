@@ -371,7 +371,7 @@ function FileActions({
               {canEdit && onRemove ? (
                 confirming ? (
                   <button
-                    className="flex w-full items-center rounded-md bg-danger px-2 py-1.5 text-left font-bold text-on-accent text-xs"
+                    className="flex w-full items-center rounded-md bg-danger-solid px-2 py-1.5 text-left font-bold text-on-accent text-xs"
                     onClick={() => {
                       onRemove(file.id);
                       setOpen(false);
