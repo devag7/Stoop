@@ -162,6 +162,25 @@ the hosted edition, built and tested end to end in CI (details in §8).
 - Search Console: the sitemap was submitted (Dec 2) on the `devshipit.com`
   Domain property; IndexNow pinged.
 
+- **Motion pass (Dec 11, on `claude/clever-dirac-hqkfqs`, not merged yet)**:
+  asked for from another chat ("better than Slack": design-psychology
+  principles, more animation, inside DESIGN.md's motion tokens). Rules in
+  DESIGN.md "Motion". `motion@14.14.0` (MIT) is installed, and
+  `LazyMotion domMax` + `MotionConfig reducedMotion="user"` are in
+  `app/providers.tsx`; the values are in `lib/motion.ts`.
+  `lib/motion.test.ts` guards against drift from `tokens.css`, durations
+  over 300 ms, and loops outside an allowlist.
+  - Only what arrives or changes after the page settles moves:
+    `arrivedAfter` in `MessageList`, and `useIsNews()` (`lib/use-news.ts`,
+    1.5 s after load) for badges.
+  - New: "Jump to latest" (someone else's message no longer pulls a reader
+    who has scrolled up); optimistic done/remove in Saved.
+  - `e2e/specs/motion.spec.ts` covers arrival, the jump pill, Cmd K and
+    reduced motion. It calls `page.emulateMedia`, because
+    `test.use({ reducedMotion })` did not reach the page in this suite.
+  - Release fix in the same branch: the image name is lowercased
+    (`${GITHUB_REPOSITORY,,}`) because `ghcr.io/devag7/Stoop` was
+    refused after the rename.
 **Next:** Phase 4 after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
 
 Agent Reach is installed per container, not in the repo
@@ -384,6 +403,14 @@ Layout follows Slack: 68px rail, 260px sidebar, 52px headers, 15/22 messages,
 - The Stoop mark (`components/shell/Mark.tsx`, three steps on a brick tile) is
   the only hand-drawn SVG. Do not reproduce Slack's logo, wordmark or aubergine.
 - Status is never colour alone. One focus ring. `prefers-reduced-motion` respected.
+- Motion (DESIGN.md "Motion"):
+  - tokens 120/180/280 ms; ease-out to enter, ease-in-out to move,
+    spring only for small confirmations;
+  - transform and opacity only (exceptions: the composer's height, and
+    rows collapsing in Saved/Inbox);
+  - nothing over 300 ms, and nothing present at first render moves;
+  - no loops beyond the allowlist in `lib/motion.test.ts`;
+  - hover-only effects stay under `pointer-fine:`.
 - e2e tests find controls by accessible name — keep names stable when restyling.
 - Screenshots: `apps/web/scripts/capture-product-shots.mjs` regenerates the
   landing page's product pictures from the seeded app.

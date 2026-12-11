@@ -386,6 +386,50 @@ All three are served from the app's own origin. No request goes to a font CDN at
 
 Shadows are warm-tinted (rgb 58 35 30) in light and plain black in dark, where separation comes mostly from the raised surface colour.
 
+## Motion
+
+Motion is used to show what happened, and for nothing else. The rules:
+
+- Every action gets a response within 100 ms, even if it is only the button pressing in.
+- Something moves only when it arrives or changes.
+- Nothing loops unless it means "still working".
+
+| Token | Value | Use |
+|---|---|---|
+| `duration-instant` | 50ms | Colour changes under the pointer |
+| `duration-fast` | 120ms | Fades, the toolbar, Cmd K opening, toasts leaving, the composer growing |
+| `duration-normal` | 180ms | Messages arriving, reactions popping, rows collapsing |
+| `duration-slow` | 280ms | The thread panel sliding in, landing sections revealing |
+| `ease-out` `(0.16, 1, 0.3, 1)` | | Anything entering or leaving |
+| `ease-in-out` `(0.65, 0, 0.35, 1)` | | Anything moving from one place to another (the Cmd K highlight, toasts restacking) |
+| `ease-spring` `(0.34, 1.56, 0.64, 1)` | | Only for small, happy confirmations: a reaction, a badge appearing, a toast arriving |
+
+Motion for React (`motion/react`) reads the same values from `apps/web/lib/motion.ts`. `lib/motion.test.ts` fails if those numbers drift from `tokens.css`.
+
+**What moves**
+- A message someone sends while you watch fades in and rises 4px. Your own message settles in place, so the "Sending…" row doesn't jump.
+- If you have scrolled up to read history, a new message from someone else doesn't pull you down. A "Jump to latest" pill says how many are waiting.
+- On the desktop, the hover toolbar appears after 60 ms, fading in and rising 4px. The short delay stops it flickering as the pointer crosses the timeline. On touch it is docked and doesn't move.
+- Reactions: a new chip pops in, the glyph pops when the count changes, and the count rolls.
+- The thread panel slides in 32px and fades. The conversation's width changes at once.
+- Sidebar and rail badges pop once when they appear and never pulse. Switching channels fades only the conversation.
+- Cmd K scales in from 0.98. The highlight slides between rows.
+- Toasts spring up from 8px and restack smoothly.
+- Done items in Saved and Inbox collapse away.
+- Skeletons shimmer, and match the layout they stand in for (the message skeleton sits at the bottom, like the list).
+- The typing line has three dots, 150 ms apart.
+- On the landing page only, the hero screenshot drifts slowly as you scroll (CSS scroll-driven, no JavaScript). Sections below the fold fade up once. Without JavaScript everything is simply there.
+
+**Rules**
+- Animate `transform` and `opacity` only. There are two exceptions, both because the alternative jumps:
+  - the composer's height;
+  - a row collapsing in Saved and Inbox.
+- Nothing longer than 300 ms. `lib/motion.test.ts` rejects longer durations.
+- What is there at first render does not move. That covers opening a channel, loading older messages, and a badge that was already there.
+- No looping animation, except: the skeleton shimmer, the typing dots, spinners, and the huddle's speaking pulse. That list is enforced by `lib/motion.test.ts`.
+- `prefers-reduced-motion: reduce` turns all of it off: the CSS block in `globals.css` and `MotionConfig reducedMotion="user"`. Everything still appears in its final place.
+- Motion never changes an accessible name or the DOM order. The e2e suite finds controls by name.
+
 ## Shapes
 
 | Token | Value | Use |
