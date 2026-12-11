@@ -3,9 +3,11 @@
 import { useChannelLabels } from '@/components/chat/useChannelLabels';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { ChatCircleText } from '@phosphor-icons/react';
 import Link from 'next/link';
@@ -25,6 +27,7 @@ export function ThreadsList({ workspaceSlug }: { workspaceSlug: string }) {
   const threads = trpc.thread.mine.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
   const labelFor = useChannelLabels(workspaceId, workspaceSlug);
   const items = threads.data?.threads ?? [];
+  const state = listState(workspace, threads);
 
   return (
     <Page>
@@ -34,8 +37,10 @@ export function ThreadsList({ workspaceSlug }: { workspaceSlug: string }) {
         title="Threads"
       />
       <PageBody>
-        {workspace.isPending || threads.isPending ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading threads" lead="avatar" lines={2} />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="your threads" />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<ChatCircleText size={24} />}

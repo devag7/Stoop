@@ -2,8 +2,11 @@
 
 import { SearchIndex } from '@/components/ai/SearchIndex';
 import { Button } from '@/components/ui/Button';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { Key } from '@phosphor-icons/react';
 import { type FormEvent, useState } from 'react';
@@ -59,6 +62,7 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
   const utils = trpc.useUtils();
 
   const keys = trpc.aiKey.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+  const keyState = listState(workspace, keys);
 
   /**
    * Cancel, then invalidate. The page's first read of the list can still be in
@@ -172,7 +176,11 @@ function ProviderKeys({ workspaceSlug }: { workspaceSlug: string }) {
         description="Encrypted before they are stored, and never returned by any read. Only this instance ever holds them, and only the provider you choose ever sees them."
         title="Keys in this workspace"
       >
-        {keys.data && keys.data.length > 0 ? (
+        {keyState.status === 'loading' ? (
+          <ListSkeleton flush label="Loading keys" lines={2} rows={2} trailing />
+        ) : keyState.status === 'error' ? (
+          <LoadFailed error={keyState.error} onRetry={keyState.retry} size="sm" what="the keys" />
+        ) : keys.data && keys.data.length > 0 ? (
           <ul>
             {keys.data.map((entry) => (
               <li className="border-border-subtle border-b py-2.5 last:border-b-0" key={entry.id}>
@@ -411,6 +419,7 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
   const utils = trpc.useUtils();
 
   const tokens = trpc.apiToken.list.useQuery({ workspaceId }, { enabled: Boolean(workspaceId) });
+  const tokenState = listState(workspace, tokens);
 
   /** Cancel, then invalidate, for the same reason as `refreshKeys` above. */
   const refreshTokens = async () => {
@@ -484,7 +493,16 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
         </div>
       ) : null}
 
-      {tokens.data && tokens.data.length > 0 ? (
+      {tokenState.status === 'loading' ? (
+        <ListSkeleton flush label="Loading tokens" lines={2} rows={2} trailing />
+      ) : tokenState.status === 'error' ? (
+        <LoadFailed
+          error={tokenState.error}
+          onRetry={tokenState.retry}
+          size="sm"
+          what="the tokens"
+        />
+      ) : tokens.data && tokens.data.length > 0 ? (
         <ul>
           {tokens.data.map((token) => (
             <li

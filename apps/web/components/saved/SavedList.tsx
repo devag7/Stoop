@@ -1,14 +1,17 @@
 'use client';
 
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { relativeTime } from '@/lib/dates';
+import { listState } from '@/lib/list-state';
 import { ENTER } from '@/lib/motion';
 import { trpc } from '@/lib/trpc';
 import { BookmarkSimple, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
+import { keepPreviousData } from '@tanstack/react-query';
 import { AnimatePresence, m } from 'motion/react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -35,8 +38,11 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
 
   const saved = trpc.saved.list.useQuery(
     { workspaceId, includeCompleted: showDone },
-    { enabled: ready },
+    // Showing or hiding what is finished keeps the list on screen until the
+    // other version arrives, instead of flashing back to a skeleton.
+    { enabled: ready, placeholderData: keepPreviousData },
   );
+  const state = listState(workspace, saved);
 
   const toast = useToast();
   const key = { workspaceId, includeCompleted: showDone };
@@ -103,8 +109,10 @@ export function SavedList({ workspaceSlug }: { workspaceSlug: string }) {
         title="Saved"
       />
       <PageBody>
-        {workspace.isPending || saved.isPending ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading saved items" lead="check" lines={2} trailing />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="your saved items" />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<BookmarkSimple size={24} />}

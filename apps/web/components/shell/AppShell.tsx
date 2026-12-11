@@ -381,8 +381,10 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   storageKey="channels"
                   action={<SectionLink href={`${base}/c`} label="Browse channels" />}
                 >
-                  {channels.isLoading ? (
+                  {channels.isPending ? (
                     <NavPlaceholder rows={3} />
+                  ) : channels.isError ? (
+                    <NavFailed onRetry={() => void channels.refetch()} />
                   ) : (
                     <NavGroup>
                       {unstarred.map(conversationRow)}
@@ -449,7 +451,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 label="Direct messages"
                 action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
               >
-                {direct.length > 0 ? (
+                {channels.isPending ? (
+                  <NavPlaceholder rows={3} />
+                ) : channels.isError ? (
+                  <NavFailed onRetry={() => void channels.refetch()} />
+                ) : direct.length > 0 ? (
                   <NavGroup>{direct.map(conversationRow)}</NavGroup>
                 ) : (
                   <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
@@ -576,15 +582,44 @@ function initialsOf(name: string): string {
     .join('');
 }
 
+const NAV_WIDTHS = ['max-w-28', 'max-w-36', 'max-w-24'] as const;
+
+/** Rows shaped like the sidebar's own: an icon, then a name. */
 function NavPlaceholder({ rows }: { rows: number }) {
   return (
-    <div className="flex flex-col gap-px" aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => `nav-placeholder-${index}`).map((key) => (
-        <div key={key} className="flex h-7 items-center px-3">
-          <span className="h-3 w-full max-w-32 animate-pulse rounded-sm bg-chrome-active" />
+    <output className="flex flex-col gap-px">
+      <span className="sr-only">Loading conversations</span>
+      {Array.from({ length: rows }, (_, index) => `nav-placeholder-${index}`).map((key, index) => (
+        <div aria-hidden="true" key={key} className="flex h-7 items-center gap-2 px-3">
+          <span className="shimmer size-4 shrink-0 rounded bg-chrome-active" />
+          <span
+            className={cn(
+              'shimmer h-3 w-full rounded-sm bg-chrome-active',
+              NAV_WIDTHS[index % NAV_WIDTHS.length],
+            )}
+          />
         </div>
       ))}
-    </div>
+    </output>
+  );
+}
+
+/** The sidebar's list failed: say so in place, rather than showing no channels. */
+function NavFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-2 px-3 py-1 text-[13px] text-on-chrome-muted"
+      role="alert"
+    >
+      Couldn’t load conversations.
+      <button
+        className="font-semibold text-on-chrome underline-offset-2 hover:underline"
+        onClick={onRetry}
+        type="button"
+      >
+        Try again
+      </button>
+    </p>
   );
 }
 

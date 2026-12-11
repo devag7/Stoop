@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
@@ -427,6 +428,20 @@ export function ChannelView({
     );
   }
 
+  // Not there, or not yours, is "not found"; anything else is a failed
+  // request, and gets a way to try again.
+  if (channel.error && channel.error.data?.code !== 'NOT_FOUND') {
+    return (
+      <div className="p-6">
+        <LoadFailed
+          error={channel.error}
+          onRetry={() => void channel.refetch()}
+          what="this conversation"
+        />
+      </div>
+    );
+  }
+
   if (channel.error) {
     return (
       <div className="p-6">
@@ -800,6 +815,15 @@ function PinnedView({
     { enabled: Boolean(workspaceId) },
   );
   if (pinned.isLoading) return <ChannelSkeleton />;
+  if (pinned.isError && !pinned.data) {
+    return (
+      <LoadFailed
+        error={pinned.error}
+        onRetry={() => void pinned.refetch()}
+        what="the pinned messages"
+      />
+    );
+  }
   const rows = pinned.data?.messages ?? [];
   if (rows.length === 0) {
     return (
@@ -1061,6 +1085,17 @@ function ThreadMessages({
 
   if (replies.isLoading) {
     return <ChannelSkeleton />;
+  }
+  // A failed read is not "No replies yet".
+  if (replies.isError && !replies.data) {
+    return (
+      <LoadFailed
+        error={replies.error}
+        onRetry={() => void replies.refetch()}
+        size="sm"
+        what="the replies"
+      />
+    );
   }
 
   const count = replies.data?.messages.length ?? 0;

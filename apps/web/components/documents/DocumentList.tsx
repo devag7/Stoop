@@ -2,8 +2,10 @@
 
 import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { FileText } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
@@ -43,6 +45,7 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
   useTopic(workspaceId ? topics.workspace(workspaceId) : undefined, readList, readList);
 
   const items = documents.data?.documents ?? [];
+  const state = listState(workspace, documents);
 
   return (
     <Page>
@@ -52,8 +55,10 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
         title="Documents"
       />
       <PageBody>
-        {workspace.isPending || documents.isPending ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading documents" lead="icon" />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="documents" />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<FileText size={24} />}

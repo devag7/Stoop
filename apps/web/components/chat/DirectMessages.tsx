@@ -3,9 +3,11 @@
 import { NewMessage } from '@/components/chat/NewMessage';
 import { Avatar } from '@/components/ui/Avatar';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { relativeTime } from '@/lib/dates';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { ChatsCircle } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
@@ -27,6 +29,7 @@ export function DirectMessages({ workspaceSlug }: { workspaceSlug: string }) {
   const direct = (channels.data?.channels ?? []).filter(
     (channel) => channel.type === 'dm' || channel.type === 'group_dm',
   );
+  const state = listState(workspace, channels);
 
   return (
     <Page>
@@ -41,8 +44,10 @@ export function DirectMessages({ workspaceSlug }: { workspaceSlug: string }) {
         title="Direct messages"
       />
       <PageBody>
-        {workspace.isPending || channels.isPending ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading conversations" lead="avatar" trailing />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="your conversations" />
         ) : direct.length === 0 ? (
           <EmptyState
             icon={<ChatsCircle size={24} />}

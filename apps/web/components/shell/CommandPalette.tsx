@@ -199,6 +199,18 @@ export function CommandPalette({
             </p>
           ) : !showingMeaning && results.isLoading ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">Searching…</p>
+          ) : !showingMeaning && results.isError && !results.data ? (
+            // A failed search is not "Nothing matches".
+            <p className="px-3 py-6 text-center text-secondary text-xs" role="alert">
+              Couldn’t search just now.{' '}
+              <button
+                className="font-semibold text-link hover:underline"
+                onClick={() => void results.refetch()}
+                type="button"
+              >
+                Try again
+              </button>
+            </p>
           ) : hits.length === 0 ? (
             <p className="px-3 py-6 text-center text-tertiary text-xs">
               {showingMeaning

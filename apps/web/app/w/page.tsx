@@ -1,6 +1,7 @@
 'use client';
 
 import { Wordmark } from '@/components/shell/Mark';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { CreateWorkspaceForm } from '@/components/workspace/CreateWorkspaceForm';
@@ -45,9 +46,11 @@ export default function WorkspacesPage() {
   if (status.error) {
     return (
       <Shell>
-        <p className="text-danger text-sm" role="alert">
-          {status.error.message}
-        </p>
+        <LoadFailed
+          error={status.error}
+          onRetry={() => void status.refetch()}
+          what="your workspaces"
+        />
       </Shell>
     );
   }

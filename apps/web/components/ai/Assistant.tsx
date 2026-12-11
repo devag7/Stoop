@@ -1,6 +1,9 @@
 'use client';
 
 import { Button } from '@/components/ui/Button';
+import { LoadFailed } from '@/components/ui/LoadFailed';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -148,7 +151,29 @@ export function Assistant({ workspaceSlug }: { workspaceSlug: string }) {
     }
   }
 
-  if (keys.isPending) return null;
+  const keyState = listState(workspace, keys);
+  // The page's own shape while the key list loads (header, then an empty
+  // conversation), not a blank screen; and a failed read is a failure, not
+  // "needs a provider key", which sent people to add a key they already had.
+  if (keyState.status === 'loading') {
+    return (
+      <output className="flex h-full flex-col">
+        <span className="sr-only">Loading the assistant</span>
+        <div className="flex min-h-[50px] shrink-0 items-center gap-3 border-border-subtle border-b px-5 py-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-4 w-16 rounded-full" />
+        </div>
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-6">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </output>
+    );
+  }
+  if (keyState.status === 'error') {
+    return <LoadFailed error={keyState.error} onRetry={keyState.retry} what="the assistant" />;
+  }
 
   if (!key) {
     return (
