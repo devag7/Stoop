@@ -59,6 +59,10 @@ test.describe('message actions', () => {
     ]) {
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     }
+    // What it says is what a screen reader calls it (it read ":eyes:").
+    await expect(page.getByRole('menuitem', { name: 'React with eyes' })).toContainText(
+      'React with eyes',
+    );
     await page.getByRole('menuitem', { name: 'React with tada' }).click();
     await expect(row.getByRole('button', { name: /tada, 1 reaction/ })).toBeVisible();
   });

@@ -126,7 +126,7 @@ function Panel({
                   label={`React with ${shortcode}`}
                   onClick={pick(() => onReact(shortcode))}
                 >
-                  React with :{shortcode}:
+                  React with {shortcode}
                 </MenuItem>
               ))
             : null}
