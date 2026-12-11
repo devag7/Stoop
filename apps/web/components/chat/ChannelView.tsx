@@ -29,6 +29,7 @@ import { failureReason } from '@/lib/chat/failure';
 import { ENTER, PANEL } from '@/lib/motion';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
+import { useSwipe } from '@/lib/use-swipe';
 import { ChatCircleText, Hash, LockSimple, PushPin, UserPlus, X } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
@@ -936,6 +937,15 @@ function ThreadPanel({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  // On a phone it is a sheet over the channel: swipe it right to put it away.
+  useSwipe(panel, {
+    onSwipe: (direction) => {
+      if (direction === 'right') closeRef.current();
+    },
+    follow: 'right',
+    release: 'keep',
+  });
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
@@ -954,7 +964,7 @@ function ThreadPanel({
       exit={{ opacity: 0, x: 32, transition: ENTER }}
       // Over the channel below `lg`: beside it, a 400px panel left the
       // channel itself about 40px wide on a tablet (768–1000px).
-      className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"
+      className="absolute inset-0 z-30 flex touch-pan-y flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-border-subtle border-b px-4">
         <div className="min-w-0">
@@ -980,7 +990,7 @@ function ThreadPanel({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {root ? (
           <MessageList
             dayDividers={false}

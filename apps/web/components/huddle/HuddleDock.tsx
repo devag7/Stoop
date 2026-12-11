@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
  * bottom-left corner it covered the attach, emoji and @ buttons and most of
  * the message box on a 390px screen (found Dec 3).
  */
-const ON_A_PHONE = 'max-md:top-24 max-md:bottom-auto';
+const ON_A_PHONE = 'max-md:top-[calc(6rem+env(safe-area-inset-top))] max-md:bottom-auto';
 
 /**
  * A huddle, as a window over the corner of the page.
@@ -141,7 +141,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
         <div
           aria-label={`${screenOwner}'s screen`}
           aria-modal="true"
-          className="fixed inset-0 z-[60] flex flex-col bg-black/95"
+          className="fixed inset-0 z-[60] flex flex-col bg-black/95 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
           // biome-ignore lint/a11y/useSemanticElements: full-screen and themed black; Escape and focus are handled above.
           role="dialog"
         >

@@ -329,3 +329,136 @@ test('a menu stays open while the address bar or keyboard changes the height', a
   await page.setViewportSize({ width: size.width - 40, height: size.height - 120 });
   await expect(menu).toHaveCount(0);
 });
+
+/** A finger drag from one point to another, as the touchscreen sends it. */
+async function swipe(
+  page: import('@playwright/test').Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, x?: number, y?: number) =>
+    cdp.send('Input.dispatchTouchEvent', {
+      type: type as 'touchStart' | 'touchMove' | 'touchEnd',
+      touchPoints: x === undefined || y === undefined ? [] : [{ x, y }],
+    });
+  await touch('touchStart', from.x, from.y);
+  const steps = 10;
+  for (let step = 1; step <= steps; step++) {
+    await touch(
+      'touchMove',
+      from.x + ((to.x - from.x) * step) / steps,
+      from.y + ((to.y - from.y) * step) / steps,
+    );
+  }
+  // The finger rests before lifting, so the browser does not start a fling:
+  // a tap during a fling only stops it, as on a real phone, and the next
+  // step's tap would be swallowed.
+  await page.waitForTimeout(120);
+  await touch('touchEnd');
+  await cdp.detach();
+}
+
+test('the drawer and the thread swipe away, and a short drag does not', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'swipe me');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+  const width = page.viewportSize()?.width ?? 400;
+
+  // The drawer: a short drag springs back, a full one to the left closes it.
+  const menu = page.getByRole('button', { name: 'Open navigation' });
+  await menu.tap();
+  const drawer = page.getByRole('dialog', { name: 'Navigation' });
+  await expect(drawer).toBeVisible();
+  const box = await drawer.boundingBox();
+  if (!box) throw new Error('the drawer has no box');
+  const middle = { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6 };
+  await swipe(page, middle, { x: middle.x - 20, y: middle.y });
+  await page.waitForTimeout(300);
+  await expect(drawer).toBeVisible();
+  await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(box.x);
+  await swipe(page, middle, { x: middle.x - 160, y: middle.y });
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(drawer).toHaveCount(0);
+
+  // The thread: a vertical drag scrolls, a swipe to the right closes it.
+  await page.getByText('swipe me', { exact: true }).tap();
+  await page.getByRole('button', { name: 'Reply in thread' }).tap();
+  const thread = page.getByRole('complementary', { name: 'Thread' });
+  await expect.poll(async () => (await thread.boundingBox())?.width).toBe(width);
+  const start = { x: width * 0.3, y: 300 };
+  await swipe(page, start, { x: start.x + 10, y: start.y + 150 });
+  await expect(thread).toBeVisible();
+  await swipe(page, start, { x: start.x + 200, y: start.y + 10 });
+  await expect(thread).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/c/${channel.id}$`));
+});
+
+test('a file preview swipes to the next file and down to close', async ({
+  page,
+  app,
+  signedIn,
+  slug,
+}) => {
+  expect(signedIn.email).toBeTruthy();
+  const workspace = await app.createFirstWorkspace(slug);
+  const channel = await app.createChannel(workspace.id, 'Engineering');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await page.setInputFiles('input[type="file"]', [
+    { name: 'first.txt', mimeType: 'text/plain', buffer: Buffer.from('one') },
+    { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('two!') },
+  ]);
+  await expect(page.getByText('second.txt')).toBeVisible();
+  await page.getByRole('button', { name: 'Send message' }).tap();
+
+  const open = page.getByRole('button', { name: /^first\.txt/ });
+  await expect(open).toBeEnabled({ timeout: 15_000 });
+  await open.tap();
+  const first = page.getByRole('dialog', { name: 'Preview of first.txt' });
+  await expect(first).toBeVisible();
+
+  // The page header of the preview, clear of the file's own scrolling text.
+  const width = page.viewportSize()?.width ?? 400;
+  const top = { x: width * 0.6, y: 120 };
+  await swipe(page, top, { x: top.x - 180, y: top.y });
+  await expect(page.getByRole('dialog', { name: 'Preview of second.txt' })).toBeVisible();
+  await swipe(page, top, { x: top.x + 180, y: top.y });
+  await expect(first).toBeVisible();
+
+  await swipe(page, top, { x: top.x, y: top.y + 220 });
+  await expect(page.getByRole('dialog', { name: /^Preview of/ })).toHaveCount(0);
+});
+
+test('nothing sits under the notch or the home bar', async ({ page, app, signedIn, slug }) => {
+  // The page draws under them (viewport-fit=cover), so the edges pad
+  // themselves. Chrome reports no insets, so they are faked here at 30/20px.
+  expect(signedIn.email).toBeTruthy();
+  const { channel } = await channelWith(app, slug, 'edges');
+  await page.goto(`/w/${slug}/c/${channel.id}`);
+  await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
+    'content',
+    /viewport-fit=cover/,
+  );
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { top: 30, bottom: 20, left: 0, right: 0 },
+  });
+  const height = page.viewportSize()?.height ?? 800;
+  const search = page.getByRole('banner').getByRole('button', { name: /^Search/ });
+  await expect.poll(async () => (await search.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(30);
+  const composer = page.getByRole('textbox', { name: /Message Engineering/ });
+  await expect
+    .poll(async () => {
+      const box = await composer.boundingBox();
+      return box ? box.y + box.height : height;
+    })
+    .toBeLessThanOrEqual(height - 20);
+  await cdp.detach();
+});

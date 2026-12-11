@@ -57,14 +57,20 @@ export async function generateMetadata(): Promise<Metadata> {
  *
  * On Android Chrome the default lets the on-screen keyboard cover the bottom
  * of a full-height app, which is exactly where the composer is. Resizing keeps
- * the box you are typing in above the keyboard. `viewport-fit` stays at its
- * default on purpose: without `cover`, the browser keeps content clear of the
- * notch and the home indicator itself.
+ * the box you are typing in above the keyboard.
+ *
+ * `viewport-fit: cover` draws the page under the notch and the home indicator,
+ * so the frame's colour reaches the edges instead of a band the app does not
+ * control (an installed web app shows that band as white). Everything that
+ * touches an edge pads itself with `env(safe-area-inset-*)`: the top bar, the
+ * bottom of the app, toasts, the file preview, the full-screen share, the
+ * cookie banner and the public pages' header and footer.
  */
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   interactiveWidget: 'resizes-content',
+  viewportFit: 'cover',
 };
 
 /*

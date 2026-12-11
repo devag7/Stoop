@@ -35,7 +35,7 @@ const COLUMNS = [
 /** `cookieSettings`: show the link that reopens the analytics consent banner. */
 export function MarketingFooter({ cookieSettings = false }: { cookieSettings?: boolean }) {
   return (
-    <footer className="border-border-subtle border-t bg-canvas">
+    <footer className="border-border-subtle border-t bg-canvas pb-[env(safe-area-inset-bottom)]">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="flex flex-col gap-3">
           <Wordmark />

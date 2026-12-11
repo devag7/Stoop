@@ -173,6 +173,10 @@
     font-family: var(--stp-font-sans);
     font-size: var(--stp-text-base);
     line-height: var(--stp-leading-snug);
+    /* The page runs under the notch (viewport-fit: cover); in landscape the
+       notch is at a side, so the sides keep clear of it here. Top and bottom
+       are padded by whatever touches those edges. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   h1,

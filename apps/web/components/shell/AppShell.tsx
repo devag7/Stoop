@@ -23,6 +23,7 @@ import { useBackToClose } from '@/lib/back-to-close';
 import { type ModeKey, modeFor } from '@/lib/navigation';
 import { stepConversation } from '@/lib/shortcuts';
 import { trpc } from '@/lib/trpc';
+import { useSwipe } from '@/lib/use-swipe';
 import {
   At,
   Bell,
@@ -113,6 +114,14 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [drawerOpen]);
+  // Swipe it back to the left to close it, as it came in.
+  useSwipe(drawer, {
+    enabled: drawerOpen,
+    onSwipe: (direction) => {
+      if (direction === 'left') setDrawerOpen(false);
+    },
+    follow: 'left',
+  });
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
@@ -263,7 +272,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const workspaceName = workspace.data?.name ?? '';
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-topbar">
+    <div className="flex h-dvh flex-col overflow-hidden bg-topbar pb-[env(safe-area-inset-bottom)]">
       <TopBar
         onSearch={() => setPaletteOpen(true)}
         onMenu={() => setDrawerOpen((open) => !open)}
@@ -287,7 +296,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           ref={drawer}
           className={cn(
             'z-40 h-full shrink-0 md:static md:flex',
-            drawerOpen ? 'absolute inset-y-0 left-0 flex shadow-xl' : 'hidden',
+            drawerOpen ? 'absolute inset-y-0 left-0 flex touch-pan-y shadow-xl' : 'hidden',
           )}
           // Any link closes it, including the page already open: tapping the
           // channel you are in, or an Activity view that only changes the

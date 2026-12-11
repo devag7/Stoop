@@ -87,7 +87,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <section
         aria-label="Confirmations"
         aria-live="polite"
-        className="pointer-events-none fixed bottom-6 left-1/2 z-600 flex -translate-x-1/2 flex-col items-center gap-2"
+        className="pointer-events-none fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 z-600 flex -translate-x-1/2 flex-col items-center gap-2"
       >
         <AnimatePresence initial={false}>
           {items.map((item) => (

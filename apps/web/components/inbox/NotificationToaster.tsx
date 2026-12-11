@@ -157,7 +157,7 @@ export function NotificationToaster({
     <section
       aria-label="New notifications"
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-600 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed right-4 bottom-4 z-600 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2 max-md:inset-x-3 max-md:top-[calc(3rem+env(safe-area-inset-top))] max-md:bottom-auto max-md:w-auto max-md:max-w-none"
     >
       <AnimatePresence initial={false}>
         {toasts.map((toast) => (
