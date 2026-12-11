@@ -18,6 +18,51 @@ test.describe('message actions', () => {
     await row.getByRole('button', { name: 'More actions' }).click();
   }
 
+  test('the toolbar holds the four things done most, and ⋯ holds the rest', async ({
+    page,
+    app,
+    signedIn,
+    slug,
+  }) => {
+    // Seven controls on every hovered row was a wall of choices. Four and a
+    // ⋯ keeps the common path one click away and everything else reachable.
+    expect(signedIn.email).toBeTruthy();
+    const workspace = await app.createFirstWorkspace(slug);
+    const channel = await app.createChannel(workspace.id, 'Engineering');
+    const message = await app.sendMessage(workspace.id, channel.id, 'ship it?');
+
+    await page.goto(`/w/${slug}/c/${channel.id}`);
+    const row = page.locator(`[data-message-id="${message.id}"]`);
+    await row.hover();
+    const toolbar = row.getByRole('button', { name: 'Reply in thread' }).locator('xpath=..');
+    const names = await toolbar
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+    expect(names).toEqual([
+      'React with thumbsup',
+      'React with any emoji',
+      'Reply in thread',
+      'Save for later',
+      'More actions',
+    ]);
+
+    await row.getByRole('button', { name: 'More actions' }).click();
+    for (const name of [
+      'React with eyes',
+      'React with tada',
+      'Mark unread',
+      'Remind me about this',
+      'Copy link',
+      'Pin to channel',
+      'Edit message',
+      'Delete message',
+    ]) {
+      await expect(page.getByRole('menuitem', { name })).toBeVisible();
+    }
+    await page.getByRole('menuitem', { name: 'React with tada' }).click();
+    await expect(row.getByRole('button', { name: /tada, 1 reaction/ })).toBeVisible();
+  });
+
   test('copy link gives a permalink that scrolls to and marks the message', async ({
     page,
     app,
@@ -125,10 +170,13 @@ test.describe('message actions', () => {
     await page.goto(`/w/${slug}/c/${channel.id}`);
     await openMenu(page, target.id);
 
-    // Focus lands on the first item, arrows move, Escape closes and hands focus back.
-    await expect(page.getByRole('menuitem', { name: 'Mark unread' })).toBeFocused();
+    // Focus lands on the first item (the next quick reaction), arrows move,
+    // Escape closes and hands focus back.
+    await expect(page.getByRole('menuitem', { name: 'React with eyes' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem', { name: 'Remind me about this' })).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'React with tada' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Mark unread' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(
@@ -237,8 +285,10 @@ test.describe('message actions', () => {
     const row = thread.locator(`[data-message-id="${reply.id}"]`);
     await expect(row.getByText('I do, for now')).toBeVisible();
 
+    // The second quick reaction lives in ⋯, under the same name.
     await row.hover();
-    await row.getByRole('button', { name: 'React with eyes' }).click();
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'React with eyes' }).click();
     await expect(row.getByRole('button', { name: /eyes, 1 reaction/ })).toBeVisible();
 
     await row.hover();

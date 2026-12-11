@@ -101,7 +101,7 @@ test('what a finger taps is at least 40 pixels', async ({ page, app, signedIn, s
   await page.getByText('big enough', { exact: true }).tap();
 
   const targets = [
-    page.getByRole('button', { name: 'React with eyes' }),
+    page.getByRole('button', { name: 'Reply in thread' }),
     page.getByRole('button', { name: 'React with any emoji' }),
     page.getByRole('button', { name: 'More actions' }),
     page.getByRole('button', { name: 'Send message' }),

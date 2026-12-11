@@ -155,9 +155,12 @@ export function MenuItem({
   trailing,
   title,
   icon,
+  label,
 }: {
   children: ReactNode;
   onClick: () => void;
+  /** An accessible name, when the visible text is not the right one (an emoji). */
+  label?: string;
   danger?: boolean;
   disabled?: boolean;
   /** A keyboard shortcut or a short hint, right-aligned and quiet. */
@@ -175,6 +178,7 @@ export function MenuItem({
           ? 'text-danger hover:bg-danger-bg focus-visible:bg-danger-bg'
           : 'text-primary hover:bg-hover focus-visible:bg-hover',
       )}
+      aria-label={label}
       data-shortcut={trailing && /^[A-Z]$/.test(trailing) ? trailing : undefined}
       disabled={disabled}
       onClick={onClick}

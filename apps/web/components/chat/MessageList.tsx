@@ -577,9 +577,17 @@ export function MessageList({
 
                   {/*
                     One floating toolbar above the message's top-right corner,
-                    never over its text: three quick reactions, any emoji, reply,
-                    save, and everything else behind the ⋮.
+                    never over its text: the four things done most — your
+                    favourite reaction, any emoji, reply, save — and everything
+                    else, your next two reactions included, behind the ⋮.
                   */}
+                  {docked ? (
+                    // Docked under a tapped message, the toolbar starts its own
+                    // line. It used to rely on being too wide to fit beside the
+                    // text; four actions fit, and squeezed the message into a
+                    // narrow column.
+                    <div aria-hidden="true" className="h-0 basis-full" />
+                  ) : null}
                   <div
                     className={cn(
                       docked ? 'mb-1 ml-11' : 'absolute -top-4 right-5 z-10',
@@ -608,7 +616,7 @@ export function MessageList({
                     }}
                   >
                     {onReact
-                      ? quick.map((emoji) => (
+                      ? quick.slice(0, 1).map((emoji) => (
                           <button
                             key={emoji}
                             type="button"
@@ -649,6 +657,15 @@ export function MessageList({
                       />
                     ) : null}
                     <MessageMenu
+                      {...(onReact
+                        ? {
+                            reactions: quick.slice(1),
+                            onReact: (emoji: string) => {
+                              record(emoji);
+                              onReact(message.id, emoji);
+                            },
+                          }
+                        : {})}
                       {...(onCopyLink ? { onCopyLink: () => onCopyLink(message.id) } : {})}
                       {...(onMarkUnread ? { onMarkUnread: () => onMarkUnread(message.id) } : {})}
                       {...(onRemind

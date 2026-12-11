@@ -208,7 +208,7 @@ components:
     mentions-you: "{colors.mention-row}"
   hover-toolbar:
     position: 16px above the row's top edge, 20px from the right
-    buttons: 32px — three quick reactions, any emoji, reply in thread, save, ⋯
+    buttons: 32px — your favourite reaction, any emoji, reply in thread, save, ⋯ (the rest)
     surface: "{colors.surface-raised}, {rounded.lg}, shadow-md"
   reaction-pill:
     height: 24px
@@ -457,7 +457,7 @@ Avatars are rounded squares, not circles: a column of circles reads as decoratio
 
 **`message-row`** — see the YAML. The whole row highlights on hover, per message, not per run. Follow-ups show their time in the avatar gutter on hover.
 
-**`hover-toolbar`** — 32px icon buttons with tooltips, floating 16px above the row. The quick reactions are the three this person uses most.
+**`hover-toolbar`** — 32px icon buttons with tooltips, floating 16px above the row. Four actions and a ⋯: the reaction this person uses most, any emoji, reply in thread, save. The ⋯ holds everything else under the same names: their next two quick reactions, mark unread, remind, copy link, pin, edit, delete.
 
 **`reaction-pill`**, **`thread-summary`** — see the YAML. A thread summary always names how many replies, and shows who and when once the API returns it.
 

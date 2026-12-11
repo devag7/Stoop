@@ -2,6 +2,7 @@
 
 import { MenuDivider, MenuItem, PopoverMenu } from '@/components/ui/Menu';
 import { WhenPicker } from '@/components/ui/WhenPicker';
+import { glyphFor } from '@/lib/chat/emoji';
 import {
   Alarm,
   DotsThreeVertical,
@@ -16,6 +17,9 @@ import { cn } from '@stoop/ui';
 import { useRef, useState } from 'react';
 
 export interface MessageMenuProps {
+  /** Your other quick reactions: the toolbar keeps only your favourite. */
+  reactions?: readonly string[];
+  onReact?: (shortcode: string) => void;
   onCopyLink?: () => void;
   /** Absent in a thread, where there is no channel unread line to move. */
   onMarkUnread?: () => void;
@@ -32,15 +36,17 @@ type View = 'menu' | 'remind';
  * The "⋮" on a message: everything you can do to it that is not one click away.
  *
  * The hover row used to be six text buttons, and it grew a button for every
- * feature. Slack's answer, and the right one, is three quick reactions and the
- * verbs people use constantly on the row, with the rest behind one control.
- * Frequency decides what stays on the row, not how recently it was built.
+ * feature. It now holds the four things people do most — their favourite
+ * reaction, any emoji, reply, save — and everything else is here, including
+ * their next two quick reactions, under the same names. Frequency decides what
+ * stays on the row, not how recently it was built.
  */
 export function MessageMenu(props: MessageMenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   // A control that opens an empty menu is worse than no control.
   const offers =
+    (props.onReact && (props.reactions?.length ?? 0) > 0) ||
     props.onCopyLink ||
     props.onMarkUnread ||
     props.onRemind ||
@@ -80,6 +86,8 @@ export function MessageMenu(props: MessageMenuProps) {
 function Panel({
   anchor,
   close,
+  reactions = [],
+  onReact,
   onCopyLink,
   onMarkUnread,
   onRemind,
@@ -110,6 +118,19 @@ function Panel({
     >
       {view === 'menu' ? (
         <>
+          {onReact
+            ? reactions.map((shortcode) => (
+                <MenuItem
+                  icon={<span className="text-base leading-none">{glyphFor(shortcode)}</span>}
+                  key={shortcode}
+                  label={`React with ${shortcode}`}
+                  onClick={pick(() => onReact(shortcode))}
+                >
+                  React with :{shortcode}:
+                </MenuItem>
+              ))
+            : null}
+          {onReact && reactions.length > 0 ? <MenuDivider /> : null}
           {onMarkUnread ? (
             <MenuItem icon={<EnvelopeSimple size={16} />} onClick={pick(onMarkUnread)} trailing="U">
               Mark unread
