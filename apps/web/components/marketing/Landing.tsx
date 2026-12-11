@@ -17,6 +17,7 @@ import type { ReactNode } from 'react';
 import { Faq } from './Faq';
 import { PricingPlans } from './PricingPlans';
 import { ProductShot } from './ProductShot';
+import { Reveal } from './Reveal';
 import { button } from './button';
 
 /**
@@ -55,7 +56,8 @@ export function Landing() {
               No card needed · Open source under Apache-2.0 · Pay in ₹ or $
             </p>
           </div>
-          <div className="relative z-10 -mb-24 md:-mb-40">
+          {/* Drifts a little slower than the page as you scroll (CSS only). */}
+          <div className="parallax-slow relative z-10 -mb-24 md:-mb-40">
             <ProductShot
               alt="Stoop: the #design channel with a thread open beside it"
               height={1800}
@@ -69,205 +71,217 @@ export function Landing() {
       </section>
 
       {/* The price, against what most teams pay now. */}
-      <section className="border-border-subtle border-y bg-sunken pt-36 pb-16 md:pt-52">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.4fr] lg:items-center">
-          <div className="flex flex-col gap-3">
-            <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
-              How much cheaper than Slack is Stoop?
-            </h2>
-            <p className="text-md text-secondary leading-body">
-              Less than half, on both paid plans: {savingAgainstSlack('pro')}% less on Pro and{' '}
-              {savingAgainstSlack('business')}% less on Business, for the same everyday features.
-            </p>
-            <p>
-              <Link
-                className="inline-flex items-center gap-1.5 font-semibold text-link text-md hover:underline"
-                href="/slack-alternative"
-              >
-                Stoop and Slack, side by side
-                <ArrowRight aria-hidden="true" size={16} />
-              </Link>
-            </p>
-          </div>
-          <div className="grid gap-px overflow-hidden rounded-2xl border border-border-default bg-border-default sm:grid-cols-2">
-            <PriceCompare
-              plan="Pro"
-              slack={`$${SLACK_PRICES.pro.toFixed(2)}`}
-              stoop={perPersonMonthly('pro', 'USD', false)}
-            />
-            <PriceCompare
-              plan="Business"
-              slack={`$${SLACK_PRICES.businessPlus}`}
-              slackPlan="Business+"
-              stoop={perPersonMonthly('business', 'USD', false)}
-            />
-            <p className="bg-surface px-6 py-3 text-tertiary text-xs sm:col-span-2">
-              Per person per month, billed monthly. Slack&apos;s list prices from slack.com/pricing,{' '}
-              {SLACK_PRICES.checkedOn}.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* What it does: one large picture, then the rest as a dense grid. */}
-      <section className="scroll-mt-20 py-24" id="features">
-        <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 sm:px-6">
-          <div className="flex max-w-2xl flex-col gap-3">
-            <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
-              What can a team do in Stoop?
-            </h2>
-            <p className="text-lg text-secondary leading-body">
-              Everything a team says, in one place: conversations, calls, documents, routines and an
-              assistant that has read all of it.
-            </p>
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-6">
-            <Tile
-              className="lg:col-span-4 lg:row-span-2"
-              icon={<ChatCircleText size={22} />}
-              title={FEATURES.chat.title}
-            >
-              <div className="grid flex-1 gap-8 sm:grid-cols-[1fr_200px]">
-                <div className="flex flex-col gap-6">
-                  <p>{FEATURES.chat.body}</p>
-                  <ul className="mt-auto flex flex-col gap-3 text-sm">
-                    <Point icon={<At size={18} />}>
-                      Mentions highlighted, yours in a warmer colour
-                    </Point>
-                    <Point icon={<BookmarkSimple size={18} />}>
-                      Save for later, with a reminder
-                    </Point>
-                    <Point icon={<MagnifyingGlass size={18} />}>
-                      Search with <code className="font-mono text-xs">from:@ada in:#design</code>
-                    </Point>
-                  </ul>
-                </div>
-                <div className="hidden sm:block">
-                  <ProductShot
-                    alt="Stoop on a phone"
-                    className="rounded-[22px] border-4 shadow-lg"
-                    height={1688}
-                    name="phone"
-                    sizes="200px"
-                    width={780}
-                  />
-                </div>
-              </div>
-            </Tile>
-            <Tile
-              className="lg:col-span-2"
-              icon={<Headphones size={22} />}
-              title={FEATURES.huddles.title}
-            >
-              <p>{FEATURES.huddles.body}</p>
-            </Tile>
-            <Tile
-              className="lg:col-span-2"
-              icon={<Sparkle size={22} />}
-              title={FEATURES.assistant.title}
-            >
-              <p>{FEATURES.assistant.body}</p>
-            </Tile>
-            <Tile
-              className="lg:col-span-3"
-              icon={<FileText size={22} />}
-              title={FEATURES.docs.title}
-            >
-              <p>{FEATURES.docs.body}</p>
-            </Tile>
-            <Tile
-              className="lg:col-span-3"
-              icon={<FlowArrow size={22} />}
-              title={FEATURES.workflows.title}
-            >
-              <p>{FEATURES.workflows.body}</p>
-            </Tile>
-          </div>
-        </div>
-      </section>
-
-      {/* Self-host: the open-source promise, made concrete. */}
-      <section className="bg-chrome py-24 text-on-chrome">
-        <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center">
-          <div className="flex flex-col gap-5">
-            <h2 className="font-brand font-bold text-4xl leading-tight tracking-tight sm:text-5xl">
-              Can I run Stoop myself, for free?
-            </h2>
-            <p className="max-w-xl text-md text-on-chrome-muted leading-body">
-              {SELF_HOST_PASSAGE}
-            </p>
-            <div>
-              <Link className={button('secondary')} href="/self-host">
-                Read the self-host guide
-              </Link>
+      <Reveal>
+        <section className="border-border-subtle border-y bg-sunken pt-36 pb-16 md:pt-52">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_1.4fr] lg:items-center">
+            <div className="flex flex-col gap-3">
+              <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
+                How much cheaper than Slack is Stoop?
+              </h2>
+              <p className="text-md text-secondary leading-body">
+                Less than half, on both paid plans: {savingAgainstSlack('pro')}% less on Pro and{' '}
+                {savingAgainstSlack('business')}% less on Business, for the same everyday features.
+              </p>
+              <p>
+                <Link
+                  className="inline-flex items-center gap-1.5 font-semibold text-link text-md hover:underline"
+                  href="/slack-alternative"
+                >
+                  Stoop and Slack, side by side
+                  <ArrowRight aria-hidden="true" size={16} />
+                </Link>
+              </p>
+            </div>
+            <div className="grid gap-px overflow-hidden rounded-2xl border border-border-default bg-border-default sm:grid-cols-2">
+              <PriceCompare
+                plan="Pro"
+                slack={`$${SLACK_PRICES.pro.toFixed(2)}`}
+                stoop={perPersonMonthly('pro', 'USD', false)}
+              />
+              <PriceCompare
+                plan="Business"
+                slack={`$${SLACK_PRICES.businessPlus}`}
+                slackPlan="Business+"
+                stoop={perPersonMonthly('business', 'USD', false)}
+              />
+              <p className="bg-surface px-6 py-3 text-tertiary text-xs sm:col-span-2">
+                Per person per month, billed monthly. Slack&apos;s list prices from
+                slack.com/pricing, {SLACK_PRICES.checkedOn}.
+              </p>
             </div>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-border-on-chrome bg-rail">
-            <p className="border-border-on-chrome border-b px-5 py-3 font-mono text-on-chrome-faint text-xs">
-              One command
-            </p>
-            <pre className="whitespace-pre-wrap break-all px-5 py-5 font-mono text-on-chrome text-sm leading-relaxed">
-              <code>{INSTALL_COMMAND}</code>
-            </pre>
+        </section>
+      </Reveal>
+
+      {/* What it does: one large picture, then the rest as a dense grid. */}
+      <Reveal>
+        <section className="scroll-mt-20 py-24" id="features">
+          <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 sm:px-6">
+            <div className="flex max-w-2xl flex-col gap-3">
+              <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
+                What can a team do in Stoop?
+              </h2>
+              <p className="text-lg text-secondary leading-body">
+                Everything a team says, in one place: conversations, calls, documents, routines and
+                an assistant that has read all of it.
+              </p>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-6">
+              <Tile
+                className="lg:col-span-4 lg:row-span-2"
+                icon={<ChatCircleText size={22} />}
+                title={FEATURES.chat.title}
+              >
+                <div className="grid flex-1 gap-8 sm:grid-cols-[1fr_200px]">
+                  <div className="flex flex-col gap-6">
+                    <p>{FEATURES.chat.body}</p>
+                    <ul className="mt-auto flex flex-col gap-3 text-sm">
+                      <Point icon={<At size={18} />}>
+                        Mentions highlighted, yours in a warmer colour
+                      </Point>
+                      <Point icon={<BookmarkSimple size={18} />}>
+                        Save for later, with a reminder
+                      </Point>
+                      <Point icon={<MagnifyingGlass size={18} />}>
+                        Search with <code className="font-mono text-xs">from:@ada in:#design</code>
+                      </Point>
+                    </ul>
+                  </div>
+                  <div className="hidden sm:block">
+                    <ProductShot
+                      alt="Stoop on a phone"
+                      className="rounded-[22px] border-4 shadow-lg"
+                      height={1688}
+                      name="phone"
+                      sizes="200px"
+                      width={780}
+                    />
+                  </div>
+                </div>
+              </Tile>
+              <Tile
+                className="lg:col-span-2"
+                icon={<Headphones size={22} />}
+                title={FEATURES.huddles.title}
+              >
+                <p>{FEATURES.huddles.body}</p>
+              </Tile>
+              <Tile
+                className="lg:col-span-2"
+                icon={<Sparkle size={22} />}
+                title={FEATURES.assistant.title}
+              >
+                <p>{FEATURES.assistant.body}</p>
+              </Tile>
+              <Tile
+                className="lg:col-span-3"
+                icon={<FileText size={22} />}
+                title={FEATURES.docs.title}
+              >
+                <p>{FEATURES.docs.body}</p>
+              </Tile>
+              <Tile
+                className="lg:col-span-3"
+                icon={<FlowArrow size={22} />}
+                title={FEATURES.workflows.title}
+              >
+                <p>{FEATURES.workflows.body}</p>
+              </Tile>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </Reveal>
+
+      {/* Self-host: the open-source promise, made concrete. */}
+      <Reveal>
+        <section className="bg-chrome py-24 text-on-chrome">
+          <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center">
+            <div className="flex flex-col gap-5">
+              <h2 className="font-brand font-bold text-4xl leading-tight tracking-tight sm:text-5xl">
+                Can I run Stoop myself, for free?
+              </h2>
+              <p className="max-w-xl text-md text-on-chrome-muted leading-body">
+                {SELF_HOST_PASSAGE}
+              </p>
+              <div>
+                <Link className={button('secondary')} href="/self-host">
+                  Read the self-host guide
+                </Link>
+              </div>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-border-on-chrome bg-rail">
+              <p className="border-border-on-chrome border-b px-5 py-3 font-mono text-on-chrome-faint text-xs">
+                One command
+              </p>
+              <pre className="whitespace-pre-wrap break-all px-5 py-5 font-mono text-on-chrome text-sm leading-relaxed">
+                <code>{INSTALL_COMMAND}</code>
+              </pre>
+            </div>
+          </div>
+        </section>
+      </Reveal>
 
       {/* Pricing teaser. */}
-      <section className="py-24">
-        <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 sm:px-6">
-          <div className="flex flex-col gap-3">
-            <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
-              How much does Stoop cost?
-            </h2>
-            <p className="text-md text-secondary">
-              Pay per person, monthly or yearly with 20% off.{' '}
-              <Link className="font-semibold text-link hover:underline" href="/pricing">
-                Compare every plan
-              </Link>
-            </p>
+      <Reveal>
+        <section className="py-24">
+          <div className="mx-auto flex max-w-6xl flex-col gap-12 px-4 sm:px-6">
+            <div className="flex flex-col gap-3">
+              <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight sm:text-5xl">
+                How much does Stoop cost?
+              </h2>
+              <p className="text-md text-secondary">
+                Pay per person, monthly or yearly with 20% off.{' '}
+                <Link className="font-semibold text-link hover:underline" href="/pricing">
+                  Compare every plan
+                </Link>
+              </p>
+            </div>
+            <PricingPlans />
           </div>
-          <PricingPlans />
-        </div>
-      </section>
+        </section>
+      </Reveal>
 
       {/* Questions left over. */}
-      <section className="border-border-subtle border-t py-24">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_2fr]">
-          <div className="flex flex-col gap-3">
-            <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
-              Frequently asked questions
-            </h2>
-            <p className="text-md text-secondary">
-              Something else?{' '}
-              <a
-                className="font-semibold text-link hover:underline"
-                href={`mailto:${CONTACT_EMAIL}`}
-              >
-                {CONTACT_EMAIL}
-              </a>
-            </p>
+      <Reveal>
+        <section className="border-border-subtle border-t py-24">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1fr_2fr]">
+            <div className="flex flex-col gap-3">
+              <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
+                Frequently asked questions
+              </h2>
+              <p className="text-md text-secondary">
+                Something else?{' '}
+                <a
+                  className="font-semibold text-link hover:underline"
+                  href={`mailto:${CONTACT_EMAIL}`}
+                >
+                  {CONTACT_EMAIL}
+                </a>
+              </p>
+            </div>
+            <Faq items={HOME_FAQ} />
           </div>
-          <Faq items={HOME_FAQ} />
-        </div>
-      </section>
+        </section>
+      </Reveal>
 
       {/* The last word. */}
-      <section className="px-4 pb-24 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 rounded-2xl bg-accent px-8 py-14 text-on-accent sm:px-14">
-          <h2 className="max-w-2xl font-brand font-bold text-4xl leading-tight tracking-tight sm:text-5xl">
-            Bring the team. Keep the budget.
-          </h2>
-          <Link
-            className="inline-flex h-12 items-center gap-2 rounded-lg bg-surface px-6 font-semibold text-md text-primary shadow-xs transition-transform duration-fast active:scale-[0.98]"
-            href="/sign-up"
-          >
-            Start free
-            <ArrowRight aria-hidden="true" size={18} weight="bold" />
-          </Link>
-        </div>
-      </section>
+      <Reveal>
+        <section className="px-4 pb-24 sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 rounded-2xl bg-accent px-8 py-14 text-on-accent sm:px-14">
+            <h2 className="max-w-2xl font-brand font-bold text-4xl leading-tight tracking-tight sm:text-5xl">
+              Bring the team. Keep the budget.
+            </h2>
+            <Link
+              className="inline-flex h-12 items-center gap-2 rounded-lg bg-surface px-6 font-semibold text-md text-primary shadow-xs transition-transform duration-fast active:scale-[0.98]"
+              href="/sign-up"
+            >
+              Start free
+              <ArrowRight aria-hidden="true" size={18} weight="bold" />
+            </Link>
+          </div>
+        </section>
+      </Reveal>
     </>
   );
 }
