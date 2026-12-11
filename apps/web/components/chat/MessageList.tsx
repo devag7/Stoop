@@ -10,6 +10,7 @@ import { relativeTime } from '@/lib/dates';
 import { type Mentioned, RichText } from '@/lib/rich-text';
 import { useCoarsePointer } from '@/lib/touch';
 import {
+  ArrowDown,
   BookmarkSimple,
   CaretRight,
   ChatCircleDots,
@@ -247,14 +248,59 @@ export function MessageList({
     [ordered, lastReadAt, currentUserId],
   );
 
-  // Chat is read from the bottom. Jumping there on arrival — and on each new
-  // message — is the behaviour that makes it feel live rather than archival.
+  /**
+   * What counts as "new".
+   *
+   * Only messages that arrive after this list first rendered animate in: a
+   * channel opening on forty messages, or older history loading above, is
+   * not news. The line is the newest message's time at first render, so a
+   * page of older messages (always older than it) never moves.
+   */
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
+  const [arrivedAfter] = useState(() =>
+    ordered.reduce((latest, message) => Math.max(latest, toTime(message.createdAt)), 0),
+  );
+
+  /**
+   * Chat is read from the bottom, and a new message is followed there —
+   * unless the reader has scrolled up into history. Yanking them down mid-
+   * sentence on every arrival was the old behaviour; now the view stays put
+   * and a "Jump to latest" pill says how much is waiting. Your own message
+   * always brings you down: you just said it.
+   */
+  const pinned = useRef(true);
+  const [waitingFrom, setWaitingFrom] = useState<string | null>(null);
   const newest = pending.at(-1)?.key ?? ordered.at(-1)?.id;
+  const newestMessage = ordered.at(-1);
+  const previousNewest = useRef<string | undefined>(undefined);
   const hasMessages = ordered.length + pending.length > 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` is the trigger, not an input — the effect scrolls *because* the last message changed, and it does not read the id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` is the trigger; the rest is read at the moment it changes.
   useEffect(() => {
-    bottom.current?.scrollIntoView({ block: 'end' });
+    const before = previousNewest.current;
+    previousNewest.current = newest;
+    const mine = pending.length > 0 || newestMessage?.authorId === currentUserId;
+    if (before === undefined || pinned.current || mine) {
+      bottom.current?.scrollIntoView({ block: 'end' });
+      pinned.current = true;
+      setWaitingFrom(null);
+      return;
+    }
+    // Scrolled up and somebody else spoke: remember where the unread run starts.
+    setWaitingFrom((current) => current ?? before ?? null);
   }, [newest]);
+
+  const waiting = useMemo(() => {
+    if (!waitingFrom) return 0;
+    const from = ordered.findIndex((message) => message.id === waitingFrom);
+    return from === -1 ? 0 : ordered.length - 1 - from;
+  }, [ordered, waitingFrom]);
+
+  const jumpToLatest = () => {
+    bottom.current?.scrollIntoView({ block: 'end' });
+    pinned.current = true;
+    setWaitingFrom(null);
+  };
 
   /**
    * Stay at the bottom when the layout changes under the reader.
@@ -270,12 +316,13 @@ export function MessageList({
     const list = root.current;
     const scroller = list?.parentElement;
     if (!list || !scroller) return;
-    let pinned = true;
     const onScroll = () => {
-      pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+      pinned.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+      // Back at the end by hand: nothing is waiting any more.
+      if (pinned.current) setWaitingFrom(null);
     };
     const observer = new ResizeObserver(() => {
-      if (pinned) scroller.scrollTop = scroller.scrollHeight;
+      if (pinned.current) scroller.scrollTop = scroller.scrollHeight;
     });
     scroller.addEventListener('scroll', onScroll, { passive: true });
     observer.observe(list);
@@ -334,8 +381,17 @@ export function MessageList({
             // flow: floating across its top edge it covered the author's name
             // and time and the end of the message above (found Dec 3).
             const docked = touch && tapped === message.id;
+            // Arrived after the list opened: someone else's message rises in;
+            // your own replaces its "Sending…" row, so it only settles.
+            const arrived = toTime(message.createdAt) > arrivedAfter;
             return (
-              <div key={message.id}>
+              <div
+                key={message.id}
+                className={cn(
+                  arrived &&
+                    (message.authorId === currentUserId ? 'animate-settle' : 'animate-arrive'),
+                )}
+              >
                 {message.id === firstUnreadId ? <UnreadDivider /> : null}
                 {/* biome-ignore lint/a11y/useKeyWithClickEvents: the click only selects on touch; a keyboard reaches the toolbar by focus (focus-within). */}
                 <article
@@ -383,7 +439,7 @@ export function MessageList({
                       />
                     ) : (
                       <time
-                        className="mt-[3px] select-none text-[11px] text-tertiary leading-[22px] opacity-0 group-hover/message:opacity-100"
+                        className="mt-[3px] select-none text-[11px] text-tertiary leading-[22px] opacity-0 transition-opacity duration-fast ease-out group-hover/message:opacity-100"
                         dateTime={at.toISOString()}
                         title={at.toLocaleString()}
                       >
@@ -494,6 +550,7 @@ export function MessageList({
                     <Reactions
                       counts={reactionsByMessage.get(message.id)}
                       currentUserId={currentUserId}
+                      live={live}
                       names={names}
                       {...(onReact ? { onToggle: (emoji) => onReact(message.id, emoji) } : {})}
                       {...(onReact
@@ -528,11 +585,19 @@ export function MessageList({
                       docked ? 'mb-1 ml-11' : 'absolute -top-4 right-5 z-10',
                       'flex items-center gap-0.5 rounded-lg border',
                       'border-border-default bg-surface-raised p-0.5 opacity-0 shadow-md',
-                      'pointer-events-none transition-opacity duration-fast ease-out',
+                      'pointer-events-none transition-[opacity,transform] duration-fast ease-out',
                       'group-hover/message:pointer-events-auto group-hover/message:opacity-100',
+                      // With a mouse it rises 4 px into place, a beat after the
+                      // pointer settles: 60 ms, so sweeping across a channel
+                      // doesn't flicker a toolbar on every row it crosses.
+                      // Hiding has no delay. A phone keeps it still: there it
+                      // sits in the flow under the tapped message.
+                      'pointer-fine:translate-y-1 pointer-fine:group-hover/message:translate-y-0',
+                      'pointer-fine:group-hover/message:delay-60',
+                      'pointer-fine:focus-within:translate-y-0',
                       'focus-within:pointer-events-auto focus-within:opacity-100',
                       (pickerFor === message.id || tapped === message.id) &&
-                        'pointer-events-auto opacity-100',
+                        'pointer-events-auto opacity-100 pointer-fine:translate-y-0',
                     )}
                     // Choosing an action lets go of the message, the way a
                     // phone's action sheet closes; the ⋮ menu keeps it, since
@@ -625,7 +690,12 @@ export function MessageList({
       {pending.map((item) => (
         // Not an article: nothing can be done to it until it is stored, and it
         // must not be mistaken for a message that has arrived.
-        <div aria-busy="true" className="flex gap-2 px-5 py-0.5" data-pending key={item.key}>
+        <div
+          aria-busy="true"
+          className="flex animate-fade gap-2 px-5 py-0.5"
+          data-pending
+          key={item.key}
+        >
           <span aria-hidden="true" className="w-9 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="whitespace-pre-wrap break-words text-message text-secondary leading-message">
@@ -636,6 +706,27 @@ export function MessageList({
         </div>
       ))}
       <div ref={bottom} />
+      {waiting > 0 ? (
+        // Sticky inside the scroller, so it floats over the end of the view
+        // while the reader is up in history. A raised surface, not brick: the
+        // composer's Send is this region's one brick element.
+        <div className="pointer-events-none sticky bottom-3 z-20 flex justify-center">
+          <button
+            aria-label="Jump to latest"
+            className={cn(
+              'pointer-events-auto flex h-8 animate-arrive items-center gap-1.5 rounded-full border px-3',
+              'border-border-default bg-surface-raised font-semibold text-primary text-sm shadow-md',
+              'transition-[background-color,transform] duration-fast ease-out hover:bg-hover active:scale-[.96]',
+              'pointer-coarse:h-10',
+            )}
+            onClick={jumpToLatest}
+            type="button"
+          >
+            <ArrowDown aria-hidden="true" size={14} weight="bold" />
+            {waiting === 1 ? '1 new message' : `${waiting} new messages`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -656,6 +747,7 @@ function ThreadSummary({
   onOpen: (() => void) | undefined;
 }) {
   const people = summary?.participantIds ?? [];
+  const [firstCount] = useState(count);
   return (
     <button
       type="button"
@@ -680,7 +772,13 @@ function ThreadSummary({
         </span>
       ) : null}
       <span className="font-semibold text-link text-sm">
-        {count} {count === 1 ? 'reply' : 'replies'}
+        {/* A new reply rolls the number up rather than swapping it. */}
+        <span className="inline-block overflow-hidden align-bottom">
+          <span className={cn('inline-block', count !== firstCount && 'animate-roll')} key={count}>
+            {count}
+          </span>
+        </span>{' '}
+        {count === 1 ? 'reply' : 'replies'}
       </span>
       {summary ? (
         <span className="truncate text-tertiary text-xs group-hover/thread:hidden">
@@ -703,7 +801,7 @@ function ThreadSummary({
  */
 function UnreadDivider() {
   return (
-    <div className="relative my-1 flex items-center px-5">
+    <div className="relative my-1 flex animate-fade items-center px-5">
       <span aria-hidden="true" className="h-px flex-1 bg-badge" />
       <span className="ml-2 rounded-sm bg-badge px-1.5 py-px font-bold text-[11px] text-white uppercase tracking-wide">
         New
@@ -725,10 +823,13 @@ function Reactions({
   names,
   onToggle,
   onAdd,
+  live,
 }: {
   counts: Map<string, string[]> | undefined;
   currentUserId: string | undefined;
   names: Map<string, string> | undefined;
+  /** The list has been on screen: a chip that appears now is news. */
+  live: boolean;
   onToggle?: (emoji: string) => void;
   /** Opens the emoji picker from the trailing + pill. */
   onAdd?: (anchor: HTMLElement) => void;
@@ -737,41 +838,17 @@ function Reactions({
 
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      {[...counts.entries()].map(([emoji, userIds]) => {
-        const mine = currentUserId ? userIds.includes(currentUserId) : false;
-        // Who, not only how many. Three thumbs under a proposal mean something
-        // different when the three are the people who have to build it.
-        const who = userIds.map((id) =>
-          id === currentUserId ? 'You' : (names?.get(id) ?? 'Someone'),
-        );
-        return (
-          <button
-            key={emoji}
-            type="button"
-            disabled={!onToggle}
-            onClick={() => onToggle?.(emoji)}
-            aria-pressed={mine}
-            // The glyph is decorative, so without this the accessible name is
-            // the bare count and a screen reader announces the button as "1".
-            aria-label={`${emoji}, ${userIds.length} ${
-              userIds.length === 1 ? 'reaction' : 'reactions'
-            }: ${who.join(', ')}`}
-            title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
-            className={cn(
-              'flex h-6 items-center gap-1 rounded-full border px-2 pointer-coarse:h-8 pointer-coarse:px-2.5',
-              'transition-colors duration-fast ease-out',
-              mine
-                ? 'border-border-accent bg-mention-bg text-mention'
-                : 'border-border-subtle bg-sunken text-secondary hover:border-border-strong hover:bg-surface',
-            )}
-          >
-            <span aria-hidden="true" className="text-base leading-none">
-              {glyphFor(emoji)}
-            </span>
-            <span className="font-semibold text-xs tabular-nums">{userIds.length}</span>
-          </button>
-        );
-      })}
+      {[...counts.entries()].map(([emoji, userIds]) => (
+        <ReactionChip
+          currentUserId={currentUserId}
+          emoji={emoji}
+          key={emoji}
+          live={live}
+          names={names}
+          onToggle={onToggle}
+          userIds={userIds}
+        />
+      ))}
       {onAdd ? (
         <button
           aria-label="Add reaction"
@@ -784,6 +861,72 @@ function Reactions({
         </button>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * One reaction: the emoji and how many.
+ *
+ * It answers a tap at once and with a little warmth: the glyph pops (spring,
+ * 180 ms) and the new count rolls up into place, so a change is seen without
+ * anything flashing. A chip somebody else adds while you watch pops in. What
+ * was already there when the list opened stays still.
+ */
+function ReactionChip({
+  emoji,
+  userIds,
+  currentUserId,
+  names,
+  live,
+  onToggle,
+}: {
+  emoji: string;
+  userIds: string[];
+  currentUserId: string | undefined;
+  names: Map<string, string> | undefined;
+  live: boolean;
+  onToggle: ((emoji: string) => void) | undefined;
+}) {
+  const mine = currentUserId ? userIds.includes(currentUserId) : false;
+  const count = userIds.length;
+  const [born] = useState(live);
+  const [first] = useState({ count, mine });
+  const changed = count !== first.count || mine !== first.mine;
+  // Who, not only how many. Three thumbs under a proposal mean something
+  // different when the three are the people who have to build it.
+  const who = userIds.map((id) => (id === currentUserId ? 'You' : (names?.get(id) ?? 'Someone')));
+  return (
+    <button
+      type="button"
+      disabled={!onToggle}
+      onClick={() => onToggle?.(emoji)}
+      aria-pressed={mine}
+      // The glyph is decorative, so without this the accessible name is
+      // the bare count and a screen reader announces the button as "1".
+      aria-label={`${emoji}, ${count} ${count === 1 ? 'reaction' : 'reactions'}: ${who.join(', ')}`}
+      title={`${listOf(who)} reacted with ${glyphFor(emoji)}`}
+      className={cn(
+        'flex h-6 items-center gap-1 rounded-full border px-2 pointer-coarse:h-8 pointer-coarse:px-2.5',
+        'transition-colors duration-fast ease-out',
+        born && 'animate-pop-in',
+        mine
+          ? 'border-border-accent bg-mention-bg text-mention'
+          : 'border-border-subtle bg-sunken text-secondary hover:border-border-strong hover:bg-surface',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn('inline-block text-base leading-none', changed && 'animate-pop')}
+        key={`${count}:${mine}`}
+      >
+        {glyphFor(emoji)}
+      </span>
+      <span className="inline-flex overflow-hidden font-semibold text-xs tabular-nums">
+        <span className={cn('inline-block', changed && 'animate-roll')} key={count}>
+          {count}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -837,6 +980,10 @@ function findFirstUnread(
   return ordered.find(
     (message) => new Date(message.createdAt).getTime() > read && message.authorId !== currentUserId,
   )?.id;
+}
+
+function toTime(at: Date | string): number {
+  return new Date(at).getTime();
 }
 
 function formatTime(at: Date): string {
