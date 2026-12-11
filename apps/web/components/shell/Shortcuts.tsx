@@ -1,21 +1,21 @@
 'use client';
 
+import { OPEN_SHORTCUTS, isTyping } from '@/lib/shortcuts';
+import { X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * What the keyboard does, on the key that asks.
  *
- * `⌘/` in every chat tool worth copying, and it earns its place for one
- * reason: shortcuts that are not discoverable are shortcuts nobody uses, and
- * a product whose keyboard story is "read the docs" has no keyboard story.
+ * `⌘/` (and `?` anywhere outside a text box, or "Keyboard shortcuts" in your
+ * menu) opens it, because shortcuts that are not discoverable are shortcuts
+ * nobody uses.
  *
  * The list is written by hand rather than derived from the handlers. A derived
- * list is a list that goes stale in the opposite direction — it stays right
- * about bindings that exist and says nothing about the one somebody forgot to
- * register, which is the failure worth catching. Keeping it by hand means a new
- * binding is a two-line change in two places, and both are here in this file's
- * blast radius.
+ * list stays right about bindings that exist and says nothing about the one
+ * somebody forgot to register, which is the failure worth catching. A new
+ * binding is a line here as well as its handler.
  */
 
 interface Shortcut {
@@ -28,8 +28,11 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
     heading: 'Anywhere',
     shortcuts: [
       { keys: ['mod', 'K'], what: 'Search and jump to anything' },
-      { keys: ['mod', '/'], what: 'This list' },
-      { keys: ['Esc'], what: 'Close whatever is open' },
+      { keys: ['alt', '↑'], what: 'Previous conversation in the sidebar' },
+      { keys: ['alt', '↓'], what: 'Next conversation in the sidebar' },
+      { keys: ['alt', 'Shift', '↓'], what: 'Next conversation with something new' },
+      { keys: ['mod', '/'], what: 'This list (or ? outside a text box)' },
+      { keys: ['Esc'], what: 'Close the menu, panel, thread or dialog that is open' },
     ],
   },
   {
@@ -37,9 +40,11 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
     shortcuts: [
       { keys: ['Enter'], what: 'Send' },
       { keys: ['Shift', 'Enter'], what: 'New line' },
+      { keys: ['mod', 'B'], what: 'Bold' },
+      { keys: ['mod', 'I'], what: 'Italic' },
       { keys: ['@'], what: 'Mention a person or a team' },
       { keys: ['/'], what: 'Commands: status, dnd, shrug, topic, mute, leave' },
-      { keys: ['↑', '↓'], what: 'Move through the mention or command list' },
+      { keys: ['↑', '↓'], what: 'Move through the mention or command list; Tab picks' },
       { keys: ['↑'], what: 'In an empty box: edit your last message' },
     ],
   },
@@ -48,7 +53,20 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
     shortcuts: [
       { keys: ['Enter'], what: 'Save an edit' },
       { keys: ['Esc'], what: 'Cancel an edit' },
-      { keys: ['↑', '↓'], what: 'Move through the ⋮ menu; Esc steps back' },
+      { keys: ['↑', '↓'], what: 'Move through the ⋯ menu; Home and End jump' },
+      { keys: ['U'], what: 'In the ⋯ menu: mark unread' },
+      { keys: ['L'], what: 'In the ⋯ menu: copy the link' },
+      { keys: ['P'], what: 'In the ⋯ menu: pin or unpin' },
+      { keys: ['E'], what: 'In the ⋯ menu: edit' },
+    ],
+  },
+  {
+    heading: 'Search and files',
+    shortcuts: [
+      { keys: ['↑', '↓'], what: 'Move through results' },
+      { keys: ['Enter'], what: 'Open the result' },
+      { keys: ['Shift', 'Enter'], what: 'Search by meaning instead of words' },
+      { keys: ['←', '→'], what: 'In a file preview: previous and next file' },
     ],
   },
 ];
@@ -56,6 +74,7 @@ const GROUPS: Array<{ heading: string; shortcuts: Shortcut[] }> = [
 export function Shortcuts() {
   const [open, setOpen] = useState(false);
   const [mac, setMac] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setMac(/mac/i.test(navigator.platform));
@@ -68,81 +87,110 @@ export function Shortcuts() {
         setOpen((value) => !value);
         return;
       }
-      if (event.key === 'Escape') setOpen(false);
+      // `?` is Shift+/ on most layouts. Only outside text: in the composer it
+      // is a question mark.
+      if (
+        event.key === '?' &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !isTyping(event.target)
+      ) {
+        event.preventDefault();
+        setOpen(true);
+      }
     }
+    const onAsk = () => setOpen(true);
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    window.addEventListener(OPEN_SHORTCUTS, onAsk);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(OPEN_SHORTCUTS, onAsk);
+    };
   }, []);
 
-  if (!open) return null;
+  // The browser's modal dialog: the page behind is inert, Tab stays inside,
+  // Escape closes, and focus goes back to what had it when it closes.
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (open && !element.open) element.showModal();
+    else if (!open && element.open) element.close();
+  }, [open]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-overlay p-6 pt-24">
-      {/*
-        A button rather than a div with a click handler. Clicking outside is a
-        convenience for pointer users and Escape is the real path, but making it
-        a button means it is focusable and announced instead of being an
-        invisible trap for anyone not using a mouse.
-      */}
-      <button
-        aria-label="Close"
-        className="absolute inset-0 cursor-default"
-        onClick={() => setOpen(false)}
-        tabIndex={-1}
-        type="button"
-      />
+    <dialog
+      aria-labelledby="shortcuts-title"
+      className={cn(
+        'mx-auto mt-[12vh] w-[min(32rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border-subtle p-0',
+        'bg-surface text-primary shadow-xl backdrop:bg-overlay open:animate-arrive',
+      )}
+      // Escape arrives as `cancel`; keep React's state in step with it.
+      onCancel={(event) => {
+        event.preventDefault();
+        setOpen(false);
+      }}
+      onClose={() => setOpen(false)}
+      // A press on the backdrop lands on the dialog element itself.
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) setOpen(false);
+      }}
+      ref={dialog}
+    >
+      <header className="flex items-center justify-between border-border-subtle border-b px-4 py-3">
+        <h2 className="font-display font-semibold text-primary text-sm" id="shortcuts-title">
+          Keyboard shortcuts
+        </h2>
+        <button
+          aria-label="Close"
+          className="flex size-7 items-center justify-center rounded-md text-tertiary transition-colors duration-fast ease-out hover:bg-hover hover:text-primary pointer-coarse:size-10"
+          onClick={() => setOpen(false)}
+          type="button"
+        >
+          <X aria-hidden="true" size={16} />
+        </button>
+      </header>
 
-      {/*
-        A real `<dialog>`, kept open by the `open` attribute rather than
-        `showModal()`: the native modal renders in the top layer with its own
-        backdrop, which would sit above this one and ignore the theme.
-      */}
-      <dialog
-        aria-label="Keyboard shortcuts"
-        aria-modal="true"
-        className={cn(
-          'relative w-full max-w-lg overflow-hidden rounded-xl border border-border-subtle',
-          'bg-surface text-primary shadow-xl',
-        )}
-        open
-      >
-        <header className="flex items-center justify-between border-border-subtle border-b px-4 py-3">
-          <h2 className="font-display font-semibold text-primary text-sm">Keyboard shortcuts</h2>
-          <button
-            aria-label="Close"
-            className="rounded px-1.5 text-tertiary transition-colors duration-fast ease-out hover:text-primary"
-            onClick={() => setOpen(false)}
-            type="button"
+      <div className="max-h-[65vh] overflow-y-auto px-4 py-3">
+        {GROUPS.map((group) => (
+          <section
+            aria-labelledby={`shortcuts-${slug(group.heading)}`}
+            className="mb-4 last:mb-0"
+            key={group.heading}
           >
-            ×
-          </button>
-        </header>
-
-        <div className="max-h-[60vh] overflow-y-auto px-4 py-3">
-          {GROUPS.map((group) => (
-            <section className="mb-3 last:mb-0" key={group.heading}>
-              <p className="mb-1.5 label-caps">{group.heading}</p>
-              <ul className="flex flex-col gap-1">
-                {group.shortcuts.map((shortcut) => (
-                  <li className="flex items-center gap-3" key={shortcut.what}>
-                    <span className="flex shrink-0 gap-1">
-                      {shortcut.keys.map((key) => (
-                        <kbd
-                          className="min-w-6 rounded border border-border-default bg-subtle px-1.5 py-0.5 text-center font-mono text-[10.5px] text-secondary"
-                          key={key}
-                        >
-                          {key === 'mod' ? (mac ? '⌘' : 'Ctrl') : key}
-                        </kbd>
-                      ))}
-                    </span>
-                    <span className="text-secondary text-xs">{shortcut.what}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      </dialog>
-    </div>
+            <h3 className="mb-1.5 label-caps" id={`shortcuts-${slug(group.heading)}`}>
+              {group.heading}
+            </h3>
+            <dl className="flex flex-col gap-1">
+              {group.shortcuts.map((shortcut) => (
+                <div className="flex items-center gap-3" key={shortcut.what}>
+                  <dt className="flex w-28 shrink-0 gap-1">
+                    {shortcut.keys.map((key) => (
+                      <kbd
+                        className="min-w-6 rounded border border-border-default bg-subtle px-1.5 py-0.5 text-center font-mono text-2xs text-secondary"
+                        key={key}
+                      >
+                        {label(key, mac)}
+                      </kbd>
+                    ))}
+                  </dt>
+                  <dd className="text-secondary text-xs">{shortcut.what}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </dialog>
   );
+}
+
+function label(key: string, mac: boolean): string {
+  if (key === 'mod') return mac ? '⌘' : 'Ctrl';
+  if (key === 'alt') return mac ? '⌥' : 'Alt';
+  return key;
+}
+
+function slug(text: string): string {
+  return text.toLowerCase().replace(/[^a-z]+/g, '-');
 }

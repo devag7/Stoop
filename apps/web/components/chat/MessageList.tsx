@@ -490,6 +490,7 @@ export function MessageList({
                         }}
                       >
                         <textarea
+                          aria-label="Edit message"
                           // Focused through a ref rather than `autoFocus`: the
                           // attribute steals focus on mount wherever it renders,
                           // and this box mounts inside a scrolled list.
@@ -500,7 +501,12 @@ export function MessageList({
                           )}
                           onChange={(event) => setDraft(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === 'Escape') setEditingId(null);
+                            if (event.key === 'Escape') {
+                              // Handled here: Escape cancels the edit, not the
+                              // thread it may sit in.
+                              event.preventDefault();
+                              setEditingId(null);
+                            }
                             // Enter saves and Shift+Enter breaks the line, as in the composer;
                             // on a phone keyboard Enter is a new line and Save saves.
                             if (event.key === 'Enter' && !event.shiftKey && !touch) {

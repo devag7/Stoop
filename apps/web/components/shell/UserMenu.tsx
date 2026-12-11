@@ -4,6 +4,7 @@ import { DesktopNotificationsToggle } from '@/components/inbox/NotificationToast
 import { Avatar } from '@/components/ui/Avatar';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { signOut, useSession } from '@/lib/auth-client';
+import { openShortcuts } from '@/lib/shortcuts';
 import { trpc } from '@/lib/trpc';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -286,6 +287,17 @@ export function UserMenu({
                 Your profile
               </Link>
             ) : null}
+            <button
+              className="flex items-center justify-between rounded-md px-2 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+              onClick={() => {
+                setOpen(false);
+                openShortcuts();
+              }}
+              type="button"
+            >
+              Keyboard shortcuts
+              <kbd className="font-mono text-2xs text-tertiary">?</kbd>
+            </button>
             <button
               className="rounded-md px-2 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-danger disabled:opacity-60"
               disabled={leaving}

@@ -879,6 +879,39 @@ function ThreadPanel({
 }) {
   // Replies could only be read: no reacting, editing or deleting (found Dec 2).
   const messageActions = { onReact, onEdit, onDelete, canDeleteAny };
+
+  // Opening a thread takes you to its reply box; closing it brings focus back
+  // to what opened it ("Reply in thread", the reply count), so a keyboard user
+  // is not dropped at the top of the page. On a touch screen the heading takes
+  // focus instead, so the keyboard does not cover the thread on arrival.
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const box = panel.current?.querySelector<HTMLTextAreaElement>('textarea');
+    if (box && window.matchMedia('(pointer: fine)').matches) box.focus({ preventScroll: true });
+    else heading.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Escape closes it: from inside the panel, or with nothing focused. Whatever
+  // inside handled Escape first (a picker, an edit, a menu) keeps it.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const focus = document.activeElement;
+      const inside = focus instanceof Node && panel.current?.contains(focus);
+      if (!inside && focus !== document.body) return;
+      event.preventDefault();
+      closeRef.current();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
@@ -889,8 +922,9 @@ function ThreadPanel({
 
   return (
     <m.aside
-      aria-label="Thread"
+      aria-labelledby="thread-title"
       onClickCapture={onLinkClick}
+      ref={panel}
       initial={{ opacity: 0, x: 32 }}
       animate={{ opacity: 1, x: 0, transition: PANEL }}
       exit={{ opacity: 0, x: 32, transition: ENTER }}
@@ -900,7 +934,14 @@ function ThreadPanel({
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-border-subtle border-b px-4">
         <div className="min-w-0">
-          <h2 className="font-bold text-lg text-primary tracking-tight">Thread</h2>
+          <h2
+            className="font-bold text-lg text-primary tracking-tight focus:outline-none"
+            id="thread-title"
+            ref={heading}
+            tabIndex={-1}
+          >
+            Thread
+          </h2>
         </div>
         <div className="flex min-w-0 items-center gap-1">
           <span className="truncate text-secondary text-sm">

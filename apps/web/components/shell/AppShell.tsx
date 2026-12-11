@@ -21,6 +21,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ThemeSwitch } from '@/components/ui/ThemeToggle';
 import { useBackToClose } from '@/lib/back-to-close';
 import { type ModeKey, modeFor } from '@/lib/navigation';
+import { stepConversation } from '@/lib/shortcuts';
 import { trpc } from '@/lib/trpc';
 import {
   At,
@@ -44,8 +45,8 @@ import {
 import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /**
  * The application shell.
@@ -64,6 +65,7 @@ import { type ReactNode, useEffect, useState } from 'react';
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
   const pathname = usePathname() ?? '';
+  const router = useRouter();
   const searchParams = useSearchParams();
   // The inbox's three views are query parameters rather than routes, because
   // they are one list filtered three ways, not three pages.
@@ -172,6 +174,35 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
       />
     );
   };
+
+  // Alt+↑/↓ walks the sidebar's conversations in the order it lists them;
+  // with Shift, only those with something new. Muted ones are skipped by the
+  // unread walk, as they are by the bold.
+  const sidebarOrder = [...starred, ...unstarred, ...direct].map((channel) => ({
+    id: channel.id,
+    hasUnread: channel.hasUnread && !channel.isMuted,
+  }));
+  const sidebarOrderRef = useRef(sidebarOrder);
+  sidebarOrderRef.current = sidebarOrder;
+  const activeChannelRef = useRef(activeChannelId);
+  activeChannelRef.current = activeChannelId;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      const next = stepConversation(
+        sidebarOrderRef.current,
+        activeChannelRef.current,
+        event.key === 'ArrowDown' ? 1 : -1,
+        event.shiftKey,
+      );
+      if (!next) return;
+      event.preventDefault();
+      router.push(`${base}/c/${next.id}`);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [router, base]);
 
   const unreadDirect = direct.filter(
     (channel) => channel.hasUnread && !channel.isMuted && channel.id !== activeChannelId,
