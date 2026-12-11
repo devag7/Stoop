@@ -191,10 +191,9 @@ export default function WorkspacePage() {
                           {channel.unreadMentions}
                         </span>
                       ) : (
-                        <span
-                          aria-label="Unread"
-                          className="size-2 shrink-0 rounded-full bg-badge"
-                        />
+                        <span className="size-2 shrink-0 rounded-full bg-badge">
+                          <span className="sr-only">Unread</span>
+                        </span>
                       )}
                     </Link>
                   </li>

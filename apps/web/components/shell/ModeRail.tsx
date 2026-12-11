@@ -91,7 +91,6 @@ function RailBadge({ count }: { count: number }) {
   const news = useIsNews();
   return (
     <span
-      aria-label={`${count} unread`}
       className={cn(
         'absolute top-0 right-1 flex h-[18px] min-w-[18px] items-center justify-center',
         'rounded-full border-2 border-rail bg-badge px-1',
@@ -99,7 +98,9 @@ function RailBadge({ count }: { count: number }) {
         news && 'animate-pop-in',
       )}
     >
-      {count > 99 ? '99+' : count}
+      {/* Read as "3 unread" after the section's name, not a bare "3". */}
+      <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+      <span className="sr-only">, {count} unread</span>
     </span>
   );
 }

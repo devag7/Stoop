@@ -1,6 +1,7 @@
 'use client';
 
 import { Mark } from '@/components/shell/Mark';
+import { usePopover } from '@/lib/use-popover';
 import { CaretDown } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -47,17 +48,12 @@ export function WorkspaceSwitcher({
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+  // Focus in on opening, arrows between items, and Escape back to the trigger.
+  const panel = useRef<HTMLDivElement>(null);
+  usePopover({ open, panel, menu: true, onClose: () => setOpen(false) });
 
   const others = workspaces.filter((workspace) => workspace.slug !== current?.slug);
 
@@ -90,6 +86,8 @@ export function WorkspaceSwitcher({
 
       {open ? (
         <div
+          aria-label="Workspaces"
+          ref={panel}
           role="menu"
           className={cn(
             'absolute top-full z-50 mt-1 min-w-56 overflow-hidden rounded-lg',

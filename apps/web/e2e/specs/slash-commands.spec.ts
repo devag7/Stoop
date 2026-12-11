@@ -23,7 +23,7 @@ test.describe('slash commands', () => {
     const box = page.getByRole('textbox', { name: /Message Engineering/ });
 
     await box.fill('/');
-    const list = page.getByRole('list', { name: 'Commands' });
+    const list = page.getByRole('listbox', { name: 'Commands' });
     await expect(list.getByText('/status')).toBeVisible();
     await expect(list.getByText('/shrug')).toBeVisible();
 
@@ -103,7 +103,7 @@ test.describe('slash commands', () => {
 
     // Unmuted, so only /mute is offered.
     await box.fill('/');
-    const list = page.getByRole('list', { name: 'Commands' });
+    const list = page.getByRole('listbox', { name: 'Commands' });
     await expect(list.getByText('/mute')).toBeVisible();
     await expect(list.getByText('/unmute')).toHaveCount(0);
 

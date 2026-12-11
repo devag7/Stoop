@@ -87,7 +87,9 @@ export function DirectMessages({ workspaceSlug }: { workspaceSlug: string }) {
                         : 'No messages yet'}
                     </span>
                     {unread ? (
-                      <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-badge" />
+                      <span className="size-2 shrink-0 rounded-full bg-badge">
+                        <span className="sr-only">Unread</span>
+                      </span>
                     ) : null}
                   </Link>
                 </li>

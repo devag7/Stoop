@@ -3,6 +3,7 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
 import { trpc } from '@/lib/trpc';
+import { usePopover } from '@/lib/use-popover';
 import { NotePencil, Plus } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
@@ -51,16 +52,12 @@ export function NewMessage({
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+  // Focus in on opening, and Escape back to the trigger.
+  const panel = useRef<HTMLDivElement>(null);
+  usePopover({ open, panel, onClose: () => setOpen(false) });
 
   const utils = trpc.useUtils();
   const openDirect = trpc.channel.openDirect.useMutation({
@@ -95,6 +92,8 @@ export function NewMessage({
   return (
     <div className="relative" ref={root}>
       <button
+        aria-expanded={open}
+        aria-haspopup="dialog"
         aria-label={variant === 'compose' ? 'Compose a message' : 'New message'}
         className={cn(
           'flex items-center justify-center transition-colors duration-fast ease-out',
@@ -128,6 +127,10 @@ export function NewMessage({
 
       {open ? (
         <div
+          aria-label="New message"
+          ref={panel}
+          // biome-ignore lint/a11y/useSemanticElements: a non-modal popover positioned by hand; the <dialog> element brings its own positioning and styles.
+          role="dialog"
           className={cn(
             'fixed z-50 w-64 overflow-hidden rounded-xl',
             'border border-border-subtle bg-surface shadow-lg',
@@ -140,7 +143,6 @@ export function NewMessage({
               className="w-full rounded-md border border-border-subtle bg-surface px-2 py-1.5 text-primary text-xs outline-none placeholder:text-disabled focus:border-border-accent"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Message someone…"
-              ref={(element) => element?.focus()}
               value={query}
             />
           </div>
@@ -165,6 +167,8 @@ export function NewMessage({
                         'transition-colors duration-fast ease-out hover:bg-hover',
                         selected && 'bg-accent-subtle',
                       )}
+                      // A toggle: announced as selected or not, not just a ✓.
+                      aria-pressed={selected}
                       onClick={() => toggle(member.userId)}
                       type="button"
                     >
@@ -178,7 +182,11 @@ export function NewMessage({
                         <span className="truncate text-primary">{member.name}</span>
                         <span className="truncate text-2xs text-tertiary">{member.email}</span>
                       </span>
-                      {selected ? <span className="text-accent text-xs">✓</span> : null}
+                      {selected ? (
+                        <span aria-hidden="true" className="text-accent text-xs">
+                          ✓
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                 );

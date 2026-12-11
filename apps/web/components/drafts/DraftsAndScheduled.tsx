@@ -216,6 +216,8 @@ function ScheduledRow({
         <button
           className={ACTION}
           disabled={!workspaceId || sending}
+          aria-expanded={picking}
+          aria-haspopup="menu"
           onClick={() => setPicking((value) => !value)}
           ref={anchor}
           type="button"
@@ -234,7 +236,11 @@ function ScheduledRow({
           <PopoverMenu
             anchor={anchor.current}
             align="left"
-            onClose={() => setPicking(false)}
+            onClose={() => {
+              setPicking(false);
+              // Back to the button that opened it, as the other menus do.
+              anchor.current?.focus();
+            }}
             width={260}
           >
             <WhenPicker

@@ -2,6 +2,7 @@
 
 import { Avatar } from '@/components/ui/Avatar';
 import { trpc } from '@/lib/trpc';
+import { usePopover } from '@/lib/use-popover';
 import { Users } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { useRouter } from 'next/navigation';
@@ -75,16 +76,12 @@ export function ChannelDetails({
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+  // Focus in on opening, and Escape back to the trigger.
+  const panel = useRef<HTMLDivElement>(null);
+  usePopover({ open, panel, onClose: () => setOpen(false) });
 
   const memberRows = members.data?.members ?? [];
 
@@ -127,6 +124,7 @@ export function ChannelDetails({
       {open ? (
         <section
           aria-label="Members and pinned messages"
+          ref={panel}
           className={cn(
             'absolute top-[calc(100%+6px)] right-0 z-50 flex max-h-[70vh] w-80 flex-col overflow-hidden rounded-xl',
             // On a phone, the width of the screen: right-aligned to its button

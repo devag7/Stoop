@@ -133,6 +133,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
               <li className="border-border-subtle border-b" key={team.id}>
                 <div className="flex items-center gap-3 px-5 py-2.5 transition-colors duration-fast ease-out hover:bg-hover">
                   <button
+                    aria-expanded={open === team.id}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     onClick={() => setOpen((current) => (current === team.id ? null : team.id))}
                     type="button"

@@ -36,6 +36,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -486,6 +487,10 @@ export function Composer({
     field.current?.focus();
   }
 
+  const pickerId = useId();
+  const slashShown = slashOpen && slashMatches.length > 0;
+  const listShown = slashShown || (picking && mentionCandidates.length > 0);
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // The command list owns the arrows, Tab and Enter while it is open —
     // otherwise Enter sends a half-typed `/sta` as a message.
@@ -617,6 +622,7 @@ export function Composer({
       ) : null}
       {slashOpen ? (
         <SlashPicker
+          id={pickerId}
           active={slashActive}
           commands={slashMatches}
           onHover={setSlashActive}
@@ -625,6 +631,7 @@ export function Composer({
       ) : null}
       {picking ? (
         <MentionPicker
+          id={pickerId}
           candidates={mentionCandidates}
           active={activeCandidate}
           onPick={insert}
@@ -715,6 +722,16 @@ export function Composer({
             disabled ? 'Join the channel to post' : (placeholder ?? `Message #${channelName}`)
           }
           aria-label={`Message ${channelName}`}
+          // A combobox while a list of people or commands is open: the list is
+          // announced, and so is each option ↑/↓ moves to.
+          aria-autocomplete="list"
+          aria-expanded={listShown}
+          {...(listShown
+            ? {
+                'aria-controls': pickerId,
+                'aria-activedescendant': `${pickerId}-${slashShown ? slashActive : activeCandidate}`,
+              }
+            : {})}
           className={cn(
             'max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-message text-primary leading-message',
             'transition-[height] duration-fast ease-out',

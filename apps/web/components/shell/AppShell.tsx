@@ -92,6 +92,28 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
 
+  // The drawer is a modal on a phone: focus goes into it (to the page you are
+  // on, else the first link), the page behind is inert, and closing it hands
+  // focus back to the menu button.
+  const drawer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const element = drawer.current;
+    // The row you are on, else the section's first link (the list may still
+    // be loading), else anything.
+    const here =
+      element?.querySelector<HTMLElement>('aside a[aria-current="page"]') ??
+      element?.querySelector<HTMLElement>('aside a[href]') ??
+      element?.querySelector<HTMLElement>('a[href]');
+    here?.focus({ preventScroll: true });
+    return () => {
+      const focus = document.activeElement;
+      const inside = focus === document.body || (focus && element?.contains(focus));
+      if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
+
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
   const enabled = Boolean(workspaceId);
@@ -258,8 +280,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             type="button"
           />
         ) : null}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: it only closes the drawer after a link inside it was followed; the links themselves are the controls. */}
         <div
+          {...(drawerOpen
+            ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation' }
+            : {})}
+          ref={drawer}
           className={cn(
             'z-40 h-full shrink-0 md:static md:flex',
             drawerOpen ? 'absolute inset-y-0 left-0 flex shadow-xl' : 'hidden',
@@ -520,7 +545,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           </SubNav>
         </div>
 
-        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+        <main
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface"
+          // Behind the open drawer, out of reach of Tab and of a screen reader.
+          inert={drawerOpen || undefined}
+        >
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
         </main>
       </div>

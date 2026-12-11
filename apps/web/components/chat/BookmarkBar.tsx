@@ -105,7 +105,7 @@ export function BookmarkBar({
           {canEdit ? (
             <button
               aria-label={`Edit the ${bookmark.title} bookmark`}
-              className="rounded px-1 text-transparent text-xs transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-primary"
+              className="rounded px-1 text-transparent text-xs transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary group-focus-within/bookmark:text-tertiary hover:!text-primary focus-visible:!text-primary pointer-coarse:text-tertiary"
               onClick={() => {
                 setEditing(bookmark.id);
                 setTitle(bookmark.title);
@@ -120,7 +120,7 @@ export function BookmarkBar({
           {canEdit ? (
             <button
               aria-label={`Remove the ${bookmark.title} bookmark`}
-              className="flex rounded p-0.5 text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary hover:!text-danger"
+              className="flex rounded p-0.5 text-transparent transition-colors duration-fast ease-out group-hover/bookmark:text-tertiary group-focus-within/bookmark:text-tertiary hover:!text-danger focus-visible:!text-danger pointer-coarse:text-tertiary"
               onClick={() => workspaceId && remove.mutate({ workspaceId, id: bookmark.id })}
               type="button"
             >
