@@ -190,6 +190,7 @@
 
   --stp-bg-subtle: #f7f3ee;
   --stp-bg-muted: #efe9e2;
+  --stp-shimmer-band: rgb(255 255 255 / 0.55);
   --stp-bg-hover: #f6f2ec;
   --stp-bg-active: #ece6dd;
   --stp-bg-selected: #fdf0e9;
@@ -307,6 +308,7 @@
 
     --stp-bg-subtle: #24201d;
     --stp-bg-muted: #2d2724;
+    --stp-shimmer-band: rgb(255 255 255 / 0.05);
     --stp-bg-hover: #26211e;
     --stp-bg-active: #2f2925;
     --stp-bg-selected: #33221c;
@@ -393,6 +395,7 @@
 
   --stp-bg-subtle: #24201d;
   --stp-bg-muted: #2d2724;
+  --stp-shimmer-band: rgb(255 255 255 / 0.05);
   --stp-bg-hover: #26211e;
   --stp-bg-active: #2f2925;
   --stp-bg-selected: #33221c;
