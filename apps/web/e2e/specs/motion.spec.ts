@@ -189,6 +189,48 @@ test.describe('motion', () => {
           return true;
         }),
       ).toBe(true);
+      // The typed-out conversation is there in full, finished, without a script.
+      await expect(page.getByText('Both fixed. Shipping at 4')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Play again' })).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the landing chat demo plays once when reached, then offers to play again', async ({
+    browser,
+  }) => {
+    test.skip(
+      !HOSTED,
+      'The landing page is the hosted edition only; self-host sends / to sign-in.',
+    );
+    const context = await browser.newContext({
+      baseURL: WEB_ORIGIN,
+      viewport: { width: 1280, height: 800 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto('/');
+      // In the conversation, not the composer it is typed into.
+      const last = page
+        .locator('figure')
+        .getByRole('listitem')
+        .filter({ hasText: 'Both fixed. Shipping at 4' });
+      // Below the fold, it waits: emptied after hydration, not yet played.
+      await expect(last).toBeHidden();
+      await page
+        .getByRole('heading', { name: 'What is it like to use Stoop?' })
+        .scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 250);
+      // Someone types before their message arrives…
+      await expect(page.getByText('is typing…').first()).toBeVisible();
+      // …and it ends finished, with the choice to watch it again, never looping.
+      await expect(last).toBeVisible({ timeout: 15_000 });
+      const again = page.getByRole('button', { name: 'Play again' });
+      await expect(again).toBeVisible();
+      await again.click();
+      await expect(last).toBeHidden();
+      await expect(last).toBeVisible({ timeout: 15_000 });
     } finally {
       await context.close();
     }

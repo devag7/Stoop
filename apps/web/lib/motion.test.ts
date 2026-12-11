@@ -49,6 +49,7 @@ const LOOPS_ALLOWED = [
   'components/huddle/HuddleDock.tsx', // live and connecting dots
   'components/shell/AppShell.tsx', // the sidebar placeholder while channels load
   'components/chat/ChannelView.tsx', // typing dots, only while someone types
+  'components/marketing/ChatDemo.tsx', // the demo's typing dots, only while it types
 ];
 
 describe('motion', () => {

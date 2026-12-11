@@ -1,4 +1,4 @@
-import { FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from '@/lib/content/home';
+import { DEMO, FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from '@/lib/content/home';
 import { INSTALL_COMMAND } from '@/lib/content/self-host';
 import { CONTACT_EMAIL, SLACK_PRICES, perPersonMonthly, savingAgainstSlack } from '@/lib/marketing';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ChatDemo } from './ChatDemo';
 import { Faq } from './Faq';
 import { PricingPlans } from './PricingPlans';
 import { ProductShot } from './ProductShot';
@@ -112,6 +113,19 @@ export function Landing() {
           </div>
         </section>
       </Reveal>
+
+      {/* What using it feels like: a conversation that plays as you reach it. */}
+      <section className="py-24">
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_1.15fr] lg:items-center">
+          <div className="flex flex-col gap-3">
+            <h2 className="font-brand font-bold text-4xl text-primary leading-tight tracking-tight">
+              {DEMO.question}
+            </h2>
+            <p className="max-w-xl text-md text-secondary leading-body">{DEMO.answer}</p>
+          </div>
+          <ChatDemo channel={DEMO.channel} messages={DEMO.messages} />
+        </div>
+      </section>
 
       {/* What it does: one large picture, then the rest as a dense grid. */}
       <Reveal>
