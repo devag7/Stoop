@@ -1,5 +1,6 @@
 'use client';
 
+import { useIsNews } from '@/lib/use-news';
 import { CaretRight } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -60,11 +61,21 @@ export function NavItem({
 
 export function NavCount({ value, active = false }: { value: number; active?: boolean }) {
   if (value <= 0) return null;
+  return <Badge active={active} value={value} />;
+}
+
+/**
+ * Pops in once when it appears while you work (spring, 180 ms), and never
+ * pulses: a count is information, not an alarm.
+ */
+function Badge({ value, active }: { value: number; active: boolean }) {
+  const news = useIsNews();
   return (
     <span
       className={cn(
         'flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1',
         'font-bold text-[11px] leading-none',
+        news && 'animate-pop-in',
         active ? 'bg-white/25 text-on-chrome' : 'bg-badge text-white',
       )}
     >

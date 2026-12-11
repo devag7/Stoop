@@ -1,5 +1,6 @@
 'use client';
 
+import { useIsNews } from '@/lib/use-news';
 import type { Icon } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
@@ -80,18 +81,25 @@ function ModeButton({ mode, active }: { mode: Mode; active: boolean }) {
         <mode.icon aria-hidden="true" size={22} weight={active ? 'fill' : 'regular'} />
       </span>
       <span className="font-semibold text-[11px] leading-none">{mode.label}</span>
-      {mode.badge ? (
-        <span
-          aria-label={`${mode.badge} unread`}
-          className={cn(
-            'absolute top-0 right-1 flex h-[18px] min-w-[18px] items-center justify-center',
-            'rounded-full border-2 border-rail bg-badge px-1',
-            'font-bold text-[10px] text-white leading-none',
-          )}
-        >
-          {mode.badge > 99 ? '99+' : mode.badge}
-        </span>
-      ) : null}
+      {mode.badge ? <RailBadge count={mode.badge} /> : null}
     </Link>
+  );
+}
+
+/** Pops in once when it appears while you work; never pulses. */
+function RailBadge({ count }: { count: number }) {
+  const news = useIsNews();
+  return (
+    <span
+      aria-label={`${count} unread`}
+      className={cn(
+        'absolute top-0 right-1 flex h-[18px] min-w-[18px] items-center justify-center',
+        'rounded-full border-2 border-rail bg-badge px-1',
+        'font-bold text-[10px] text-white leading-none',
+        news && 'animate-pop-in',
+      )}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }

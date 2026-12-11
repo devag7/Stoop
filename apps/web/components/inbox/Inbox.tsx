@@ -1,6 +1,7 @@
 'use client';
 
 import { useTopic } from '@/components/realtime/RealtimeProvider';
+import { Mark } from '@/components/shell/Mark';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -9,6 +10,7 @@ import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { withGlyphs } from '@/lib/chat/emoji';
 import { relativeTime } from '@/lib/dates';
+import { ENTER } from '@/lib/motion';
 import { trpc } from '@/lib/trpc';
 import {
   Alarm,
@@ -22,6 +24,7 @@ import {
 } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
+import { AnimatePresence, m } from 'motion/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -160,21 +163,30 @@ export function Inbox({
           <ChannelSkeleton />
         ) : shown.length === 0 ? (
           <EmptyState
-            icon={<Bell size={24} />}
+            // All of it, cleared: the one place the Stoop mark appears in the
+            // app, as a small reward for finishing (peak-end, DESIGN.md).
+            {...(tab === 'all' ? { art: <Mark size={44} /> } : { icon: <Bell size={24} /> })}
             title={tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`}
             description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
           />
         ) : (
           <ul aria-label="Notifications">
-            {shown.map((item) => (
-              <li key={item.id}>
-                <ActivityRow
-                  notification={item}
-                  workspaceId={workspaceId ?? ''}
-                  workspaceSlug={workspaceSlug}
-                />
-              </li>
-            ))}
+            {/* A row that leaves (read, in the Unread view) collapses away. */}
+            <AnimatePresence initial={false}>
+              {shown.map((item) => (
+                <m.li
+                  className="overflow-hidden"
+                  exit={{ opacity: 0, height: 0, transition: ENTER }}
+                  key={item.id}
+                >
+                  <ActivityRow
+                    notification={item}
+                    workspaceId={workspaceId ?? ''}
+                    workspaceSlug={workspaceSlug}
+                  />
+                </m.li>
+              ))}
+            </AnimatePresence>
           </ul>
         )}
       </PageBody>

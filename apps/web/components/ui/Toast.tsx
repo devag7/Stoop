@@ -1,6 +1,8 @@
 'use client';
 
+import { LEAVE, MOVE, SPRING } from '@/lib/motion';
 import { cn } from '@stoop/ui';
+import { AnimatePresence, m } from 'motion/react';
 import {
   type ReactNode,
   createContext,
@@ -77,19 +79,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      {items.length > 0 ? (
-        <section
-          aria-label="Confirmations"
-          aria-live="polite"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-600 flex -translate-x-1/2 flex-col items-center gap-2"
-        >
+      {/*
+        Always mounted, so screen readers have the live region before the first
+        message lands in it. Toasts rise in on the spring, the stack slides to
+        make room (a layout animation), and each leaves with a quick fade.
+      */}
+      <section
+        aria-label="Confirmations"
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-6 left-1/2 z-600 flex -translate-x-1/2 flex-col items-center gap-2"
+      >
+        <AnimatePresence initial={false}>
           {items.map((item) => (
-            <output
+            <m.output
+              animate={{ opacity: 1, y: 0, transition: SPRING }}
               className={cn(
                 'pointer-events-auto flex items-center gap-3 rounded-lg px-4 py-2.5',
-                'animate-arrive bg-primary font-medium text-inverse text-sm shadow-lg',
+                'bg-primary font-medium text-inverse text-sm shadow-lg',
               )}
+              exit={{ opacity: 0, transition: LEAVE }}
+              initial={{ opacity: 0, y: 8 }}
               key={item.id}
+              layout="position"
+              transition={MOVE}
             >
               <span>{item.message}</span>
               {item.action ? (
@@ -104,10 +116,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   {item.action.label}
                 </button>
               ) : null}
-            </output>
+            </m.output>
           ))}
-        </section>
-      ) : null}
+        </AnimatePresence>
+      </section>
     </ToastContext.Provider>
   );
 }

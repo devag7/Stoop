@@ -1,8 +1,10 @@
 'use client';
 
+import { MOVE } from '@/lib/motion';
 import { trpc } from '@/lib/trpc';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
+import { m } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -104,7 +106,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-100 flex items-start justify-center bg-overlay px-4 pt-[12vh]"
+      className="fixed inset-0 z-100 flex animate-fade items-start justify-center bg-overlay px-4 pt-[12vh]"
       // Clicking the backdrop closes. The dialog itself stops the event, so a
       // click inside never falls through to this.
       onMouseDown={onClose}
@@ -120,7 +122,8 @@ export function CommandPalette({
         onMouseDown={(event) => event.stopPropagation()}
         className={cn(
           'w-full max-w-xl overflow-hidden rounded-xl border border-border-subtle p-0',
-          'bg-surface-raised text-primary shadow-xl',
+          // Opens from 98% with a fade (120 ms): it arrives, it doesn't pop.
+          'animate-open bg-surface-raised text-primary shadow-xl',
         )}
       >
         <div className="flex items-center gap-2 border-border-subtle border-b px-3">
@@ -224,14 +227,28 @@ export function CommandPalette({
                 <li key={`${hit.kind}:${hit.id}`}>
                   <button
                     type="button"
+                    data-active={index === active ? '' : undefined}
                     onMouseEnter={() => setActive(index)}
                     onClick={() => go(hit)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left',
+                      'relative isolate flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left',
                       'transition-colors duration-fast ease-out',
-                      index === active ? 'bg-selected' : 'hover:bg-hover',
+                      index !== active && 'hover:bg-hover',
                     )}
                   >
+                    {/*
+                      One highlight that slides from row to row (120 ms) as the
+                      arrow keys or the mouse move, so the eye follows the
+                      selection instead of hunting for it.
+                    */}
+                    {index === active ? (
+                      <m.span
+                        aria-hidden="true"
+                        className="absolute inset-0 -z-10 rounded-md bg-selected"
+                        layoutId="palette-active"
+                        transition={MOVE}
+                      />
+                    ) : null}
                     <span className="w-14 shrink-0 label-caps">{KIND_LABEL[hit.kind]}</span>
                     <span className="min-w-0 flex-1 truncate text-primary text-sm">
                       {hit.title}
