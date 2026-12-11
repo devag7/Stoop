@@ -201,8 +201,11 @@ test('Back closes the drawer and the thread, and stays in the channel', async ({
   await page.getByRole('button', { name: 'Reply in thread' }).tap();
   const thread = page.getByRole('complementary', { name: 'Thread' });
   await expect(thread).toBeVisible();
-  const box = await thread.boundingBox();
-  expect(box?.width).toBe(page.viewportSize()?.width);
+  // Measured once its slide has settled: mid-animation the transform makes
+  // the box a fraction of a pixel off.
+  await expect
+    .poll(async () => (await thread.boundingBox())?.width)
+    .toBe(page.viewportSize()?.width);
   await page.goBack();
   await expect(thread).toHaveCount(0);
   await expect(page).toHaveURL(here);
@@ -262,7 +265,10 @@ test('on a phone keyboard Enter adds a line, the box grows, and Send sends', asy
   await page.keyboard.press('Enter');
   await box.pressSequentially('third line');
   await expect(box).toHaveValue('first line\nsecond line\nthird line');
-  expect((await box.boundingBox())?.height ?? 0).toBeGreaterThan(oneLine + 20);
+  // The box grows over 120 ms, so read it once it has.
+  await expect
+    .poll(async () => (await box.boundingBox())?.height ?? 0)
+    .toBeGreaterThan(oneLine + 20);
 
   await page.getByRole('button', { name: 'Send message' }).tap();
   await expect(box).toHaveValue('');
