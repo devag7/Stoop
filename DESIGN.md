@@ -510,7 +510,11 @@ Hero with a real product screenshot (captured from the seeded app by Playwright,
 | ≥ 1024px | Topic shown; who-is-here avatars shown |
 | ≥ 1280px | Thread panel 440px |
 
-Touch targets are at least 32px in the product and 44px on the landing page. Hover-only controls (the message toolbar) are reachable by keyboard focus too.
+Touch targets are at least 40px on a touch screen (`pointer-coarse:`; reaction chips 32px) and 44px on the landing page. Desktop density is unchanged. Hover-only controls (the message toolbar) are reachable by keyboard focus too, and by a tap on touch.
+
+On a phone the page runs under the notch and the home indicator (`viewport-fit=cover`), so the frame's colour reaches the edges. Anything that touches an edge pads itself with `env(safe-area-inset-*)`. Notifications drop in under the top bar there, clear of the composer.
+
+Panels that slide in can be swiped back the way they came: the drawer to the left, the thread to the right, the file preview down (sideways moves between files). The panel follows the finger, a short drag springs back, and a drag that starts in a text field or on media is left alone. Every gesture has a button too (Close, the scrim, Back).
 
 ## Iteration Guide
 

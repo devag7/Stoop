@@ -181,6 +181,28 @@ the hosted edition, built and tested end to end in CI (details in §8).
   - Release fix in the same branch: the image name is lowercased
     (`${GITHUB_REPOSITORY,,}`) because `ghcr.io/devag7/Stoop` was
     refused after the rename.
+- **Second pass (Dec 11, same branch, not merged yet)**, asked for from the
+  same chat ("nothing missed, no compromises"):
+  - the hover toolbar shows the 4 most-used actions; ⋯ ("More actions")
+    holds every other one, with the same accessible names;
+  - the landing page plays a short typed-out conversation (once, still
+    under reduced motion, readable without JS);
+  - every text colour reads at AA in both themes (`lib/contrast.test.ts`
+    measures them from `tokens.css`; filled red controls use
+    `danger-solid`);
+  - keyboard: `?` or mod+/ opens the shortcuts sheet (also in the user
+    menu), Alt+↑/↓ walks the sidebar (with Shift: unread only), Escape
+    closes a thread, focus goes into a thread and comes back;
+  - every list screen has a skeleton in its own shape, an empty state, and
+    a "Couldn't load … / Try again" state (`lib/list-state.ts`,
+    `LoadFailed`, `ListSkeleton`);
+  - overlays take focus and return it (`lib/use-popover.ts` for popovers,
+    native `<dialog>` for the shortcuts sheet and Cmd K); the @ and /
+    pickers are listboxes with `aria-activedescendant`;
+  - phones: `viewport-fit=cover` with safe-area padding on every edge,
+    notifications under the top bar, and swipe to close the drawer (left),
+    the thread (right) and the file preview (down; sideways pages)
+    (`lib/use-swipe.ts`, touch only).
 **Next:** Phase 4 after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
 
 Agent Reach is installed per container, not in the repo
@@ -411,6 +433,22 @@ Layout follows Slack: 68px rail, 260px sidebar, 52px headers, 15/22 messages,
   - nothing over 300 ms, and nothing present at first render moves;
   - no loops beyond the allowlist in `lib/motion.test.ts`;
   - hover-only effects stay under `pointer-fine:`.
+- List screens: `listState(...queries)` gives loading / error / ready;
+  render `ListSkeleton` (the final layout's shape), `LoadFailed` (says why,
+  "Try again"), then the list or its `EmptyState`. Never `isLoading` alone:
+  it is false on an error and the screen sticks on a skeleton.
+- Popovers use `usePopover` (focus in, Escape, arrows, focus back to the
+  opener); modals are a native `<dialog>` opened with `showModal()`.
+  Capture a modal's opener in a `useState` initialiser: StrictMode runs
+  effects twice, and the second run sees the page already inert.
+- Phones: the page runs under the notch, so a new element that touches an
+  edge pads itself with `env(safe-area-inset-*)`. A swipe target needs a
+  `touch-action` that leaves its axis free (`touch-pan-y`), and any scroll
+  container inside it must clip sideways overflow (`overflow-x-hidden`), or
+  Chrome claims the drag as a scroll and cancels it.
+- Contrast: `text-*` tokens on their surfaces are measured by
+  `lib/contrast.test.ts`; white text on red is `bg-danger-solid`, never
+  `bg-danger`.
 - e2e tests find controls by accessible name — keep names stable when restyling.
 - Screenshots: `apps/web/scripts/capture-product-shots.mjs` regenerates the
   landing page's product pictures from the seeded app.
