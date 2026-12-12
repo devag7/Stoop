@@ -8,6 +8,7 @@ import type { RealtimeConfig } from '@/lib/realtime/config';
 import { createTrpcClient, trpc } from '@/lib/trpc';
 import { IconContext } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
@@ -58,7 +59,18 @@ export function Providers({
             switch to `fill` for the active state, never to another library.
           */}
             <IconContext.Provider value={ICONS}>
-              <ToastProvider>{children}</ToastProvider>
+              {/*
+              Motion for React, loaded once through `LazyMotion` and the
+              small `m` component. `domMax` because toasts restack and the
+              Cmd K highlight slides between rows, which are layout
+              animations. `reducedMotion="user"` follows the OS setting, as
+              the CSS block in globals.css does. Neither renders an element.
+            */}
+              <LazyMotion features={domMax} strict>
+                <MotionConfig reducedMotion="user">
+                  <ToastProvider>{children}</ToastProvider>
+                </MotionConfig>
+              </LazyMotion>
             </IconContext.Provider>
           </RealtimeProvider>
         </AuthProvider>

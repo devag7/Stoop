@@ -2,7 +2,7 @@ import { PLANS, type PlanId } from '@stoop/shared/plans';
 import { CONTACT_EMAIL, OPERATOR, SLACK_PRICES, perPersonMonthly } from '../marketing';
 import { type PublicPage, absoluteUrl, hasMarkdown, markdownPath, publicPage } from '../site';
 import { CONTACT_ANSWER, CONTACT_TOPICS } from './contact';
-import { FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from './home';
+import { DEMO, FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from './home';
 import { PLANS_PASSAGE, PRICING_ANSWER, PRICING_FAQ } from './pricing';
 import {
   INSTALL_COMMAND,
@@ -61,6 +61,10 @@ const BODIES: Record<string, () => string> = {
 ${Object.values(FEATURES)
   .map((feature) => `- **${feature.title}.** ${feature.body}`)
   .join('\n')}
+
+## ${DEMO.question}
+
+${DEMO.answer}
 
 ## How much cheaper than Slack is Stoop?
 

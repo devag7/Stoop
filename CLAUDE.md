@@ -105,7 +105,7 @@ the hosted edition, built and tested end to end in CI (details in §8).
   went `history.back()` before Next changed the address, cancelling the
   navigation; `useBackToClose` now holds panel links until its entry is
   off). Also from that check: reaction notifications read `:thumbsup:`.
-- **Dec 3 batch (branch, after PR #13)**, each with a test that fails on
+- **Dec 3 batch (PR #14, merge `3a1999b`, live)**, each with a test that fails on
   the old code: thread replies can be reacted to, edited and deleted;
   a sent message shows as "Sending…" at once (`Composer`
   `onPendingChange` → `MessageList` `pending`; a failure still puts the
@@ -115,6 +115,22 @@ the hosted edition, built and tested end to end in CI (details in §8).
   (an inline ref callback runs every render: use `useCallback`); day
   dividers split a run at midnight; `text-muted` is a *background*
   token, never text (`lib/design-tokens.test.ts`). Full e2e 112/112.
+  Checked live Dec 3 on `3a1999b`: 14 of 14 (desktop and Pixel 7; B saw a
+  thread reply's reaction in 1.4 s; the search-index note reads 5.35:1).
+  That check found a root still saying "2 replies" after a reply was
+  deleted: `message.remove` now lowers the root's `replyCount` (the
+  channel's and thread's counters stay; they order a conversation).
+  QA data (workspace qa-live, 2 accounts) awaits deletion. Resend has the `qa+a@`/`qa+b@`
+  addresses on its suppression list (bounces, Dec 2), so their
+  confirmation emails never send: new QA accounts are confirmed with
+  `update auth.users set email_confirmed_at = now()` through the
+  connector, or use other addresses.
+- **Migrations 0010/0011 are not applied in production** (ledger at 10
+  rows on Dec 3, after PR #14's merge): `MIGRATION_DATABASE_URL` is not
+  set, so the Migrate workflow does nothing. Both are additive and the
+  code does not depend on them. Once the owner sets the secret, run
+  Actions → Migrate → "Run workflow" on `main`, then check the ledger
+  reads 12.
 - **Known, open**: React #418 (hydration mismatch) on the live `/sign-in`
   page itself, in 1 of 4 to 1 of 2 fresh loads. Not dates or time zones:
   React's component stack (read by patching only React's live chunk) is a
@@ -138,7 +154,7 @@ the hosted edition, built and tested end to end in CI (details in §8).
   verified crawlers are challenged is for the owner to check there.
   Supabase advisors (Dec 3): the 7 unindexed FKs (0010) and the 23
   per-row `current_setting()` policies (0011, now `(select …)`) are fixed
-  in code, applied in production by the Migrate workflow; `unused_index`
+  in code, applied in production once the Migrate workflow runs (above); `unused_index`
   (69) is only the absence of traffic.
 - The repository is now `devag7/Stoop`: `git push` works, but cloud
   sessions get 403 from the GitHub API for it, so the owner opens PRs and
@@ -146,6 +162,47 @@ the hosted edition, built and tested end to end in CI (details in §8).
 - Search Console: the sitemap was submitted (Dec 2) on the `devshipit.com`
   Domain property; IndexNow pinged.
 
+- **Motion pass (Dec 11, on `claude/clever-dirac-hqkfqs`, not merged yet)**:
+  asked for from another chat ("better than Slack": design-psychology
+  principles, more animation, inside DESIGN.md's motion tokens). Rules in
+  DESIGN.md "Motion". `motion@14.14.0` (MIT) is installed, and
+  `LazyMotion domMax` + `MotionConfig reducedMotion="user"` are in
+  `app/providers.tsx`; the values are in `lib/motion.ts`.
+  `lib/motion.test.ts` guards against drift from `tokens.css`, durations
+  over 300 ms, and loops outside an allowlist.
+  - Only what arrives or changes after the page settles moves:
+    `arrivedAfter` in `MessageList`, and `useIsNews()` (`lib/use-news.ts`,
+    1.5 s after load) for badges.
+  - New: "Jump to latest" (someone else's message no longer pulls a reader
+    who has scrolled up); optimistic done/remove in Saved.
+  - `e2e/specs/motion.spec.ts` covers arrival, the jump pill, Cmd K and
+    reduced motion. It calls `page.emulateMedia`, because
+    `test.use({ reducedMotion })` did not reach the page in this suite.
+  - Release fix in the same branch: the image name is lowercased
+    (`${GITHUB_REPOSITORY,,}`) because `ghcr.io/devag7/Stoop` was
+    refused after the rename.
+- **Second pass (Dec 11, same branch, not merged yet)**, asked for from the
+  same chat ("nothing missed, no compromises"):
+  - the hover toolbar shows the 4 most-used actions; ⋯ ("More actions")
+    holds every other one, with the same accessible names;
+  - the landing page plays a short typed-out conversation (once, still
+    under reduced motion, readable without JS);
+  - every text colour reads at AA in both themes (`lib/contrast.test.ts`
+    measures them from `tokens.css`; filled red controls use
+    `danger-solid`);
+  - keyboard: `?` or mod+/ opens the shortcuts sheet (also in the user
+    menu), Alt+↑/↓ walks the sidebar (with Shift: unread only), Escape
+    closes a thread, focus goes into a thread and comes back;
+  - every list screen has a skeleton in its own shape, an empty state, and
+    a "Couldn't load … / Try again" state (`lib/list-state.ts`,
+    `LoadFailed`, `ListSkeleton`);
+  - overlays take focus and return it (`lib/use-popover.ts` for popovers,
+    native `<dialog>` for the shortcuts sheet and Cmd K); the @ and /
+    pickers are listboxes with `aria-activedescendant`;
+  - phones: `viewport-fit=cover` with safe-area padding on every edge,
+    notifications under the top bar, and swipe to close the drawer (left),
+    the thread (right) and the file preview (down; sideways pages)
+    (`lib/use-swipe.ts`, touch only).
 **Next:** Phase 4 after the owner confirms. Android (Expo, as in Jantahr 2.0) is Phase 7.
 
 Agent Reach is installed per container, not in the repo
@@ -368,6 +425,33 @@ Layout follows Slack: 68px rail, 260px sidebar, 52px headers, 15/22 messages,
 - The Stoop mark (`components/shell/Mark.tsx`, three steps on a brick tile) is
   the only hand-drawn SVG. Do not reproduce Slack's logo, wordmark or aubergine.
 - Status is never colour alone. One focus ring. `prefers-reduced-motion` respected.
+- Motion (DESIGN.md "Motion"):
+  - tokens 120/180/280 ms; ease-out to enter, ease-in-out to move,
+    spring only for small confirmations;
+  - transform and opacity only (exceptions: the composer's height, and
+    rows collapsing in Saved/Inbox);
+  - nothing over 300 ms, and nothing present at first render moves;
+  - no loops beyond the allowlist in `lib/motion.test.ts`;
+  - hover-only effects stay under `pointer-fine:`.
+- List screens: `listState(...queries)` gives loading / error / ready;
+  render `ListSkeleton` (the final layout's shape), `LoadFailed` (says why,
+  "Try again"), then the list or its `EmptyState`. Never `isLoading` alone:
+  it is false on an error and the screen sticks on a skeleton.
+- Popovers use `usePopover` (focus in, Escape, arrows, focus back to the
+  opener); modals are a native `<dialog>` opened with `showModal()`.
+  Capture a modal's opener in a `useState` initialiser: StrictMode runs
+  effects twice, and the second run sees the page already inert.
+- Phones: the page runs under the notch, so a new element that touches an
+  edge pads itself with `env(safe-area-inset-*)`. A swipe target needs a
+  `touch-action` that leaves its axis free (`touch-pan-y`), and so does
+  every scroll container inside it (also `overflow-x-hidden`): a scroller
+  hands panning back to the browser for everything in it, so the target's
+  `touch-action` stops there, and Chrome claims the drag and cancels it. CI
+  hit that on PR #15 while local runs never did; `letScrollSideways` in
+  `mobile.spec.ts` reproduces it anywhere.
+- Contrast: `text-*` tokens on their surfaces are measured by
+  `lib/contrast.test.ts`; white text on red is `bg-danger-solid`, never
+  `bg-danger`.
 - e2e tests find controls by accessible name — keep names stable when restyling.
 - Screenshots: `apps/web/scripts/capture-product-shots.mjs` regenerates the
   landing page's product pictures from the seeded app.

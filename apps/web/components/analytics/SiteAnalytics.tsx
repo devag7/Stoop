@@ -118,7 +118,7 @@ export function SiteAnalytics({ measurementId }: { measurementId: string }) {
   return (
     <section
       aria-label="Cookie consent"
-      className="fixed inset-x-3 bottom-3 z-50 flex flex-col gap-4 rounded-2xl border border-border-default bg-surface p-5 shadow-xl sm:inset-x-auto sm:left-6 sm:bottom-6 sm:max-w-sm"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col gap-4 rounded-2xl border border-border-default bg-surface p-5 shadow-xl sm:inset-x-auto sm:left-6 sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:max-w-sm"
     >
       <p className="text-secondary text-sm leading-body">
         Can we count your visit with Google Analytics? It sets cookies, and we use it on these

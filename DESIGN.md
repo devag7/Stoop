@@ -77,7 +77,7 @@ colors-dark:
   border-default: "#362f2b"
   border-strong: "#4a413c"
   accent: "#b84724"
-  accent-hover: "#c9552f"
+  accent-hover: "#bf4a26"
   accent-subtle: "#3a221a"
   accent-subtle-text: "#f0a07f"
   focus-ring: "#6ca8f0"
@@ -208,7 +208,7 @@ components:
     mentions-you: "{colors.mention-row}"
   hover-toolbar:
     position: 16px above the row's top edge, 20px from the right
-    buttons: 32px — three quick reactions, any emoji, reply in thread, save, ⋯
+    buttons: 32px — your favourite reaction, any emoji, reply in thread, save, ⋯ (the rest)
     surface: "{colors.surface-raised}, {rounded.lg}, shadow-md"
   reaction-pill:
     height: 24px
@@ -303,16 +303,22 @@ accent that is ours.
 | Light | white on badge | 5.0:1 |
 | Light | mention on mention-bg | 5.6:1 |
 | Light | mention-self on mention-self-bg | 6.9:1 |
+| Light | danger on danger-bg | 4.7:1 |
+| Both | white on danger-solid | 5.6:1 |
 | Dark | text-primary on surface | 13.6:1 |
 | Dark | text-secondary on surface | 8.1:1 |
 | Dark | text-tertiary on surface | 5.2:1 |
 | Dark | text-link on surface | 7.1:1 |
 | Dark | on-accent on accent | 5.3:1 |
+| Dark | on-accent on accent-hover | 5.0:1 |
 | Dark | on-chrome-faint on chrome | 5.7:1 |
 | Dark | white on badge | 4.7:1 |
 | Dark | mention-self on mention-self-bg | 7.5:1 |
 
-Every text pair passes AA (4.5:1). Re-run the check when a value changes.
+Every text pair passes AA (4.5:1). `apps/web/lib/contrast.test.ts` measures these pairs and more (every text token on every surface it is used on, in both themes, `oklch()` palette steps included) from `tokens.css` itself, so a token change that drops a pair below 4.5:1 fails the unit tests. It found three, fixed Dec 11:
+- the dark brick hover behind white (4.35:1);
+- light danger text on its tint (4.34:1);
+- white on the dark theme's filled red (2.88:1). Filled red controls now use `danger-solid`, never the `danger` text colour.
 
 ### No gradients, no purple
 Atmosphere comes from the warm neutrals and the brownstone frame, not from a
@@ -386,6 +392,50 @@ All three are served from the app's own origin. No request goes to a font CDN at
 
 Shadows are warm-tinted (rgb 58 35 30) in light and plain black in dark, where separation comes mostly from the raised surface colour.
 
+## Motion
+
+Motion is used to show what happened, and for nothing else. The rules:
+
+- Every action gets a response within 100 ms, even if it is only the button pressing in.
+- Something moves only when it arrives or changes.
+- Nothing loops unless it means "still working".
+
+| Token | Value | Use |
+|---|---|---|
+| `duration-instant` | 50ms | Colour changes under the pointer |
+| `duration-fast` | 120ms | Fades, the toolbar, Cmd K opening, toasts leaving, the composer growing |
+| `duration-normal` | 180ms | Messages arriving, reactions popping, rows collapsing |
+| `duration-slow` | 280ms | The thread panel sliding in, landing sections revealing |
+| `ease-out` `(0.16, 1, 0.3, 1)` | | Anything entering or leaving |
+| `ease-in-out` `(0.65, 0, 0.35, 1)` | | Anything moving from one place to another (the Cmd K highlight, toasts restacking) |
+| `ease-spring` `(0.34, 1.56, 0.64, 1)` | | Only for small, happy confirmations: a reaction, a badge appearing, a toast arriving |
+
+Motion for React (`motion/react`) reads the same values from `apps/web/lib/motion.ts`. `lib/motion.test.ts` fails if those numbers drift from `tokens.css`.
+
+**What moves**
+- A message someone sends while you watch fades in and rises 4px. Your own message settles in place, so the "Sending…" row doesn't jump.
+- If you have scrolled up to read history, a new message from someone else doesn't pull you down. A "Jump to latest" pill says how many are waiting.
+- On the desktop, the hover toolbar appears after 60 ms, fading in and rising 4px. The short delay stops it flickering as the pointer crosses the timeline. On touch it is docked and doesn't move.
+- Reactions: a new chip pops in, the glyph pops when the count changes, and the count rolls.
+- The thread panel slides in 32px and fades. The conversation's width changes at once.
+- Sidebar and rail badges pop once when they appear and never pulse. Switching channels fades only the conversation.
+- Cmd K scales in from 0.98. The highlight slides between rows.
+- Toasts spring up from 8px and restack smoothly.
+- Done items in Saved and Inbox collapse away.
+- Skeletons shimmer, and match the layout they stand in for (the message skeleton sits at the bottom, like the list).
+- The typing line has three dots, 150 ms apart.
+- On the landing page only, the hero screenshot drifts slowly as you scroll (CSS scroll-driven, no JavaScript). Sections below the fold fade up once. Without JavaScript everything is simply there.
+
+**Rules**
+- Animate `transform` and `opacity` only. There are two exceptions, both because the alternative jumps:
+  - the composer's height;
+  - a row collapsing in Saved and Inbox.
+- Nothing longer than 300 ms. `lib/motion.test.ts` rejects longer durations.
+- What is there at first render does not move. That covers opening a channel, loading older messages, and a badge that was already there.
+- No looping animation, except: the skeleton shimmer, the typing dots, spinners, and the huddle's speaking pulse. That list is enforced by `lib/motion.test.ts`.
+- `prefers-reduced-motion: reduce` turns all of it off: the CSS block in `globals.css` and `MotionConfig reducedMotion="user"`. Everything still appears in its final place.
+- Motion never changes an accessible name or the DOM order. The e2e suite finds controls by name.
+
 ## Shapes
 
 | Token | Value | Use |
@@ -413,7 +463,7 @@ Avatars are rounded squares, not circles: a column of circles reads as decoratio
 
 **`message-row`** — see the YAML. The whole row highlights on hover, per message, not per run. Follow-ups show their time in the avatar gutter on hover.
 
-**`hover-toolbar`** — 32px icon buttons with tooltips, floating 16px above the row. The quick reactions are the three this person uses most.
+**`hover-toolbar`** — 32px icon buttons with tooltips, floating 16px above the row. Four actions and a ⋯: the reaction this person uses most, any emoji, reply in thread, save. The ⋯ holds everything else under the same names: their next two quick reactions, mark unread, remind, copy link, pin, edit, delete.
 
 **`reaction-pill`**, **`thread-summary`** — see the YAML. A thread summary always names how many replies, and shows who and when once the API returns it.
 
@@ -460,7 +510,11 @@ Hero with a real product screenshot (captured from the seeded app by Playwright,
 | ≥ 1024px | Topic shown; who-is-here avatars shown |
 | ≥ 1280px | Thread panel 440px |
 
-Touch targets are at least 32px in the product and 44px on the landing page. Hover-only controls (the message toolbar) are reachable by keyboard focus too.
+Touch targets are at least 40px on a touch screen (`pointer-coarse:`; reaction chips 32px) and 44px on the landing page. Desktop density is unchanged. Hover-only controls (the message toolbar) are reachable by keyboard focus too, and by a tap on touch.
+
+On a phone the page runs under the notch and the home indicator (`viewport-fit=cover`), so the frame's colour reaches the edges. Anything that touches an edge pads itself with `env(safe-area-inset-*)`. Notifications drop in under the top bar there, clear of the composer.
+
+Panels that slide in can be swiped back the way they came: the drawer to the left, the thread to the right, the file preview down (sideways moves between files). The panel follows the finger, a short drag springs back, and a drag that starts in a text field or on media is left alone. Every gesture has a button too (Close, the scrim, Back).
 
 ## Iteration Guide
 

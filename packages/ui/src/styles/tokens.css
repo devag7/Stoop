@@ -66,7 +66,7 @@
 
   --stp-danger-100: oklch(0.95 0.035 25);
   --stp-danger-400: oklch(0.7 0.17 25);
-  --stp-danger-600: oklch(0.56 0.2 25);
+  --stp-danger-600: oklch(0.54 0.2 25);
   --stp-danger-900: oklch(0.32 0.1 25);
 
   /* Info is the link blue's family: an informational note is not an action. */
@@ -190,6 +190,7 @@
 
   --stp-bg-subtle: #f7f3ee;
   --stp-bg-muted: #efe9e2;
+  --stp-shimmer-band: rgb(255 255 255 / 0.55);
   --stp-bg-hover: #f6f2ec;
   --stp-bg-active: #ece6dd;
   --stp-bg-selected: #fdf0e9;
@@ -249,6 +250,8 @@
   --stp-warning-border: var(--stp-warning-400);
   --stp-danger-bg: var(--stp-danger-100);
   --stp-danger-fg: var(--stp-danger-600);
+  /* Filled red behind white text: destructive buttons, Leave. */
+  --stp-danger-solid: var(--stp-danger-600);
   --stp-danger-border: var(--stp-danger-400);
   --stp-info-bg: #eaf2fb;
   --stp-info-fg: #1d5fa8;
@@ -307,6 +310,7 @@
 
     --stp-bg-subtle: #24201d;
     --stp-bg-muted: #2d2724;
+    --stp-shimmer-band: rgb(255 255 255 / 0.05);
     --stp-bg-hover: #26211e;
     --stp-bg-active: #2f2925;
     --stp-bg-selected: #33221c;
@@ -340,7 +344,7 @@
     --stp-border-accent: #6ca8f0;
 
     --stp-accent: #b84724;
-    --stp-accent-hover: #c9552f;
+    --stp-accent-hover: #bf4a26;
     --stp-accent-active: #a33e1f;
     --stp-accent-subtle: #3a221a;
     --stp-accent-subtle-text: #f0a07f;
@@ -353,6 +357,8 @@
     --stp-warning-border: var(--stp-warning-600);
     --stp-danger-bg: var(--stp-danger-900);
     --stp-danger-fg: var(--stp-danger-400);
+    /* Filled red behind white text: destructive buttons, Leave. */
+    --stp-danger-solid: var(--stp-danger-600);
     --stp-danger-border: var(--stp-danger-600);
     --stp-info-bg: #18263a;
     --stp-info-fg: #6ca8f0;
@@ -393,6 +399,7 @@
 
   --stp-bg-subtle: #24201d;
   --stp-bg-muted: #2d2724;
+  --stp-shimmer-band: rgb(255 255 255 / 0.05);
   --stp-bg-hover: #26211e;
   --stp-bg-active: #2f2925;
   --stp-bg-selected: #33221c;
@@ -426,7 +433,7 @@
   --stp-border-accent: #6ca8f0;
 
   --stp-accent: #b84724;
-  --stp-accent-hover: #c9552f;
+  --stp-accent-hover: #bf4a26;
   --stp-accent-active: #a33e1f;
   --stp-accent-subtle: #3a221a;
   --stp-accent-subtle-text: #f0a07f;
@@ -439,6 +446,8 @@
   --stp-warning-border: var(--stp-warning-600);
   --stp-danger-bg: var(--stp-danger-900);
   --stp-danger-fg: var(--stp-danger-400);
+  /* Filled red behind white text: destructive buttons, Leave. */
+  --stp-danger-solid: var(--stp-danger-600);
   --stp-danger-border: var(--stp-danger-600);
   --stp-info-bg: #18263a;
   --stp-info-fg: #6ca8f0;

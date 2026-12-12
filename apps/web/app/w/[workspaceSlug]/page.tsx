@@ -1,9 +1,11 @@
 'use client';
 
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { withGlyphs } from '@/lib/chat/emoji';
 import { relativeTime } from '@/lib/dates';
@@ -56,7 +58,25 @@ export default function WorkspacePage() {
       <Page>
         <PageHeader icon={<House size={20} />} title="Home" />
         <PageBody>
-          <ChannelSkeleton />
+          <HomeSkeleton />
+        </PageBody>
+      </Page>
+    );
+  }
+
+  // A workspace that is not there (or not yours) is one thing; a request that
+  // failed is another, and "not found" for a dropped connection sent people
+  // looking for a workspace they still had.
+  if (workspace.error && workspace.error.data?.code !== 'NOT_FOUND') {
+    return (
+      <Page>
+        <PageHeader icon={<House size={20} />} title="Home" />
+        <PageBody>
+          <LoadFailed
+            error={workspace.error}
+            onRetry={() => void workspace.refetch()}
+            what="this workspace"
+          />
         </PageBody>
       </Page>
     );
@@ -127,7 +147,11 @@ export default function WorkspacePage() {
         */}
         <section>
           <SectionHeading title="Catch up" />
-          {catchUp.length === 0 ? (
+          {channels.isPending ? (
+            <CardsSkeleton />
+          ) : channels.isError ? (
+            <SectionFailed onRetry={() => void channels.refetch()} what="your channels" />
+          ) : catchUp.length === 0 ? (
             <p className="px-5 pb-2 text-base text-secondary">
               You&rsquo;re all caught up — nothing unread in your channels or direct messages.
             </p>
@@ -167,10 +191,9 @@ export default function WorkspacePage() {
                           {channel.unreadMentions}
                         </span>
                       ) : (
-                        <span
-                          aria-label="Unread"
-                          className="size-2 shrink-0 rounded-full bg-badge"
-                        />
+                        <span className="size-2 shrink-0 rounded-full bg-badge">
+                          <span className="sr-only">Unread</span>
+                        </span>
                       )}
                     </Link>
                   </li>
@@ -183,9 +206,9 @@ export default function WorkspacePage() {
         <section>
           <SectionHeading href={`/w/${slug}/inbox`} title="Recent activity" />
           {recent.isPending ? (
-            <div className="px-5">
-              <Skeleton className="h-24 w-full" />
-            </div>
+            <ListSkeleton label="Loading recent activity" lead="avatar" rows={3} trailing />
+          ) : recent.isError ? (
+            <SectionFailed onRetry={() => void recent.refetch()} what="recent activity" />
           ) : (recent.data?.notifications ?? []).length === 0 ? (
             <p className="px-5 pb-2 text-base text-secondary">
               Nothing new has happened around you yet.
@@ -223,9 +246,9 @@ export default function WorkspacePage() {
         <section>
           <SectionHeading href={`/w/${slug}/saved`} title="Saved for later" />
           {saved.isPending ? (
-            <div className="px-5">
-              <Skeleton className="h-20 w-full" />
-            </div>
+            <ListSkeleton label="Loading saved items" lines={2} rows={2} />
+          ) : saved.isError ? (
+            <SectionFailed onRetry={() => void saved.refetch()} what="what you saved" />
           ) : savedItems.length === 0 ? (
             <EmptyState
               icon={<BookmarkSimple size={24} />}
@@ -269,6 +292,47 @@ export default function WorkspacePage() {
 }
 
 /** A section heading on the home page, with an optional link to the full list. */
+/** The home page's own shape: a summary line, two cards, a short list. */
+function HomeSkeleton() {
+  return (
+    <output className="block">
+      <span className="sr-only">Loading your workspace</span>
+      <div className="border-border-subtle border-b px-5 py-3">
+        <Skeleton className="h-4 w-64" />
+      </div>
+      <div className="px-5 pt-6 pb-2">
+        <Skeleton className="h-4 w-24" />
+      </div>
+      <CardsSkeleton />
+      <div className="px-5 pt-6 pb-2">
+        <Skeleton className="h-4 w-32" />
+      </div>
+      <ListSkeleton label="" lead="avatar" rows={3} trailing />
+    </output>
+  );
+}
+
+function CardsSkeleton() {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-1 gap-2 px-5 pb-2 md:grid-cols-2">
+      <Skeleton className="h-16 w-full rounded-lg" />
+      <Skeleton className="h-16 w-full rounded-lg" />
+    </div>
+  );
+}
+
+/** A section that could not load says so in place, with a way to try again. */
+function SectionFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <p className="flex items-center gap-2 px-5 pb-2 text-base text-secondary" role="alert">
+      Couldn’t load {what}.
+      <Button onClick={onRetry} size="sm" variant="ghost">
+        Try again
+      </Button>
+    </p>
+  );
+}
+
 function SectionHeading({ title, href }: { title: string; href?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 px-5 pt-6 pb-2">

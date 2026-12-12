@@ -2,9 +2,11 @@
 
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { Clock } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
@@ -48,6 +50,7 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
 
   const agents = trpc.agent.list.useQuery({ workspaceId }, { enabled });
   const channels = trpc.channel.list.useQuery({ workspaceId }, { enabled });
+  const state = listState(workspace, agents);
 
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -103,8 +106,10 @@ export function ScheduledAgents({ workspaceSlug }: { workspaceSlug: string }) {
           description="An agent runs your prompt on a schedule, with your permissions, narrowed because it acts as an agent. Anything it wants to change waits for you to approve it — an unattended run has nobody to ask, so it proposes and reports instead of writing."
           title="Agents in this workspace"
         >
-          {agents.isPending ? (
-            <Skeleton className="h-24 w-full" />
+          {state.status === 'loading' ? (
+            <ListSkeleton flush label="Loading agents" lines={2} rows={3} trailing />
+          ) : state.status === 'error' ? (
+            <LoadFailed error={state.error} onRetry={state.retry} size="sm" what="the agents" />
           ) : agents.data && agents.data.length > 0 ? (
             <ul>
               {agents.data.map((agent) => (

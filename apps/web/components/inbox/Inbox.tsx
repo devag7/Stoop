@@ -1,17 +1,22 @@
 'use client';
 
 import { useTopic } from '@/components/realtime/RealtimeProvider';
+import { Mark } from '@/components/shell/Mark';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, PageTab, ROW } from '@/components/ui/Page';
 import { ChannelSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
 import { withGlyphs } from '@/lib/chat/emoji';
 import { relativeTime } from '@/lib/dates';
+import { listState } from '@/lib/list-state';
+import { ENTER } from '@/lib/motion';
 import { trpc } from '@/lib/trpc';
 import {
   Alarm,
+  Archive,
   ArrowBendUpLeft,
   At,
   Bell,
@@ -22,6 +27,7 @@ import {
 } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
+import { AnimatePresence, m } from 'motion/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -57,9 +63,33 @@ const TABS: Array<{ id: Tab; label: string; types: string[] | null }> = [
   { id: 'reminders', label: 'Reminders', types: ['reminder'] },
 ];
 
+/** What an empty tab says: its own name, and how things arrive in it. */
+const EMPTY_TAB: Record<string, { title: string; description: string }> = {
+  mentions: {
+    title: 'No mentions',
+    description: 'When someone writes your @name, or a team you are in, it arrives here.',
+  },
+  messages: {
+    title: 'No direct messages',
+    description: 'Messages sent to you alone or in a small group arrive here.',
+  },
+  threads: {
+    title: 'No thread replies',
+    description: 'Replies in threads you started or joined arrive here.',
+  },
+  reactions: {
+    title: 'No reactions',
+    description: 'When someone reacts to something you wrote, it shows up here.',
+  },
+  reminders: {
+    title: 'No reminders',
+    description: 'Use "Remind me about this" on a message, and the reminder arrives here on time.',
+  },
+};
+
 /** The small badge on the avatar, and the word beside the name. */
 const KIND: Record<string, { label: string; Icon: Icon; tone: string }> = {
-  mention: { label: 'Mention', Icon: At, tone: 'bg-danger' },
+  mention: { label: 'Mention', Icon: At, tone: 'bg-danger-solid' },
   direct_message: { label: 'Direct message', Icon: EnvelopeSimple, tone: 'bg-link' },
   comment: { label: 'Reply', Icon: ArrowBendUpLeft, tone: 'bg-link' },
   reaction: { label: 'Reaction', Icon: Smiley, tone: 'bg-warning' },
@@ -117,7 +147,7 @@ export function Inbox({
     },
   });
 
-  const loading = workspace.isPending || inbox.isPending;
+  const state = listState(workspace, inbox);
   const items = inbox.data?.notifications ?? [];
   const unread = items.filter((item) => item.readAt === null).length;
   const selected = TABS.find((entry) => entry.id === tab) ?? TABS[0];
@@ -156,25 +186,52 @@ export function Inbox({
         </fieldset>
       </PageHeader>
       <PageBody>
-        {loading ? (
+        {state.status === 'loading' ? (
           <ChannelSkeleton />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="your activity" />
         ) : shown.length === 0 ? (
-          <EmptyState
-            icon={<Bell size={24} />}
-            title={tab === 'all' ? 'You are all caught up' : `No ${selected?.label.toLowerCase()}`}
-            description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
-          />
+          view === 'archived' ? (
+            <EmptyState
+              icon={<Archive size={24} />}
+              title="Nothing archived"
+              description="What you clear from your activity is kept here, in case you need it again."
+            />
+          ) : tab === 'all' ? (
+            <EmptyState
+              // All of it, cleared: the one place the Stoop mark appears in
+              // the app, as a small reward for finishing (peak-end, DESIGN.md).
+              art={<Mark size={44} />}
+              title="You are all caught up"
+              description="Mentions, direct messages, replies, reactions and reminders arrive here as they happen."
+            />
+          ) : (
+            <EmptyState
+              icon={<Bell size={24} />}
+              title={EMPTY_TAB[tab]?.title ?? 'Nothing here'}
+              description={
+                EMPTY_TAB[tab]?.description ?? 'New activity arrives here as it happens.'
+              }
+            />
+          )
         ) : (
           <ul aria-label="Notifications">
-            {shown.map((item) => (
-              <li key={item.id}>
-                <ActivityRow
-                  notification={item}
-                  workspaceId={workspaceId ?? ''}
-                  workspaceSlug={workspaceSlug}
-                />
-              </li>
-            ))}
+            {/* A row that leaves (read, in the Unread view) collapses away. */}
+            <AnimatePresence initial={false}>
+              {shown.map((item) => (
+                <m.li
+                  className="overflow-hidden"
+                  exit={{ opacity: 0, height: 0, transition: ENTER }}
+                  key={item.id}
+                >
+                  <ActivityRow
+                    notification={item}
+                    workspaceId={workspaceId ?? ''}
+                    workspaceSlug={workspaceSlug}
+                  />
+                </m.li>
+              ))}
+            </AnimatePresence>
           </ul>
         )}
       </PageBody>

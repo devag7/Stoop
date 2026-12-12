@@ -3,9 +3,11 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
-import { Skeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useSession } from '@/lib/auth-client';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { Users } from '@phosphor-icons/react';
 import { type FormEvent, useState } from 'react';
@@ -46,6 +48,7 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
 
   const members = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
   const pending = trpc.invitation.list.useQuery({ workspaceId }, { enabled: ready && canManage });
+  const state = listState(workspace, members);
 
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
@@ -182,6 +185,15 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
           </PageSection>
         ) : null}
 
+        {canManage && pending.isError ? (
+          <p className="flex items-center gap-2 text-secondary text-sm" role="alert">
+            Couldn’t load the invitations waiting to be accepted.
+            <Button onClick={() => void pending.refetch()} size="sm" variant="ghost">
+              Try again
+            </Button>
+          </p>
+        ) : null}
+
         {canManage && invitations.length > 0 ? (
           <PageSection title="Waiting to join">
             <ul>
@@ -212,10 +224,18 @@ export function People({ workspaceSlug }: { workspaceSlug: string }) {
           description={canManage ? undefined : 'Ask an admin to invite somebody new.'}
           title={`Members · ${list.length}`}
         >
-          {members.isPending ? (
-            <Skeleton className="h-32 w-full" />
+          {state.status === 'loading' ? (
+            <ListSkeleton flush label="Loading members" lead="avatar" rows={4} trailing />
+          ) : state.status === 'error' ? (
+            <LoadFailed error={state.error} onRetry={state.retry} size="sm" what="the members" />
           ) : list.length === 0 ? (
-            <EmptyState size="sm" title="Nobody here" description="This should not happen." />
+            // Only you can see this page, so there is always one member: an
+            // empty list means the answer came back wrong, not that nobody is here.
+            <EmptyState
+              size="sm"
+              title="Nobody to show"
+              description="Reload the page; if it stays empty, the workspace's members could not be read."
+            />
           ) : (
             <ul>
               {list.map((member) => {

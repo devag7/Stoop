@@ -21,7 +21,9 @@ import { Avatar } from '@/components/ui/Avatar';
 import { ThemeSwitch } from '@/components/ui/ThemeToggle';
 import { useBackToClose } from '@/lib/back-to-close';
 import { type ModeKey, modeFor } from '@/lib/navigation';
+import { stepConversation } from '@/lib/shortcuts';
 import { trpc } from '@/lib/trpc';
+import { useSwipe } from '@/lib/use-swipe';
 import {
   At,
   Bell,
@@ -44,8 +46,8 @@ import {
 import { cn } from '@stoop/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { type ReactNode, useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /**
  * The application shell.
@@ -64,6 +66,7 @@ import { type ReactNode, useEffect, useState } from 'react';
  */
 export function AppShell({ slug, children }: { slug: string; children: ReactNode }) {
   const pathname = usePathname() ?? '';
+  const router = useRouter();
   const searchParams = useSearchParams();
   // The inbox's three views are query parameters rather than routes, because
   // they are one list filtered three ways, not three pages.
@@ -89,6 +92,36 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
+
+  // The drawer is a modal on a phone: focus goes into it (to the page you are
+  // on, else the first link), the page behind is inert, and closing it hands
+  // focus back to the menu button.
+  const drawer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const element = drawer.current;
+    // The row you are on, else the section's first link (the list may still
+    // be loading), else anything.
+    const here =
+      element?.querySelector<HTMLElement>('aside a[aria-current="page"]') ??
+      element?.querySelector<HTMLElement>('aside a[href]') ??
+      element?.querySelector<HTMLElement>('a[href]');
+    here?.focus({ preventScroll: true });
+    return () => {
+      const focus = document.activeElement;
+      const inside = focus === document.body || (focus && element?.contains(focus));
+      if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [drawerOpen]);
+  // Swipe it back to the left to close it, as it came in.
+  useSwipe(drawer, {
+    enabled: drawerOpen,
+    onSwipe: (direction) => {
+      if (direction === 'left') setDrawerOpen(false);
+    },
+    follow: 'left',
+  });
 
   const workspace = trpc.workspace.bySlug.useQuery({ slug });
   const workspaceId = workspace.data?.id;
@@ -173,6 +206,35 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
     );
   };
 
+  // Alt+↑/↓ walks the sidebar's conversations in the order it lists them;
+  // with Shift, only those with something new. Muted ones are skipped by the
+  // unread walk, as they are by the bold.
+  const sidebarOrder = [...starred, ...unstarred, ...direct].map((channel) => ({
+    id: channel.id,
+    hasUnread: channel.hasUnread && !channel.isMuted,
+  }));
+  const sidebarOrderRef = useRef(sidebarOrder);
+  sidebarOrderRef.current = sidebarOrder;
+  const activeChannelRef = useRef(activeChannelId);
+  activeChannelRef.current = activeChannelId;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+      const next = stepConversation(
+        sidebarOrderRef.current,
+        activeChannelRef.current,
+        event.key === 'ArrowDown' ? 1 : -1,
+        event.shiftKey,
+      );
+      if (!next) return;
+      event.preventDefault();
+      router.push(`${base}/c/${next.id}`);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [router, base]);
+
   const unreadDirect = direct.filter(
     (channel) => channel.hasUnread && !channel.isMuted && channel.id !== activeChannelId,
   ).length;
@@ -210,7 +272,7 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
   const workspaceName = workspace.data?.name ?? '';
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-topbar">
+    <div className="flex h-dvh flex-col overflow-hidden bg-topbar pb-[env(safe-area-inset-bottom)]">
       <TopBar
         onSearch={() => setPaletteOpen(true)}
         onMenu={() => setDrawerOpen((open) => !open)}
@@ -227,11 +289,14 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
             type="button"
           />
         ) : null}
-        {/* biome-ignore lint/a11y/useKeyWithClickEvents: it only closes the drawer after a link inside it was followed; the links themselves are the controls. */}
         <div
+          {...(drawerOpen
+            ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation' }
+            : {})}
+          ref={drawer}
           className={cn(
             'z-40 h-full shrink-0 md:static md:flex',
-            drawerOpen ? 'absolute inset-y-0 left-0 flex shadow-xl' : 'hidden',
+            drawerOpen ? 'absolute inset-y-0 left-0 flex touch-pan-y shadow-xl' : 'hidden',
           )}
           // Any link closes it, including the page already open: tapping the
           // channel you are in, or an Activity view that only changes the
@@ -350,8 +415,10 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                   storageKey="channels"
                   action={<SectionLink href={`${base}/c`} label="Browse channels" />}
                 >
-                  {channels.isLoading ? (
+                  {channels.isPending ? (
                     <NavPlaceholder rows={3} />
+                  ) : channels.isError ? (
+                    <NavFailed onRetry={() => void channels.refetch()} />
                   ) : (
                     <NavGroup>
                       {unstarred.map(conversationRow)}
@@ -418,7 +485,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
                 label="Direct messages"
                 action={<NewMessage workspaceId={workspaceId} workspaceSlug={slug} />}
               >
-                {direct.length > 0 ? (
+                {channels.isPending ? (
+                  <NavPlaceholder rows={3} />
+                ) : channels.isError ? (
+                  <NavFailed onRetry={() => void channels.refetch()} />
+                ) : direct.length > 0 ? (
                   <NavGroup>{direct.map(conversationRow)}</NavGroup>
                 ) : (
                   <p className="px-3 py-1 text-[13px] text-on-chrome-faint">
@@ -483,7 +554,11 @@ export function AppShell({ slug, children }: { slug: string; children: ReactNode
           </SubNav>
         </div>
 
-        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
+        <main
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface"
+          // Behind the open drawer, out of reach of Tab and of a screen reader.
+          inert={drawerOpen || undefined}
+        >
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</div>
         </main>
       </div>
@@ -545,15 +620,44 @@ function initialsOf(name: string): string {
     .join('');
 }
 
+const NAV_WIDTHS = ['max-w-28', 'max-w-36', 'max-w-24'] as const;
+
+/** Rows shaped like the sidebar's own: an icon, then a name. */
 function NavPlaceholder({ rows }: { rows: number }) {
   return (
-    <div className="flex flex-col gap-px" aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => `nav-placeholder-${index}`).map((key) => (
-        <div key={key} className="flex h-7 items-center px-3">
-          <span className="h-3 w-full max-w-32 animate-pulse rounded-sm bg-chrome-active" />
+    <output className="flex flex-col gap-px">
+      <span className="sr-only">Loading conversations</span>
+      {Array.from({ length: rows }, (_, index) => `nav-placeholder-${index}`).map((key, index) => (
+        <div aria-hidden="true" key={key} className="flex h-7 items-center gap-2 px-3">
+          <span className="shimmer size-4 shrink-0 rounded bg-chrome-active" />
+          <span
+            className={cn(
+              'shimmer h-3 w-full rounded-sm bg-chrome-active',
+              NAV_WIDTHS[index % NAV_WIDTHS.length],
+            )}
+          />
         </div>
       ))}
-    </div>
+    </output>
+  );
+}
+
+/** The sidebar's list failed: say so in place, rather than showing no channels. */
+function NavFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-2 px-3 py-1 text-[13px] text-on-chrome-muted"
+      role="alert"
+    >
+      Couldn’t load conversations.
+      <button
+        className="font-semibold text-on-chrome underline-offset-2 hover:underline"
+        onClick={onRetry}
+        type="button"
+      >
+        Try again
+      </button>
+    </p>
   );
 }
 

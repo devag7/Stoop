@@ -19,11 +19,14 @@ export interface MentionCandidate {
  * is the kind of small tax that makes people stop using a feature.
  */
 export function MentionPicker({
+  id,
   candidates,
   active,
   onPick,
   onHover,
 }: {
+  /** The listbox's id; the composer points `aria-controls` at it. */
+  id: string;
   candidates: MentionCandidate[];
   active: number;
   onPick: (candidate: MentionCandidate) => void;
@@ -32,7 +35,16 @@ export function MentionPicker({
   if (candidates.length === 0) return null;
 
   return (
+    // The listbox half of the composer's combobox: the caret stays in the
+    // message box, ↑/↓ move `aria-activedescendant`, and each option is
+    // announced as it becomes the active one.
     <ul
+      aria-label="People and teams"
+      id={id}
+      // biome-ignore lint/a11y/useSemanticElements: the popup half of the composer's combobox; a <select> cannot be one.
+      // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: as above.
+      role="listbox"
+      tabIndex={-1}
       // Anchored above the composer, because the composer sits at the bottom of
       // the screen and a list dropping downwards would open off-screen.
       className={cn(
@@ -41,30 +53,33 @@ export function MentionPicker({
       )}
     >
       {candidates.map((candidate, index) => (
-        <li key={`${candidate.type}:${candidate.id}`}>
-          <button
-            type="button"
-            // `onMouseDown` rather than `onClick`: a click would blur the
-            // textarea first, and the insertion needs the caret still in it.
-            onMouseDown={(event) => {
-              event.preventDefault();
-              onPick(candidate);
-            }}
-            onMouseEnter={() => onHover(index)}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm',
-              'transition-colors duration-fast ease-out',
-              index === active ? 'bg-selected' : 'hover:bg-hover',
-            )}
-          >
-            <span className="w-10 shrink-0 label-caps">
-              {candidate.type === 'user' ? 'Who' : 'Team'}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-primary">{candidate.label}</span>
-            {candidate.detail ? (
-              <span className="shrink-0 truncate text-tertiary text-xs">{candidate.detail}</span>
-            ) : null}
-          </button>
+        // biome-ignore lint/a11y/useKeyWithClickEvents: options are chosen from the keyboard through the composer (↑/↓, Enter, Tab), as the combobox pattern has it.
+        <li
+          aria-selected={index === active}
+          className={cn(
+            'flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left text-sm pointer-coarse:min-h-10',
+            'transition-colors duration-fast ease-out',
+            index === active ? 'bg-selected' : 'hover:bg-hover',
+          )}
+          id={`${id}-${index}`}
+          key={`${candidate.type}:${candidate.id}`}
+          // The press is held so the message box keeps its caret; the click
+          // (a tap, or a press released on the option) picks.
+          onClick={() => onPick(candidate)}
+          onMouseDown={(event) => event.preventDefault()}
+          onMouseEnter={() => onHover(index)}
+          // biome-ignore lint/a11y/useSemanticElements: an option of the listbox above.
+          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: as above.
+          role="option"
+          tabIndex={-1}
+        >
+          <span className="w-10 shrink-0 label-caps">
+            {candidate.type === 'user' ? 'Who' : 'Team'}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-primary">{candidate.label}</span>
+          {candidate.detail ? (
+            <span className="shrink-0 truncate text-tertiary text-xs">{candidate.detail}</span>
+          ) : null}
         </li>
       ))}
     </ul>

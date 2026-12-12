@@ -36,6 +36,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -172,12 +173,23 @@ export function Composer({
   // The box grows with what is typed, up to its `max-h-48`, then scrolls.
   // It stayed one line high and scrolled inside itself (found Dec 3). Sized
   // by hand rather than with CSS `field-sizing`, which iOS Safari lacks.
+  //
+  // It grows smoothly (a 120 ms height transition, one of the two layout
+  // animations DESIGN.md allows). Measuring needs `height: auto`, and a
+  // transition can't start from `auto`, so the old height is put back and
+  // committed before the new one is set.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is the trigger; the height is read from the element.
   useLayoutEffect(() => {
     const box = field.current;
     if (!box) return;
+    const previous = box.style.height;
     box.style.height = 'auto';
-    box.style.height = `${box.scrollHeight}px`;
+    const next = `${box.scrollHeight}px`;
+    if (previous && previous !== next) {
+      box.style.height = previous;
+      void box.offsetHeight;
+    }
+    box.style.height = next;
   }, [value]);
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null);
 
@@ -475,6 +487,10 @@ export function Composer({
     field.current?.focus();
   }
 
+  const pickerId = useId();
+  const slashShown = slashOpen && slashMatches.length > 0;
+  const listShown = slashShown || (picking && mentionCandidates.length > 0);
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // The command list owns the arrows, Tab and Enter while it is open —
     // otherwise Enter sends a half-typed `/sta` as a message.
@@ -606,6 +622,7 @@ export function Composer({
       ) : null}
       {slashOpen ? (
         <SlashPicker
+          id={pickerId}
           active={slashActive}
           commands={slashMatches}
           onHover={setSlashActive}
@@ -614,6 +631,7 @@ export function Composer({
       ) : null}
       {picking ? (
         <MentionPicker
+          id={pickerId}
           candidates={mentionCandidates}
           active={activeCandidate}
           onPick={insert}
@@ -704,8 +722,19 @@ export function Composer({
             disabled ? 'Join the channel to post' : (placeholder ?? `Message #${channelName}`)
           }
           aria-label={`Message ${channelName}`}
+          // A combobox while a list of people or commands is open: the list is
+          // announced, and so is each option ↑/↓ moves to.
+          aria-autocomplete="list"
+          aria-expanded={listShown}
+          {...(listShown
+            ? {
+                'aria-controls': pickerId,
+                'aria-activedescendant': `${pickerId}-${slashShown ? slashActive : activeCandidate}`,
+              }
+            : {})}
           className={cn(
             'max-h-48 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-message text-primary leading-message',
+            'transition-[height] duration-fast ease-out',
             'placeholder:text-tertiary focus:outline-none',
           )}
         />
@@ -792,8 +821,10 @@ export function Composer({
               aria-label="Send message"
               title="Send  ↵"
               className={cn(
-                'flex h-8 w-9 shrink-0 items-center justify-center transition-colors duration-fast ease-out pointer-coarse:size-10',
-                'enabled:hover:bg-accent-hover disabled:cursor-not-allowed',
+                'flex h-8 w-9 shrink-0 items-center justify-center pointer-coarse:size-10',
+                'transition-[background-color,color,transform] duration-fast ease-out',
+                // A press you can feel: the button gives a little under the finger.
+                'enabled:hover:bg-accent-hover enabled:active:scale-[.96] disabled:cursor-not-allowed',
               )}
             >
               <PaperPlaneRight aria-hidden="true" size={16} weight="fill" />

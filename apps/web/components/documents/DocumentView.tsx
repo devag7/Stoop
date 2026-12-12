@@ -2,8 +2,9 @@
 
 import { PresenceBar } from '@/components/realtime/PresenceBar';
 import { usePresence, useTopic } from '@/components/realtime/RealtimeProvider';
-import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@stoop/realtime';
 import dynamic from 'next/dynamic';
@@ -58,22 +59,22 @@ export function DocumentView({ workspaceSlug, documentId }: DocumentViewProps) {
     useMemo(() => ({ surface: 'document', id: documentId }), [documentId]),
   );
 
-  if (workspace.isPending || document.isPending) {
+  // The failure first: when the workspace lookup fails, the document query
+  // never runs and stays "pending", and the skeleton used to stay for ever.
+  const state = listState(workspace, document);
+  if (state.status === 'error') {
     return (
       <Shell>
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-64 w-full" />
+        <LoadFailed error={state.error} onRetry={state.retry} what="this document" />
       </Shell>
     );
   }
 
-  if (workspace.isError || document.isError) {
+  if (state.status === 'loading') {
     return (
       <Shell>
-        <EmptyState
-          title="This document could not be loaded"
-          description={(document.error ?? workspace.error)?.message ?? 'Try again in a moment.'}
-        />
+        <Skeleton className="h-9 w-72" />
+        <Skeleton className="h-64 w-full" />
       </Shell>
     );
   }

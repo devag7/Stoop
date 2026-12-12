@@ -37,7 +37,38 @@ export const FEATURES = {
  * named, and every claim is a number from the plan catalogue or the code.
  */
 export const SELF_HOST_PASSAGE =
-  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, unlimited docs and workflows. It runs as four containers on any Linux server with Docker: the app, Postgres, Valkey and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
+  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, unlimited docs and workflows. It runs as four containers on any Linux server with Docker: the app, Postgres, the sign-in server and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
+
+/**
+ * The typed-out conversation on the home page: what using it feels like,
+ * shown rather than claimed. The people are made up; every behaviour is real.
+ */
+export const DEMO = {
+  question: 'What is it like to use Stoop?',
+  answer:
+    'Like the team chat you already know, so nobody has to relearn anything. A message appears for everyone the moment it is sent, a reaction answers a question without another message, a reply can go in a thread so the channel stays readable, and the person you mention is told.',
+  channel: 'launch',
+  messages: [
+    {
+      who: 'Priya Raman',
+      at: '3:41 PM',
+      text: 'Release notes are drafted. Can someone check the pricing section before 4?',
+    },
+    {
+      who: 'Marco Bellini',
+      at: '3:42 PM',
+      text: 'On it. Two fixes: the yearly price, and the rupee amount on Pro.',
+      reaction: { glyph: '👍', name: 'thumbsup', count: 1 },
+    },
+    {
+      who: 'Dana Kim',
+      at: '3:44 PM',
+      text: 'Both fixed. Shipping at 4 🚀',
+      typed: true,
+      reaction: { glyph: '🎉', name: 'tada', count: 2 },
+    },
+  ],
+} as const;
 
 export const HOME_FAQ: Faq[] = [
   {

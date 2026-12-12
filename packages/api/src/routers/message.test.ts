@@ -458,16 +458,32 @@ describe('editing', () => {
 
 describe('deleting', () => {
   it('lets an author delete their own', async () => {
-    const harness = makeCaller({ replies: [[messageRef()], [channelRow()], []] });
+    // A channel message: its thread is the channel's timeline, with no root.
+    const harness = makeCaller({
+      replies: [[messageRef()], [channelRow()], [], [{ rootId: null }]],
+    });
     await harness.watchChannel();
 
     await expect(harness.caller.remove({ id: MESSAGE_ID })).resolves.toEqual({
       id: MESSAGE_ID,
       deleted: true,
     });
-    // Soft, so a tombstone keeps its place in the conversation.
-    expect(harness.ops.at(-1)?.kind).toBe('update');
+    // Soft, so a tombstone keeps its place in the conversation; and no reply
+    // count moves, because this is not a reply.
+    expect(harness.ops.some((op) => op.kind === 'delete')).toBe(false);
+    expect(harness.ops.filter((op) => op.kind === 'update').map((op) => op.table)).toEqual([
+      'messages',
+    ]);
     expect(harness.announced[0]).toMatchObject({ type: 'message.deleted' });
+  });
+
+  it('lowers the root’s reply count when a reply is deleted', async () => {
+    const harness = makeCaller({
+      replies: [[messageRef()], [channelRow()], [], [{ rootId: uuid(73) }], []],
+    });
+    await harness.caller.remove({ id: MESSAGE_ID });
+    const updates = harness.ops.filter((op) => op.kind === 'update');
+    expect(updates.map((op) => op.table)).toEqual(['messages', 'messages']);
   });
 
   it('refuses someone else’s without message:delete_any', async () => {
@@ -482,7 +498,7 @@ describe('deleting', () => {
 
   it('allows an admin to moderate', async () => {
     const harness = makeCaller({
-      replies: [[messageRef({ authorId: OTHER_USER })], [channelRow()], []],
+      replies: [[messageRef({ authorId: OTHER_USER })], [channelRow()], [], [{ rootId: null }]],
       role: 'admin',
     });
     await expect(harness.caller.remove({ id: MESSAGE_ID })).resolves.toMatchObject({

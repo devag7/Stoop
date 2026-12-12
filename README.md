@@ -40,7 +40,8 @@ It comes two ways:
 curl -fsSL https://raw.githubusercontent.com/devag7/stoop/main/infra/install.sh | bash
 ```
 
-Four containers: the app, Postgres, Valkey and MinIO for files. No accounts
+Four containers: the app, Postgres, the sign-in server (Supabase Auth) and
+MinIO for files; Valkey is optional, for more than one app replica. No accounts
 anywhere else. The AI assistant is optional and uses your own provider key, or a
 local model through Ollama.
 

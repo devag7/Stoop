@@ -20,16 +20,20 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/lib/auth-client';
 import { coversPage, useBackToClose } from '@/lib/back-to-close';
 import { failureReason } from '@/lib/chat/failure';
+import { ENTER, PANEL } from '@/lib/motion';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
+import { useSwipe } from '@/lib/use-swipe';
 import { ChatCircleText, Hash, LockSimple, PushPin, UserPlus, X } from '@phosphor-icons/react';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
+import { AnimatePresence, m } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -425,6 +429,20 @@ export function ChannelView({
     );
   }
 
+  // Not there, or not yours, is "not found"; anything else is a failed
+  // request, and gets a way to try again.
+  if (channel.error && channel.error.data?.code !== 'NOT_FOUND') {
+    return (
+      <div className="p-6">
+        <LoadFailed
+          error={channel.error}
+          onRetry={() => void channel.refetch()}
+          what="this conversation"
+        />
+      </div>
+    );
+  }
+
   if (channel.error) {
     return (
       <div className="p-6">
@@ -442,7 +460,12 @@ export function ChannelView({
 
   return (
     <div className="flex h-full min-h-0">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/*
+        A channel switch fades only the conversation in (120 ms): the sidebar
+        and rail never move, so the eye keeps its place. This view mounts once
+        per channel, so the fade runs on the switch and nowhere else.
+      */}
+      <div className="flex min-h-0 min-w-0 flex-1 animate-fade flex-col">
         <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 px-5">
           <div className="flex min-w-0 items-center gap-2">
             {/* A person's face for a direct message; # or a lock for a channel. */}
@@ -611,7 +634,7 @@ export function ChannelView({
               </div>
             ) : null}
             {messages.isLoading ? (
-              <ChannelSkeleton />
+              <ChannelSkeleton align="end" />
             ) : messages.isError && !messages.data ? (
               // A failed first load is not an empty channel (it looked like
               // one until Dec 3): say so, and offer the obvious next step.
@@ -693,31 +716,39 @@ export function ChannelView({
         <TypingLine names={typists.map((id) => memberNames.get(id) ?? 'Someone')} />
       </div>
 
-      {threadRoot ? (
-        <ThreadPanel
-          channelName={name}
-          isDirect={isDirect}
-          mentionCandidates={mentionCandidates}
-          names={memberNames}
-          onClose={() => setThreadRoot(null)}
-          onLinkClick={threadLinkClick}
-          onMentionQuery={setMentionQuery}
-          root={rootMessage}
-          uploadFiles={uploadAll}
-          onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
-          onEdit={(messageId, body) =>
-            workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
-          }
-          onDelete={setDeleting}
-          canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
-          rootReactions={(messages.data?.reactions ?? []).filter(
-            (reaction) => reaction.messageId === threadRoot,
-          )}
-          rootMessageId={threadRoot}
-          {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
-          workspaceId={workspaceId}
-        />
-      ) : null}
+      {/*
+        The thread slides in from the right (280 ms) and out a little faster.
+        The conversation narrows at once: only transform and opacity animate,
+        so nothing reflows mid-slide.
+      */}
+      <AnimatePresence initial={false}>
+        {threadRoot ? (
+          <ThreadPanel
+            key="thread"
+            channelName={name}
+            isDirect={isDirect}
+            mentionCandidates={mentionCandidates}
+            names={memberNames}
+            onClose={() => setThreadRoot(null)}
+            onLinkClick={threadLinkClick}
+            onMentionQuery={setMentionQuery}
+            root={rootMessage}
+            uploadFiles={uploadAll}
+            onReact={(messageId, emoji) => react.mutate({ workspaceId, id: messageId, emoji })}
+            onEdit={(messageId, body) =>
+              workspaceId && editMessage.mutate({ workspaceId, id: messageId, body })
+            }
+            onDelete={setDeleting}
+            canDeleteAny={workspace.data?.role === 'admin' || workspace.data?.role === 'owner'}
+            rootReactions={(messages.data?.reactions ?? []).filter(
+              (reaction) => reaction.messageId === threadRoot,
+            )}
+            rootMessageId={threadRoot}
+            {...(session?.user?.id ? { currentUserId: session.user.id } : {})}
+            workspaceId={workspaceId}
+          />
+        ) : null}
+      </AnimatePresence>
       <ConfirmDialog
         confirmLabel="Delete"
         onCancel={() => setDeleting(null)}
@@ -785,6 +816,15 @@ function PinnedView({
     { enabled: Boolean(workspaceId) },
   );
   if (pinned.isLoading) return <ChannelSkeleton />;
+  if (pinned.isError && !pinned.data) {
+    return (
+      <LoadFailed
+        error={pinned.error}
+        onRetry={() => void pinned.refetch()}
+        what="the pinned messages"
+      />
+    );
+  }
   const rows = pinned.data?.messages ?? [];
   if (rows.length === 0) {
     return (
@@ -864,6 +904,48 @@ function ThreadPanel({
 }) {
   // Replies could only be read: no reacting, editing or deleting (found Dec 2).
   const messageActions = { onReact, onEdit, onDelete, canDeleteAny };
+
+  // Opening a thread takes you to its reply box; closing it brings focus back
+  // to what opened it ("Reply in thread", the reply count), so a keyboard user
+  // is not dropped at the top of the page. On a touch screen the heading takes
+  // focus instead, so the keyboard does not cover the thread on arrival.
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const box = panel.current?.querySelector<HTMLTextAreaElement>('textarea');
+    if (box && window.matchMedia('(pointer: fine)').matches) box.focus({ preventScroll: true });
+    else heading.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Escape closes it: from inside the panel, or with nothing focused. Whatever
+  // inside handled Escape first (a picker, an edit, a menu) keeps it.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const focus = document.activeElement;
+      const inside = focus instanceof Node && panel.current?.contains(focus);
+      if (!inside && focus !== document.body) return;
+      event.preventDefault();
+      closeRef.current();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // On a phone it is a sheet over the channel: swipe it right to put it away.
+  useSwipe(panel, {
+    onSwipe: (direction) => {
+      if (direction === 'right') closeRef.current();
+    },
+    follow: 'right',
+    release: 'keep',
+  });
   const [pending, setPending] = useState<PendingMessage[]>([]);
   const utils = trpc.useUtils();
   const send = trpc.message.send.useMutation({
@@ -873,16 +955,27 @@ function ThreadPanel({
   });
 
   return (
-    <aside
-      aria-label="Thread"
+    <m.aside
+      aria-labelledby="thread-title"
       onClickCapture={onLinkClick}
+      ref={panel}
+      initial={{ opacity: 0, x: 32 }}
+      animate={{ opacity: 1, x: 0, transition: PANEL }}
+      exit={{ opacity: 0, x: 32, transition: ENTER }}
       // Over the channel below `lg`: beside it, a 400px panel left the
       // channel itself about 40px wide on a tablet (768–1000px).
-      className="absolute inset-0 z-30 flex flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"
+      className="absolute inset-0 z-30 flex touch-pan-y flex-col border-border-subtle bg-surface lg:static lg:w-[400px] lg:shrink-0 lg:border-l xl:w-[440px]"
     >
       <header className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-border-subtle border-b px-4">
         <div className="min-w-0">
-          <h2 className="font-bold text-lg text-primary tracking-tight">Thread</h2>
+          <h2
+            className="font-bold text-lg text-primary tracking-tight focus:outline-none"
+            id="thread-title"
+            ref={heading}
+            tabIndex={-1}
+          >
+            Thread
+          </h2>
         </div>
         <div className="flex min-w-0 items-center gap-1">
           <span className="truncate text-secondary text-sm">
@@ -897,7 +990,7 @@ function ThreadPanel({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto">
         {root ? (
           <MessageList
             dayDividers={false}
@@ -940,7 +1033,7 @@ function ThreadPanel({
           }
         }}
       />
-    </aside>
+    </m.aside>
   );
 }
 
@@ -1003,6 +1096,17 @@ function ThreadMessages({
   if (replies.isLoading) {
     return <ChannelSkeleton />;
   }
+  // A failed read is not "No replies yet".
+  if (replies.isError && !replies.data) {
+    return (
+      <LoadFailed
+        error={replies.error}
+        onRetry={() => void replies.refetch()}
+        size="sm"
+        what="the replies"
+      />
+    );
+  }
 
   const count = replies.data?.messages.length ?? 0;
   return (
@@ -1038,6 +1142,8 @@ function ThreadMessages({
  * down by its own height every few seconds, which is worse than the indicator
  * is useful.
  */
+const TYPING_DOTS = [0, 150, 300] as const;
+
 function TypingLine({ names }: { names: string[] }) {
   const [first, second] = names;
   const text =
@@ -1051,10 +1157,22 @@ function TypingLine({ names }: { names: string[] }) {
   return (
     <p
       aria-live="polite"
-      className="h-6 shrink-0 truncate px-5 font-medium text-secondary text-xs leading-6 transition-opacity duration-fast ease-out"
+      className="flex h-6 shrink-0 items-center gap-1.5 px-5 font-medium text-secondary text-xs leading-6 transition-opacity duration-fast ease-out"
       style={{ opacity: names.length > 0 ? 1 : 0 }}
     >
-      {text}
+      {/* Three dots, each a beat behind the last, only while someone types. */}
+      {names.length > 0 ? (
+        <span aria-hidden="true" className="flex items-center gap-0.5">
+          {TYPING_DOTS.map((delay) => (
+            <span
+              className="size-1 animate-typing rounded-full bg-current"
+              key={delay}
+              style={{ animationDelay: `${delay}ms` }}
+            />
+          ))}
+        </span>
+      ) : null}
+      <span className="truncate">{text}</span>
     </p>
   );
 }

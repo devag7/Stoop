@@ -8,7 +8,8 @@ import { EMOJI_BY_SHORTCODE } from './emoji';
  * Recently used emoji, kept in this browser.
  *
  * It does two jobs that are really one: the picker opens on what you reach for
- * most, and the three quick reactions on a message's hover row become *your*
+ * most, and the quick reactions on a message (the first on its hover row, the
+ * next two in its ⋯ menu) become *your*
  * three rather than everyone's. Both are the difference between a chat tool that
  * feels like it knows you and one that makes you search for the same emoji every
  * day.

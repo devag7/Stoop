@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
  * bottom-left corner it covered the attach, emoji and @ buttons and most of
  * the message box on a 390px screen (found Dec 3).
  */
-const ON_A_PHONE = 'max-md:top-24 max-md:bottom-auto';
+const ON_A_PHONE = 'max-md:top-[calc(6rem+env(safe-area-inset-top))] max-md:bottom-auto';
 
 /**
  * A huddle, as a window over the corner of the page.
@@ -72,11 +72,28 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
     if (!screen && theatre) setTheatre(false);
   }, [screen, theatre]);
 
+  // Full screen is a modal: Escape leaves it, focus starts on "Exit full
+  // screen" and returns to what opened it.
+  const exitTheatre = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!theatre) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    exitTheatre.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTheatre(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [theatre]);
+
   if (people.length === 0 && !joined) {
     return error ? (
       <output
         className={cn(
-          'fixed bottom-4 left-4 z-40 rounded-lg bg-danger px-3 py-2 text-on-accent text-xs shadow-lg',
+          'fixed bottom-4 left-4 z-40 rounded-lg bg-danger-solid px-3 py-2 text-on-accent text-xs shadow-lg',
           ON_A_PHONE,
           'max-md:inset-x-3',
         )}
@@ -107,7 +124,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
         </button>
         {joined ? (
           <button
-            className="rounded-full bg-danger px-2.5 py-1 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
+            className="rounded-full bg-danger-solid px-2.5 py-1 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
             onClick={huddle.leave}
             type="button"
           >
@@ -121,7 +138,13 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
   return (
     <>
       {theatre && screen ? (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-black/95">
+        <div
+          aria-label={`${screenOwner}'s screen`}
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex flex-col bg-black/95 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+          // biome-ignore lint/a11y/useSemanticElements: full-screen and themed black; Escape and focus are handled above.
+          role="dialog"
+        >
           <div className="flex shrink-0 items-center gap-3 px-4 py-3">
             <LiveDot />
             <span className="font-bold text-sm text-white">{screenOwner} is sharing</span>
@@ -129,6 +152,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
             <button
               className="flex h-8 items-center rounded-md border border-white/25 px-3 font-bold text-white text-xs transition-colors duration-fast ease-out hover:bg-white/10"
               onClick={() => setTheatre(false)}
+              ref={exitTheatre}
               type="button"
             >
               Exit full screen
@@ -228,7 +252,7 @@ export function HuddleDock({ huddle, names, meId, channelName, ready }: HuddleDo
               </Control>
               <span className="flex-1" />
               <button
-                className="rounded-md bg-danger px-3 py-1.5 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
+                className="rounded-md bg-danger-solid px-3 py-1.5 font-bold text-[11px] text-on-accent transition-opacity duration-fast ease-out hover:opacity-90"
                 onClick={huddle.leave}
                 type="button"
               >
@@ -313,13 +337,15 @@ function Tile({
       <Avatar className={cn('rounded-full', connecting && 'animate-pulse')} name={name} size="xs" />
       <span className="max-w-24 truncate font-bold">{name}</span>
       {muted ? (
-        <span aria-label="muted" className="text-tertiary">
+        <span className="text-tertiary">
           <MicOffIcon />
+          <span className="sr-only">, muted</span>
         </span>
       ) : null}
       {sharing ? (
-        <span aria-label="sharing their screen" className="text-accent">
+        <span className="text-accent">
           <ScreenIcon />
+          <span className="sr-only">, sharing their screen</span>
         </span>
       ) : null}
       {stream ? <Audio peer={name} stream={stream} /> : null}
@@ -399,7 +425,7 @@ function Control({
         'flex size-8 items-center justify-center rounded-md border transition-colors duration-fast ease-out',
         active
           ? danger
-            ? 'border-danger bg-danger text-on-accent'
+            ? 'border-danger-solid bg-danger-solid text-on-accent'
             : 'border-accent bg-accent text-on-accent'
           : 'border-border-subtle bg-surface text-secondary hover:text-primary',
       )}

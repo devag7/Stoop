@@ -53,7 +53,7 @@ export function TopBar({
   }, [onSearch]);
 
   return (
-    <header className="flex h-11 shrink-0 select-none items-center gap-2 bg-topbar px-3">
+    <header className="flex h-[calc(2.75rem+env(safe-area-inset-top))] shrink-0 select-none items-center gap-2 bg-topbar px-3 pt-[env(safe-area-inset-top)]">
       <div className="flex shrink-0 items-center gap-1 md:w-[160px]">
         {onMenu ? (
           <BarButton

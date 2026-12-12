@@ -4,7 +4,9 @@ import { DesktopNotificationsToggle } from '@/components/inbox/NotificationToast
 import { Avatar } from '@/components/ui/Avatar';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { signOut, useSession } from '@/lib/auth-client';
+import { openShortcuts } from '@/lib/shortcuts';
 import { trpc } from '@/lib/trpc';
+import { usePopover } from '@/lib/use-popover';
 import { cn } from '@stoop/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -69,16 +71,12 @@ export function UserMenu({
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+  // Focus in on opening, and Escape back to the trigger.
+  const panel = useRef<HTMLDivElement>(null);
+  usePopover({ open, panel, onClose: () => setOpen(false) });
 
   const refresh = () => {
     void utils.workspace.members.invalidate();
@@ -104,7 +102,7 @@ export function UserMenu({
     <div className="relative" ref={root}>
       <button
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-label="You"
         className={cn(
           'flex items-center gap-1.5 rounded-md transition-colors duration-fast ease-out',
@@ -142,6 +140,10 @@ export function UserMenu({
 
       {open ? (
         <div
+          aria-label="You"
+          ref={panel}
+          // biome-ignore lint/a11y/useSemanticElements: a non-modal popover positioned by hand; the <dialog> element brings its own positioning and styles.
+          role="dialog"
           className={cn(
             'absolute z-50 w-[286px] overflow-hidden rounded-xl',
             placement === 'beside'
@@ -286,6 +288,17 @@ export function UserMenu({
                 Your profile
               </Link>
             ) : null}
+            <button
+              className="flex items-center justify-between rounded-md px-2 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-primary"
+              onClick={() => {
+                setOpen(false);
+                openShortcuts();
+              }}
+              type="button"
+            >
+              Keyboard shortcuts
+              <kbd className="font-mono text-2xs text-tertiary">?</kbd>
+            </button>
             <button
               className="rounded-md px-2 py-1.5 text-left text-secondary text-xs transition-colors duration-fast ease-out hover:bg-hover hover:text-danger disabled:opacity-60"
               disabled={leaving}

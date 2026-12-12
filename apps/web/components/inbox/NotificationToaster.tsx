@@ -4,9 +4,11 @@ import { useTopic } from '@/components/realtime/RealtimeProvider';
 import { Avatar } from '@/components/ui/Avatar';
 import { useSession } from '@/lib/auth-client';
 import { withGlyphs } from '@/lib/chat/emoji';
+import { LEAVE, MOVE, SPRING } from '@/lib/motion';
 import { trpc } from '@/lib/trpc';
 import { topics } from '@stoop/realtime';
 import { cn } from '@stoop/ui';
+import { AnimatePresence, m } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
@@ -148,53 +150,61 @@ export function NotificationToaster({
     })();
   });
 
-  if (toasts.length === 0) return null;
-
+  // Always mounted, so the live region exists before the first card lands.
+  // Cards rise in on the spring, the stack slides down to make room, and a
+  // dismissed card fades out.
   return (
     <section
       aria-label="New notifications"
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-600 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2"
+      className="pointer-events-none fixed right-4 bottom-4 z-600 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-2 max-md:inset-x-3 max-md:top-[calc(3rem+env(safe-area-inset-top))] max-md:bottom-auto max-md:w-auto max-md:max-w-none"
     >
-      {toasts.map((toast) => (
-        <div
-          className={cn(
-            'pointer-events-auto flex items-start gap-3 rounded-lg border border-border-subtle',
-            'bg-surface-raised p-3 shadow-lg',
-          )}
-          key={toast.id}
-        >
-          <button
-            className="flex min-w-0 flex-1 items-start gap-3 text-left"
-            onClick={() => open(toast)}
-            type="button"
+      <AnimatePresence initial={false}>
+        {toasts.map((toast) => (
+          <m.div
+            animate={{ opacity: 1, y: 0, transition: SPRING }}
+            className={cn(
+              'pointer-events-auto flex items-start gap-3 rounded-lg border border-border-subtle',
+              'bg-surface-raised p-3 shadow-lg',
+            )}
+            exit={{ opacity: 0, transition: LEAVE }}
+            initial={{ opacity: 0, y: 8 }}
+            key={toast.id}
+            layout="position"
+            transition={MOVE}
           >
-            <Avatar
-              id={toast.actorId}
-              image={toast.actorImage}
-              name={toast.actorName ?? 'Stoop'}
-              size="lg"
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate font-bold text-primary text-sm">
-                {toast.actorName ?? 'Stoop'}
+            <button
+              className="flex min-w-0 flex-1 items-start gap-3 text-left"
+              onClick={() => open(toast)}
+              type="button"
+            >
+              <Avatar
+                id={toast.actorId}
+                image={toast.actorImage}
+                name={toast.actorName ?? 'Stoop'}
+                size="lg"
+              />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate font-bold text-primary text-sm">
+                  {toast.actorName ?? 'Stoop'}
+                </span>
+                <span className="truncate text-secondary text-xs">{toast.title}</span>
+                {toast.body ? (
+                  <span className="line-clamp-2 text-primary text-sm">{toast.body}</span>
+                ) : null}
               </span>
-              <span className="truncate text-secondary text-xs">{toast.title}</span>
-              {toast.body ? (
-                <span className="line-clamp-2 text-primary text-sm">{toast.body}</span>
-              ) : null}
-            </span>
-          </button>
-          <button
-            aria-label="Dismiss notification"
-            className="rounded px-1 text-tertiary transition-colors duration-fast ease-out hover:text-primary"
-            onClick={() => dismiss(toast.id)}
-            type="button"
-          >
-            ×
-          </button>
-        </div>
-      ))}
+            </button>
+            <button
+              aria-label="Dismiss notification"
+              className="rounded px-1 text-tertiary transition-colors duration-fast ease-out hover:text-primary"
+              onClick={() => dismiss(toast.id)}
+              type="button"
+            >
+              ×
+            </button>
+          </m.div>
+        ))}
+      </AnimatePresence>
     </section>
   );
 }

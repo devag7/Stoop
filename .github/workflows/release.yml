@@ -12,7 +12,10 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE: ${{ github.repository }}
+  # IMAGE (owner/name, lowercase) is set by the first step of each job below:
+  # an image reference must be lowercase, and `github.repository` keeps the
+  # repository's own capitals (`devag7/Stoop` failed every Release from the
+  # rename on). Expressions have no lowercase function, so a step does it.
 
 jobs:
   # One job per architecture, each on a runner of that architecture.
@@ -51,6 +54,8 @@ jobs:
       packages: write
 
     steps:
+      - name: Image name, lowercase
+        run: echo "IMAGE=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
 
@@ -117,6 +122,8 @@ jobs:
       digest: ${{ steps.manifest.outputs.digest }}
 
     steps:
+      - name: Image name, lowercase
+        run: echo "IMAGE=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           path: /tmp/digests
@@ -199,6 +206,8 @@ jobs:
           --health-timeout 5s --health-retries 10
         ports: ['6379:6379']
     steps:
+      - name: Image name, lowercase
+        run: echo "IMAGE=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
 
       # MinIO is started here rather than as a service container: it needs the

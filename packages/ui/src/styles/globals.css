@@ -74,6 +74,7 @@
   --color-warning-bg: var(--stp-warning-bg);
   --color-warning-border: var(--stp-warning-border);
   --color-danger: var(--stp-danger-fg);
+  --color-danger-solid: var(--stp-danger-solid);
   --color-danger-bg: var(--stp-danger-bg);
   --color-danger-border: var(--stp-danger-border);
   --color-info: var(--stp-info-fg);
@@ -172,6 +173,10 @@
     font-family: var(--stp-font-sans);
     font-size: var(--stp-text-base);
     line-height: var(--stp-leading-snug);
+    /* The page runs under the notch (viewport-fit: cover); in landscape the
+       notch is at a side, so the sides keep clear of it here. Top and bottom
+       are padded by whatever touches those edges. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
 
   h1,
@@ -270,24 +275,25 @@
   }
 }
 
-/* Respect the OS setting. Motion is decoration; content is not. */
 /**
- * Something arriving.
+ * Motion. DESIGN.md "Motion" is the spec; these are its building blocks.
  *
- * For a card or a message that appeared because *somebody else* did something.
- * Realtime is the point of the product, and a board that silently swaps in a
- * new card reads as a page refresh — which undoes the thing the socket was
- * built for. Opacity and a two-pixel rise only: anything larger reads as
- * decoration, and animating a layout property would make the whole column
- * reflow behind it.
+ * Every keyframe moves only `transform` and `opacity`, so nothing behind an
+ * animating element reflows, and every one runs within the 300 ms ceiling
+ * (`--stp-duration-*`). Only things that arrive or change after a view is on
+ * screen use them: a channel that opens with forty messages does not animate
+ * forty messages. Loops are kept to "work is in progress" signals (the
+ * skeleton shimmer, typing dots), never to decoration.
  *
- * The `prefers-reduced-motion` block below flattens this to nothing, and the
- * element is already in its final position, so nothing is lost.
+ * The `prefers-reduced-motion` block below flattens all of it, and every
+ * element is already in its final place, so nothing is lost.
  */
+
+/* Something arriving because somebody did something: a fade and a 4 px rise. */
 @keyframes stp-arrive {
   from {
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -295,8 +301,169 @@
   }
 }
 
+/* Your own message replacing its "Sending…" row: it was already there. */
+@keyframes stp-settle {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes stp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A reaction you just added, or a count that changed under it. */
+@keyframes stp-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* A badge appearing: once, never a pulse. */
+@keyframes stp-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A number that changed: the new one rolls up into place. */
+@keyframes stp-roll {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A dialog opening on top of the page. */
+@keyframes stp-open {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stp-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes stp-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
 @utility animate-arrive {
   animation: stp-arrive var(--stp-duration-normal) var(--stp-ease-out);
+}
+
+@utility animate-settle {
+  animation: stp-settle var(--stp-duration-normal) var(--stp-ease-out);
+}
+
+@utility animate-fade {
+  animation: stp-fade var(--stp-duration-fast) var(--stp-ease-out);
+}
+
+@utility animate-pop {
+  animation: stp-pop var(--stp-duration-normal) var(--stp-ease-spring);
+}
+
+@utility animate-pop-in {
+  animation: stp-pop-in var(--stp-duration-normal) var(--stp-ease-spring);
+}
+
+@utility animate-roll {
+  animation: stp-roll var(--stp-duration-fast) var(--stp-ease-out);
+}
+
+@utility animate-open {
+  animation: stp-open var(--stp-duration-fast) var(--stp-ease-out);
+}
+
+/* Three dots, each a beat behind the last, only while someone is typing. */
+@utility animate-typing {
+  animation: stp-typing 1.2s var(--stp-ease-in-out) infinite;
+}
+
+/*
+ * Loading. A soft band of light crosses the placeholder, which reads as
+ * "coming" where a pulse reads as "waiting". The band is a pseudo-element
+ * moved with `transform`, so the placeholder itself never repaints.
+ */
+@utility shimmer {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--stp-shimmer-band), transparent);
+    animation: stp-shimmer 1.4s var(--stp-ease-in-out) infinite;
+  }
+}
+
+/*
+ * Landing page only: the hero picture drifts a little slower than the page
+ * over the first screen of scrolling. A CSS scroll-driven animation, so the
+ * page stays a server component and costs no JavaScript; browsers without
+ * scroll timelines simply show it still. Off under reduced motion.
+ */
+@keyframes stp-parallax {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(40px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .parallax-slow {
+      animation: stp-parallax linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 100vh;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

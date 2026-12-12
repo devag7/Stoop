@@ -2,8 +2,10 @@
 
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { Hash, Lock, MagnifyingGlass } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
@@ -54,6 +56,9 @@ export default function ChannelsPage() {
   });
 
   const all = channels.data?.channels ?? [];
+  // Pending, not `isLoading`: the list waits on the workspace first, and
+  // `isLoading` is false while it waits, so "No channels yet" flashed first.
+  const state = listState(workspace, channels);
   const named = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return all
@@ -107,8 +112,10 @@ export default function ChannelsPage() {
           </p>
         ) : null}
 
-        {channels.isLoading ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading channels" lead="icon" lines={2} trailing />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="channels" />
         ) : all.length === 0 ? (
           <EmptyState
             icon={<Hash size={24} />}

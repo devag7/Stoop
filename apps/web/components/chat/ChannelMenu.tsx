@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { trpc } from '@/lib/trpc';
+import { usePopover } from '@/lib/use-popover';
 import { Bell, BellSlash, DotsThree, Star } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
@@ -77,16 +78,12 @@ export function ChannelMenu({
     function onPointerDown(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
+  // Focus in on opening, arrows between items, Escape back to the ⋯.
+  const panel = useRef<HTMLDivElement>(null);
+  usePopover({ open, panel, menu: true, onClose: () => setOpen(false) });
 
   const refresh = async () => {
     await Promise.all([
@@ -165,6 +162,7 @@ export function ChannelMenu({
         <IconToggle
           active={open}
           label="Channel settings"
+          popup
           onClick={() => setOpen((value) => !value)}
         >
           <DotsThree size={20} weight="bold" />
@@ -176,6 +174,8 @@ export function ChannelMenu({
               'absolute top-full right-0 z-50 mt-1 w-72 overflow-hidden rounded-lg',
               'border border-border-subtle bg-surface-raised p-1 shadow-lg',
             )}
+            aria-label="Channel settings"
+            ref={panel}
             role="menu"
           >
             {editing ? (
@@ -214,10 +214,18 @@ export function ChannelMenu({
                 */}
                 {joined ? (
                   <div className="px-2 py-1.5">
-                    <p className="mb-1.5 label-caps">Notify me about</p>
-                    <div className="flex gap-1">
+                    <p className="mb-1.5 label-caps" id="channel-notify-label">
+                      Notify me about
+                    </p>
+                    <div
+                      aria-labelledby="channel-notify-label"
+                      className="flex gap-1"
+                      // biome-ignore lint/a11y/useSemanticElements: a group inside a menu; a fieldset there would bring a form's semantics.
+                      role="group"
+                    >
                       {NOTIFICATION_LEVELS.map((level) => (
                         <button
+                          aria-checked={notificationLevel === level.value}
                           className={cn(
                             'flex-1 rounded-md border px-2 py-1 font-medium text-2xs',
                             'transition-colors duration-fast ease-out',
@@ -235,6 +243,8 @@ export function ChannelMenu({
                               notificationLevel: level.value,
                             })
                           }
+                          // One of three, chosen in the menu: ↑/↓ reach it.
+                          role="menuitemradio"
                           title={level.hint}
                           type="button"
                         >
@@ -345,17 +355,22 @@ function IconToggle({
   disabled = false,
   label,
   onClick,
+  popup = false,
 }: {
   active: boolean;
   children: React.ReactNode;
   disabled?: boolean;
   label: string;
   onClick: () => void;
+  /** Opens a menu: announced as expanded or collapsed, not pressed. */
+  popup?: boolean;
 }) {
   return (
     <button
       aria-label={label}
-      aria-pressed={active}
+      {...(popup
+        ? { 'aria-expanded': active, 'aria-haspopup': 'menu' as const }
+        : { 'aria-pressed': active })}
       className={cn(
         'flex size-8 items-center justify-center rounded-md transition-colors duration-fast ease-out',
         'disabled:opacity-50',

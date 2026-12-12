@@ -2,12 +2,14 @@
 
 import { useChannelLabels } from '@/components/chat/useChannelLabels';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { PopoverMenu } from '@/components/ui/Menu';
 import { Page, PageBody, PageHeader, PageTab, ROW } from '@/components/ui/Page';
-import { ChannelSkeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { WhenPicker } from '@/components/ui/WhenPicker';
 import { type Draft, listDrafts, onDraftsChanged, removeDraft } from '@/lib/chat/drafts';
+import { listState } from '@/lib/list-state';
 import { describeReminder } from '@/lib/reminders';
 import { trpc } from '@/lib/trpc';
 import { PaperPlaneTilt, PencilSimpleLine } from '@phosphor-icons/react';
@@ -44,6 +46,7 @@ export function DraftsAndScheduled({ workspaceSlug }: { workspaceSlug: string })
   }, []);
 
   const items = scheduled.data?.items ?? [];
+  const state = listState(workspace, scheduled);
 
   return (
     <Page>
@@ -61,8 +64,10 @@ export function DraftsAndScheduled({ workspaceSlug }: { workspaceSlug: string })
       </PageHeader>
       <PageBody>
         {tab === 'scheduled' ? (
-          workspace.isPending || scheduled.isPending ? (
-            <ChannelSkeleton />
+          state.status === 'loading' ? (
+            <ListSkeleton label="Loading scheduled messages" lines={2} trailing />
+          ) : state.status === 'error' ? (
+            <LoadFailed error={state.error} onRetry={state.retry} what="your scheduled messages" />
           ) : items.length === 0 ? (
             <EmptyState
               icon={<PaperPlaneTilt size={24} />}
@@ -211,6 +216,8 @@ function ScheduledRow({
         <button
           className={ACTION}
           disabled={!workspaceId || sending}
+          aria-expanded={picking}
+          aria-haspopup="menu"
           onClick={() => setPicking((value) => !value)}
           ref={anchor}
           type="button"
@@ -229,7 +236,11 @@ function ScheduledRow({
           <PopoverMenu
             anchor={anchor.current}
             align="left"
-            onClose={() => setPicking(false)}
+            onClose={() => {
+              setPicking(false);
+              // Back to the button that opened it, as the other menus do.
+              anchor.current?.focus();
+            }}
             width={260}
           >
             <WhenPicker

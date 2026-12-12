@@ -3,8 +3,10 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 import { Page, PageBody, PageHeader } from '@/components/ui/Page';
-import { ChannelSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton, Skeleton } from '@/components/ui/Skeleton';
+import { listState } from '@/lib/list-state';
 import { trpc } from '@/lib/trpc';
 import { CaretRight, UsersThree, X } from '@phosphor-icons/react';
 import { cn } from '@stoop/ui';
@@ -34,6 +36,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
   const ready = Boolean(workspaceId);
 
   const teams = trpc.team.list.useQuery({ workspaceId }, { enabled: ready });
+  const state = listState(workspace, teams);
   const people = trpc.workspace.members.useQuery({ workspaceId }, { enabled: ready });
 
   const refresh = () => {
@@ -111,8 +114,10 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
           </p>
         ) : null}
 
-        {teams.isPending ? (
-          <ChannelSkeleton />
+        {state.status === 'loading' ? (
+          <ListSkeleton label="Loading teams" lead="icon" trailing />
+        ) : state.status === 'error' ? (
+          <LoadFailed error={state.error} onRetry={state.retry} what="teams" />
         ) : items.length === 0 ? (
           <EmptyState
             icon={<UsersThree size={24} />}
@@ -128,6 +133,7 @@ export function Teams({ workspaceSlug }: { workspaceSlug: string }) {
               <li className="border-border-subtle border-b" key={team.id}>
                 <div className="flex items-center gap-3 px-5 py-2.5 transition-colors duration-fast ease-out hover:bg-hover">
                   <button
+                    aria-expanded={open === team.id}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     onClick={() => setOpen((current) => (current === team.id ? null : team.id))}
                     type="button"
@@ -228,7 +234,14 @@ function TeamMembers({
   return (
     <div className="border-border-subtle border-t bg-sunken px-5 py-3">
       {members.isPending ? (
-        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-6 w-2/3 rounded-full" />
+      ) : members.isError ? (
+        <p className="flex items-center gap-2 text-secondary text-sm" role="alert">
+          Couldn’t load this team’s members.
+          <Button onClick={() => void members.refetch()} size="sm" variant="ghost">
+            Try again
+          </Button>
+        </p>
       ) : (members.data?.members.length ?? 0) === 0 ? (
         <p className="text-secondary text-sm">Nobody in this team yet.</p>
       ) : (

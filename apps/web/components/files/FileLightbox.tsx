@@ -9,8 +9,9 @@ import {
   textShape,
 } from '@/lib/files';
 import { RichText } from '@/lib/rich-text';
+import { useSwipe } from '@/lib/use-swipe';
 import { cn } from '@stoop/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface PreviewFile {
   id: string;
@@ -61,16 +62,63 @@ export function FileLightbox({
       if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowRight') step(1);
       if (event.key === 'ArrowLeft') step(-1);
+      // Tab stays inside while it is open: the page behind is covered.
+      if (event.key === 'Tab') {
+        const controls = Array.from(
+          root.current?.querySelectorAll<HTMLElement>(
+            'a[href], button:not([tabindex="-1"]), video, audio, iframe',
+          ) ?? [],
+        );
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (!first || !last) return;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose, step]);
 
+  // Focus starts on Close and goes back to the file that was opened.
+  const root = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // On a phone: swipe sideways for the next or previous file, down to close.
+  useSwipe(root, {
+    onSwipe: (direction) => {
+      if (direction === 'left') step(1);
+      else if (direction === 'right') step(-1);
+      else if (direction === 'down') onClose();
+    },
+    follow: 'down',
+    release: 'keep',
+  });
+
   if (!file) return null;
   const kind = fileKind(file.mimeType, file.fileName);
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black/85">
+    <div
+      aria-label={`Preview of ${file.fileName}`}
+      aria-modal="true"
+      className="fixed inset-0 z-[60] flex touch-pinch-zoom flex-col bg-black/85 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+      ref={root}
+      // biome-ignore lint/a11y/useSemanticElements: full-screen and themed black; focus is kept inside by hand (Tab, Escape).
+      role="dialog"
+    >
       {/*
         A button rather than a div with a click handler, so closing by clicking
         away is reachable from the keyboard too. It sits behind the content.
@@ -96,7 +144,7 @@ export function FileLightbox({
 
         {file.url ? (
           <a
-            className="flex h-8 items-center rounded-md border border-white/25 px-3 font-bold text-white text-xs transition-colors duration-fast ease-out hover:bg-white/10"
+            className="flex h-8 items-center rounded-md border border-white/25 px-3 pointer-coarse:h-10 font-bold text-white text-xs transition-colors duration-fast ease-out hover:bg-white/10"
             download={file.fileName}
             href={file.url}
             rel="noreferrer"
@@ -107,7 +155,8 @@ export function FileLightbox({
         ) : null}
         <button
           aria-label="Close"
-          className="flex size-8 items-center justify-center rounded-md border border-white/25 text-white transition-colors duration-fast ease-out hover:bg-white/10"
+          ref={closeButton}
+          className="flex size-8 items-center justify-center rounded-md border border-white/25 text-white pointer-coarse:size-10 transition-colors duration-fast ease-out hover:bg-white/10"
           onClick={onClose}
           type="button"
         >

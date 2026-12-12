@@ -478,10 +478,27 @@ export const messageRouter = router({
 
       await ctx.db.update(messages).set({ deletedAt: new Date() }).where(eq(messages.id, input.id));
 
-      // The counters are not decremented. They order and badge a conversation,
-      // and a tombstone still occupies a place in it — a channel whose count
-      // walked backwards every time somebody tidied up would reorder itself for
-      // everyone.
+      // The channel's and thread's counters are not decremented. They order and
+      // badge a conversation, and a tombstone still occupies a place in it — a
+      // channel whose count walked backwards every time somebody tidied up
+      // would reorder itself for everyone.
+      //
+      // A root's `replyCount` is different: it is only the "N replies" link,
+      // and a deleted reply is gone from the thread it opens. Left alone, it
+      // said "2 replies" over a thread holding one (found live, Dec 3).
+      if (message.threadId) {
+        const [thread] = await ctx.db
+          .select({ rootId: threads.ownerMessageId })
+          .from(threads)
+          .where(and(eq(threads.workspaceId, ctx.workspace.id), eq(threads.id, message.threadId)))
+          .limit(1);
+        if (thread?.rootId && thread.rootId !== message.id) {
+          await ctx.db
+            .update(messages)
+            .set({ replyCount: sql`greatest(${messages.replyCount} - 1, 0)` })
+            .where(and(eq(messages.workspaceId, ctx.workspace.id), eq(messages.id, thread.rootId)));
+        }
+      }
       if (message.channelId) {
         ctx.emit({
           topic: topics.channel(ctx.workspace.id, message.channelId),
