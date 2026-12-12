@@ -443,9 +443,12 @@ Layout follows Slack: 68px rail, 260px sidebar, 52px headers, 15/22 messages,
   effects twice, and the second run sees the page already inert.
 - Phones: the page runs under the notch, so a new element that touches an
   edge pads itself with `env(safe-area-inset-*)`. A swipe target needs a
-  `touch-action` that leaves its axis free (`touch-pan-y`), and any scroll
-  container inside it must clip sideways overflow (`overflow-x-hidden`), or
-  Chrome claims the drag as a scroll and cancels it.
+  `touch-action` that leaves its axis free (`touch-pan-y`), and so does
+  every scroll container inside it (also `overflow-x-hidden`): a scroller
+  hands panning back to the browser for everything in it, so the target's
+  `touch-action` stops there, and Chrome claims the drag and cancels it. CI
+  hit that on PR #15 while local runs never did; `letScrollSideways` in
+  `mobile.spec.ts` reproduces it anywhere.
 - Contrast: `text-*` tokens on their surfaces are measured by
   `lib/contrast.test.ts`; white text on red is `bg-danger-solid`, never
   `bg-danger`.

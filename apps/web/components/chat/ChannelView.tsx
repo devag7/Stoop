@@ -990,7 +990,7 @@ function ThreadPanel({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <div className="min-h-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto">
         {root ? (
           <MessageList
             dayDividers={false}

@@ -61,7 +61,11 @@ type Options = {
  * Mouse and pen are left alone: on a desktop a drag selects text. The element
  * needs a `touch-action` that leaves the swiped axis to us (`pan-y` for a
  * sideways swipe, `pinch-zoom` for both), or the browser claims the gesture
- * for scrolling and cancels it.
+ * for scrolling and cancels it. That includes every scroll container inside
+ * the element: a scroller hands panning back to the browser for everything in
+ * it, so the element's own `touch-action` stops there, and a drag that starts
+ * in the list was Chrome's whenever anything could pan sideways (found in CI,
+ * Dec 12). Give each such scroller `touch-pan-y` too.
  *
  * Only `translate` is written while following, never `transform`, so the
  * element's own animations (which use `transform`) are untouched.

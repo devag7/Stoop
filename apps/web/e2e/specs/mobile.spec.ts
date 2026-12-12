@@ -330,33 +330,67 @@ test('a menu stays open while the address bar or keyboard changes the height', a
   await expect(menu).toHaveCount(0);
 });
 
-/** A finger drag from one point to another, as the touchscreen sends it. */
-async function swipe(
-  page: import('@playwright/test').Page,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-) {
+type Point = { x: number; y: number };
+
+/**
+ * One finger on the touchscreen, as it sends its events: down, a few moves,
+ * up. Split up so a test can look at the page while the finger is still down.
+ */
+async function finger(page: import('@playwright/test').Page, from: Point) {
   const cdp = await page.context().newCDPSession(page);
-  const touch = (type: string, x?: number, y?: number) =>
-    cdp.send('Input.dispatchTouchEvent', {
-      type: type as 'touchStart' | 'touchMove' | 'touchEnd',
-      touchPoints: x === undefined || y === undefined ? [] : [{ x, y }],
-    });
-  await touch('touchStart', from.x, from.y);
-  const steps = 10;
-  for (let step = 1; step <= steps; step++) {
-    await touch(
-      'touchMove',
-      from.x + ((to.x - from.x) * step) / steps,
-      from.y + ((to.y - from.y) * step) / steps,
-    );
-  }
-  // The finger rests before lifting, so the browser does not start a fling:
-  // a tap during a fling only stops it, as on a real phone, and the next
-  // step's tap would be swallowed.
-  await page.waitForTimeout(120);
-  await touch('touchEnd');
-  await cdp.detach();
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: Point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  await touch('touchStart', from);
+  let at = from;
+  return {
+    async moveTo(to: Point) {
+      const steps = 10;
+      for (let step = 1; step <= steps; step++) {
+        await touch('touchMove', {
+          x: at.x + ((to.x - at.x) * step) / steps,
+          y: at.y + ((to.y - at.y) * step) / steps,
+        });
+      }
+      at = to;
+    },
+    async lift() {
+      // The finger rests before lifting, so the browser does not start a
+      // fling: a tap during a fling only stops it, as on a real phone, and
+      // the next step's tap would be swallowed.
+      await page.waitForTimeout(120);
+      await touch('touchEnd');
+      await cdp.detach();
+    },
+  };
+}
+
+/** A finger drag from one point to another. */
+async function swipe(page: import('@playwright/test').Page, from: Point, to: Point) {
+  const hand = await finger(page, from);
+  await hand.moveTo(to);
+  await hand.lift();
+}
+
+/**
+ * Lets the scroll container under `point` scroll sideways too, as a wide
+ * row would. A swipe target owns sideways drags only if every scroller inside
+ * it says so (`touch-pan-y`): a scroller hands panning back to the browser
+ * for everything in it, so the target's own `touch-action` stops there. When
+ * something in it could pan sideways, Chrome took the drag and cancelled the
+ * swipe — in CI it did so without this help (Dec 12).
+ */
+async function letScrollSideways(page: import('@playwright/test').Page, point: Point) {
+  const found = await page.evaluate(({ x, y }) => {
+    let node = document.elementFromPoint(x, y);
+    while (node && getComputedStyle(node).overflowY !== 'auto') node = node.parentElement;
+    if (!(node instanceof HTMLElement)) return false;
+    node.style.overflowX = 'auto';
+    const wide = document.createElement('div');
+    wide.style.cssText = 'width: 2000px; height: 1px';
+    node.append(wide);
+    return node.scrollWidth > node.clientWidth;
+  }, point);
+  expect(found, 'a sideways-scrolling container under the finger').toBe(true);
 }
 
 test('the drawer and the thread swipe away, and a short drag does not', async ({
@@ -371,31 +405,57 @@ test('the drawer and the thread swipe away, and a short drag does not', async ({
   await expect(page.getByRole('heading', { name: 'Engineering' })).toBeVisible();
   const width = page.viewportSize()?.width ?? 400;
 
-  // The drawer: a short drag springs back, a full one to the left closes it.
+  // The drawer: it follows the finger, a short drag springs back, a full one
+  // to the left closes it. The drag starts on a channel row in its list.
   const menu = page.getByRole('button', { name: 'Open navigation' });
   await menu.tap();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
   await expect(drawer).toBeVisible();
+  // Measured once it has finished sliding in.
+  await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
   const box = await drawer.boundingBox();
-  if (!box) throw new Error('the drawer has no box');
-  const middle = { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6 };
-  await swipe(page, middle, { x: middle.x - 20, y: middle.y });
-  await page.waitForTimeout(300);
+  const row = await drawer.getByRole('link', { name: 'Engineering' }).boundingBox();
+  if (!box || !row) throw new Error('the drawer or its row has no box');
+  const middle = { x: row.x + row.width * 0.7, y: row.y + row.height / 2 };
+  await letScrollSideways(page, middle);
+
+  const short = await finger(page, middle);
+  await short.moveTo({ x: middle.x - 20, y: middle.y });
+  await expect.poll(async () => (await drawer.boundingBox())?.x).toBeLessThan(box.x - 10);
+  await short.lift();
   await expect(drawer).toBeVisible();
   await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(box.x);
+
   await swipe(page, middle, { x: middle.x - 160, y: middle.y });
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
   await expect(drawer).toHaveCount(0);
 
-  // The thread: a vertical drag scrolls, a swipe to the right closes it.
+  // The thread: it follows the finger, a vertical drag scrolls, a swipe to
+  // the right closes it.
   await page.getByText('swipe me', { exact: true }).tap();
   await page.getByRole('button', { name: 'Reply in thread' }).tap();
   const thread = page.getByRole('complementary', { name: 'Thread' });
   await expect.poll(async () => (await thread.boundingBox())?.width).toBe(width);
+  // Measured once it has finished sliding in.
+  let settled = Number.NaN;
+  await expect
+    .poll(async () => {
+      const x = (await thread.boundingBox())?.x ?? Number.NaN;
+      const still = x === settled;
+      settled = x;
+      return still;
+    })
+    .toBe(true);
   const start = { x: width * 0.3, y: 300 };
+  await letScrollSideways(page, start);
   await swipe(page, start, { x: start.x + 10, y: start.y + 150 });
   await expect(thread).toBeVisible();
-  await swipe(page, start, { x: start.x + 200, y: start.y + 10 });
+
+  const right = await finger(page, start);
+  await right.moveTo({ x: start.x + 40, y: start.y + 2 });
+  await expect.poll(async () => (await thread.boundingBox())?.x).toBeGreaterThan(settled + 20);
+  await right.moveTo({ x: start.x + 200, y: start.y + 10 });
+  await right.lift();
   await expect(thread).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/c/${channel.id}$`));
 });
