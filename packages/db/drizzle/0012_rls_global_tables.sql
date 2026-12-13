@@ -38,10 +38,10 @@ DECLARE
   readers text[] := ARRAY[]::text[];
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_readonly') THEN
-    readers := readers || 'stoop_readonly';
+    readers := array_append(readers, 'stoop_readonly');
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_backup') THEN
-    readers := readers || 'stoop_backup';
+    readers := array_append(readers, 'stoop_backup');
   END IF;
 
   FOREACH tbl IN ARRAY ARRAY['users', 'organizations', 'workspaces'] LOOP
