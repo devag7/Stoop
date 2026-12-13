@@ -27,6 +27,8 @@ export interface AppClient {
   loadDocument(principal: Principal, doc: string): Promise<Uint8Array | null>;
   saveDocument(principal: Principal, doc: string, state: Uint8Array): Promise<void>;
   tick(): Promise<TickResponse>;
+  /** One small real query in the app's database (the daily keep-awake). */
+  keepAwake(): Promise<void>;
 }
 
 /**
@@ -80,6 +82,9 @@ export function createAppClient(
         { ...principal, doc, state: base64UrlEncode(state) },
         15_000,
       );
+    },
+    async keepAwake() {
+      await call(APP_INTERNAL_PATHS.keepAwake, {}, 20_000);
     },
     async tick() {
       // A pass is allowed most of the app's 300-second budget.

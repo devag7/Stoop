@@ -40,4 +40,21 @@ describe('the edge calling the app', () => {
     await createAppClient({ apiOrigin: 'https://stoop.example', secret: SECRET }, fetchImpl).tick();
     expect(sent[0]?.headers.has('x-vercel-protection-bypass')).toBe(false);
   });
+
+  it('signs the daily keep-awake call to its own path', async () => {
+    const { sent, fetchImpl } = recorder();
+    await createAppClient(
+      { apiOrigin: 'https://stoop.example', secret: SECRET },
+      fetchImpl,
+    ).keepAwake();
+    const call = sent[0];
+    expect(new URL(call?.url ?? '').pathname).toBe('/api/internal/keep-awake');
+    expect(
+      await verifyInternalRequest(SECRET, call?.headers.get(SIGNATURE_HEADER) ?? null, {
+        method: 'POST',
+        path: '/api/internal/keep-awake',
+        body: call?.body ?? '',
+      }),
+    ).toBe(true);
+  });
 });

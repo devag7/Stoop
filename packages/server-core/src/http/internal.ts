@@ -195,6 +195,31 @@ export function edgeCollabSaveRoute(services: Services): RouteHandler {
   };
 }
 
+/**
+ * `POST /api/internal/keep-awake`: one small real query, so the hosted database
+ * counts as in use. A free Supabase project pauses after a week without activity
+ * (Stoop's did on 30 November); the edge's daily cron calls this. It reads one
+ * row of one table and returns no data.
+ */
+export function edgeKeepAwakeRoute(services: Services): RouteHandler {
+  return async (request, { log }) => {
+    const input = await verified(
+      services,
+      request,
+      APP_INTERNAL_PATHS.keepAwake,
+      z.object({}).passthrough(),
+    );
+    if (!input.ok) return input.response;
+    try {
+      await services.db.$client`select 1 as awake from users limit 1`;
+      return json(200, { ok: true });
+    } catch (error) {
+      log.error({ err: error }, 'the keep-awake query failed');
+      return json(500, { error: 'The query failed.' });
+    }
+  };
+}
+
 /** `POST /api/internal/tick`: one pass of every due job; when to come back. */
 export function edgeTickRoute(services: Services, clock: Clock): RouteHandler {
   return async (request, { log }) => {

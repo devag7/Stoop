@@ -85,6 +85,13 @@
       "when": 1796279172674,
       "tag": "0011_rls_policies_read_scope_once",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796279176000,
+      "tag": "0012_rls_global_tables",
+      "breakpoints": true
     }
   ]
 }

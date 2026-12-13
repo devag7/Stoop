@@ -341,6 +341,25 @@ describe.skipIf(unreachable !== null)('the hosted API', () => {
     expect(unsigned.status).toBe(401);
   });
 
+  it('runs the daily keep-awake query for a signed call only', async () => {
+    const body = '{}';
+    const signature = await signInternalRequest(EDGE_KEY, {
+      method: 'POST',
+      path: APP_INTERNAL_PATHS.keepAwake,
+      body,
+    });
+    const signed = await call(APP_INTERNAL_PATHS.keepAwake, {
+      method: 'POST',
+      headers: { [SIGNATURE_HEADER]: signature },
+      body,
+    });
+    expect(signed.status).toBe(200);
+    expect(await signed.json()).toEqual({ ok: true });
+
+    const unsigned = await call(APP_INTERNAL_PATHS.keepAwake, { method: 'POST', body });
+    expect(unsigned.status).toBe(401);
+  });
+
   it('serves no setup link, no sign-in proxy and nothing unknown', async () => {
     for (const path of ['/api/setup', '/api/setup/owner', '/auth/v1/settings', '/api/nope']) {
       expect((await call(path)).status, path).toBe(404);

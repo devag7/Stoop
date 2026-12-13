@@ -14,6 +14,7 @@ import {
   edgeAuthorizeRoute,
   edgeCollabLoadRoute,
   edgeCollabSaveRoute,
+  edgeKeepAwakeRoute,
   edgeTickRoute,
 } from './http/internal.js';
 import { redeemInvitationRoute } from './http/invitations.js';
@@ -158,6 +159,7 @@ export function createHostedApp(env: HostedEnv, overrides: HostedOverrides = {})
     [`POST ${APP_INTERNAL_PATHS.collabLoad}`, edgeCollabLoadRoute(services)],
     [`POST ${APP_INTERNAL_PATHS.collabSave}`, edgeCollabSaveRoute(services)],
     [`POST ${APP_INTERNAL_PATHS.tick}`, edgeTickRoute(services, clock)],
+    [`POST ${APP_INTERNAL_PATHS.keepAwake}`, edgeKeepAwakeRoute(services)],
   ]);
   const media = mediaRoute(services);
 
