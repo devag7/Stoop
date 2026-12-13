@@ -34,7 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TICKER_NAME = 'ticker';
 
 /** Must match the second entry of `triggers.crons` in wrangler.jsonc. */
-export const KEEP_AWAKE_CRON = '17 3 * * *';
+const KEEP_AWAKE_CRON = '17 3 * * *';
 /** Big enough for 200 events; anything larger is not from the app. */
 const MAX_INTERNAL_BODY = 2 * 1024 * 1024;
 
