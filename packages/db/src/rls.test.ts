@@ -456,10 +456,11 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
 
   /* ------------------------------------------------------------------------ */
 
-  describe('deliberately global tables stay readable without a scope', () => {
+  describe('the global tables: the app role keeps its access, everybody else gets none', () => {
     it('reads users, organizations and workspaces unscoped', async () => {
-      // If these were policed, sign-in and the workspace switcher would deadlock:
-      // no session without a scope, no scope without a session.
+      // A tighter policy would deadlock sign-in and the workspace switcher: no
+      // session without a scope, no scope without a session. Migration 0012 says
+      // "the app role may do everything here", and this proves it still can.
       const users = await app.execute(sql`select id from users where id = ${userId}`);
       const orgs = await app.execute(sql`select id from organizations where id = ${orgId}`);
       const spaces = await app.execute(
@@ -469,6 +470,52 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       expect(users).toHaveLength(1);
       expect(orgs).toHaveLength(1);
       expect(spaces).toHaveLength(2);
+    });
+
+    it('writes them unscoped as the app does (profile edit, workspace rename)', async () => {
+      await app.execute(sql`update users set name = 'RLS Fixture 2' where id = ${userId}`);
+      await app.execute(sql`update workspaces set name = 'Workspace A2' where id = ${workspaceA}`);
+      const [u] = await app.execute(sql`select name from users where id = ${userId}`);
+      const [w] = await app.execute(sql`select name from workspaces where id = ${workspaceA}`);
+      expect(u?.name).toBe('RLS Fixture 2');
+      expect(w?.name).toBe('Workspace A2');
+    });
+
+    it('has row-level security on, so a role with no policy sees nothing', async () => {
+      const rows = await admin<{ relname: string; relrowsecurity: boolean }[]>`
+        select relname, relrowsecurity from pg_class
+         where relnamespace = 'public'::regnamespace
+           and relname in ('users', 'organizations', 'workspaces', '__drizzle_migrations')`;
+      expect(rows.map((r) => r.relname).sort()).toEqual([
+        '__drizzle_migrations',
+        'organizations',
+        'users',
+        'workspaces',
+      ]);
+      for (const r of rows) expect(r.relrowsecurity, r.relname).toBe(true);
+
+      // Same grants as the app role, but a role with no policy at all.
+      await admin.unsafe(`
+        DO $$ BEGIN
+          IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_rls_nopolicy') THEN
+            EXECUTE 'DROP OWNED BY stoop_rls_nopolicy'; EXECUTE 'DROP ROLE stoop_rls_nopolicy';
+          END IF;
+          CREATE ROLE stoop_rls_nopolicy NOLOGIN NOSUPERUSER NOBYPASSRLS;
+        END $$;
+        GRANT USAGE ON SCHEMA public TO stoop_rls_nopolicy;
+        GRANT SELECT ON users, organizations, workspaces TO stoop_rls_nopolicy;`);
+      try {
+        const seen = await admin.begin(async (tx) => {
+          await tx.unsafe('SET LOCAL ROLE stoop_rls_nopolicy');
+          const u = await tx`select id from users`;
+          const o = await tx`select id from organizations`;
+          const w = await tx`select id from workspaces`;
+          return [u.length, o.length, w.length];
+        });
+        expect(seen).toEqual([0, 0, 0]);
+      } finally {
+        await admin.unsafe('DROP OWNED BY stoop_rls_nopolicy; DROP ROLE stoop_rls_nopolicy');
+      }
     });
   });
 });

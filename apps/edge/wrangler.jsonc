@@ -37,6 +37,8 @@
     { "tag": "v1", "new_sqlite_classes": ["WorkspaceHub", "DocRoomObject", "Ticker"] }
   ],
 
-  // Backstop only: the Ticker's own alarm does the real scheduling.
-  "triggers": { "crons": ["* * * * *"] }
+  // Every minute: backstop only, the Ticker's own alarm does the real scheduling.
+  // Daily 03:17 UTC: one small real query in the database, so a free Supabase project never
+  // pauses for inactivity (index.ts KEEP_AWAKE_CRON must match this string).
+  "triggers": { "crons": ["* * * * *", "17 3 * * *"] }
 }

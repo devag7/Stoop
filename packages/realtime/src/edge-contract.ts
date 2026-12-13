@@ -34,6 +34,7 @@ export const APP_INTERNAL_PATHS = {
   collabLoad: '/api/internal/collab/load',
   collabSave: '/api/internal/collab/save',
   tick: '/api/internal/tick',
+  keepAwake: '/api/internal/keep-awake',
 } as const;
 
 const uuid = z.string().uuid();

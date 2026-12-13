@@ -22,6 +22,7 @@ import {
   verifyInternalRequest,
 } from '@stoop/realtime';
 
+import { appClientFor } from './app-client.js';
 import { parseRoom } from './doc/durable.js';
 import type { Env } from './env.js';
 
@@ -31,6 +32,9 @@ export { Ticker } from './ticker.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TICKER_NAME = 'ticker';
+
+/** Must match the second entry of `triggers.crons` in wrangler.jsonc. */
+export const KEEP_AWAKE_CRON = '17 3 * * *';
 /** Big enough for 200 events; anything larger is not from the app. */
 const MAX_INTERNAL_BODY = 2 * 1024 * 1024;
 
@@ -145,7 +149,16 @@ export default {
     }
   },
 
-  async scheduled(_controller, env, ctx): Promise<void> {
+  async scheduled(controller, env, ctx): Promise<void> {
+    if (controller.cron === KEEP_AWAKE_CRON) {
+      // once a day: a real query, so the free Supabase project never pauses for inactivity
+      ctx.waitUntil(
+        appClientFor(env)
+          .keepAwake()
+          .catch((error: unknown) => console.warn('keep-awake failed', String(error))),
+      );
+      return;
+    }
     ctx.waitUntil(env.TICKER.get(env.TICKER.idFromName(TICKER_NAME)).ensure());
   },
 } satisfies ExportedHandler<Env>;

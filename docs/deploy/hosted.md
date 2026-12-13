@@ -36,6 +36,14 @@ see a channel, or to load and save a document, it asks the app, and the app
 checks it the same way it checks everything else. The two talk over signed
 requests that nobody else can forge.
 
+**Keeping Supabase awake.** A free Supabase project pauses after a week without
+activity (Stoop's did on 30 November). The Worker has a second cron, daily at
+03:17 UTC, that asks the app to run one small query (`select 1 from users limit 1`,
+`POST /api/internal/keep-awake`, signed like the others). The Worker still never
+reads the database itself, and no new secret is needed. The every-minute ticker
+also touches the database while the app is deployed; the daily call is the
+guarantee for a quiet stretch. Deploy it with the Worker (`wrangler deploy`).
+
 ## What "free" costs you
 
 Read this before you start. These are the catches.
