@@ -73,7 +73,9 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
             'pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-md',
             'bg-tooltip px-2 py-1 font-medium text-on-tooltip text-xs shadow-md',
             'opacity-0 transition-opacity duration-fast',
-            'group-hover/icon:opacity-100 group-hover/icon:delay-300 group-focus-visible/icon:opacity-100',
+            // hover only where a pointer can hover: on a phone a tap leaves the hover "stuck" and the
+            // centred label runs off the screen edge. Keyboard focus still shows it.
+            '[@media(hover:hover)]:group-hover/icon:opacity-100 [@media(hover:hover)]:group-hover/icon:delay-300 group-focus-visible/icon:opacity-100',
             tooltip === 'top' ? 'bottom-[calc(100%+6px)]' : 'top-[calc(100%+6px)]',
           )}
         >
