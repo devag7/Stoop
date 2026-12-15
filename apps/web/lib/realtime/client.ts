@@ -90,6 +90,16 @@ export interface RealtimeClientOptions {
    * cookie on upgrade and none of this applies.
    */
   authenticate?: () => Promise<string>;
+  /**
+   * Whether this tab is in the background. Defaults to the page's visibility.
+   *
+   * A background tab sends no presence heartbeats. On the hosted edge every
+   * heartbeat wakes the workspace's Durable Object, and a beat every 10 s never
+   * lets it hibernate, so one forgotten tab kept it billed around the clock.
+   */
+  isHidden?: () => boolean;
+  /** Calls `onChange` when the tab is shown or hidden; returns an unsubscribe. */
+  onVisibilityChange?: (onChange: () => void) => () => void;
 }
 
 /** The edge closed the socket because its ticket was missing, bad or stale. */
@@ -187,6 +197,16 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
   const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as number));
   const socketFactory =
     options.socketFactory ?? ((url: string) => new WebSocket(url) as unknown as WebSocketLike);
+  const isHidden =
+    options.isHidden ??
+    (() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
+  const onVisibilityChange =
+    options.onVisibilityChange ??
+    ((onChange: () => void) => {
+      if (typeof document === 'undefined') return () => undefined;
+      document.addEventListener('visibilitychange', onChange);
+      return () => document.removeEventListener('visibilitychange', onChange);
+    });
 
   /** topic → the listeners that want it. The keys are what we subscribe to. */
   const wanted = new Map<string, Set<EventListener>>();
@@ -445,10 +465,21 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
     }
   }
 
-  presenceTimer = setTimer(function beat() {
+  function announceAll(): void {
     for (const [workspaceId, location] of announced) {
       send({ t: 'presence', workspaceId, ...(location ? { location } : {}) });
     }
+  }
+
+  // Back in the foreground: say so at once rather than up to a beat later.
+  const stopWatchingVisibility = onVisibilityChange(() => {
+    if (!isHidden()) announceAll();
+  });
+
+  presenceTimer = setTimer(function beat() {
+    // In the background, let presence age out (the server's TTL is two beats)
+    // so the edge object can hibernate between real events.
+    if (!isHidden()) announceAll();
     // A re-`join` is the huddle heartbeat — one timer, not two, and the same
     // frame the client would send anyway. Stop sending it and the server ages
     // this tab out of the call, which is exactly what should happen to a
@@ -576,6 +607,7 @@ export function createRealtimeClient(options: RealtimeClientOptions): RealtimeCl
       disposed = true;
       clearTimer(reconnectTimer);
       clearTimer(presenceTimer);
+      stopWatchingVisibility();
       wanted.clear();
       live.clear();
       announced.clear();

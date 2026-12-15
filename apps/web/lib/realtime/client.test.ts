@@ -66,6 +66,7 @@ function fakeSocket() {
 function makeClient() {
   const transport = fakeSocket();
   const timers: (() => void)[] = [];
+  const visibility = { hidden: false, onChange: (() => undefined) as () => void };
 
   const client = createRealtimeClient({
     url: 'ws://localhost/api/realtime',
@@ -75,11 +76,21 @@ function makeClient() {
       return timers.length - 1;
     },
     clearTimer: () => undefined,
+    isHidden: () => visibility.hidden,
+    onVisibilityChange: (onChange) => {
+      visibility.onChange = onChange;
+      return () => undefined;
+    },
   });
 
   return {
     client,
     transport,
+    /** Hide or show the tab, as the browser would. */
+    setHidden: (hidden: boolean) => {
+      visibility.hidden = hidden;
+      visibility.onChange();
+    },
     /** Run whatever is scheduled — a reconnect, or a presence heartbeat. */
     runTimers: () => {
       const pending = [...timers];
@@ -203,6 +214,23 @@ describe('reconnecting', () => {
     expect(transport.latest().ofType('presence')).toEqual([
       { t: 'presence', workspaceId: WORKSPACE, location: { surface: 'document', id: 'd1' } },
     ]);
+  });
+
+  it('sends no presence heartbeat while the tab is hidden, and announces again when shown', () => {
+    const { client, transport, runTimers, setHidden } = makeClient();
+    transport.latest().open();
+    client.announce(WORKSPACE, { surface: 'document', id: 'd1' });
+    const before = transport.latest().ofType('presence').length;
+
+    setHidden(true);
+    runTimers();
+    expect(transport.latest().ofType('presence')).toHaveLength(before);
+
+    setHidden(false);
+    expect(transport.latest().ofType('presence')).toHaveLength(before + 1);
+
+    runTimers();
+    expect(transport.latest().ofType('presence')).toHaveLength(before + 2);
   });
 
   it('reports the connection state', () => {
