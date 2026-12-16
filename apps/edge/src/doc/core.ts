@@ -133,6 +133,10 @@ export function createDocRoom(ports: DocRoomPorts) {
   let cancelPersist: (() => void) | null = null;
   let saving: Promise<void> | null = null;
 
+  function anyoneEditing(): boolean {
+    return [...peers.values()].some((p) => p.editor);
+  }
+
   function broadcast(bytes: Uint8Array): void {
     for (const peer of peers.values()) if (peer.editor) ports.send(peer.id, bytes);
   }
@@ -175,9 +179,21 @@ export function createDocRoom(ports: DocRoomPorts) {
           ports.pending.set(null);
         }
       } catch (error) {
-        log('doc: save failed, keeping the unsaved state and retrying', { error: String(error) });
         ports.pending.set(state);
         cancelSave?.();
+        cancelSave = null;
+        // With nobody editing, stop here: the unsaved state is in storage and the
+        // next editor to open the document recovers and saves it. A retry timer
+        // would keep the object in memory (and billed) for as long as the app
+        // refuses the save, which for a revoked session or a deleted document
+        // is forever.
+        if (!anyoneEditing()) {
+          log('doc: save failed with nobody editing; kept for the next editor', {
+            error: String(error),
+          });
+          return;
+        }
+        log('doc: save failed, keeping the unsaved state and retrying', { error: String(error) });
         cancelSave = ports.setTimer(retryMs, () => {
           cancelSave = null;
           void flush();
@@ -189,7 +205,7 @@ export function createDocRoom(ports: DocRoomPorts) {
     } finally {
       saving = null;
     }
-    if (dirtySince !== null && !cancelSave) scheduleSave();
+    if (dirtySince !== null && !cancelSave && anyoneEditing()) scheduleSave();
   }
 
   function attach(nextDoc: Y.Doc): void {
