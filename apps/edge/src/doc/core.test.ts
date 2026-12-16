@@ -242,6 +242,31 @@ describe('document room, with the real Hocuspocus provider', () => {
     await waitFor(() => backend.saves.some((s) => s.text === 'not lost'));
   });
 
+  it('stops retrying a failed save once nobody is editing, keeping the work', async () => {
+    const backend = blank();
+    backend.failSaves = true;
+    let attempts = 0;
+    const { url } = await startRoom(backend, {
+      save: async () => {
+        attempts += 1;
+        throw new Error('app down');
+      },
+    });
+    const alice = connect(url, 'alice');
+    await alice.synced();
+    alice.document.getText('body').insert(0, 'kept');
+    await waitFor(() => attempts > 0);
+
+    alice.provider.destroy();
+    await waitFor(() => backend.pending !== null && textOf(backend.pending) === 'kept');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const settled = attempts;
+    // retryMs is 50 here: a timer still running would have tried several times by now.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(attempts).toBe(settled);
+    expect(textOf(backend.pending)).toBe('kept');
+  });
+
   it('restores a socket that authenticated before an eviction, without a new ticket', async () => {
     const backend = blank();
     const seed = new Y.Doc();
