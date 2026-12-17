@@ -8,9 +8,9 @@
  * their life.
  */
 
-import type { Env } from './env.js';
+import type { Env } from "./env.js";
 
-const DEFAULT_STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+const DEFAULT_STUN = [{ urls: "stun:stun.cloudflare.com:3478" }];
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 export function createIceProvider(
@@ -33,20 +33,39 @@ export function createIceProvider(
   async function turnServers(): Promise<unknown[]> {
     if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [];
     if (turn && now() < turn.refreshAt) return turn.servers;
-    const response = await fetchImpl(
-      `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
-        signal: AbortSignal.timeout(5_000),
-      },
+    // Not AbortSignal.timeout: its timer runs to the end even after the call has
+    // answered, and inside a Durable Object a pending timer stops it from sleeping.
+    // This timer is cleared as soon as the answer has been read (same fix as #21).
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () =>
+        controller.abort(
+          new DOMException(
+            "The operation was aborted due to timeout",
+            "TimeoutError",
+          ),
+        ),
+      5_000,
     );
-    if (!response.ok) throw new Error(`TURN credentials: ${response.status}`);
-    const body = (await response.json()) as { iceServers?: unknown };
+    let body: { iceServers?: unknown };
+    try {
+      const response = await fetchImpl(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
+          signal: controller.signal,
+        },
+      );
+      if (!response.ok) throw new Error(`TURN credentials: ${response.status}`);
+      body = (await response.json()) as { iceServers?: unknown };
+    } finally {
+      clearTimeout(timer);
+    }
     const servers = Array.isArray(body.iceServers)
       ? body.iceServers
       : body.iceServers
