@@ -8,9 +8,9 @@
  * their life.
  */
 
-import type { Env } from "./env.js";
+import type { Env } from './env.js';
 
-const DEFAULT_STUN = [{ urls: "stun:stun.cloudflare.com:3478" }];
+const DEFAULT_STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const TURN_TTL_SECONDS = 24 * 60 * 60;
 
 export function createIceProvider(
@@ -40,10 +40,7 @@ export function createIceProvider(
     const timer = setTimeout(
       () =>
         controller.abort(
-          new DOMException(
-            "The operation was aborted due to timeout",
-            "TimeoutError",
-          ),
+          new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
         ),
       5_000,
     );
@@ -52,10 +49,10 @@ export function createIceProvider(
       const response = await fetchImpl(
         `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
         {
-          method: "POST",
+          method: 'POST',
           headers: {
             authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
-            "content-type": "application/json",
+            'content-type': 'application/json',
           },
           body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
           signal: controller.signal,
