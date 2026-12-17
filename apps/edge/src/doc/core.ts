@@ -114,6 +114,20 @@ function message(
   return encoding.toUint8Array(encoder);
 }
 
+/**
+ * y-protocols' Awareness starts a 3-second interval to expire stale states and
+ * never stops it until the document is destroyed. On a Durable Object a pending
+ * timer keeps the object awake, so one open document room was billed all day
+ * and used up the free plan's daily duration. The server has no state of its
+ * own to renew, and a peer's states are removed when its socket closes, so the
+ * check has nothing to do here.
+ */
+function stopAwarenessCheck(awareness: Awareness): void {
+  const handle = (awareness as unknown as { _checkInterval?: ReturnType<typeof setInterval> })
+    ._checkInterval;
+  if (handle !== undefined) clearInterval(handle);
+}
+
 export function createDocRoom(ports: DocRoomPorts) {
   const now = ports.now ?? (() => Date.now());
   const log = ports.log ?? (() => {});
@@ -213,6 +227,7 @@ export function createDocRoom(ports: DocRoomPorts) {
     awareness = new Awareness(nextDoc);
     // The server holds no awareness state of its own.
     awareness.setLocalState(null);
+    stopAwarenessCheck(awareness);
 
     nextDoc.on('update', (update: Uint8Array, origin: unknown) => {
       if (origin === 'load') return;
