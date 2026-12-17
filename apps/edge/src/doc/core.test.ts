@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket, { WebSocketServer } from 'ws';
 import * as Y from 'yjs';
 
@@ -265,6 +265,38 @@ describe('document room, with the real Hocuspocus provider', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(attempts).toBe(settled);
     expect(textOf(backend.pending)).toBe('kept');
+  });
+
+  it('leaves no timer running once a document is open, so the object can sleep', async () => {
+    const started: unknown[] = [];
+    const stopped: unknown[] = [];
+    const realSet = globalThis.setInterval;
+    const realClear = globalThis.clearInterval;
+    const setSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation(((
+      ...args: Parameters<typeof setInterval>
+    ) => {
+      const handle = realSet(...args);
+      started.push(handle);
+      return handle;
+    }) as typeof setInterval);
+    const clearSpy = vi.spyOn(globalThis, 'clearInterval').mockImplementation(((
+      handle: Parameters<typeof clearInterval>[0],
+    ) => {
+      stopped.push(handle);
+      realClear(handle);
+    }) as typeof clearInterval);
+    cleanups.push(() => {
+      setSpy.mockRestore();
+      clearSpy.mockRestore();
+    });
+
+    const { room } = await startRoom(blank());
+    await room.restore('only-socket', ALICE);
+    expect(room.state().loaded).toBe(true);
+
+    expect(started.length).toBeGreaterThan(0);
+    expect(started.filter((handle) => !stopped.includes(handle))).toEqual([]);
+    await room.disconnect('only-socket');
   });
 
   it('restores a socket that authenticated before an eviction, without a new ticket', async () => {
