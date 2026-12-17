@@ -123,14 +123,40 @@ export async function signedFetch(
     body: text,
   });
   const doFetch = init.fetch ?? fetch;
-  return doFetch(target.toString(), {
-    method: 'POST',
-    headers: {
-      ...init.headers,
-      'content-type': 'application/json',
-      [SIGNATURE_HEADER]: signature,
-    },
-    body: text,
-    signal: AbortSignal.timeout(init.timeoutMs ?? 5000),
-  });
+  // Not AbortSignal.timeout: its timer runs to the end even after the call has
+  // answered. Inside a Durable Object a pending timer stops it from sleeping, so
+  // the ticker's 290-second timeout, renewed every minute, kept it awake (and
+  // billed) all day. This timer is cleared as soon as the answer has been read.
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+      ),
+    init.timeoutMs ?? 5000,
+  );
+  try {
+    const response = await doFetch(target.toString(), {
+      method: 'POST',
+      headers: {
+        ...init.headers,
+        'content-type': 'application/json',
+        [SIGNATURE_HEADER]: signature,
+      },
+      body: text,
+      signal: controller.signal,
+    });
+    // Read the body inside the timeout too, then hand back a response that needs
+    // no further network reads.
+    const bytes = await response.arrayBuffer();
+    return new Response(NULL_BODY_STATUSES.has(response.status) ? null : bytes, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 }
+
+const NULL_BODY_STATUSES = new Set([101, 204, 205, 304]);
