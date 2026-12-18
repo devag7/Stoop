@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Env } from './env.js';
 import { createIceProvider } from './ice.js';
@@ -47,7 +47,11 @@ describe('ICE servers', () => {
   it('adds short-lived TURN credentials when configured, and caches them', async () => {
     let calls = 0;
     let clock = NOW;
-    const turn = { urls: ['turn:turn.cloudflare.com:3478'], username: 'u', credential: 'c' };
+    const turn = {
+      urls: ['turn:turn.cloudflare.com:3478'],
+      username: 'u',
+      credential: 'c',
+    };
     const ice = createIceProvider(
       { ...baseEnv, TURN_KEY_ID: 'key', TURN_KEY_API_TOKEN: 'token' },
       async (_url, init) => {
@@ -65,6 +69,25 @@ describe('ICE servers', () => {
     expect(calls).toBe(2);
   });
 
+  it('leaves no timer running once the TURN answer is read, so the hub can sleep', async () => {
+    vi.useFakeTimers();
+    let timersDuringCall = -1;
+    try {
+      const ice = createIceProvider(
+        { ...baseEnv, TURN_KEY_ID: 'key', TURN_KEY_API_TOKEN: 'token' },
+        async () => {
+          timersDuringCall = vi.getTimerCount();
+          return Response.json({ iceServers: [] });
+        },
+      );
+      await ice();
+      expect(timersDuringCall).toBe(1); // the call does have a timeout...
+      expect(vi.getTimerCount()).toBe(0); // ...and it is cleared once answered
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('falls back to STUN when TURN is down, rather than breaking the huddle', async () => {
     const ice = createIceProvider(
       { ...baseEnv, TURN_KEY_ID: 'key', TURN_KEY_API_TOKEN: 'token' },
@@ -75,9 +98,12 @@ describe('ICE servers', () => {
 
   it('uses the operator’s own list when given, and ignores a malformed one', async () => {
     const own = [{ urls: 'stun:stun.example.org:3478' }];
-    expect(await createIceProvider({ ...baseEnv, ICE_SERVERS: JSON.stringify(own) })()).toEqual(
-      own,
-    );
+    expect(
+      await createIceProvider({
+        ...baseEnv,
+        ICE_SERVERS: JSON.stringify(own),
+      })(),
+    ).toEqual(own);
     expect(await createIceProvider({ ...baseEnv, ICE_SERVERS: '{oops' })()).toEqual([
       { urls: 'stun:stun.cloudflare.com:3478' },
     ]);
