@@ -3,7 +3,8 @@
 // Before the first deploy (see docs/deploy/hosted.md):
 //   wrangler secret put EDGE_INTERNAL_KEY        # same value as the app's EDGE_INTERNAL_KEY
 //   wrangler secret put TURN_KEY_API_TOKEN       # optional, only with TURN_KEY_ID
-// and set the vars below for your domain.
+// and set the vars below for your domain. Later deploys can run from Git with
+// Workers Builds; docs/deploy/hosted.md has the build settings.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "stoop-edge",
