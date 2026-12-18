@@ -203,6 +203,15 @@ openssl rand -hex 24   # STOOP_API_PASSWORD
    npx wrangler deploy
    ```
 
+   After the first deploy, later ones can run from Git with Cloudflare
+   Workers Builds (Worker → Settings → Builds → connect the repository):
+   root directory `apps/edge`, build command
+   `pnpm -w exec turbo run build --filter=@stoop/edge^...` (the Worker
+   bundles `@stoop/realtime` from its built `dist/`, which `wrangler deploy`
+   does not rebuild), deploy command `npx wrangler deploy` with one
+   `--var NAME:value` per hosted var, and build watch paths `apps/edge/*`,
+   `packages/*`, `pnpm-lock.yaml`. Secrets set with `wrangler secret put`
+   stay as they are.
 3. Check it answers: `https://stoop-rt.devshipit.com/health` should say `ok`.
 4. While the Vercel project keeps its login screen (Deployment Protection),
    the Worker cannot reach the app's `/api/internal/*`. Vercel project →
