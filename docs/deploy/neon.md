@@ -31,7 +31,20 @@ branch first.
 - At the smallest size (0.25 CU) that is about 182 CU-hours a month: about **$19 a month** on the Launch plan
   ($0.106 per CU-hour), plus storage at $0.35 per GB-month. Allow autoscaling up to 1 or 2 CU so busy moments get
   more without paying for it all day.
-- The Free plan's 100 CU-hours per project is not enough for a compute that never sleeps.
+- Neon's public Free plan (100 CU-hours per project) is not enough for a compute that never sleeps. An account
+  moved to Neon's larger Free plan (500 CU-hours, 1 GB storage, 5 GB data out a month per project) fits: about
+  182 of the 500 hours go to the always-on 0.25 CU, the rest covers busy spells and preview branches. If a
+  project runs out of hours or data out, Neon suspends its compute until the next month, so watch usage.
+
+## Before you move: keep Supabase awake
+
+Sign-in stays on Supabase. Today the minute ticker and the daily keep-awake call both query the Supabase
+database, which is what stops a free Supabase project pausing after 7 quiet days. Once `DATABASE_URL` points at
+Neon, neither touches Supabase any more. Before step 6, make the daily keep-awake call also run a small query
+against Supabase (or move Supabase to a paid plan), or sign-in stops working after a quiet week.
+
+Latency: Supabase's Stoop project is in Mumbai; Neon's nearest region is Singapore, so each query from India
+takes longer after the move.
 
 ## Cutover
 
