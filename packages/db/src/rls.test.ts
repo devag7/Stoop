@@ -162,6 +162,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       DO $$
       BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}') THEN
+          EXECUTE 'GRANT ${APP_ROLE} TO ' || quote_ident(current_user);
           EXECUTE 'REASSIGN OWNED BY ${APP_ROLE} TO ' || quote_ident(current_user);
           EXECUTE 'DROP OWNED BY ${APP_ROLE}';
           EXECUTE 'DROP ROLE ${APP_ROLE}';
@@ -233,6 +234,7 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
         DO $$
         BEGIN
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_ROLE}') THEN
+            EXECUTE 'GRANT ${APP_ROLE} TO ' || quote_ident(current_user);
             EXECUTE 'REASSIGN OWNED BY ${APP_ROLE} TO ' || quote_ident(current_user);
             EXECUTE 'DROP OWNED BY ${APP_ROLE}';
             EXECUTE 'DROP ROLE ${APP_ROLE}';
@@ -498,9 +500,11 @@ describe.skipIf(unreachable !== null)('row-level security', () => {
       await admin.unsafe(`
         DO $$ BEGIN
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stoop_rls_nopolicy') THEN
+            EXECUTE 'GRANT stoop_rls_nopolicy TO ' || quote_ident(current_user);
             EXECUTE 'DROP OWNED BY stoop_rls_nopolicy'; EXECUTE 'DROP ROLE stoop_rls_nopolicy';
           END IF;
           CREATE ROLE stoop_rls_nopolicy NOLOGIN NOSUPERUSER NOBYPASSRLS;
+          EXECUTE 'GRANT stoop_rls_nopolicy TO ' || quote_ident(current_user);
         END $$;
         GRANT USAGE ON SCHEMA public TO stoop_rls_nopolicy;
         GRANT SELECT ON users, organizations, workspaces TO stoop_rls_nopolicy;`);
