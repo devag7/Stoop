@@ -34,11 +34,6 @@ export default async function PrivacyPage() {
                 other things your team creates. We hold these to run the service for you.
               </p>
               <p>
-                <strong>Billing details:</strong> the plan, seat count and payment status of a
-                workspace. Card and bank details are handled by Razorpay and never reach our
-                servers.
-              </p>
-              <p>
                 <strong>Technical data:</strong> server logs such as IP address, browser and errors,
                 kept for security and debugging.
               </p>
@@ -82,10 +77,9 @@ export default async function PrivacyPage() {
           body: (
             <p>
               Vercel (application hosting and visit counts), Supabase (database and sign-in),
-              Cloudflare (realtime connections, file storage and DNS), Resend (email), Razorpay
-              (payments) and, only with your consent, Google (Google Analytics). When your workspace
-              adds an AI provider key, content you ask the assistant about is sent to that provider
-              under its own terms.
+              Cloudflare (realtime connections, file storage and DNS), Resend (email) and, only with
+              your consent, Google (Google Analytics). When your workspace adds an AI provider key,
+              content you ask the assistant about is sent to that provider under its own terms.
             </p>
           ),
         },
@@ -94,8 +88,7 @@ export default async function PrivacyPage() {
           body: (
             <p>
               Workspace content is kept until the workspace deletes it or closes. Deleted accounts
-              and workspaces are removed from the live database, and from backups within 30 days.
-              Billing records are kept as long as tax law requires.
+              and workspaces are removed from the live database.
             </p>
           ),
         },

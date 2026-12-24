@@ -14,7 +14,14 @@ export default async function RefundsPage() {
   return (
     <LegalPage
       path="/legal/refunds"
-      intro={<p>How to cancel a paid Stoop plan, and when money is returned.</p>}
+      intro={
+        <p>
+          How to cancel a paid Stoop plan, and when money is returned. Paid plans are not on sale
+          yet: every workspace is on the Free plan and nothing is charged, so nothing on this page
+          applies today. It describes how cancelling and refunds will work once paid plans are on
+          sale.
+        </p>
+      }
       sections={[
         {
           heading: 'Cancelling',

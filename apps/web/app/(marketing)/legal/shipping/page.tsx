@@ -14,7 +14,12 @@ export default async function ShippingPage() {
   return (
     <LegalPage
       path="/legal/shipping"
-      intro={<p>Stoop is software used online. Nothing physical is shipped.</p>}
+      intro={
+        <p>
+          Stoop is software used online. Nothing physical is shipped. Paid plans are not on sale
+          yet, so every workspace is on the Free plan, which works as soon as you sign up.
+        </p>
+      }
       sections={[
         {
           heading: 'How the service is delivered',

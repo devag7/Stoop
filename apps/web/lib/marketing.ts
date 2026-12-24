@@ -14,7 +14,7 @@ export const OPERATOR = 'Dev Agarwalla (devshipit)';
  */
 export const POSTAL_ADDRESS: string | null = null;
 /** When the legal pages were last changed. Update it with the text. */
-export const LEGAL_UPDATED = '27 October 2026';
+export const LEGAL_UPDATED = '24 December 2026';
 
 /**
  * Slack's published plans, per person per month, as stated on
