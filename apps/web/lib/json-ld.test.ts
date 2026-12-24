@@ -25,16 +25,14 @@ describe('pageGraph', () => {
     );
   });
 
-  it('prices every plan in both currencies from the plan catalogue', () => {
+  it('offers only the Free plan, in both currencies, while paid plans are not on sale', () => {
     const software = ofType(pageGraph('/'), 'SoftwareApplication')[0] as Node;
     const offers = software.offers as Node[];
-    expect(offers).toHaveLength(6);
-    expect(offers).toContainEqual(
-      expect.objectContaining({ name: 'Pro (USD)', price: '4.00', priceCurrency: 'USD' }),
-    );
-    expect(offers).toContainEqual(
-      expect.objectContaining({ name: 'Business (INR)', price: '699.00', priceCurrency: 'INR' }),
-    );
+    expect(offers).toEqual([
+      expect.objectContaining({ name: 'Free (INR)', price: '0', priceCurrency: 'INR' }),
+      expect.objectContaining({ name: 'Free (USD)', price: '0', priceCurrency: 'USD' }),
+    ]);
+    expect(JSON.stringify(offers)).not.toMatch(/Pro|Business/);
   });
 
   it('carries no ratings or reviews', () => {

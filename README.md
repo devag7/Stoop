@@ -28,9 +28,10 @@ workspace, and asks before it changes anything.
 
 It comes two ways:
 
-- **Hosted**, at `stoop.devshipit.com` (opening soon): Free, Pro at $4 (₹349) and
-  Business at $8 (₹699) per person per month, 20% off yearly. Plans and limits live
-  in [`packages/shared/src/plans.ts`](packages/shared/src/plans.ts).
+- **Hosted**, at `stoop.devshipit.com` (opening soon): free for now. Paid plans are
+  not on sale yet; Pro is planned at $4 (₹349) and Business at $8 (₹699) per person
+  per month. The planned plans live in
+  [`packages/shared/src/plans.ts`](packages/shared/src/plans.ts).
 - **Self-hosted, free**, with every feature and no seat limits. The same code,
   Apache-2.0.
 
@@ -69,15 +70,17 @@ in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 Stoop ships an MCP server over **stdio**, so Claude Desktop and Claude Code can
 catch you up on a channel, find a decision and draft replies without a browser
-open. Create a workspace API token in Settings → AI; that screen gives you this
-block with the values filled in.
+open. `@stoop/mcp` is not on npm yet, so build it from a checkout first
+(`pnpm install`, then `pnpm --filter @stoop/mcp build`). Create a workspace API
+token in Settings → AI; that screen gives you this block with the values filled
+in, apart from the path to your checkout.
 
 ```json
 {
   "mcpServers": {
     "stoop": {
-      "command": "npx",
-      "args": ["-y", "@stoop/mcp"],
+      "command": "node",
+      "args": ["/path/to/stoop/apps/mcp/dist/index.js"],
       "env": {
         "STOOP_URL": "https://your-instance.example.com",
         "STOOP_TOKEN": "stp_live_…",
@@ -88,9 +91,8 @@ block with the values filled in.
 }
 ```
 
-`@stoop/mcp` is not on npm yet; it is published under this name at launch.
-Until then, build it (`pnpm --filter @stoop/mcp build`) and point `command` at
-`node` and `args` at your checkout's `apps/mcp/dist/index.js`.
+Once `@stoop/mcp` is published on npm, `"command": "npx"` with
+`"args": ["-y", "@stoop/mcp"]` will replace the local build.
 
 Three rules hold for everything Claude does. They are enforced by the code, not
 by a prompt:

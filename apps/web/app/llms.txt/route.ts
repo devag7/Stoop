@@ -29,10 +29,10 @@ export function GET() {
 
   const body = `# Stoop
 
-> Stoop is an open-source Slack alternative: team chat with channels, threads, DMs, huddles, collaborative docs, workflows and an AI assistant, hosted at ${siteUrl()} or self-hosted for free.
+> Stoop is an open-source Slack alternative: team chat with channels, threads, DMs, huddles, collaborative docs and an AI assistant, hosted at ${siteUrl()} or self-hosted for free.
 
-- Pricing: Free; Pro ${perPersonMonthly('pro', 'USD', false)} (${perPersonMonthly('pro', 'INR', false)}) and Business ${perPersonMonthly('business', 'USD', false)} (${perPersonMonthly('business', 'INR', false)}) per person per month; 20% off yearly.
-- Licence: Apache-2.0. The self-hosted edition is the same code with every limit off.
+- Pricing: the hosted service is free for now; every workspace is on Free. Paid plans are not on sale yet: Pro is planned at ${perPersonMonthly('pro', 'USD', false)} (${perPersonMonthly('pro', 'INR', false)}) and Business at ${perPersonMonthly('business', 'USD', false)} (${perPersonMonthly('business', 'INR', false)}) per person per month.
+- Licence: Apache-2.0. The self-hosted edition is the same code with no plan limits.
 - AI: the assistant uses the workspace's own provider key and asks before it changes anything; Claude can work in a workspace over MCP.
 - Contact: ${CONTACT_EMAIL}
 - Everything on one page: ${siteUrl()}/llms-full.txt

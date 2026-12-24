@@ -487,8 +487,8 @@ approved on the owner's account. Self-host never loads billing.
 - **Docs created from the sidebar and a channel's Canvas tab.**
 - **AI digests** posted by scheduled agents.
 
-The landing page already describes workflows and Later. They must exist before
-launch.
+The public pages describe Later (saved messages with reminders) but, since
+Dec 24, not workflows: add them back to the copy when they exist.
 
 ### Known gaps
 
@@ -626,7 +626,7 @@ assistant; Pro at $4 a person a month; free when self-hosted.
 ### Before launch
 
 - Sign-in, chat, huddles and docs working on `stoop.devshipit.com`.
-- Workflows and Later built, since the landing page promises them.
+- Workflows and Later built.
 - Razorpay live keys (Razorpay checks that the legal pages exist).
 - Repo renamed to `stoop` and made public; `install.sh` re-tested.
 - Search Console sitemap submitted; IndexNow pinged; analytics checked.
@@ -651,7 +651,7 @@ assistant; Pro at $4 a person a month; free when self-hosted.
 | Hosted mode is a second runtime (Vercel + edge) beside self-host | **High** | One procedure layer for both; edge tested in real workerd in CI; a hosted end-to-end job in Phase 3. |
 | AI quality defines first impressions | **High** | Confirm-before-write and citations make the failure mode "asks again", not "changed your data". |
 | Free tiers pause or cap before launch | **Medium** | Nothing goes live on free tiers that take money; upgrade on launch day. |
-| Marketing promises features not built yet (workflows, Later) | **Medium** | Phase 4 is a launch blocker. |
+| Marketing promises features not built yet | **Medium** | The public pages say only what is built (Dec 24); keep them in step with the code. |
 | Accidental license contamination | **Medium** | License and provenance jobs in CI; Jantahr ported only from the owner's own files. |
 | Self-host footprint creep | **Medium** | The four-container rule. |
 | Solo maintainer | **Medium** | Public roadmap and good first issues at launch. |

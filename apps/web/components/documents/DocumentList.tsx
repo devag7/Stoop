@@ -63,7 +63,7 @@ export function DocumentList({ workspaceSlug }: { workspaceSlug: string }) {
           <EmptyState
             icon={<FileText size={24} />}
             title="No documents"
-            description="Documents arrive from an import or from the API. They are not created here."
+            description="Ask the AI assistant to start a document, or create one over the API. Creating one on this page is not built yet."
           />
         ) : (
           <ul>

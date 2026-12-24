@@ -32,7 +32,7 @@ export const SELF_HOST_PASSAGE =
 export const SELF_HOST_FAQ: Faq[] = [
   {
     q: 'Is the self-hosted edition missing any features?',
-    a: 'No. It is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, and unlimited storage, workflows and docs.',
+    a: 'No. It is the same code as the hosted service, with no plan limits: unlimited history, six-person huddles, and unlimited storage and docs.',
   },
   {
     q: 'What does it cost to run?',
