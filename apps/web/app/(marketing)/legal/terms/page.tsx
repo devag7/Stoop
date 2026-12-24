@@ -26,9 +26,9 @@ export default async function TermsPage() {
           heading: 'The service',
           body: (
             <p>
-              Stoop is team chat: channels, direct messages, threads, huddles, documents, workflows
-              and an AI assistant. We may change or improve features over time. If we remove
-              something a paid plan relies on, we will tell workspace owners before it happens.
+              Stoop is team chat: channels, direct messages, threads, huddles, documents and an AI
+              assistant. We may change or improve features over time. If we remove something a paid
+              plan relies on, we will tell workspace owners before it happens.
             </p>
           ),
         },
@@ -37,8 +37,8 @@ export default async function TermsPage() {
           body: (
             <p>
               You are responsible for your account and for keeping your password safe. The person
-              who creates a workspace is its owner and decides who is invited, which plan it is on,
-              and what happens to its data. Owners and admins can remove members.
+              who creates a workspace is its owner and decides who is invited and what happens to
+              its data. Owners and admins can remove members.
             </p>
           ),
         },
@@ -68,12 +68,8 @@ export default async function TermsPage() {
           heading: 'Plans and payment',
           body: (
             <p>
-              Paid plans are charged per person per month, monthly or yearly, through Razorpay, at
-              the prices shown on the pricing page when you subscribe. Taxes are added where the law
-              requires them. If a payment fails, the workspace has a grace period before it moves to
-              the Free plan. Moving to Free never deletes data; older history is hidden until the
-              workspace upgrades again. Cancellation and refunds are covered in the cancellation and
-              refund policy.
+              Paid plans are not on sale yet. Every workspace is on the Free plan, and nothing is
+              charged.
             </p>
           ),
         },
@@ -81,10 +77,10 @@ export default async function TermsPage() {
           heading: 'Availability',
           body: (
             <p>
-              We work to keep Stoop available and your data safe, and we keep backups. The service
-              is provided as is, without a guarantee of uninterrupted availability. To the extent
-              the law allows, our liability for any claim is limited to the amount the workspace
-              paid us in the three months before it.
+              We work to keep Stoop available and your data safe. The service is provided as is,
+              without a guarantee of uninterrupted availability. To the extent the law allows, our
+              liability for any claim is limited to the amount the workspace paid us in the three
+              months before it.
             </p>
           ),
         },
@@ -92,9 +88,12 @@ export default async function TermsPage() {
           heading: 'Leaving',
           body: (
             <p>
-              You can delete your account or workspace at any time. Workspace owners on Business can
-              export their data. Because Stoop is open source, you can also move to running it
-              yourself.
+              To have your data deleted, or to get a copy of it, write to{' '}
+              <a className="text-link hover:underline" href={`mailto:${CONTACT_EMAIL}`}>
+                {CONTACT_EMAIL}
+              </a>{' '}
+              as the privacy policy explains. Because Stoop is open source, you can also move to
+              running it yourself.
             </p>
           ),
         },
