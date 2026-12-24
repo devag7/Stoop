@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authErrorMessage } from './errors';
+import { authErrorMessage, needsConfirmation } from './errors';
 
 describe('authErrorMessage', () => {
   it('says something a person understands for the codes GoTrue sends', () => {
@@ -18,5 +18,14 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage({ status: 502 })).toMatch(/not answering/);
     expect(authErrorMessage({ message: 'Something specific' })).toBe('Something specific');
     expect(authErrorMessage(null)).toBe('');
+  });
+});
+
+describe('needsConfirmation', () => {
+  it('is true only for an account that never confirmed its address', () => {
+    expect(needsConfirmation({ code: 'email_not_confirmed' })).toBe(true);
+    expect(needsConfirmation({ code: 'invalid_credentials' })).toBe(false);
+    expect(needsConfirmation({ status: 400 })).toBe(false);
+    expect(needsConfirmation(null)).toBe(false);
   });
 });

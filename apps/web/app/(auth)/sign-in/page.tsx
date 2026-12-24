@@ -4,7 +4,14 @@ import { CheckEmail } from '@/components/auth/CheckEmail';
 import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signIn, useAuthSettings, useSignInOptions } from '@/lib/auth-client';
+import {
+  authErrorMessage,
+  signIn,
+  signUp,
+  useAuthSettings,
+  useSignInOptions,
+} from '@/lib/auth-client';
+import { needsConfirmation } from '@/lib/auth/errors';
 import { safeNextPath } from '@/lib/auth/next-path';
 import { useSetupNeeded } from '@/lib/auth/setup';
 import Link from 'next/link';
@@ -28,6 +35,11 @@ function SignInForm() {
   const [emailError, setEmailError] = useState('');
   const [linkSent, setLinkSent] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
+  // Set when the password was right but the address was never confirmed: the
+  // one failure the person cannot fix by typing something else.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [confirmationSent, setConfirmationSent] = useState(false);
   const emailField = useRef<HTMLInputElement>(null);
   const settings = useAuthSettings();
   const options = useSignInOptions();
@@ -42,11 +54,13 @@ function SignInForm() {
     event.preventDefault();
     setBusy(true);
     setError('');
+    setUnconfirmed(false);
 
     const result = await signIn.email({ email, password });
 
     if (result.error) {
       setError(authErrorMessage(result.error));
+      setUnconfirmed(needsConfirmation(result.error));
       setBusy(false);
       return;
     }
@@ -87,6 +101,28 @@ function SignInForm() {
     setLinkSent(true);
   }
 
+  /** The first confirmation email was lost or its hour ran out: send another. */
+  async function resendConfirmation() {
+    setResending(true);
+    const result = await signUp.resendConfirmation({ email: email.trim(), next: rawNext });
+    setResending(false);
+    if (result.error) {
+      setError(authErrorMessage(result.error));
+      setUnconfirmed(false);
+      return;
+    }
+    setConfirmationSent(true);
+  }
+
+  if (confirmationSent) {
+    return (
+      <CheckEmail
+        email={email.trim()}
+        purpose={{ what: 'a new confirmation link', to: 'finish setting up your account' }}
+      />
+    );
+  }
+
   if (linkSent) {
     return (
       <CheckEmail
@@ -120,6 +156,18 @@ function SignInForm() {
         </p>
       ) : null}
 
+      {unconfirmed ? (
+        <Button
+          type="button"
+          variant="secondary"
+          loading={resending}
+          className="w-full"
+          onClick={() => void resendConfirmation()}
+        >
+          Send the confirmation email again
+        </Button>
+      ) : null}
+
       <ProviderButtons next={rawNext} onError={setError} />
 
       <TextField
@@ -133,6 +181,7 @@ function SignInForm() {
         onChange={(e) => {
           setEmail(e.target.value);
           setEmailError('');
+          setUnconfirmed(false);
         }}
         placeholder="you@example.com"
         {...(emailError ? { error: emailError } : {})}
