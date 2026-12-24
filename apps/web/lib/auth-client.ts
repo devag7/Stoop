@@ -305,6 +305,23 @@ export const signUp = {
     });
     return { error: failure(error) };
   },
+
+  /**
+   * Sends the confirmation email again, for an account that signed up but
+   * never opened the first link (lost, in spam, or past its hour). Without
+   * this, sign-in answers "confirm your address" and offers no way to do it.
+   * GoTrue answers the same whether or not the address has an account.
+   */
+  async resendConfirmation(input: { email: string; next?: string | null }): Promise<{
+    error: AuthFailure | null;
+  }> {
+    const { error } = await supabase().auth.resend({
+      type: 'signup',
+      email: input.email,
+      options: { emailRedirectTo: callbackUrl(input.next, 'signup') },
+    });
+    return { error: failure(error) };
+  },
 };
 
 /**

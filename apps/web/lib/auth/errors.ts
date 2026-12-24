@@ -6,6 +6,14 @@ export interface AuthFailure {
 }
 
 /**
+ * Whether a failed sign-in is an account that never confirmed its address,
+ * so the sign-in screen can offer to send the confirmation email again.
+ */
+export function needsConfirmation(error: AuthFailure | null): boolean {
+  return error?.code === 'email_not_confirmed';
+}
+
+/**
  * Turn a sign-in failure into something worth showing a person.
  *
  * GoTrue answers with machine codes (`invalid_credentials`, `weak_password`).
