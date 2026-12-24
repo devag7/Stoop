@@ -15,6 +15,7 @@ import { topics } from '@stoop/realtime';
 import { ROLES, errors } from '@stoop/shared';
 import { z } from 'zod';
 import { protectedProcedure, router, workspaceProcedure } from '../trpc.js';
+import { workspaceExportProcedures } from './workspace-export.js';
 
 /**
  * Workspaces and their membership — the tenancy root.
@@ -543,6 +544,9 @@ export const workspaceRouter = router({
         return { userId: row.userId, removed: true };
       });
     }),
+
+  /** "Download a copy", in its own file: `exportData` and `exportMessages`. */
+  ...workspaceExportProcedures,
 });
 
 /**
