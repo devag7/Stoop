@@ -4,7 +4,12 @@ import { CheckEmail } from '@/components/auth/CheckEmail';
 import { ProviderButtons } from '@/components/auth/ProviderButtons';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { authErrorMessage, signUp, useAuthSettings } from '@/lib/auth-client';
+import {
+  authErrorMessage,
+  signUp,
+  signsInThroughSupabase,
+  useAuthSettings,
+} from '@/lib/auth-client';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
@@ -88,7 +93,13 @@ function SignUpForm() {
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-1">
         <h1 className="font-bold text-3xl text-primary tracking-tight">Create your account</h1>
-        <p className="text-secondary text-sm">This is your instance. Nothing leaves it.</p>
+        <p className="text-secondary text-sm">
+          {/* Hosted, the account lives on Stoop's servers, so "your instance"
+              would be untrue; self-hosted, it is exactly the point. */}
+          {signsInThroughSupabase()
+            ? 'Free to start. No card needed.'
+            : 'This is your instance. Nothing leaves it.'}
+        </p>
       </div>
 
       {error ? (
