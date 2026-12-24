@@ -3,7 +3,13 @@ import { CONTACT_EMAIL, OPERATOR, SLACK_PRICES, perPersonMonthly } from '../mark
 import { type PublicPage, absoluteUrl, hasMarkdown, markdownPath, publicPage } from '../site';
 import { CONTACT_ANSWER, CONTACT_TOPICS } from './contact';
 import { DEMO, FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from './home';
-import { PLANS_PASSAGE, PRICING_ANSWER, PRICING_FAQ } from './pricing';
+import {
+  FREE_INCLUDES,
+  PAID_PLANS_NOTE,
+  PLANS_PASSAGE,
+  PRICING_ANSWER,
+  PRICING_FAQ,
+} from './pricing';
 import {
   INSTALL_COMMAND,
   INSTALL_STEPS,
@@ -37,19 +43,16 @@ function plansTable(): string {
   const price = (plan: PlanId) =>
     plan === 'free'
       ? 'Free'
-      : `${perPersonMonthly(plan, 'USD', false)} / ${perPersonMonthly(plan, 'INR', false)} (yearly: ${perPersonMonthly(plan, 'USD', true)} / ${perPersonMonthly(plan, 'INR', true)})`;
-  const history = (plan: PlanId) => {
-    const days = PLANS[plan].entitlements.historyDays;
-    return days === null ? 'Unlimited' : `${days} days`;
-  };
-  const rows = order.map(
-    (plan) =>
-      `| ${PLANS[plan].name} | ${price(plan)} | ${history(plan)} | ${PLANS[plan].entitlements.huddleParticipants} |`,
-  );
+      : `${perPersonMonthly(plan, 'USD', false)} / ${perPersonMonthly(plan, 'INR', false)} (planned)`;
+  const status = (plan: PlanId) =>
+    plan === 'free' ? 'Every workspace is on it' : 'Not on sale yet';
+  const rows = order.map((plan) => `| ${PLANS[plan].name} | ${price(plan)} | ${status(plan)} |`);
   return [
-    '| Plan | Per person per month | Message history | People in a huddle |',
-    '| --- | --- | --- | --- |',
+    '| Plan | Per person per month | Status |',
+    '| --- | --- | --- |',
     ...rows,
+    '',
+    `Free includes: ${FREE_INCLUDES.join('; ')}.`,
   ].join('\n');
 }
 
@@ -68,7 +71,7 @@ ${DEMO.answer}
 
 ## How much cheaper than Slack is Stoop?
 
-Stoop Pro is ${perPersonMonthly('pro', 'USD', false)} against Slack Pro at $${SLACK_PRICES.pro.toFixed(2)}; Stoop Business is ${perPersonMonthly('business', 'USD', false)} against Slack Business+ at $${SLACK_PRICES.businessPlus}. Per person per month, billed monthly; Slack's prices from slack.com/pricing, ${SLACK_PRICES.checkedOn}. Full comparison: ${absoluteUrl('/slack-alternative')}
+${PAID_PLANS_NOTE} Stoop Pro is planned at ${perPersonMonthly('pro', 'USD', false)} against Slack Pro at $${SLACK_PRICES.pro.toFixed(2)}; Stoop Business is planned at ${perPersonMonthly('business', 'USD', false)} against Slack Business+ at $${SLACK_PRICES.businessPlus}. Per person per month, billed monthly; Slack's prices from slack.com/pricing, ${SLACK_PRICES.checkedOn}. Full comparison: ${absoluteUrl('/slack-alternative')}
 
 ## Can I run Stoop myself, for free?
 
@@ -94,7 +97,7 @@ ${SLACK_ALT_WHY.join('\n\n')}
 | --- | --- | --- |
 ${COMPARE_ROWS.map((row) => `| ${row.label} | ${row.stoop} | ${row.slack} |`).join('\n')}
 
-Prices per person per month in US dollars. Slack's plans as published on slack.com/pricing, ${SLACK_PRICES.checkedOn}.
+Prices per person per month in US dollars. Stoop's paid plans are planned and not on sale yet. Slack's plans as published on slack.com/pricing, ${SLACK_PRICES.checkedOn}.
 
 ## Where is Slack still the better choice?
 

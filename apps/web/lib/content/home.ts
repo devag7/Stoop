@@ -7,7 +7,7 @@ import type { Faq } from './types';
  */
 
 /** The opening answer: what Stoop is, in one self-contained paragraph. */
-export const HOME_ANSWER = `Stoop is an open-source Slack alternative: channels, threads, DMs, huddles, shared docs and an AI assistant in one team chat. Pro costs ${perPersonMonthly('pro', 'USD', false)} a person a month, ${savingAgainstSlack('pro')}% less than Slack Pro at $${SLACK_PRICES.pro.toFixed(2)}, and it is free forever when you host it yourself.`;
+export const HOME_ANSWER = `Stoop is an open-source Slack alternative: channels, threads, DMs, huddles, shared docs and an AI assistant in one team chat. The hosted service is free for now. Paid plans are not on sale yet; Pro is planned at ${perPersonMonthly('pro', 'USD', false)} a person a month, ${savingAgainstSlack('pro')}% less than Slack Pro at $${SLACK_PRICES.pro.toFixed(2)}. It is free forever when you host it yourself.`;
 
 export const FEATURES = {
   chat: {
@@ -16,7 +16,7 @@ export const FEATURES = {
   },
   huddles: {
     title: 'Huddles',
-    body: 'Talk and share a screen in one click, right from the channel, with up to six people on a paid plan. Voice and screens go between browsers directly, not through our servers.',
+    body: 'Talk and share a screen in one click, right from the channel, with up to six people. Voice and screens go between browsers directly, not through our servers.',
   },
   assistant: {
     title: 'An assistant that reads the room',
@@ -24,11 +24,11 @@ export const FEATURES = {
   },
   docs: {
     title: 'Docs, written together',
-    body: 'Notes, specs and runbooks next to the conversation, edited live by everyone at once.',
+    body: 'Notes, specs and runbooks next to the conversation, edited live by everyone at once. For now a new doc is started by the assistant or over the API.',
   },
-  workflows: {
-    title: 'Workflows and Later',
-    body: 'Simple automations for the things you do by hand every week, and a to-do list made of the messages you mean to come back to.',
+  later: {
+    title: 'Schedules and Later',
+    body: 'Messages you schedule to send later, AI agents that run on a timetable with your own key, and a to-do list made of the messages you mean to come back to.',
   },
 } as const;
 
@@ -37,7 +37,7 @@ export const FEATURES = {
  * named, and every claim is a number from the plan catalogue or the code.
  */
 export const SELF_HOST_PASSAGE =
-  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service with every plan limit switched off: unlimited history, six-person huddles, unlimited docs and workflows. It runs as four containers on any Linux server with Docker: the app, Postgres, the sign-in server and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
+  'Every feature, no seat limits, your server, your data. Stoop is Apache-2.0 licensed, and the self-hosted edition is the same code as the hosted service, with no plan limits: unlimited history, six-person huddles and unlimited docs. It runs as four containers on any Linux server with Docker: the app, Postgres, the sign-in server and S3-compatible file storage. One command installs it, a small team fits on a server with 2 GB of memory, and nothing is sent back to us: no telemetry, no licence check. Updating means pulling a new image; the database migrations run by themselves when it starts, and a backup is one command.';
 
 /**
  * The typed-out conversation on the home page: what using it feels like,
@@ -84,12 +84,8 @@ export const HOME_FAQ: Faq[] = [
     a: 'Nothing from us. You bring your own key from Anthropic, Google or any OpenAI-compatible provider, set a spending cap, and pay that provider directly. Claude can also reach your workspace over MCP.',
   },
   {
-    q: 'How does paying work?',
-    a: 'Per person, per month, through Razorpay. Pay in rupees or dollars, monthly or yearly with 20% off. Cancel any time and the workspace drops to Free at the end of the period. Nothing is deleted.',
-  },
-  {
-    q: 'What happens to messages older than 90 days on Free?',
-    a: 'They are kept, just hidden. Upgrade and the whole history is visible again, search included.',
+    q: 'Do I have to pay for the hosted service?',
+    a: 'Not now. Paid plans are not on sale yet, so every hosted workspace is on Free and nothing is charged. You do not need a card to sign up.',
   },
   {
     q: 'Can I move my team over from Slack?',

@@ -1,6 +1,6 @@
 import { CONTACT_EMAIL } from '../marketing';
 
-export const CONTACT_ANSWER = `Email ${CONTACT_EMAIL} about anything to do with Stoop: the product, a plan, a payment, your data or a security problem. A person reads every message and replies within two working days.`;
+export const CONTACT_ANSWER = `Email ${CONTACT_EMAIL} about anything to do with Stoop: the product, plans, your data or a security problem. A person reads every message and replies within two working days.`;
 
 export const CONTACT_TOPICS: { title: string; body: string }[] = [
   {
@@ -8,8 +8,8 @@ export const CONTACT_TOPICS: { title: string; body: string }[] = [
     body: 'Questions about how something works, a bug you have found, or a feature your team needs. Say which workspace and, for a bug, what you did and what happened.',
   },
   {
-    title: 'Plans and payments',
-    body: 'Changing plan, an invoice, a failed payment or a refund. Payments are handled by Razorpay; we never see your card details.',
+    title: 'Plans',
+    body: 'Paid plans are not on sale yet, and every workspace is on Free. Write to us if your team needs something Free does not offer.',
   },
   {
     title: 'Your data',

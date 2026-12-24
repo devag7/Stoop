@@ -455,15 +455,18 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
             {minted}
           </pre>
           <p className="mt-2 text-secondary text-xs">
-            Add it to <code>claude_desktop_config.json</code>:
+            The Stoop MCP server is not published on npm yet, so Claude runs it from a copy of the
+            Stoop repository. Clone it, then run <code>pnpm install</code> and{' '}
+            <code>pnpm --filter @stoop/mcp build</code>. Add this to{' '}
+            <code>claude_desktop_config.json</code>, with the path changed to your copy:
           </p>
           <pre className="mt-1 overflow-x-auto rounded bg-surface p-2 text-secondary text-xs">
             {JSON.stringify(
               {
                 mcpServers: {
                   stoop: {
-                    command: 'npx',
-                    args: ['-y', '@stoop/mcp'],
+                    command: 'node',
+                    args: ['/path/to/stoop/apps/mcp/dist/index.js'],
                     env: {
                       STOOP_URL:
                         typeof window === 'undefined' ? 'https://…' : window.location.origin,
@@ -477,10 +480,6 @@ function ApiTokens({ workspaceSlug }: { workspaceSlug: string }) {
               2,
             )}
           </pre>
-          <p className="mt-2 text-secondary text-xs">
-            To run a local build instead, point <code>command</code> at <code>node</code> and{' '}
-            <code>args</code> at a checkout&rsquo;s <code>apps/mcp/dist/index.js</code>.
-          </p>
           <Button
             className="mt-3"
             onClick={() => setMinted(null)}

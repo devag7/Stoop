@@ -1,4 +1,4 @@
-import { CURRENCIES, PLANS, PRICES } from '@stoop/shared/plans';
+import { CURRENCIES, PLANS } from '@stoop/shared/plans';
 import type { Faq } from './content/types';
 import { siteUrl } from './edition';
 import { CONTACT_EMAIL } from './marketing';
@@ -65,38 +65,20 @@ export function websiteNode(): Node {
   };
 }
 
-/** Every plan in both currencies, monthly billing, per person per month. */
+/**
+ * What can be had today: the Free plan, in both currencies. The paid plans are
+ * not on sale yet, so they are not offered here; an Offer marked in stock for
+ * something nobody can buy would be a false statement to search engines.
+ */
 function offers(): Node[] {
-  const list: Node[] = [];
-  for (const currency of CURRENCIES) {
-    list.push({
-      '@type': 'Offer',
-      name: `${PLANS.free.name} (${currency})`,
-      price: '0',
-      priceCurrency: currency,
-      availability: 'https://schema.org/InStock',
-      url: absoluteUrl('/pricing'),
-    });
-    for (const plan of ['pro', 'business'] as const) {
-      const price = (PRICES[plan][currency].monthly / 100).toFixed(2);
-      list.push({
-        '@type': 'Offer',
-        name: `${PLANS[plan].name} (${currency})`,
-        price,
-        priceCurrency: currency,
-        availability: 'https://schema.org/InStock',
-        url: absoluteUrl('/pricing'),
-        priceSpecification: {
-          '@type': 'UnitPriceSpecification',
-          price,
-          priceCurrency: currency,
-          unitText: 'per person per month',
-          billingDuration: 'P1M',
-        },
-      });
-    }
-  }
-  return list;
+  return CURRENCIES.map((currency) => ({
+    '@type': 'Offer',
+    name: `${PLANS.free.name} (${currency})`,
+    price: '0',
+    priceCurrency: currency,
+    availability: 'https://schema.org/InStock',
+    url: absoluteUrl('/pricing'),
+  }));
 }
 
 export function softwareNode(): Node {
@@ -116,7 +98,7 @@ export function softwareNode(): Node {
       'Channels, threads and direct messages',
       'Huddles with voice and screen sharing',
       'Collaborative documents',
-      'Workflows and reminders',
+      'Scheduled messages and reminders',
       'AI assistant with your own provider key',
       'Claude access over MCP',
       'Free self-hosted edition',

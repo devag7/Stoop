@@ -1,4 +1,5 @@
 import { DEMO, FEATURES, HOME_ANSWER, HOME_FAQ, SELF_HOST_PASSAGE } from '@/lib/content/home';
+import { PAID_PLANS_NOTE } from '@/lib/content/pricing';
 import { INSTALL_COMMAND } from '@/lib/content/self-host';
 import { CONTACT_EMAIL, SLACK_PRICES, perPersonMonthly, savingAgainstSlack } from '@/lib/marketing';
 import {
@@ -6,8 +7,8 @@ import {
   At,
   BookmarkSimple,
   ChatCircleText,
+  Clock,
   FileText,
-  FlowArrow,
   Headphones,
   MagnifyingGlass,
   Sparkle,
@@ -54,7 +55,7 @@ export function Landing() {
               </Link>
             </div>
             <p className="text-sm text-tertiary">
-              No card needed · Open source under Apache-2.0 · Pay in ₹ or $
+              Free for now · No card needed · Open source under Apache-2.0
             </p>
           </div>
           {/* Drifts a little slower than the page as you scroll (CSS only). */}
@@ -80,8 +81,9 @@ export function Landing() {
                 How much cheaper than Slack is Stoop?
               </h2>
               <p className="text-md text-secondary leading-body">
-                Less than half, on both paid plans: {savingAgainstSlack('pro')}% less on Pro and{' '}
-                {savingAgainstSlack('business')}% less on Business, for the same everyday features.
+                Hosted Stoop is free for now. Its planned paid plans cost less than half of
+                Slack&apos;s: {savingAgainstSlack('pro')}% less on Pro and{' '}
+                {savingAgainstSlack('business')}% less on Business.
               </p>
               <p>
                 <Link
@@ -106,8 +108,8 @@ export function Landing() {
                 stoop={perPersonMonthly('business', 'USD', false)}
               />
               <p className="bg-surface px-6 py-3 text-tertiary text-xs sm:col-span-2">
-                Per person per month, billed monthly. Slack&apos;s list prices from
-                slack.com/pricing, {SLACK_PRICES.checkedOn}.
+                Stoop&apos;s planned prices, not on sale yet. Per person per month, billed monthly.
+                Slack&apos;s list prices from slack.com/pricing, {SLACK_PRICES.checkedOn}.
               </p>
             </div>
           </div>
@@ -197,10 +199,10 @@ export function Landing() {
               </Tile>
               <Tile
                 className="lg:col-span-3"
-                icon={<FlowArrow size={22} />}
-                title={FEATURES.workflows.title}
+                icon={<Clock size={22} />}
+                title={FEATURES.later.title}
               >
-                <p>{FEATURES.workflows.body}</p>
+                <p>{FEATURES.later.body}</p>
               </Tile>
             </div>
           </div>
@@ -245,9 +247,9 @@ export function Landing() {
                 How much does Stoop cost?
               </h2>
               <p className="text-md text-secondary">
-                Pay per person, monthly or yearly with 20% off.{' '}
+                {PAID_PLANS_NOTE}{' '}
                 <Link className="font-semibold text-link hover:underline" href="/pricing">
-                  Compare every plan
+                  See pricing
                 </Link>
               </p>
             </div>
@@ -317,7 +319,7 @@ function PriceCompare({
       <div className="flex items-end gap-6">
         <div>
           <p className="font-brand font-bold text-5xl text-accent tracking-tighter">{stoop}</p>
-          <p className="mt-1 text-secondary text-sm">Stoop {plan}</p>
+          <p className="mt-1 text-secondary text-sm">Stoop {plan}, planned</p>
         </div>
         <div className="pb-1">
           <p className="font-brand font-bold text-2xl text-tertiary tracking-tight line-through decoration-2">

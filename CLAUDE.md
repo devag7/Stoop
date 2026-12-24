@@ -259,7 +259,9 @@ screen share, no camera yet), collaborative docs, saved messages with reminders,
 scheduled messages, and an AI assistant with real (confirmed) write authority,
 reachable by Claude over MCP. Hosted plans Free / Pro $4 (₹349) / Business $8
 (₹699) per person per month, 20% off yearly (`packages/shared/src/plans.ts`);
-self-hosted is free with every limit off.
+self-hosted is free with every limit off. Paid plans are not on sale and no plan
+limit is enforced yet, so since Dec 24 the public pages show Pro and Business
+only as planned prices, offer Free alone, and do not mention workflows.
 
 Positioning: *team chat, without the Slack bill.* Apache-2.0, private repo
 until launch (to be renamed `devag7/stoop`). Owner: devag7 (Dev Agarwalla, IST

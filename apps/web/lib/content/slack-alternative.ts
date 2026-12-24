@@ -1,4 +1,3 @@
-import { PLANS } from '@stoop/shared/plans';
 import {
   PRICES,
   SLACK_FACTS,
@@ -12,14 +11,15 @@ import type { Faq } from './types';
 /**
  * The words on /slack-alternative. Every Slack figure comes from
  * `SLACK_PRICES` / `SLACK_FACTS` (read off slack.com/pricing on the date they
- * carry); every Stoop figure from the plan catalogue. Nothing here is a claim
- * about Slack that its own pricing page does not make.
+ * carry); every Stoop price from the plan catalogue, shown as planned because
+ * paid plans are not on sale yet. Nothing here is a claim about Slack that its
+ * own pricing page does not make, or a claim about Stoop that the code does not
+ * back.
  */
 
 const usd = (amount: number) => formatPrice(Math.round(amount * 100), 'USD');
-const free = PLANS.free.entitlements;
 
-export const SLACK_ALT_ANSWER = `Stoop is an open-source alternative to Slack for teams that want the same everyday chat for less. Pro costs ${perPersonMonthly('pro', 'USD', false)} a person a month against Slack Pro at ${usd(SLACK_PRICES.pro)}, Business costs ${perPersonMonthly('business', 'USD', false)} against Slack Business+ at ${usd(SLACK_PRICES.businessPlus)}, and the self-hosted edition is free with every feature.`;
+export const SLACK_ALT_ANSWER = `Stoop is an open-source alternative to Slack for teams that want the same everyday chat for less. The hosted service is free for now, because paid plans are not on sale yet. Pro is planned at ${perPersonMonthly('pro', 'USD', false)} a person a month against Slack Pro at ${usd(SLACK_PRICES.pro)}, and Business at ${perPersonMonthly('business', 'USD', false)} against Slack Business+ at ${usd(SLACK_PRICES.businessPlus)}. The self-hosted edition is free with every feature.`;
 
 const TEAM = 20;
 const teamOnStoop = (TEAM * PRICES.pro.USD.monthly) / 100;
@@ -31,7 +31,7 @@ const teamOnSlack = TEAM * SLACK_PRICES.pro;
  * tables above.
  */
 export const SLACK_ALT_WHY = [
-  `Most teams use a small part of Slack every day: channels, threads, direct messages, a quick call, files and search. Stoop does those things and charges ${savingAgainstSlack('pro')}% less on Pro and ${savingAgainstSlack('business')}% less on Business, billed monthly. A team of ${TEAM} on Pro pays ${usd(teamOnStoop)} a month on Stoop and ${usd(teamOnSlack)} on Slack, a difference of ${usd((teamOnSlack - teamOnStoop) * 12)} a year. Stoop is also open source under Apache-2.0. The same code runs the hosted service and the free self-hosted edition, so a team that would rather keep its messages on its own server can do that without losing a feature, and a team that starts hosted can leave with its data.`,
+  `Most teams use a small part of Slack every day: channels, threads, direct messages, a quick call, files and search. Stoop does those things, and the hosted service is free while paid plans are not on sale. The planned prices are ${savingAgainstSlack('pro')}% less than Slack on Pro and ${savingAgainstSlack('business')}% less on Business, billed monthly: a team of ${TEAM} on Pro would pay ${usd(teamOnStoop)} a month on Stoop against ${usd(teamOnSlack)} on Slack, a difference of ${usd((teamOnSlack - teamOnStoop) * 12)} a year. Stoop is also open source under Apache-2.0. The same code runs the hosted service and the free self-hosted edition, so a team that would rather keep its messages on its own server can do that without losing a feature.`,
 ];
 
 export interface CompareRow {
@@ -43,33 +43,23 @@ export interface CompareRow {
 export const COMPARE_ROWS: CompareRow[] = [
   {
     label: 'Paid plans, billed monthly',
-    stoop: `Pro ${perPersonMonthly('pro', 'USD', false)}, Business ${perPersonMonthly('business', 'USD', false)}`,
+    stoop: `Not on sale yet; planned at Pro ${perPersonMonthly('pro', 'USD', false)}, Business ${perPersonMonthly('business', 'USD', false)}`,
     slack: `Pro ${usd(SLACK_PRICES.pro)}, Business+ ${usd(SLACK_PRICES.businessPlus)}`,
   },
   {
-    label: 'Paid plans, billed yearly',
-    stoop: `Pro ${perPersonMonthly('pro', 'USD', true)}, Business ${perPersonMonthly('business', 'USD', true)}`,
-    slack: `Pro ${usd(SLACK_PRICES.proYearly)}, Business+ ${usd(SLACK_PRICES.businessPlusYearly)}`,
-  },
-  {
-    label: 'Prices in rupees',
+    label: 'Planned prices in rupees',
     stoop: `Pro ${perPersonMonthly('pro', 'INR', false)}, Business ${perPersonMonthly('business', 'INR', false)}`,
     slack: 'Not compared here',
   },
   {
     label: 'Free plan history',
-    stoop: `${free.historyDays} days visible; older messages are kept, not deleted`,
+    stoop: 'All of it, visible and searchable',
     slack: `${SLACK_FACTS.freeHistoryDays} days; data deleted after ${SLACK_FACTS.freeDeletesAfterYears} year`,
   },
   {
     label: 'Calls on the free plan',
-    stoop: `Huddles with ${free.huddleParticipants} people`,
+    stoop: 'Huddles with up to 6 people',
     slack: '1:1 meetings',
-  },
-  {
-    label: 'Group calls',
-    stoop: `Huddles with up to ${PLANS.pro.entitlements.huddleParticipants} people on Pro`,
-    slack: 'Group meetings on Pro',
   },
   {
     label: 'Self-hosting',
@@ -89,12 +79,12 @@ export const COMPARE_ROWS: CompareRow[] = [
   },
   {
     label: 'Full data export',
-    stoop: 'Business, and always when self-hosted',
+    stoop: 'Not built yet; a self-hosted install backs up all its data with one command',
     slack: 'Business+ and above',
   },
   {
     label: 'App integrations',
-    stoop: 'A few so far; Claude and other agents connect over MCP',
+    stoop: 'None yet; Claude and other agents connect over MCP',
     slack: `Over ${SLACK_FACTS.appDirectory} apps in the Slack App Directory`,
   },
   {
@@ -112,7 +102,7 @@ export const SLACK_STILL_BETTER: { title: string; body: string }[] = [
   },
   {
     title: 'You depend on many integrations',
-    body: `Slack's directory lists over ${SLACK_FACTS.appDirectory} apps. Stoop connects to AI agents over MCP and has a small set of built-in workflows, but most third-party apps do not support it.`,
+    body: `Slack's directory lists over ${SLACK_FACTS.appDirectory} apps. Stoop connects to AI agents over MCP, but most third-party apps do not support it.`,
   },
   {
     title: 'You need native desktop and phone apps today',
@@ -127,11 +117,11 @@ export const SLACK_STILL_BETTER: { title: string; body: string }[] = [
 export const SLACK_ALT_FAQ: Faq[] = [
   {
     q: 'Is Stoop a free Slack alternative?',
-    a: `It can be, in two ways. The hosted Free plan includes channels, threads, DMs, ${free.historyDays} days of visible history, ${free.huddleParticipants}-person huddles and ${free.storage.bytes / 1024 ** 3} GB of files. The self-hosted edition is free with every feature and no limits.`,
+    a: 'It can be, in two ways. The hosted service is free for now, because paid plans are not on sale yet: every workspace is on Free, with channels, threads, DMs, huddles, docs and the AI assistant. The self-hosted edition is free with every feature and no limits.',
   },
   {
     q: 'How much cheaper is Stoop than Slack?',
-    a: `${savingAgainstSlack('pro')}% cheaper on Pro (${perPersonMonthly('pro', 'USD', false)} against ${usd(SLACK_PRICES.pro)}) and ${savingAgainstSlack('business')}% cheaper on Business (${perPersonMonthly('business', 'USD', false)} against Slack Business+ at ${usd(SLACK_PRICES.businessPlus)}), per person per month, billed monthly. Slack's prices were read from slack.com/pricing in ${SLACK_PRICES.checkedOn}.`,
+    a: `For now it costs nothing, because paid plans are not on sale yet. The planned prices are ${savingAgainstSlack('pro')}% cheaper on Pro (${perPersonMonthly('pro', 'USD', false)} against ${usd(SLACK_PRICES.pro)}) and ${savingAgainstSlack('business')}% cheaper on Business (${perPersonMonthly('business', 'USD', false)} against Slack Business+ at ${usd(SLACK_PRICES.businessPlus)}), per person per month, billed monthly. Slack's prices were read from slack.com/pricing in ${SLACK_PRICES.checkedOn}.`,
   },
   {
     q: 'Is there an open-source Slack alternative I can host myself?',

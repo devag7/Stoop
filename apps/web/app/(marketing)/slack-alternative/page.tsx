@@ -35,7 +35,7 @@ export default async function SlackAlternativePage() {
       <div className="flex max-w-3xl flex-col gap-6">
         <p className="font-semibold text-accent text-sm">Stoop vs Slack</p>
         <h1 className="font-brand font-bold text-5xl text-primary leading-[1.05] tracking-tighter sm:text-6xl">
-          A Slack alternative for less than half the price.
+          An open-source Slack alternative, free for now.
         </h1>
         <p className="text-lg text-secondary leading-body">{SLACK_ALT_ANSWER}</p>
         <div className="flex flex-wrap items-center gap-3">
@@ -115,8 +115,8 @@ export default async function SlackAlternativePage() {
           </table>
         </div>
         <p className="text-sm text-tertiary">
-          Prices per person per month in US dollars. Slack&apos;s plans as published on
-          slack.com/pricing, {SLACK_PRICES.checkedOn}.
+          Prices per person per month in US dollars. Stoop&apos;s paid plans are planned and not on
+          sale yet. Slack&apos;s plans as published on slack.com/pricing, {SLACK_PRICES.checkedOn}.
         </p>
       </section>
 

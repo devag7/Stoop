@@ -39,7 +39,8 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     path: '/',
     name: 'Home',
     title: 'Stoop: open-source Slack alternative for team chat',
-    description: `Channels, threads, huddles, docs and an AI assistant for ${PRO_USD} a person a month, less than half of Slack. Free forever when you host it yourself.`,
+    description:
+      'Channels, threads, huddles, docs and an AI assistant in one team chat. Hosted Stoop is free for now, and free forever when you host it yourself.',
     group: 'product',
     changeFrequency: 'weekly',
     priority: 1,
@@ -48,7 +49,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     path: '/slack-alternative',
     name: 'Stoop vs Slack',
     title: 'Slack alternative: Stoop vs Slack on price and features',
-    description: `How Stoop compares with Slack: ${PRO_USD} against $8.75 a person, open source, self-hostable, and where Slack is still the better choice.`,
+    description: `How Stoop compares with Slack: free for now, Pro planned at ${PRO_USD} against $8.75 a person, open source, and where Slack is still the better choice.`,
     group: 'product',
     changeFrequency: 'monthly',
     priority: 0.9,
@@ -56,8 +57,8 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   {
     path: '/pricing',
     name: 'Pricing',
-    title: `Stoop pricing: Free, Pro ${PRO_USD} and Business ${BUSINESS_USD} a person`,
-    description: `Free, Pro at ${PRO_USD} (${PRO_INR}) and Business at ${BUSINESS_USD} (${BUSINESS_INR}) per person per month, 20% off yearly. Pay in rupees or dollars.`,
+    title: 'Stoop pricing: free for now, paid plans not on sale yet',
+    description: `Every hosted workspace is on Free for now. Pro (${PRO_USD}, ${PRO_INR}) and Business (${BUSINESS_USD}, ${BUSINESS_INR}) per person per month are planned, not on sale.`,
     group: 'product',
     changeFrequency: 'monthly',
     priority: 0.8,
@@ -75,9 +76,9 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   {
     path: '/contact',
     name: 'Contact',
-    title: 'Contact Stoop: support, billing and privacy questions',
+    title: 'Contact Stoop: support, plans and privacy questions',
     description:
-      'Email the people who build Stoop about the product, a plan, a payment or your data. A person reads every message and replies within two working days.',
+      'Email the people who build Stoop about the product, plans or your data. A person reads every message and replies within two working days.',
     group: 'company',
     changeFrequency: 'yearly',
     priority: 0.4,

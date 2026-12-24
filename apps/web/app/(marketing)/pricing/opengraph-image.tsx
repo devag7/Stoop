@@ -1,15 +1,15 @@
 import { OG_CONTENT_TYPE, OG_SIZE, renderOgImage } from '@/components/marketing/og-image';
-import { SLACK_PRICES, perPersonMonthly } from '@/lib/marketing';
+import { perPersonMonthly } from '@/lib/marketing';
 
-export const alt = 'Stoop pricing: Free, Pro and Business per person per month';
+export const alt = 'Stoop pricing: free for now, paid plans not on sale yet';
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-/** The link preview for /pricing: the two prices, against Slack's. */
+/** The link preview for /pricing: free today, and the planned prices. */
 export default function PricingOpengraphImage() {
   return renderOgImage({
     eyebrow: 'Pricing',
-    title: `Pro ${perPersonMonthly('pro', 'USD', false)}. Business ${perPersonMonthly('business', 'USD', false)}.`,
-    subtitle: `Per person per month, against $${SLACK_PRICES.pro.toFixed(2)} for Slack Pro.`,
+    title: 'Free for now.',
+    subtitle: `Paid plans are not on sale yet. Pro is planned at ${perPersonMonthly('pro', 'USD', false)} a person a month.`,
   });
 }
