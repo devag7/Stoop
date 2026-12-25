@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkspaceExport } from '@/components/settings/WorkspaceExport';
 import { Button } from '@/components/ui/Button';
 import { Page, PageBody, PageHeader, PageSection } from '@/components/ui/Page';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -258,6 +259,10 @@ export function WorkspaceSettings({ workspaceSlug }: { workspaceSlug: string }) 
                 </div>
               </form>
             </PageSection>
+
+            {canManage && workspaceId ? (
+              <WorkspaceExport workspaceId={workspaceId} workspaceSlug={workspaceSlug} />
+            ) : null}
           </>
         )}
       </PageBody>
