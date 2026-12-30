@@ -14,9 +14,8 @@ Channels, threads, DMs, huddles, shared docs and an AI assistant that Claude can
 ---
 
 > **Beta.** Self-hosting works today: it installs, it runs, and the features below
-> are built and tested. The hosted service at `stoop.devshipit.com` is not open yet;
-> it launches once sign-in and chat run in the cloud. It has not been used by a team
-> other than its author, so keep the backups the installer sets up for you. The
+> are built and tested. The hosted service at [stoop.devshipit.com](https://stoop.devshipit.com)
+> is open and free for now. Stoop has not been used by a team other than its author, so keep the backups the installer sets up for you. The
 > full specification is in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## What this is
@@ -28,7 +27,7 @@ workspace, and asks before it changes anything.
 
 It comes two ways:
 
-- **Hosted**, at `stoop.devshipit.com` (opening soon): free for now. Paid plans are
+- **Hosted**, at `stoop.devshipit.com`: free for now, no card needed. Paid plans are
   not on sale yet; Pro is planned at $4 (₹349) and Business at $8 (₹699) per person
   per month. The planned plans live in
   [`packages/shared/src/plans.ts`](packages/shared/src/plans.ts).
@@ -63,7 +62,7 @@ Hosting guides: [free, on Oracle's always-free ARM machine](docs/deploy/free.md)
 | Security | Row-level security forced on every table that belongs to a workspace, and a migration that refuses to run if a new one has no policy · provider keys encrypted per row · rate limits · an audit row per agent turn |
 
 **Not built yet:** importing from Slack, MCP over HTTP (claude.ai connectors need
-it), native mobile apps, and the hosted service's sign-in and billing. The plan is
+it), native mobile apps, and paid plans for the hosted service. The plan is
 in [`docs/PROJECT.md`](docs/PROJECT.md).
 
 ## Connect Claude
