@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | **Status** | Pivot in progress. Phase 1e (docs rewrite) of the plan in §11 |
-| **Address** | `stoop.devshipit.com` (app), `stoop-rt.devshipit.com` (realtime edge). Not live yet |
-| **Repo** | Private until launch, public at launch |
+| **Address** | `stoop.devshipit.com` (app), `stoop-rt.devshipit.com` (realtime edge). Live |
+| **Repo** | Public |
 | **License** | Apache-2.0 |
 | **Editions** | Self-host (the default, free) and cloud (`STOOP_EDITION=cloud`) |
 | **Self-host footprint** | 4 containers |
