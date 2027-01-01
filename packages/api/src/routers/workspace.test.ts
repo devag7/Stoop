@@ -102,6 +102,7 @@ describe('workspace.list', () => {
 describe('the last owner', () => {
   it('cannot be demoted, and the demotion is not attempted', async () => {
     const { caller, queriesRun } = makeCaller({
+      role: 'owner',
       replies: [
         [{ role: 'owner' }], // the target
         [{ owners: 1 }], // active owners in the workspace
@@ -120,6 +121,7 @@ describe('the last owner', () => {
 
   it('cannot be removed either — the guard is on both paths, not just demotion', async () => {
     const { caller, queriesRun } = makeCaller({
+      role: 'owner',
       replies: [[{ role: 'owner' }], [{ owners: 1 }]],
     });
 
@@ -130,7 +132,10 @@ describe('the last owner', () => {
   });
 
   it('counts only owners who are still active', async () => {
-    const { caller, ops } = makeCaller({ replies: [[{ role: 'owner' }], [{ owners: 1 }]] });
+    const { caller, ops } = makeCaller({
+      role: 'owner',
+      replies: [[{ role: 'owner' }], [{ owners: 1 }]],
+    });
 
     await expect(caller.removeMember({ userId: OTHER_USER_ID })).rejects.toMatchObject({
       cause: { code: 'CONFLICT' },
@@ -145,6 +150,7 @@ describe('the last owner', () => {
 
   it('is demotable once a second owner exists', async () => {
     const { caller, ops } = makeCaller({
+      role: 'owner',
       replies: [[{ role: 'owner' }], [{ owners: 2 }], [{ userId: OTHER_USER_ID, role: 'admin' }]],
     });
 
@@ -152,6 +158,41 @@ describe('the last owner', () => {
       caller.updateMemberRole({ userId: OTHER_USER_ID, role: 'admin' }),
     ).resolves.toEqual({ userId: OTHER_USER_ID, role: 'admin' });
     expect(ops[2]?.set?.role).toBe('admin');
+  });
+});
+
+describe('who is an owner', () => {
+  it.each([
+    ['makes an owner', 'member', 'owner'],
+    ['demotes one', 'owner', 'admin'],
+  ] as const)('is not for an admin to change: %s', async (_case, from, to) => {
+    const { caller, queriesRun } = makeCaller({ role: 'admin', replies: [[{ role: from }]] });
+
+    await expect(
+      caller.updateMemberRole({ userId: OTHER_USER_ID, role: to }),
+    ).rejects.toMatchObject({ cause: { code: 'FORBIDDEN' } });
+    // The lookup only: no write.
+    expect(queriesRun()).toBe(1);
+  });
+
+  it('is not for an admin to change by removing one', async () => {
+    const { caller, queriesRun } = makeCaller({ role: 'admin', replies: [[{ role: 'owner' }]] });
+
+    await expect(caller.removeMember({ userId: OTHER_USER_ID })).rejects.toMatchObject({
+      cause: { code: 'FORBIDDEN' },
+    });
+    expect(queriesRun()).toBe(1);
+  });
+
+  it('is for an owner to change', async () => {
+    const { caller } = makeCaller({
+      role: 'owner',
+      replies: [[{ role: 'admin' }], [{ userId: OTHER_USER_ID, role: 'owner' }]],
+    });
+
+    await expect(
+      caller.updateMemberRole({ userId: OTHER_USER_ID, role: 'owner' }),
+    ).resolves.toEqual({ userId: OTHER_USER_ID, role: 'owner' });
   });
 });
 

@@ -33,7 +33,8 @@ import { workspaceExportProcedures } from './workspace-export.js';
  * Second, the last owner. A workspace with no owner cannot be recovered through
  * the product — nobody left can delete it, transfer it, or manage billing. Both
  * `updateMemberRole` and `removeMember` refuse that move with a typed conflict
- * rather than letting an admin strand the tenant.
+ * rather than letting an admin strand the tenant. Who is an owner is for owners
+ * to change, the same rule `invitation.create` follows.
  */
 
 const uuid = z.string().uuid();
@@ -472,6 +473,9 @@ export const workspaceRouter = router({
         if (!member) throw errors.notFound('member');
         if (member.role === input.role) return { userId: input.userId, role: input.role };
 
+        if ((member.role === 'owner' || input.role === 'owner') && ctx.role !== 'owner') {
+          throw errors.forbidden('change who is an owner — only an owner can');
+        }
         if (member.role === 'owner') await assertNotLastOwner(tx, workspaceId);
 
         const updated = await tx
@@ -516,6 +520,9 @@ export const workspaceRouter = router({
 
         const member = found[0];
         if (!member) throw errors.notFound('member');
+        if (member.role === 'owner' && ctx.role !== 'owner') {
+          throw errors.forbidden('remove an owner — only an owner can');
+        }
         if (member.role === 'owner') await assertNotLastOwner(tx, workspaceId);
 
         // Deactivation, not deletion. The row is what attributes past work to a
